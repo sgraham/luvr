@@ -1,0 +1,28 @@
+# OUT: 5
+# OUT: 5 5
+# OUT: 3 5 4
+# OUT: hi hi
+struct Stuff:
+    int a = 5
+    str name = "hi"
+
+struct Box{T}:
+    T item
+
+struct Two{T}:
+    [2]T items
+
+# Box{Stuff} is made while Outer's image is being built.
+struct Outer:
+    int x = 3
+    Box{Stuff} b
+    int y = 4
+
+def main():
+    Box{Stuff} b
+    print b.item.a
+    Two{Stuff} t
+    print "\(t.items[0].a) \(t.items[1].a)"
+    Outer o
+    print "\(o.x) \(o.b.item.a) \(o.y)"
+    print "\(t.items[1].name) \(o.b.item.name)"

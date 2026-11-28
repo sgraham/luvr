@@ -1219,6 +1219,26 @@ static void struct_add_agg(Parser* p, TypeId st, u32 size, u32 align) {
   type_info(p, st)->agg = il_agg_add(p->ls.ctx, size, align, leaves, num_leaves);
 }
 
+// Adds the image of an instance, if any of its fields have images. An instance
+// can be made while a struct body is building its own image, so it's built
+// after the end of p->image.
+static void emit_instance_image(Parser* p, TypeId inst, u32 size, u32 align) {
+#if EMIT
+  const TypeInfo* info = type_info(p, inst);
+  u32 base = image_begin(p, size);
+  bool has_image = false;
+  for (u32 i = 0; i < info->num_fields; ++i) {
+    const Field* f = &p->fields.items[info->first_field + i];
+    has_image |= image_add_field(p, f->type, base + f->offset);
+  }
+  if (has_image) {
+    type_info(p, inst)->image = image_end(p, base, align, /*writable=*/false);
+  } else {
+    p->image.num = base;
+  }
+#endif
+}
+
 // Returns t with each type parameter replaced by the type argument at its
 // position in args. at is where the instance was named, for errors.
 static TypeId substitute_types(Parser* p, TypeId t, const TypeId* args, SrcLoc at) {
@@ -1320,7 +1340,9 @@ static void fill_instance_fields(Parser* p, TypeId inst, SrcLoc at) {
   }
   --p->incomplete.num;
   if (known) {
-    struct_add_agg(p, inst, align_up(size, align), align);
+    size = align_up(size, align);
+    struct_add_agg(p, inst, size, align);
+    emit_instance_image(p, inst, size, align);
   }
 }
 
