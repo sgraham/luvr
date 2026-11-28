@@ -36,10 +36,14 @@ typedef struct TypeId TypeId;
 typedef struct TypeInfo TypeInfo;
 
 // Types are compared by index. u is a FixedType, or for types that are
-// created while parsing, an index >= TY_NUM_FIXED in Parser.types.
+// created while parsing, an index >= TY_NUM_FIXED in Parser.types. Either
+// one has TY_DEPENDENT set if it's a dependent type.
 struct TypeId {
   u32 u;
 };
+
+// A type parameter is a single capital letter.
+#define MAX_TYPE_PARAMS 26
 
 typedef enum FixedType {
   TY_UNKNOWN,        // Not inferred yet. Checks against it always pass.
@@ -60,10 +64,28 @@ typedef enum FixedType {
   TY_U64,
   TY_F32,
   TY_F64,
+  // The type parameters, by their position in their list, from
+  // TY_FIRST_TYPE_PARAM to TY_LAST_TYPE_PARAM. Their TypeIds always have
+  // TY_DEPENDENT set.
+  TY_FIRST_TYPE_PARAM,
+  TY_LAST_TYPE_PARAM = TY_FIRST_TYPE_PARAM + MAX_TYPE_PARAMS - 1,
   TY_NUM_FIXED,  // TypeIds from here on are created while parsing.
   TY_FIRST_INT = TY_I8,
   TY_LAST_INT = TY_U64,
 } FixedType;
+
+// Dependent types are type parameters, and types made from them. They're
+// only in the definitions of generic structs and methods, and a generic is
+// only checked when it's instantiated with concrete types. Until then
+// nothing is known about what a type parameter will be, so every check of a
+// dependent type passes: a value of one can be assigned or converted to and
+// from any type, used with any operator or as a condition, cast, indexed,
+// iterated, and can have any field or method. Checks that don't depend on
+// the type still apply, such as undefined names, or assigning to a
+// parameter. Dependent types have no layout, and generic definitions aren't
+// emitted. The flag is in the TypeId so that checks don't need to load the
+// TypeInfo.
+#define TY_DEPENDENT 0x80000000u
 
 static const TypeId ty_unknown = {TY_UNKNOWN};
 static const TypeId ty_untyped_int = {TY_UNTYPED_INT};
@@ -344,6 +366,11 @@ struct Parser {
   // Bit c - 'A' is set for each type parameter declared by the current
   // struct's list or method's receiver.
   u32 type_params;
+  // By letter (c - 'A'), the type that each declared type parameter stands
+  // for, which is the type parameter at the letter's position in its list.
+  // Positions are used rather than letters so that `struct List{T}` and
+  // `on List{E}` agree.
+  TypeId type_args[MAX_TYPE_PARAMS];
   // The current method's receiver, and the type of its self. Both are
   // ty_unknown if they aren't known yet, as for generic receivers and builtin
   // receivers other than str. self is usually a pointer to the receiver, but
@@ -468,17 +495,22 @@ static void next(Parser* p) {
 #define error_at(p, offset, ...) \
   ctx_error((p)->ls.ctx, (p)->ls.src.filename, (p)->ls.src.buf, (offset), __VA_ARGS__)
 
+// Type parameters are FixedTypes, even though they have TY_DEPENDENT set.
 static bool type_is_created(TypeId t) {
-  return t.u >= TY_NUM_FIXED;
+  return (t.u & ~TY_DEPENDENT) >= TY_NUM_FIXED;
 }
 
 // Checks always pass for types that can't be checked yet.
 static bool type_is_unchecked(TypeId t) {
-  return t.u == TY_UNKNOWN;
+  return t.u == TY_UNKNOWN || (t.u & TY_DEPENDENT);
 }
 
 static TypeInfo* type_info(Parser* p, TypeId t) {
-  return &p->types.items[t.u];
+  return &p->types.items[t.u & ~TY_DEPENDENT];
+}
+
+static TypeId type_from_param_position(u32 position) {
+  return (TypeId){(TY_FIRST_TYPE_PARAM + position) | TY_DEPENDENT};
 }
 
 static bool type_is_function(Parser* p, TypeId t) {
@@ -524,6 +556,8 @@ static const char* type_str(Parser* p, TypeId t) {
   switch ((FixedType)t.u) {
     case TY_UNKNOWN:
     case TY_STR:  // a struct, so it's described above
+    case TY_FIRST_TYPE_PARAM:
+    case TY_LAST_TYPE_PARAM:
     case TY_NUM_FIXED:
       break;
     case TY_UNTYPED_INT:
@@ -865,11 +899,17 @@ static void type_args(Parser* p) {
   check_match(p, TK_RBRACE, TK_LBRACE, at);
 }
 
-static void type_param(Parser* p) {
+// Declares the type parameter at position in its list.
+static void type_param(Parser* p, u32 position) {
   if (T(p) != TK_TYPEPARAM) {
     error_expected(p, "type parameter (A-Z)");
   }
-  p->type_params |= 1u << (name_of(p, p->ls.pos.t.v.name)->str[0] - 'A');
+  u32 letter = (u32)(name_of(p, p->ls.pos.t.v.name)->str[0] - 'A');
+  if (p->type_params & (1u << letter)) {
+    error_at(p, p->ls.pos.t.loc, "Duplicate type parameter '%c'.", 'A' + letter);
+  }
+  p->type_params |= 1u << letter;
+  p->type_args[letter] = type_from_param_position(position);
   next(p);
 }
 
@@ -877,8 +917,8 @@ static void type_param(Parser* p) {
 static void type_params(Parser* p) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '{'
-  for (;;) {
-    type_param(p);
+  for (u32 i = 0;; ++i) {
+    type_param(p, i);
     if (!optional(p, TK_COMMA)) {
       break;
     }
@@ -939,12 +979,14 @@ static TypeId qualified_type_rest(Parser* p, NameId mod, SrcLoc at) {
   return t;
 }
 
-static void check_type_param(Parser* p) {
+// Returns the type that the current token, a type parameter, stands for.
+static TypeId check_type_param(Parser* p) {
   const Name* n = name_of(p, p->ls.pos.t.v.name);
   u32 i = (u32)(n->str[0] - 'A');
   if (!(p->type_params & (1u << i))) {
     error_at(p, p->ls.pos.t.loc, "Undefined type parameter '%c'.", 'A' + i);
   }
+  return p->type_args[i];
 }
 
 static TypeId check_type_name(Parser* p) {
@@ -989,10 +1031,10 @@ static TypeId builtin_type(TokenKind kind) {
   }
 }
 
-// A pointer to an unknown type is unknown too, so that it passes checks
+// A pointer to an unchecked type is unknown, so that it passes checks
 // against any other pointer.
 static TypeId type_pointer_to(Parser* p, TypeId t) {
-  if (t.u == TY_UNKNOWN) {
+  if (type_is_unchecked(t)) {
     return ty_unknown;
   }
   if (type_info(p, t)->ptr.u == TY_UNKNOWN) {
@@ -1008,9 +1050,9 @@ static u32 type_size(Parser* p, TypeId t);
 static u32 type_align(Parser* p, TypeId t);
 
 // [count]elem, which is at `at` for errors. Like pointers, an array of an
-// unknown type is unknown.
+// unchecked type is unknown.
 static TypeId type_array_of(Parser* p, TypeId elem, u32 count, SrcLoc at) {
-  if (elem.u == TY_UNKNOWN) {
+  if (type_is_unchecked(elem)) {
     return ty_unknown;
   }
   if (type_has_layout(p, elem) && (u64)count * type_size(p, elem) > UINT32_MAX) {
@@ -1054,10 +1096,11 @@ static TypeId type(Parser* p) {
       check_match(p, TK_RBRACE, TK_LBRACE, at);
       type(p);
       return ty_unknown;
-    case TK_TYPEPARAM:
-      check_type_param(p);
+    case TK_TYPEPARAM: {
+      TypeId t = check_type_param(p);
       next(p);
-      return ty_unknown;
+      return t;
+    }
     case TK_TYPENAME: {
       TypeId t = check_type_name(p);
       next(p);
@@ -5582,11 +5625,11 @@ static void struct_body(Parser* p, TypeId st) {
 // arguments of a generic receiver are always new type parameters. There are
 // no methods on pointers, because '.' auto-dereferences, and so p.f() would be
 // ambiguous.
-static void receiver_param(Parser* p) {
+static void receiver_param(Parser* p, u32 position) {
   if (is_type_start(T(p)) && T(p) != TK_TYPEPARAM) {
     error_at(p, p->ls.pos.t.loc, "Methods can't be defined for specific type arguments.");
   }
-  type_param(p);
+  type_param(p, position);
 }
 
 // Returns the type that the method is recorded under, or ty_unknown for
@@ -5603,8 +5646,8 @@ static TypeId receiver(Parser* p) {
       }
       SrcLoc brace = p->ls.pos.t.loc;
       next(p);
-      for (;;) {
-        receiver_param(p);
+      for (u32 i = 0;; ++i) {
+        receiver_param(p, i);
         if (!optional(p, TK_COMMA)) {
           break;
         }
@@ -5618,13 +5661,13 @@ static TypeId receiver(Parser* p) {
         error_at(p, at, "Methods can't be defined on fixed-size arrays.");
       }
       next(p);
-      receiver_param(p);
+      receiver_param(p, 0);
       return ty_unknown;
     case TK_LBRACE:
       next(p);
-      receiver_param(p);
+      receiver_param(p, 0);
       check_match(p, TK_RBRACE, TK_LBRACE, at);
-      receiver_param(p);
+      receiver_param(p, 1);
       return ty_unknown;
     case TK_STAR:
       error_at(p, at, "Methods can't be defined on pointer types.");

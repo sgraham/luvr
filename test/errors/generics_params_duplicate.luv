@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:4:16:struct Pair{A, A}:
+# CERR: {ssss}                     ^ error: Duplicate type parameter 'A'.
+struct Pair{A, A}:
+    A first
+    A second
