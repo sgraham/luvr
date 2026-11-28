@@ -1,0 +1,29 @@
+# Pointers and arrays of a type parameter's type are dependent, like the type
+# parameter, so they're as lenient as it is.
+
+struct Node{A, B}:
+    *A first
+    [4]B rest
+    *Node{A, B} next
+
+
+on Node{A, B} def *A lenient(self, *A ptr, [4]B arr, A a):
+    *A q = null
+    q = ptr
+    A c = a
+    *A r = &c
+    A x = ptr[0]
+    A y = *ptr
+    ptr[0] = a
+    *ptr = a
+    z = ptr.field
+    b = ptr == q and ptr != null
+    B e = arr[1]
+    [4]B copy = arr
+    copy[2] = e
+    n = len(arr)
+    for v in arr:
+        pass
+    i = cast *u8(ptr)
+    s = sizeof(A)
+    return ptr

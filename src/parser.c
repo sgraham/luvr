@@ -1031,14 +1031,14 @@ static TypeId builtin_type(TokenKind kind) {
   }
 }
 
-// A pointer to an unchecked type is unknown, so that it passes checks
-// against any other pointer.
+// A pointer to an unknown type is unknown too, so that it passes checks
+// against any other pointer. A pointer to a dependent type is dependent.
 static TypeId type_pointer_to(Parser* p, TypeId t) {
-  if (type_is_unchecked(t)) {
+  if (t.u == TY_UNKNOWN) {
     return ty_unknown;
   }
   if (type_info(p, t)->ptr.u == TY_UNKNOWN) {
-    TypeId pt = {p->types.num};
+    TypeId pt = {p->types.num | (t.u & TY_DEPENDENT)};
     *vec_push(p->ls.ctx, &p->types) = (TypeInfo){.kind = TYPE_PTR, .pointee = t};
     type_info(p, t)->ptr = pt;
   }
@@ -1050,9 +1050,9 @@ static u32 type_size(Parser* p, TypeId t);
 static u32 type_align(Parser* p, TypeId t);
 
 // [count]elem, which is at `at` for errors. Like pointers, an array of an
-// unchecked type is unknown.
+// unknown type is unknown, and an array of a dependent type is dependent.
 static TypeId type_array_of(Parser* p, TypeId elem, u32 count, SrcLoc at) {
-  if (type_is_unchecked(elem)) {
+  if (elem.u == TY_UNKNOWN) {
     return ty_unknown;
   }
   if (type_has_layout(p, elem) && (u64)count * type_size(p, elem) > UINT32_MAX) {
@@ -1061,12 +1061,12 @@ static TypeId type_array_of(Parser* p, TypeId elem, u32 count, SrcLoc at) {
   u32 tag = hashtable_tag_of_key((u64)elem.u << 32 | count);
   HashSlot* s = hashtable_first(&p->array_types, tag);
   for (; s->tag != 0; s = hashtable_next(&p->array_types, s, tag)) {
-    const TypeInfo* info = &p->types.items[s->val];
+    const TypeInfo* info = type_info(p, (TypeId){s->val});
     if (info->elem.u == elem.u && info->count == count) {
       return (TypeId){s->val};
     }
   }
-  TypeId arr = {p->types.num};
+  TypeId arr = {p->types.num | (elem.u & TY_DEPENDENT)};
   *vec_push(p->ls.ctx, &p->types) = (TypeInfo){
       .kind = TYPE_ARRAY, .agg = {AGG_NONE}, .image = {DATA_NONE}, .elem = elem, .count = count};
   hashtable_insert(p->ls.ctx, &p->array_types, s, tag, arr.u);
@@ -3101,8 +3101,12 @@ static const AggInfo* struct_agg(Parser* p, TypeId st) {
 // Whether a type's size and alignment are known. They're not for a struct
 // until the end of its definition, or for a struct with a field whose layout
 // isn't known, as with generic struct fields. An array has a layout if its
-// element type does.
+// element type does. Dependent types don't have layouts, not even pointers,
+// because generic definitions are never laid out or emitted.
 static bool type_has_layout(Parser* p, TypeId t) {
+  if (t.u & TY_DEPENDENT) {
+    return false;
+  }
   if (type_is_struct(p, t)) {
     return type_info(p, t)->agg.u != AGG_NONE;
   }
