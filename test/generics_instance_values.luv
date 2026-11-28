@@ -1,0 +1,36 @@
+# OUT: 3 4
+# OUT: 4 3
+# OUT: 10 20 30 40 2
+# OUT: 8 16
+# OUT: 9
+# OUT: 100
+struct Pair{A, B}:
+    A first
+    B second
+
+struct Buf{T}:
+    [4]T items
+    int len
+
+Pair{int, int} origin = Pair{int, int}(9, 9)
+
+def Pair{int, int} swap(Pair{int, int} p):
+    return Pair{int, int}(p.second, p.first)
+
+def int sum(Buf{int} b):
+    return b.items[0] + b.items[1] + b.items[2] + b.items[3]
+
+def main():
+    Pair{int, int} p = Pair{int, int}(3, 4)
+    print "\(p.first) \(p.second)"
+    q = swap(p)
+    print "\(q.first) \(q.second)"
+    Buf{int} b = Buf{int}(.len=2)
+    b.items[0] = 10
+    b.items[1] = 20
+    b.items[2] = 30
+    b.items[3] = 40
+    print "\(b.items[0]) \(b.items[1]) \(b.items[2]) \(b.items[3]) \(b.len)"
+    print "\(offsetof(Pair{u8, int}, second)) \(sizeof(Pair{u8, int}))"
+    print origin.first
+    print sum(b)
