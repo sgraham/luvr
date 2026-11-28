@@ -353,6 +353,10 @@ struct Parser {
   VEC(TypeInfo) types;  // by TypeId, with unused entries for the FixedTypes
   VEC(TypeId) param_types;
   VEC(Field) fields;
+  // The fields of the struct whose body is being parsed. They're added to
+  // fields when the body ends, because instances made while parsing it add
+  // their fields too.
+  VEC(Field) body_fields;
   // The type arguments of every instance of a generic struct, which are
   // found through TypeInfo.first_arg.
   VEC(TypeId) instance_args;
@@ -931,7 +935,7 @@ static void end_of_stat(Parser* p) {
 //         | TypeName [type_args] | name '.' TypeName [type_args]
 //         | 'typeof' '(' expr ')'
 
-static TypeId type_instance(Parser* p, TypeId generic, const TypeId* args);
+static TypeId type_instance(Parser* p, TypeId generic, const TypeId* args, SrcLoc at);
 
 // Checks that a generic struct's name, which was at `at`, is followed by its
 // type arguments.
@@ -960,19 +964,16 @@ static void check_type_arg_count(Parser* p, TypeId t, u32 num_args, SrcLoc at) {
 // type_args -> '{' type {',' type} '}'
 //
 // Returns the instance of t, a generic struct, with these type arguments.
-// Only dependent instances are made so far, and the others are unknown.
 static TypeId type_args(Parser* p, TypeId t) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '{'
   TypeId args[MAX_TYPE_PARAMS];
   u32 num_args = 0;
-  bool dependent = false;
   for (;;) {
     TypeId arg = type(p);
     if (num_args < MAX_TYPE_PARAMS) {
       args[num_args] = arg;
     }
-    dependent |= (arg.u & TY_DEPENDENT) != 0;
     ++num_args;
     if (!optional(p, TK_COMMA)) {
       break;
@@ -980,10 +981,10 @@ static TypeId type_args(Parser* p, TypeId t) {
   }
   check_match(p, TK_RBRACE, TK_LBRACE, at);
   check_type_arg_count(p, t, num_args, at);
-  if (type_is_unchecked(t) || !dependent) {
+  if (type_is_unchecked(t)) {
     return ty_unknown;
   }
-  return type_instance(p, t, args);
+  return type_instance(p, t, args, at);
 }
 
 // Declares the type parameter at position in its list.
@@ -1207,10 +1208,87 @@ static void struct_add_agg(Parser* p, TypeId st, u32 size, u32 align) {
   type_info(p, st)->agg = il_agg_add(p->ls.ctx, size, align, leaves, num_leaves);
 }
 
+// Returns t with each type parameter replaced by the type argument at its
+// position in args. at is where the instance was named, for errors.
+static TypeId substitute_types(Parser* p, TypeId t, const TypeId* args, SrcLoc at) {
+  if (!(t.u & TY_DEPENDENT)) {
+    return t;
+  }
+  u32 u = t.u & ~TY_DEPENDENT;
+  if (u >= TY_FIRST_TYPE_PARAM && u <= TY_LAST_TYPE_PARAM) {
+    return args[u - TY_FIRST_TYPE_PARAM];
+  }
+  // Substituting can create types, which can reallocate the TypeInfo VEC, so
+  // these cases have to fully read from info before substituting.
+  const TypeInfo* info = type_info(p, t);
+  switch (info->kind) {
+    case TYPE_PTR:
+      return type_pointer_to(p, substitute_types(p, info->pointee, args, at));
+    case TYPE_ARRAY: {
+      TypeId elem = info->elem;
+      u32 count = info->count;
+      return type_array_of(p, substitute_types(p, elem, args, at), count, at);
+    }
+    case TYPE_INSTANCE: {
+      TypeId generic = info->generic;
+      u32 first_arg = info->first_arg;
+      u32 num_args = type_info(p, generic)->num_type_params;
+      TypeId new_args[MAX_TYPE_PARAMS];
+      for (u32 i = 0; i < num_args; ++i) {
+        new_args[i] = substitute_types(p, p->instance_args.items[first_arg + i], args, at);
+      }
+      return type_instance(p, generic, new_args, at);
+    }
+    default:
+      ASSERT(!"unexpected dependent type");
+      return t;
+  }
+}
+
+// Fills in the fields of inst, a new instance whose type arguments are all
+// concrete, by substituting them into its generic's fields, and lays it out.
+static void fill_instance_fields(Parser* p, TypeId inst, SrcLoc at) {
+  TypeInfo* info = type_info(p, inst);
+  const TypeInfo* generic = type_info(p, info->generic);
+  // A struct has at least one field, so its generic has none until its body
+  // ends.
+  if (generic->num_fields == 0) {
+    error_at(p, at, "Can't instantiate '%s' inside its own definition.",
+             type_str(p, info->generic));
+  }
+  u32 generic_first = generic->first_field;
+  u32 num_fields = generic->num_fields;
+  TypeId args[MAX_TYPE_PARAMS];
+  memcpy(args, &p->instance_args.items[info->first_arg], generic->num_type_params * sizeof(TypeId));
+  // The fields are reserved first, because substituting can make other
+  // instances, which add their own fields.
+  u32 first = p->fields.num;
+  info->first_field = first;
+  info->num_fields = num_fields;
+  for (u32 i = 0; i < num_fields; ++i) {
+    *vec_push(p->ls.ctx, &p->fields) = (Field){{0}, {0}, 0};
+  }
+  u32 size = 0;
+  u32 align = 1;
+  bool known = true;
+  for (u32 i = 0; i < num_fields; ++i) {
+    Field generic_field = p->fields.items[generic_first + i];
+    TypeId t = substitute_types(p, generic_field.type, args, at);
+    // The arguments are concrete, but a field's type can still be without a
+    // layout, if it's a struct whose body hasn't ended yet, or unknown.
+    known = known && type_has_layout(p, t);
+    u32 offset = known ? struct_place_field(p, t, &size, &align) : 0;
+    p->fields.items[first + i] = (Field){generic_field.name, t, offset};
+  }
+  if (known) {
+    struct_add_agg(p, inst, align_up(size, align), align);
+  }
+}
+
 // Returns the instance of generic with args, which has as many as generic has
-// type parameters. It's made the first time it's named. An instance with a
-// dependent argument is dependent, and has no fields.
-static TypeId type_instance(Parser* p, TypeId generic, const TypeId* args) {
+// type parameters. It's made the first time it's named, at `at`. An instance
+// with a dependent argument is dependent, and has no fields.
+static TypeId type_instance(Parser* p, TypeId generic, const TypeId* args, SrcLoc at) {
   u32 num_args = type_info(p, generic)->num_type_params;
   u64 key = generic.u;
   bool dependent = false;
@@ -1236,7 +1314,12 @@ static TypeId type_instance(Parser* p, TypeId generic, const TypeId* args) {
   for (u32 i = 0; i < num_args; ++i) {
     *vec_push(p->ls.ctx, &p->instance_args) = args[i];
   }
+  // It's added before its fields are filled in, so that a field that points to
+  // it finds it.
   hashtable_insert(p->ls.ctx, &p->instances, s, tag, inst.u);
+  if (!dependent) {
+    fill_instance_fields(p, inst, at);
+  }
   return inst;
 }
 
@@ -3621,7 +3704,9 @@ static void struct_args(Parser* p, ExpDesc* e) {
         }
         check(p, TK_EQ);
       }
-      // Parsing the argument can't add fields, so f stays valid.
+      // f points into p->fields, and parsing the argument can add to fields,
+      // by naming an instance for the first time, as in
+      // Outer(.p=Pair{int, str}(1, "x")). So f is found again after it.
       const Field* f = NULL;
       if (has_fields) {
         if (field == num_fields) {
@@ -3639,6 +3724,9 @@ static void struct_args(Parser* p, ExpDesc* e) {
       SrcLoc arg_at = p->ls.pos.t.loc;
       ExpDesc arg;
       expr_expect(p, f ? f->type : ty_unknown, &arg);
+      if (f) {
+        f = &p->fields.items[first_field + field - 1];
+      }
       check_not_void(p, &arg, arg_at);
       if (p->const_context && !exp_is_const(&arg)) {
         error_at(p, arg_at, "Expected a constant expression.");
@@ -3997,7 +4085,7 @@ static void postfix(Parser* p, ExpDesc* e) {
   for (;;) {
     switch (T(p)) {
       case TK_DOT: {
-        if (e->shape == SH_TYPE && type_is_struct(p, e->type) && !type_is_unchecked(e->type)) {
+        if (e->shape == SH_TYPE && type_is_struct(p, e->type) && !type_is_instance(p, e->type)) {
           static_call(p, e);
           break;
         }
@@ -4019,7 +4107,11 @@ static void postfix(Parser* p, ExpDesc* e) {
         next(p);
         bool has_fields = type_is_struct(p, base) && !type_is_unchecked(base);
         const Field* f = has_fields ? struct_field(p, base, name) : NULL;
-        if (has_fields && !f) {
+        // Methods of generic structs aren't recorded until their bodies can
+        // be instantiated, so in `xs.append(1)` with xs a List{int}, append
+        // isn't found. A call on an instance isn't checked until then, but a
+        // field still is.
+        if (has_fields && !f && !(type_is_instance(p, base) && T(p) == TK_LPAREN)) {
           if (T(p) != TK_LPAREN) {
             field_error(p, base, name, name_at);
           }
@@ -5694,7 +5786,7 @@ static void struct_body(Parser* p, TypeId st) {
     error_expected(p, "an indented block of fields");
   }
   next(p);
-  u32 first = p->fields.num;
+  p->body_fields.num = 0;
   u32 size = 0;
   u32 align = 1;
   bool known = true;
@@ -5714,8 +5806,8 @@ static void struct_body(Parser* p, TypeId st) {
     NameId name = p->ls.pos.t.v.name;
     SrcLoc name_at = p->ls.pos.t.loc;
     check_name(p, "field name");
-    for (u32 i = first; i < p->fields.num; ++i) {
-      if (p->fields.items[i].name.u == name.u) {
+    for (u32 i = 0; i < p->body_fields.num; ++i) {
+      if (p->body_fields.items[i].name.u == name.u) {
         const Name* n = name_of(p, name);
         error_at(p, name_at, "Duplicate struct field name '%.*s'.", (int)n->len,
                  (const char*)n->str);
@@ -5745,7 +5837,7 @@ static void struct_body(Parser* p, TypeId st) {
         has_image = true;
       }
     }
-    *vec_push(p->ls.ctx, &p->fields) = (Field){name, t, offset};
+    *vec_push(p->ls.ctx, &p->body_fields) = (Field){name, t, offset};
     end_of_stat(p);
     if (block_follow(T(p))) {
       break;
@@ -5753,8 +5845,11 @@ static void struct_body(Parser* p, TypeId st) {
   }
   check(p, TK_DEDENT);
   TypeInfo* info = type_info(p, st);
-  info->first_field = first;
-  info->num_fields = p->fields.num - first;
+  info->first_field = p->fields.num;
+  info->num_fields = p->body_fields.num;
+  for (u32 i = 0; i < p->body_fields.num; ++i) {
+    *vec_push(p->ls.ctx, &p->fields) = p->body_fields.items[i];
+  }
   if (known) {
     size = align_up(size, align);
     struct_add_agg(p, st, size, align);
@@ -6176,6 +6271,7 @@ static void parse_end(Parser* p) {
   free(p->types.items);
   free(p->param_types.items);
   free(p->fields.items);
+  free(p->body_fields.items);
   free(p->instance_args.items);
   free(p->methods.items);
   hashtable_free(&p->array_types);

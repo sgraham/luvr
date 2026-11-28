@@ -253,6 +253,12 @@ the order inside it.
      fields (pointing at a local, since there's no `_alloc` yet), and
      `sizeof`/`alignof`/`offsetof` of instances.
    - c. An instance of a generic from another module, run with luv il.
+   - d. Images for instances whose fields are structs with defaults (or
+     arrays of them), as for struct definitions. Until then, such an
+     instance is emitted with those fields zeroed. The image is built
+     after the end of `p->image` (`image_begin()`/`image_end()`), because
+     an instance can be made while a struct body is building its own.
+     Test: `Box{Stuff}` with `struct Stuff: int a = 5`.
 
 After that, roughly in order:
 

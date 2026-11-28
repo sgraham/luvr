@@ -1,0 +1,18 @@
+# OUT: 3 three
+# OUT: 7
+# OUT: 24 8
+struct Pair{A, B}:
+    A first
+    B second
+
+struct Node{T}:
+    T value
+    *Node{T} next
+
+def main():
+    Pair{int, str} p = Pair{int, str}(3, "three")
+    print "\(p.first) \(p.second)"
+    Node{int} b = Node{int}(.value=7)
+    Node{int} a = Node{int}(.value=1, .next=&b)
+    print a.next.value
+    print "\(sizeof(Pair{int, str})) \(alignof(Pair{u8, Pair{int, u8}}))"

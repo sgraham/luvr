@@ -1,0 +1,10 @@
+# CRET: 1
+# CERR: {self}:10:15:    p.first = "one"
+# CERR: {ssss}                     ^ error: Can't assign str to int.
+struct Pair{A, B}:
+    A first
+    B second
+
+def main():
+    Pair{int, str} p
+    p.first = "one"
