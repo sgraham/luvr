@@ -154,7 +154,16 @@ typedef enum TypeKind {
   TYPE_NONE,
   TYPE_FUNC,
   TYPE_PTR,
+  // An ordinary struct, or an instance of a generic one, like Pair{int, str}
+  // or Pair{T, int}. Both are structs, so they're next to each other for
+  // type_is_struct(). An instance with a dependent argument, like
+  // Pair{T, int}, is dependent itself, and has no fields.
   TYPE_STRUCT,
+  TYPE_INSTANCE,
+  // A generic struct's definition, like `struct Pair{A, B}`. It isn't a type
+  // that values can have, only the source of its instances, and its fields'
+  // types can be dependent.
+  TYPE_GENERIC,
   TYPE_ARRAY,
 } TypeKind;
 
@@ -173,7 +182,9 @@ struct TypeInfo {
       u32 num_params;
     };
     TypeId pointee;  // TYPE_PTR
-    struct {         // TYPE_STRUCT and TYPE_ARRAY (because of shared .agg/.image)
+    // TYPE_STRUCT, TYPE_INSTANCE, TYPE_GENERIC and TYPE_ARRAY, because of
+    // the shared .agg/.image.
+    struct {
       // A struct's agg.u is AGG_NONE if its layout isn't known (see
       // type_has_layout()). An array's is added by type_agg() when it's
       // first needed.
@@ -183,12 +194,18 @@ struct TypeInfo {
       // defaults, and it's added along with its agg.
       DataId image;
       union {
-        struct {  // TYPE_STRUCT
-          NameId name;
+        struct {  // TYPE_STRUCT, TYPE_INSTANCE and TYPE_GENERIC
+          union {
+            NameId name;     // TYPE_STRUCT and TYPE_GENERIC
+            TypeId generic;  // TYPE_INSTANCE, whose name is its generic's
+          };
           u32 first_field;  // in Parser.fields
           // The fields' offsets are only set if the layout is known.
           u32 num_fields;
-          u32 num_type_params;  // 0 if it isn't generic
+          union {
+            u32 num_type_params;  // TYPE_GENERIC
+            u32 first_arg;        // TYPE_INSTANCE, in Parser.instance_args
+          };
         };
         struct {  // TYPE_ARRAY
           TypeId elem;
@@ -336,6 +353,9 @@ struct Parser {
   VEC(TypeInfo) types;  // by TypeId, with unused entries for the FixedTypes
   VEC(TypeId) param_types;
   VEC(Field) fields;
+  // The type arguments of every instance of a generic struct, which are
+  // found through TypeInfo.first_arg.
+  VEC(TypeId) instance_args;
   VEC(Method) methods;
   // Each method, by a hash of its receiver and name. The slot's val is its
   // index in methods.
@@ -356,6 +376,9 @@ struct Parser {
 #endif
   // Each [N]T, by a hash of N and T. The slot's val is the TypeId.
   HashTable array_types;
+  // Each instance of a generic struct, by a hash of the generic and its type
+  // arguments. The slot's val is the TypeId.
+  HashTable instances;
   // The prelude's globals by NameId, for names below prelude_name_end. See
   // prelude_load().
   GlobalInfo* prelude_globals;
@@ -526,7 +549,16 @@ static bool type_is_pointer(Parser* p, TypeId t) {
 // enough, but testing for a created type first avoids loading the TypeInfo of
 // the other builtin types, which was measurable.
 static bool type_is_struct(Parser* p, TypeId t) {
-  return (type_is_created(t) || t.u == TY_STR) && type_info(p, t)->kind == TYPE_STRUCT;
+  return (type_is_created(t) || t.u == TY_STR) &&
+         (u32)(type_info(p, t)->kind - TYPE_STRUCT) <= TYPE_INSTANCE - TYPE_STRUCT;
+}
+
+static bool type_is_instance(Parser* p, TypeId t) {
+  return type_is_created(t) && type_info(p, t)->kind == TYPE_INSTANCE;
+}
+
+static bool type_is_generic(Parser* p, TypeId t) {
+  return type_is_created(t) && type_info(p, t)->kind == TYPE_GENERIC;
 }
 
 static bool type_is_array(Parser* p, TypeId t) {
@@ -547,7 +579,19 @@ static const char* type_str(Parser* p, TypeId t) {
     const TypeInfo* info = type_info(p, t);
     return ctx_err_str(p->ls.ctx, "[%u]%s", info->count, type_str(p, info->elem));
   }
-  if (type_is_struct(p, t)) {
+  if (type_is_instance(p, t)) {
+    // An instance doesn't have a name, so it's printed as its generic's
+    // name followed by its type arguments.
+    const TypeInfo* info = type_info(p, t);
+    const char* str = type_str(p, info->generic);
+    u32 num_args = type_info(p, info->generic)->num_type_params;
+    for (u32 i = 0; i < num_args; ++i) {
+      TypeId arg = p->instance_args.items[info->first_arg + i];
+      str = ctx_err_str(p->ls.ctx, "%s%s%s", str, i == 0 ? "{" : ", ", type_str(p, arg));
+    }
+    return ctx_err_str(p->ls.ctx, "%s}", str);
+  }
+  if (type_is_struct(p, t) || type_is_generic(p, t)) {
     const Name* n = lex_name(p->ls.ctx, type_info(p, t)->name);
     return ctx_err_str(p->ls.ctx, "%.*s", (int)n->len, (const char*)n->str);
   }
@@ -887,9 +931,7 @@ static void end_of_stat(Parser* p) {
 //         | TypeName [type_args] | name '.' TypeName [type_args]
 //         | 'typeof' '(' expr ')'
 
-static bool type_is_generic(Parser* p, TypeId t) {
-  return type_is_struct(p, t) && type_info(p, t)->num_type_params != 0;
-}
+static TypeId type_instance(Parser* p, TypeId generic, const TypeId* args);
 
 // Checks that a generic struct's name, which was at `at`, is followed by its
 // type arguments.
@@ -917,13 +959,20 @@ static void check_type_arg_count(Parser* p, TypeId t, u32 num_args, SrcLoc at) {
 
 // type_args -> '{' type {',' type} '}'
 //
-// The type arguments of t.
-static void type_args(Parser* p, TypeId t) {
+// Returns the instance of t, a generic struct, with these type arguments.
+// Only dependent instances are made so far, and the others are unknown.
+static TypeId type_args(Parser* p, TypeId t) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '{'
+  TypeId args[MAX_TYPE_PARAMS];
   u32 num_args = 0;
+  bool dependent = false;
   for (;;) {
-    type(p);
+    TypeId arg = type(p);
+    if (num_args < MAX_TYPE_PARAMS) {
+      args[num_args] = arg;
+    }
+    dependent |= (arg.u & TY_DEPENDENT) != 0;
     ++num_args;
     if (!optional(p, TK_COMMA)) {
       break;
@@ -931,6 +980,10 @@ static void type_args(Parser* p, TypeId t) {
   }
   check_match(p, TK_RBRACE, TK_LBRACE, at);
   check_type_arg_count(p, t, num_args, at);
+  if (type_is_unchecked(t) || !dependent) {
+    return ty_unknown;
+  }
+  return type_instance(p, t, args);
 }
 
 // Declares the type parameter at position in its list.
@@ -1012,8 +1065,7 @@ static TypeId qualified_type_rest(Parser* p, NameId mod, SrcLoc at) {
   SrcLoc name_at = p->ls.pos.t.loc;
   next(p);
   if (T(p) == TK_LBRACE) {
-    type_args(p, t);
-    return ty_unknown;
+    return type_args(p, t);
   }
   check_type_args_follow(p, t, name_at);
   return t;
@@ -1155,6 +1207,39 @@ static void struct_add_agg(Parser* p, TypeId st, u32 size, u32 align) {
   type_info(p, st)->agg = il_agg_add(p->ls.ctx, size, align, leaves, num_leaves);
 }
 
+// Returns the instance of generic with args, which has as many as generic has
+// type parameters. It's made the first time it's named. An instance with a
+// dependent argument is dependent, and has no fields.
+static TypeId type_instance(Parser* p, TypeId generic, const TypeId* args) {
+  u32 num_args = type_info(p, generic)->num_type_params;
+  u64 key = generic.u;
+  bool dependent = false;
+  for (u32 i = 0; i < num_args; ++i) {
+    key = (key ^ args[i].u) * HASH_GOLDEN;
+    dependent |= (args[i].u & TY_DEPENDENT) != 0;
+  }
+  u32 tag = hashtable_tag_of_key(key);
+  HashSlot* s = hashtable_first(&p->instances, tag);
+  for (; s->tag != 0; s = hashtable_next(&p->instances, s, tag)) {
+    const TypeInfo* info = type_info(p, (TypeId){s->val});
+    if (info->generic.u == generic.u &&
+        memcmp(&p->instance_args.items[info->first_arg], args, num_args * sizeof(TypeId)) == 0) {
+      return (TypeId){s->val};
+    }
+  }
+  TypeId inst = {p->types.num | (dependent ? TY_DEPENDENT : 0)};
+  *vec_push(p->ls.ctx, &p->types) = (TypeInfo){.kind = TYPE_INSTANCE,
+                                               .agg = {AGG_NONE},
+                                               .image = {DATA_NONE},
+                                               .generic = generic,
+                                               .first_arg = p->instance_args.num};
+  for (u32 i = 0; i < num_args; ++i) {
+    *vec_push(p->ls.ctx, &p->instance_args) = args[i];
+  }
+  hashtable_insert(p->ls.ctx, &p->instances, s, tag, inst.u);
+  return inst;
+}
+
 static TypeId type(Parser* p) {
   SrcLoc at = p->ls.pos.t.loc;
   switch (T(p)) {
@@ -1187,8 +1272,7 @@ static TypeId type(Parser* p) {
       TypeId t = check_type_name(p);
       next(p);
       if (T(p) == TK_LBRACE) {
-        type_args(p, t);
-        return ty_unknown;
+        return type_args(p, t);
       }
       check_type_args_follow(p, t, at);
       return t;
@@ -3504,7 +3588,7 @@ static u32 call_args(Parser* p, TypeId callee, u32 skip, CallEmit* call) {
 static void struct_args(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
   TypeId st = e->type;
-  bool has_fields = type_is_struct(p, st);
+  bool has_fields = type_is_struct(p, st) && !type_is_unchecked(st);
   // In a constant context, the literal is built as an image in p->image.
   LiteralEmit lit = {0};
   emit_struct_literal_begin(p, &lit, st, at);
@@ -3913,7 +3997,7 @@ static void postfix(Parser* p, ExpDesc* e) {
   for (;;) {
     switch (T(p)) {
       case TK_DOT: {
-        if (e->shape == SH_TYPE && type_is_struct(p, e->type)) {
+        if (e->shape == SH_TYPE && type_is_struct(p, e->type) && !type_is_unchecked(e->type)) {
           static_call(p, e);
           break;
         }
@@ -3933,8 +4017,9 @@ static void postfix(Parser* p, ExpDesc* e) {
         NameId name = p->ls.pos.t.v.name;
         SrcLoc name_at = p->ls.pos.t.loc;
         next(p);
-        const Field* f = type_is_struct(p, base) ? struct_field(p, base, name) : NULL;
-        if (type_is_struct(p, base) && !f) {
+        bool has_fields = type_is_struct(p, base) && !type_is_unchecked(base);
+        const Field* f = has_fields ? struct_field(p, base, name) : NULL;
+        if (has_fields && !f) {
           if (T(p) != TK_LPAREN) {
             field_error(p, base, name, name_at);
           }
@@ -3989,8 +4074,7 @@ static void postfix(Parser* p, ExpDesc* e) {
         if (e->shape != SH_TYPE) {
           return;
         }
-        type_args(p, e->type);
-        e->type = ty_unknown;
+        e->type = type_args(p, e->type);
         if (T(p) == TK_LBRACE) {
           error_at(p, p->ls.pos.t.loc, "Type arguments were given twice.");
         }
@@ -5645,7 +5729,7 @@ static void struct_body(Parser* p, TypeId st) {
     }
     if (optional(p, TK_EQ)) {
       SrcLoc value_at = p->ls.pos.t.loc;
-      if (type_info(p, st)->num_type_params) {
+      if (type_is_generic(p, st)) {
         error_at(p, value_at, "Fields of generic structs can't have defaults.");
       }
       ExpDesc v;
@@ -5798,7 +5882,7 @@ static void toplevel_stat(Parser* p) {
       }
       // The layout isn't known until the body ends, so the struct can only
       // refer to itself through pointers.
-      TypeInfo info = {.kind = TYPE_STRUCT,
+      TypeInfo info = {.kind = num_type_params ? TYPE_GENERIC : TYPE_STRUCT,
                        .name = name,
                        .agg = {AGG_NONE},
                        .image = {DATA_NONE},
@@ -6092,8 +6176,10 @@ static void parse_end(Parser* p) {
   free(p->types.items);
   free(p->param_types.items);
   free(p->fields.items);
+  free(p->instance_args.items);
   free(p->methods.items);
   hashtable_free(&p->array_types);
+  hashtable_free(&p->instances);
   hashtable_free(&p->method_index);
   free(p);
 }
@@ -6120,7 +6206,8 @@ void PARSE_FILE(Ctx* ctx, const char* path) {
   memset(p->types.items, 0, TY_NUM_FIXED * sizeof(TypeInfo));
   p->types.num = TY_NUM_FIXED;
   vec_reserve(ctx, &p->param_types, INITIAL_TYPES);
-  if (!hashtable_init(&p->array_types, 64) || !hashtable_init(&p->method_index, 64)) {
+  if (!hashtable_init(&p->array_types, 64) || !hashtable_init(&p->method_index, 64) ||
+      !hashtable_init(&p->instances, 64)) {
     ctx_error(ctx, path, NULL, (SrcLoc){0}, "Out of memory.");
   }
 #if EMIT

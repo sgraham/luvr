@@ -181,6 +181,12 @@ Where the costs are:
   risky shape is many distinct instances of large generic code, which is
   what makes C++ slow. Not having free generic functions and inference
   removes most of the ways C++ multiplies instances.
+- Generic definitions and instances are their own `TypeKind`s
+  (`TYPE_GENERIC`, `TYPE_INSTANCE`), so their extra fields share space
+  with an ordinary struct's, and `TypeInfo` stays 32 bytes.
+  `type_is_struct()` accepts `TYPE_STRUCT` and `TYPE_INSTANCE`, which are
+  adjacent, with one range compare. A 40-byte `TypeInfo` with separate
+  fields was also measured, with no difference in cycles.
 - Typing `[]T` will make code that's unchecked now (lists are `ty_unknown`)
   go through real checks, which costs something, but that's the cost of
   checking lists at all, not of generics.
