@@ -3,10 +3,275 @@
 Scope: template-style generics only. Structs take type parameters, and
 methods use their receiver's (see the 2026-11-13 revision). No constraints, no value parameters (`Array{int, 4}`), no
 specialization. Each distinct instantiation is monomorphized once, on first
-use. The body is parsed once at the definition without emitting anything, so
-syntax errors are reported at the definition. Each instantiation then rewinds
-the lexer to the body and re-parses it with the type parameters bound, using
-the same rewind as [D10](D10-comprehensions.md).
+use. A method body is parsed once at the definition without emitting
+anything, so syntax errors are reported at the definition. Each
+instantiation then rewinds the lexer to the body and re-parses it with the
+type parameters bound, using the same rewind as [D10](D10-comprehensions.md). Struct bodies are
+never re-parsed (see "Implementation" below).
+
+## Implementation (proposed 2026-11-28)
+
+Generics were waiting on methods and arenas. Methods are done. Arenas
+aren't, but everything that allocates can go through one prelude function
+that leaks for now (see "Allocation before arenas"), so the compiler side
+of generics (instantiation, generics from other modules, `[]T`) can be
+worked out first, and allocation fixed later in one place.
+
+**Types are instantiated by substitution, not by re-parsing.** A generic
+struct's body is parsed once, at its definition, with each type parameter
+as a type of its own (`TYPE_PARAM`, with its index 0-25 in the parameter
+list, not its letter, so `on List{E}` and `struct List{T}` agree). A
+`{...}` list sets `Parser.type_args[letter]` to the `TYPE_PARAM` of each
+letter's position, and `type()` returns `type_args[letter]` for a type
+parameter. Later, instantiating a method body sets the same table to the
+type arguments instead. Field
+types that use parameters are recorded as written, e.g. `*T`, `[4]A` or
+`List{Pair{K, V}}`. A type made of parameters is *dependent*: a
+`TYPE_PARAM`, or a pointer, array or instance whose parts include one.
+Dependent types have no layout.
+
+`Pair{int, str}` is then a lookup in a table of instances, keyed by the
+generic struct and its argument TypeIds, like `array_types`. A miss creates
+a new `TYPE_STRUCT` whose fields are the generic's fields with each type
+substituted: `TYPE_PARAM` i becomes argument i, and pointers, arrays and
+instances are rebuilt from their substituted parts (which can create more
+instances). The layout, agg and image are computed as for a struct
+definition. The instance gets a `generic` field pointing at the struct it
+came from, and its arguments, so `type_str()` can print `Pair{int, str}`
+and receivers can be matched.
+
+Reasons to prefer this to re-parsing the struct body:
+
+- A type is needed wherever it's written, which is usually in the middle of
+  a function (`Pair{int, str} p = ...`). Re-parsing the body there would
+  see that function's locals through `Name.binding`, and a generic from
+  another module would need the module switch, which [D24](D24-modules.md) only allows
+  at top level. Substitution reads nothing from the source, so it works
+  anywhere, and a generic from another module is no different from a local
+  one, because `Parser.types` is shared by every module.
+- Instances are interned, so `Pair{int, str}` is the same TypeId
+  everywhere, and type checks stay index comparisons.
+- The `struct_args` workaround for generic literals arriving as
+  `ty_unknown` goes away, as does `GK_TYPE` binding generic structs to
+  `TY_UNKNOWN`, and the generic field case in `type_has_layout()`.
+
+Details:
+
+- The instance is added to the table before its fields are substituted, so
+  `struct Node{T}: *Node{T} next` finds itself.
+- "Can't contain itself" is checked by substitution: a substituted field
+  whose type has no layout yet is an instance (or a struct being defined)
+  that contains itself by value, and is reported as "'Wrapper' can't
+  contain itself.", at the type argument. For example, `struct Wrapper:
+  Box{Wrapper} b`, where `Box{T}` holds a `T`, is found while `Wrapper` is
+  being defined, when `Box{Wrapper}` is instantiated and its field of type
+  `Wrapper` has no layout yet. `Box{T}` holding a `*T` is fine, because a
+  pointer has a layout. Nesting different generics, as in
+  `List{Pair{int, str}}`, is ordinary instantiation and has no cycle.
+- A generic that contains itself directly (`struct Node{T}: Node{T}
+  next`, or `[2]Node{T}`) can also be reported at its definition, like the
+  existing check for structs, without waiting for an instance.
+- Two generics that contain each other by value (`Tree{T}` holding a
+  `Node{T}` that holds a `Tree{T}`) would have infinite size, so they're
+  always an error. Currently they can't even be written, because types
+  have to be defined before they're used. If forward references are added
+  ([D11](D11-forward-refs.md)'s lazy skim), the same substitution check finds them: instantiating
+  `Tree{int}` instantiates `Node{int}`, whose field `Tree{int}` is still
+  being substituted and has no layout. Through pointers, as in a tree whose
+  nodes point back at it, they're fine, because the instance is in the
+  table before its fields are substituted.
+- Field defaults in generic structs are rejected. Fields are still zeroed,
+  as in every struct. A default of type `T`
+  would only be useful with specialization, which is ruled out. A default
+  of a concrete type in a generic struct (`int hits = 100`) could be allowed
+  later, by storing its `ConstValue` and applying it to each instance's
+  image.
+- `type()` returns the instance for `Name{args}` when no argument is
+  dependent, and a dependent instance otherwise.
+
+**Dependent types are lenient, like `ty_unknown`.** There are no
+constraints, so a generic body can do anything with a `T` that some type
+argument allows (`a < b` in a sort), and it's only checked when it's
+instantiated. Everywhere that checks pass for `TY_UNKNOWN` (24 places in
+parser.c now) also has to pass for dependent types. The top bit of
+`TypeId.u` marks dependent types, so the test is
+`t.u == TY_UNKNOWN || (t.u & TY_DEPENDENT)` with no load, and
+`type_info()` masks the bit off. The checks move into one helper, e.g.
+`type_is_unchecked()`. If the masking turns out to be noisy, a flag in
+`TypeInfo` is the alternative.
+
+`TY_UNKNOWN` itself is a placeholder for what isn't typed yet (`[]T`,
+`{K}V`, `typeof`, list and dict iteration), and is removed once the whole
+language is typed. Dependent types are the only lenient types that remain,
+so `type_is_unchecked()` becomes the dependent test alone.
+
+Some checks don't need to be lenient. Field lookup on a dependent instance
+can use the generic's fields, so `self.frist` is reported at the
+definition rather than per instance. That's an improvement to make later,
+not a requirement.
+
+**Methods of generic structs.** A method on `on Pair{A, B}` is recorded
+under the generic struct, with its signature as dependent types (`A`, and
+`self` as a dependent `*Pair{A, B}`), and the offset of its body.
+
+- A call site knows the receiver's instance, so it finds the method under
+  `instance->generic`, and gets the parameter and return types by
+  substituting the instance's arguments into the signature. The call is
+  emitted against the instance's symbol without the body existing yet, as
+  the earlier "When instantiation happens" note describes.
+- A second table, keyed by method and receiver instance, maps to the
+  instance's symbol. A miss creates the symbol and queues the body (the
+  method, the receiver instance).
+- The queue is drained after each top-level item, by `parse_module()`. Each
+  entry switches to the defining module ([D24](D24-modules.md)), sets
+  `Parser.type_args[i]` to the instance's arguments, rewinds the lexer to
+  the method's signature, and parses the method as usual. `type()` returns
+  `type_args[i]` for a `TYPE_PARAM` while instantiating, so the body is
+  ordinary concrete code. Instances found while draining are queued too.
+- At the definition, both builds skip the body by scanning tokens to its
+  `DEDENT`, as the comprehension element is skipped, so that `luv parse`
+  and `luv il` report the same errors. Parsing the body there would emit
+  code for types without layouts in the emitting build. Errors in the
+  signature, such as an undefined type parameter, are still reported at
+  the definition. Errors in a body are only found when it's instantiated,
+  and a method that's never used isn't checked, as in C++ templates.
+- An error in an instantiated body is at the right line, in the defining
+  module, but the same body is parsed once per instance, so the error
+  doesn't say which instance or which use of it caused it. Most errors
+  name the concrete types ("Can't assign str to int."), which usually
+  makes the instance clear, so nothing is added at first. If it's
+  confusing in practice, errors can add the bindings while instantiating
+  (`(A = int, B = str)`), or the use that caused the instantiation.
+- Symbols print with their arguments, e.g. `@main.Pair{int,str}.swap`,
+  without spaces so that interp.py can read them as one token.
+
+**Generics from other modules.** With substitution for types and the
+module switch for method bodies, nothing extra is needed while there's one
+front end for the whole program: the instance tables are shared, so each
+instantiation is made once no matter how many modules use it. When there
+are separate units ([D36](D36-compilation-units.md)), which unit owns each instantiation is still
+open. Substitution means an instance's layout depends only on the generic
+and its arguments, as D36 needs for identical copies.
+
+**Allocation before arenas.** Everything that allocates (`&Stuff(...)`,
+list storage and growth, list literals) calls one prelude function,
+something like `def *u8 _alloc(int size, int align)`, which calls `malloc`
+and never frees. interp.py implements `malloc` (and `realloc`, `free`)
+on its own memory. When arenas exist, `_alloc` changes to allocate from the
+current arena, and the code that calls it stays the same. Leaking is fine
+for tests and small programs.
+
+**Performance.** The worry is that generics make compilation slow, either
+for code that doesn't use them or in proportion to how much they're used,
+as C++ templates do. If that can't be fixed, the fallback is a few fixed
+builtin collections that the compiler implements directly.
+
+Where the costs are:
+
+- Every check that passes for unchecked types gets a second test for the
+  dependent bit. These are on the hot path for all code. Piece 1a is
+  meant to have identical output, so it should be benchmarked on its own,
+  as should `type_info()` masking the bit.
+- A type with arguments is a hash lookup per use. Substitution happens once
+  per distinct instance, which is small next to the uses.
+- Method bodies are re-parsed once per distinct instance (method, receiver
+  instance), not per use. So the cost grows with the number of distinct
+  element types and the size of the generic code, and the prelude's `List`
+  methods cost the same whether a program has one list or thousands. The
+  risky shape is many distinct instances of large generic code, which is
+  what makes C++ slow. Not having free generic functions and inference
+  removes most of the ways C++ multiplies instances.
+- Typing `[]T` will make code that's unchecked now (lists are `ty_unknown`)
+  go through real checks, which costs something, but that's the cost of
+  checking lists at all, not of generics.
+
+What betterbench covers: it has lists, dicts and comprehensions (`[]int
+xs = [...]`), which are `ty_unknown` today, and no generic structs or
+methods. So it measures the cost of the lenient checks for code that
+doesn't use generics, which is the most important number, but nothing
+about instantiation. To measure that:
+
+- `gen_betterbench.py` adds generic structs with a few parameters and
+  their instances in locals, parameters, fields and literals, at the rate
+  realistic code might use them. Later, generic methods called through
+  instances, and lists becoming `List{T}` instances once `[]T` is typed.
+- A separate stress input with many distinct instances (e.g. 1000
+  `Box{X}` for 1000 structs, then methods on them) to find the cost per
+  instance, and check it's linear.
+- The goal for code that doesn't use generics is no change beyond noise in
+  instructions on both inputs. Per-piece checks follow the usual process
+  on the desktop, with callgrind for anything unclear.
+
+**Steps.** The first goal is generic struct types with fields, and
+nothing about methods. Methods of generic structs keep reporting "Methods
+of generic and builtin types aren't supported yet." when emitted, and
+their bodies are parsed as now, with type parameters as dependent types
+instead of `ty_unknown`. Each piece is one review, and the letters are
+the order inside it.
+
+1. Dependent types, with no visible change.
+   - a. `type_is_unchecked()` replaces the `TY_UNKNOWN` comparisons in
+     checks. A pure refactor, with identical output.
+   - b. `TY_DEPENDENT`, the 26 `TYPE_PARAM` types, and
+     `Parser.type_args[letter]`, set by struct lists and receiver lists.
+     `type()` returns the `TYPE_PARAM` for a type parameter instead of
+     `ty_unknown`.
+   - c. Pointers and arrays of dependent types are created (and are
+     dependent) instead of collapsing to `ty_unknown`. `type_has_layout()`
+     is false for them, so a generic struct still has no layout.
+2. Instances in the checking build.
+   - a. A generic struct is declared with its own TypeId and its number of
+     parameters, not `TY_UNKNOWN`. Errors, one test each: a generic struct
+     without type arguments, type arguments on a struct that isn't
+     generic, and the wrong number of type arguments. Field defaults in a
+     generic struct are rejected here too.
+   - b. The instance table, creation and substitution, and `type_str()`
+     printing `Pair{int, str}`. Instances with dependent arguments are
+     interned too, but have no fields substituted and no layout. `type()`,
+     `qualified_type_rest()` and the expression forms in `postfix()`
+     (`Pair{int, str}(...)`, `sizeof(Pair{int, int})`) return the instance.
+     Field reads, writes and literals are now type checked, so a test that
+     assigns a `str` to `Pair{int, str}.first` gets its error.
+   - c. "Can't contain itself", at the definition and through a type
+     argument, a test for each.
+   - d. Remove the workarounds: `struct_args`'s `has_fields`, and the
+     generic field case in `type_has_layout()`'s comment.
+   - e. `mod.Pair{int, str}` from another module, which should need only a
+     test.
+3. Instances in the emitting build (`luv il`).
+   - a. Locals, literals, field reads and writes, and passing and returning
+     instances by value. These probably need nothing new beyond the agg
+     each instance gets, since an instance is an ordinary `TYPE_STRUCT`.
+     Test: `generic_pair.luv`, with `Pair{int, str}`.
+   - b. Nested instances (`Pair{int, Pair{u8, str}}`), `[4]T` and `*T`
+     fields (pointing at a local, since there's no `_alloc` yet), and
+     `sizeof`/`alignof`/`offsetof` of instances.
+   - c. An instance of a generic from another module, run with luv il.
+
+After that, roughly in order:
+
+4. Methods of generic structs in the checking build: method records with
+   dependent signatures, substitution at call sites, the queue, and type
+   checking each instantiated body.
+5. Emitting instantiated methods: instance symbols, and interp.py reading
+   the new symbol names.
+6. Methods from another module, which tests the module switch in the
+   queue.
+7. `_alloc` in the prelude, and `malloc` in interp.py.
+8. `List{T}` in the prelude (`{data, len, cap}`), with `new`, `append` and
+   growth as luv code, then `[]T` as `*List{T}` in `type()`, which is only
+   a synonym once `List{T}` exists. Then literals, `len()`, indexing and
+   `for x in xs`, which the compiler knows about ([D23](D23-arrays-lists.md)). Indexing is
+   either a dunder or built in because the compiler knows `List`'s layout.
+   That's open.
+9. Comprehensions that produce lists, and the `compr_*` tests.
+
+Open:
+
+- Whether an instance can be named before the generic struct's definition
+  in the same module. Structs are only defined at top level, and a type is
+  declared by its definition, so currently no type can be used before it's
+  defined. Generics don't change that.
 
 **When instantiation happens (2026-11-12, not implemented).** Re-parsing a
 body where it's first used, in the middle of another function, would see
