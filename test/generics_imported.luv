@@ -1,0 +1,9 @@
+# OUT: 5 true
+# OUT: 7
+import "mod"
+
+def main():
+    mod.Opt{int} o = mod.Opt{int}(5, true)
+    print "\(o.value) \(o.has)"
+    mod.Box{mod.Box{int}} b = mod.Box{mod.Box{int}}(mod.Box{int}(7))
+    print b.value.value
