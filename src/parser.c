@@ -472,6 +472,11 @@ static bool type_is_created(TypeId t) {
   return t.u >= TY_NUM_FIXED;
 }
 
+// Checks always pass for types that can't be checked yet.
+static bool type_is_unchecked(TypeId t) {
+  return t.u == TY_UNKNOWN;
+}
+
 static TypeInfo* type_info(Parser* p, TypeId t) {
   return &p->types.items[t.u];
 }
@@ -1264,8 +1269,8 @@ static const char* const_str(Parser* p, const ExpDesc* e) {
 // expected. An integer constant can become a float, but not the reverse, even
 // when the float constant is integral.
 static bool assignable(Parser* p, TypeId from, TypeId to) {
-  return to.u == TY_UNKNOWN || from.u == TY_UNKNOWN || (to.u == from.u && from.u != TY_VOID) ||
-         (from.u == TY_NULL && type_is_pointer(p, to)) ||
+  return type_is_unchecked(to) || type_is_unchecked(from) ||
+         (to.u == from.u && from.u != TY_VOID) || (from.u == TY_NULL && type_is_pointer(p, to)) ||
          (from.u == TY_UNTYPED_INT && (type_is_integer(to) || type_is_float(to))) ||
          (from.u == TY_UNTYPED_FLOAT && type_is_float(to));
 }
@@ -1277,8 +1282,9 @@ static bool castable(Parser* p, TypeId from, TypeId to) {
   bool to_num = type_is_integer(to) || type_is_float(to);
   bool from_ptr = type_is_pointer(p, from);
   bool to_ptr = type_is_pointer(p, to);
-  return to.u == TY_UNKNOWN || from.u == TY_UNKNOWN || to.u == from.u || (from_num && to_num) ||
-         (from_ptr && (to_ptr || to.u == TY_U64)) || (to_ptr && from.u == TY_U64);
+  return type_is_unchecked(to) || type_is_unchecked(from) || to.u == from.u ||
+         (from_num && to_num) || (from_ptr && (to_ptr || to.u == TY_U64)) ||
+         (to_ptr && from.u == TY_U64);
 }
 
 // Integer constants have to be exactly representable as a float, since
@@ -1412,7 +1418,7 @@ static const char* const arith_error[] = {
 // of the same type, apart from untyped constants. Floats only have +, -, *
 // and /. A shift count can be any integer type, and strings can be added.
 static TypeId type_for_arith(Parser* p, BinOpr op, TypeId a, TypeId b, SrcLoc at) {
-  if (a.u == TY_UNKNOWN || b.u == TY_UNKNOWN) {
+  if (type_is_unchecked(a) || type_is_unchecked(b)) {
     return ty_unknown;
   }
   bool is_shift = op == OPR_SHL || op == OPR_SHR;
@@ -1434,7 +1440,7 @@ static TypeId type_for_arith(Parser* p, BinOpr op, TypeId a, TypeId b, SrcLoc at
 
 // `what` is the start of the error message, naming what needed the bool.
 static void expect_bool(Parser* p, const ExpDesc* e, SrcLoc at, const char* what) {
-  if (e->type.u != TY_UNKNOWN && e->type.u != TY_BOOL) {
+  if (!type_is_unchecked(e->type) && e->type.u != TY_BOOL) {
     error_at(p, at, "%s expects bool, not %s.", what, type_str(p, e->type));
   }
 }
@@ -2288,7 +2294,7 @@ static void emit_deref(Parser* p, ExpDesc* e, TypeId pointee, SrcLoc at) {
 // Makes e, a pointer, the value that it points to.
 static void deref(Parser* p, ExpDesc* e, SrcLoc at) {
   e->shape = SH_LVALUE;
-  if (e->type.u == TY_UNKNOWN) {
+  if (type_is_unchecked(e->type)) {
     emit_unsupported(e);
     return;
   }
@@ -2338,7 +2344,7 @@ static bool star_operand(Parser* p, ExpDesc* e, TypeId* t) {
 // Unary '-' or '~', which give the operand's type. Constants are folded.
 static void unary_arith(Parser* p, bool neg, ExpDesc* e, SrcLoc at) {
   TypeId t = e->type;
-  if (t.u == TY_UNKNOWN) {
+  if (type_is_unchecked(t)) {
     emit_unsupported(e);
     return;
   }
@@ -2516,7 +2522,7 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
       if (e->kind == EK_CONST || rhs.kind == EK_CONST) {
         check_const_operands(p, op, t, e, start, &rhs, rhs_at, at);
       }
-      if (e->kind == EK_CONST && rhs.kind == EK_CONST && t.u != TY_UNKNOWN && t.u != TY_STR) {
+      if (e->kind == EK_CONST && rhs.kind == EK_CONST && !type_is_unchecked(t) && t.u != TY_STR) {
         fold_arith(p, op, t, e, &rhs, at);
       } else {
         emit_arith(p, op, t, e, start, &rhs, rhs_at, at);
@@ -2917,7 +2923,7 @@ static void list_element(Parser* p, TypeId elem, const LiteralEmit* lit, u32 ind
   SrcLoc at = p->ls.pos.t.loc;
   ExpDesc v;
   expr_expect(p, elem, &v);
-  if (elem.u != TY_UNKNOWN) {
+  if (!type_is_unchecked(elem)) {
     check_assign(p, elem, &v, at);
   }
   if (p->const_context && !exp_is_const(&v)) {
@@ -3188,7 +3194,7 @@ struct ForIter {
 static void for_iter_find(Parser* p, TypeId iterable, u32 num_targets, ForIter* it, SrcLoc at) {
   it->make = NULL;
   it->next = NULL;
-  if (iterable.u == TY_UNKNOWN || iterable.u == TY_STR || type_is_array(p, iterable)) {
+  if (type_is_unchecked(iterable) || iterable.u == TY_STR || type_is_array(p, iterable)) {
     for (u32 i = 0; i < num_targets; ++i) {
       it->types[i] = ty_unknown;
     }
@@ -3492,7 +3498,7 @@ static void emit_cast(Parser* p, ExpDesc* e, TypeId t, bool is_bitcast, SrcLoc a
     return;
   }
   // castable() leaves only numbers, apart from unknown types.
-  if (from.u == TY_UNKNOWN || t.u == TY_UNKNOWN) {
+  if (type_is_unchecked(from) || type_is_unchecked(t)) {
     exp_mark_unsupported(e);
     return;
   }
@@ -3671,7 +3677,7 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
   check_match(p, TK_RSQUARE, TK_LSQUARE, at);
   TypeId result = ty_unknown;
   if (!is_slice && (is_pointer || is_array)) {
-    if (first.type.u != TY_UNKNOWN && !type_is_integer(first.type)) {
+    if (!type_is_unchecked(first.type) && !type_is_integer(first.type)) {
       error_at(p, first_at, "Index must be an integer, not %s.", type_str(p, first.type));
     }
     check_const_conversion(p, ty_i64, &first, first_at);
@@ -3834,7 +3840,7 @@ static void postfix(Parser* p, ExpDesc* e) {
         // typed yet for generic receivers, but it will be a pointer, so its
         // fields are assignable.
         bool through_pointer =
-            type_is_pointer(p, e->type) || (e->shape == SH_PARAM && e->type.u == TY_UNKNOWN);
+            type_is_pointer(p, e->type) || (e->shape == SH_PARAM && type_is_unchecked(e->type));
         Shape shape = through_pointer ? SH_LVALUE : exp_part_shape(e);
         emit_field(p, e, f, name_at);
         e->shape = shape;
@@ -4207,7 +4213,7 @@ static void primary(Parser* p, ExpDesc* e) {
           e->kind = EK_CONST;
           e->cv.i = f->offset;
         }
-      } else if (t.u != TY_UNKNOWN) {
+      } else if (!type_is_unchecked(t)) {
         error_at(p, type_at, "offsetof expects a struct, not %s.", type_str(p, t));
       }
       check_match(p, TK_RPAREN, TK_LPAREN, at);
@@ -4503,7 +4509,7 @@ static void simple_stat(Parser* p) {
       SrcLoc return_at = p->ls.pos.t.loc;
       next(p);
       if (T(p) == TK_NEWLINE || block_follow(T(p))) {
-        if (p->ret_type.u != TY_VOID && p->ret_type.u != TY_UNKNOWN) {
+        if (p->ret_type.u != TY_VOID && !type_is_unchecked(p->ret_type)) {
           error_at(p, return_at, "Missing return value in a function returning %s.",
                    type_str(p, p->ret_type));
         }
