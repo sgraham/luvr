@@ -45,6 +45,12 @@ struct TypeId {
 // A type parameter is a single capital letter.
 #define MAX_TYPE_PARAMS 26
 
+// Filling in an instance's fields can make other instances, whose fields are
+// filled in first. This many at once means that it doesn't end, as in
+// `struct Node{T}: *Node{*T} next`, where Node{int} needs Node{*int}, which
+// needs Node{**int}, and so on.
+#define MAX_INSTANCE_DEPTH 64
+
 typedef enum FixedType {
   TY_UNKNOWN,        // Not inferred yet. Checks against it always pass.
   TY_UNTYPED_INT,    // An integer constant that hasn't been given a type yet.
@@ -360,6 +366,11 @@ struct Parser {
   // The type arguments of every instance of a generic struct, which are
   // found through TypeInfo.first_arg.
   VEC(TypeId) instance_args;
+  // The struct whose body is being parsed, and the instances whose fields are
+  // being filled in. A field that holds one of them by value would contain
+  // itself. A missing layout can't be used to find them instead, because
+  // types that are still unknown don't have layouts either.
+  VEC(TypeId) incomplete;
   VEC(Method) methods;
   // Each method, by a hash of its receiver and name. The slot's val is its
   // index in methods.
@@ -1245,6 +1256,24 @@ static TypeId substitute_types(Parser* p, TypeId t, const TypeId* args, SrcLoc a
   }
 }
 
+// The element type of t, through any number of arrays, or t if it isn't an
+// array.
+static TypeId type_strip_arrays(Parser* p, TypeId t) {
+  while (type_is_array(p, t)) {
+    t = type_info(p, t)->elem;
+  }
+  return t;
+}
+
+static bool type_is_incomplete(Parser* p, TypeId t) {
+  for (u32 i = 0; i < p->incomplete.num; ++i) {
+    if (p->incomplete.items[i].u == t.u) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Fills in the fields of inst, a new instance whose type arguments are all
 // concrete, by substituting them into its generic's fields, and lays it out.
 static void fill_instance_fields(Parser* p, TypeId inst, SrcLoc at) {
@@ -1271,15 +1300,25 @@ static void fill_instance_fields(Parser* p, TypeId inst, SrcLoc at) {
   u32 size = 0;
   u32 align = 1;
   bool known = true;
+  *vec_push(p->ls.ctx, &p->incomplete) = inst;
+  if (p->incomplete.num > MAX_INSTANCE_DEPTH) {
+    error_at(p, at, "Instantiating '%s' nests too deeply.",
+             type_str(p, type_info(p, inst)->generic));
+  }
   for (u32 i = 0; i < num_fields; ++i) {
     Field generic_field = p->fields.items[generic_first + i];
     TypeId t = substitute_types(p, generic_field.type, args, at);
+    TypeId inner = type_strip_arrays(p, t);
+    if (type_is_incomplete(p, inner)) {
+      error_at(p, at, "'%s' can't contain itself.", type_str(p, inner));
+    }
     // The arguments are concrete, but a field's type can still be without a
     // layout, if it's a struct whose body hasn't ended yet, or unknown.
     known = known && type_has_layout(p, t);
     u32 offset = known ? struct_place_field(p, t, &size, &align) : 0;
     p->fields.items[first + i] = (Field){generic_field.name, t, offset};
   }
+  --p->incomplete.num;
   if (known) {
     struct_add_agg(p, inst, align_up(size, align), align);
   }
@@ -5787,6 +5826,7 @@ static void struct_body(Parser* p, TypeId st) {
   }
   next(p);
   p->body_fields.num = 0;
+  *vec_push(p->ls.ctx, &p->incomplete) = st;
   u32 size = 0;
   u32 align = 1;
   bool known = true;
@@ -5795,11 +5835,16 @@ static void struct_body(Parser* p, TypeId st) {
   for (;;) {
     SrcLoc type_at = p->ls.pos.t.loc;
     TypeId t = type(p);
-    TypeId inner = t;
-    while (type_is_array(p, inner)) {
-      inner = type_info(p, inner)->elem;
-    }
-    if (inner.u == st.u) {
+    // A field contains the struct, directly or in an array, if its type is
+    // either:
+    // - the struct itself, as in `struct Node: [2]Node children`, or
+    // - for a generic struct, a dependent instance of it, as in
+    //   `struct Node{T}: Node{T} next` or `Node{*T} next`. A concrete one,
+    //   like Node{int}, is already an error, because Node has no fields yet.
+    // Containing it through another struct's field, or through a type
+    // argument, is found when that instance's fields are filled in.
+    TypeId inner = type_strip_arrays(p, t);
+    if (inner.u == st.u || (type_is_instance(p, inner) && type_info(p, inner)->generic.u == st.u)) {
       const Name* n = name_of(p, type_info(p, st)->name);
       error_at(p, type_at, "'%.*s' can't contain itself.", (int)n->len, (const char*)n->str);
     }
@@ -5844,6 +5889,7 @@ static void struct_body(Parser* p, TypeId st) {
     }
   }
   check(p, TK_DEDENT);
+  --p->incomplete.num;
   TypeInfo* info = type_info(p, st);
   info->first_field = p->fields.num;
   info->num_fields = p->body_fields.num;
@@ -6273,6 +6319,7 @@ static void parse_end(Parser* p) {
   free(p->fields.items);
   free(p->body_fields.items);
   free(p->instance_args.items);
+  free(p->incomplete.items);
   free(p->methods.items);
   hashtable_free(&p->array_types);
   hashtable_free(&p->instances);

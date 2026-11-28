@@ -1,0 +1,9 @@
+# CRET: 1
+# CERR: {self}:9:9:    Node{int} n
+# CERR: {ssss}             ^ error: Instantiating 'Node' nests too deeply.
+struct Node{T}:
+    T value
+    *Node{*T} next
+
+def main():
+    Node{int} n

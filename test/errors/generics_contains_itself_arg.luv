@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:8:8:    Box{Wrapper} b
+# CERR: {ssss}            ^ error: 'Wrapper' can't contain itself.
+struct Box{T}:
+    T item
+
+struct Wrapper:
+    Box{Wrapper} b

@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:6:5:    [2]Node{T} children
+# CERR: {ssss}         ^ error: 'Node' can't contain itself.
+struct Node{T}:
+    T value
+    [2]Node{T} children

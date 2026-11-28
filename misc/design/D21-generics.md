@@ -68,6 +68,13 @@ Details:
   `Wrapper` has no layout yet. `Box{T}` holding a `*T` is fine, because a
   pointer has a layout. Nesting different generics, as in
   `List{Pair{int, str}}`, is ordinary instantiation and has no cycle.
+  Implemented (2c) with `Parser.incomplete`, a stack of the struct being
+  defined and the instances being filled in, rather than by a missing
+  layout, because a field whose type is `ty_unknown` (`List{[]int}`) has
+  no layout either. Once `ty_unknown` is gone, a concrete field without a
+  layout can only be something incomplete, so the stack and the `known`
+  flags in `fill_instance_fields()` can be replaced by "a concrete field
+  without a layout can't contain itself".
 - A generic that contains itself directly (`struct Node{T}: Node{T}
   next`, or `[2]Node{T}`) can also be reported at its definition, like the
   existing check for structs, without waiting for an instance.
