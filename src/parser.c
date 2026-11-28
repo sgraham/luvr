@@ -1113,6 +1113,48 @@ static TypeId type_array_of(Parser* p, TypeId elem, u32 count, SrcLoc at) {
   return arr;
 }
 
+// Appends the scalars of t, which is at offset, with structs and arrays
+// flattened. t's size can be at most AGG_MAX_CLASSIFIED, so that leaves has
+// room even if every scalar is a byte.
+static void type_agg_leaves(Parser* p, TypeId t, u32 offset, AggLeaf* leaves, u32* num_leaves) {
+  if (type_is_struct(p, t)) {
+    const TypeInfo* info = type_info(p, t);
+    for (u32 i = 0; i < info->num_fields; ++i) {
+      const Field* f = &p->fields.items[info->first_field + i];
+      type_agg_leaves(p, f->type, offset + f->offset, leaves, num_leaves);
+    }
+  } else if (type_is_array(p, t)) {
+    TypeId elem = type_info(p, t)->elem;
+    u32 elem_size = type_size(p, elem);
+    for (u32 i = 0; i < type_info(p, t)->count; ++i) {
+      type_agg_leaves(p, elem, offset + i * elem_size, leaves, num_leaves);
+    }
+  } else {
+    leaves[(*num_leaves)++] = (AggLeaf){offset, il_mem_type_of(p, t)};
+  }
+}
+
+// Adds a field of type t, which has a layout, to the end of a struct whose
+// size and alignment so far are *size and *align. Returns its offset.
+static u32 struct_place_field(Parser* p, TypeId t, u32* size, u32* align) {
+  u32 field_align = type_align(p, t);
+  u32 offset = align_up(*size, field_align);
+  *size = offset + type_size(p, t);
+  *align = field_align > *align ? field_align : *align;
+  return offset;
+}
+
+// Gives st, whose fields all have layouts, its agg. size is already rounded up
+// to align.
+static void struct_add_agg(Parser* p, TypeId st, u32 size, u32 align) {
+  AggLeaf leaves[AGG_MAX_CLASSIFIED];
+  u32 num_leaves = 0;
+  if (size <= AGG_MAX_CLASSIFIED) {
+    type_agg_leaves(p, st, 0, leaves, &num_leaves);
+  }
+  type_info(p, st)->agg = il_agg_add(p->ls.ctx, size, align, leaves, num_leaves);
+}
+
 static TypeId type(Parser* p) {
   SrcLoc at = p->ls.pos.t.loc;
   switch (T(p)) {
@@ -3218,27 +3260,6 @@ static IlType il_mem_type_of(Parser* p, TypeId t) {
     default:
       ASSERT(type_size(p, t) == 8);
       return IT_I64;
-  }
-}
-
-// Appends the scalars of t, which is at offset, with structs and arrays
-// flattened. t's size can be at most AGG_MAX_CLASSIFIED, so that leaves has
-// room even if every scalar is a byte.
-static void type_agg_leaves(Parser* p, TypeId t, u32 offset, AggLeaf* leaves, u32* num_leaves) {
-  if (type_is_struct(p, t)) {
-    const TypeInfo* info = type_info(p, t);
-    for (u32 i = 0; i < info->num_fields; ++i) {
-      const Field* f = &p->fields.items[info->first_field + i];
-      type_agg_leaves(p, f->type, offset + f->offset, leaves, num_leaves);
-    }
-  } else if (type_is_array(p, t)) {
-    TypeId elem = type_info(p, t)->elem;
-    u32 elem_size = type_size(p, elem);
-    for (u32 i = 0; i < type_info(p, t)->count; ++i) {
-      type_agg_leaves(p, elem, offset + i * elem_size, leaves, num_leaves);
-    }
-  } else {
-    leaves[(*num_leaves)++] = (AggLeaf){offset, il_mem_type_of(p, t)};
   }
 }
 
@@ -5619,10 +5640,7 @@ static void struct_body(Parser* p, TypeId st) {
     known = known && type_has_layout(p, t);
     u32 offset = 0;
     if (known) {
-      u32 field_align = type_align(p, t);
-      offset = align_up(size, field_align);
-      size = offset + type_size(p, t);
-      align = field_align > align ? field_align : align;
+      offset = struct_place_field(p, t, &size, &align);
       has_image |= emit_field_image(p, t, offset, size);
     }
     if (optional(p, TK_EQ)) {
@@ -5655,12 +5673,7 @@ static void struct_body(Parser* p, TypeId st) {
   info->num_fields = p->fields.num - first;
   if (known) {
     size = align_up(size, align);
-    AggLeaf leaves[AGG_MAX_CLASSIFIED];
-    u32 num_leaves = 0;
-    if (size <= AGG_MAX_CLASSIFIED) {
-      type_agg_leaves(p, st, 0, leaves, &num_leaves);
-    }
-    info->agg = il_agg_add(p->ls.ctx, size, align, leaves, num_leaves);
+    struct_add_agg(p, st, size, align);
     if (has_image) {
       emit_struct_image(p, info, size, align);
     }
