@@ -78,8 +78,9 @@ def quote(arg):
 # file, which works because nothing else depends on the source file. The edges
 # depend on FORCE, so they run every time, which is useful for profiling and
 # for flaky tests, and because a test's result also depends on the modules it
-# imports. `test` runs all of them, then prints a summary.
-def test_edges(out):
+# imports. `test` runs all of them, then prints a summary. Tests named on the
+# command line are run with -v, so that a single test run shows what it did.
+def test_edges(out, named):
     py = quote(sys.executable)
     luv = f"{out}/luv{EXE_EXT}"
     lexdump = f"{out}/lexdump{EXE_EXT}"
@@ -87,7 +88,7 @@ def test_edges(out):
     paths = sorted(p.replace("\\", "/") for p in glob.glob("test/**/*.luv", recursive=True))
     text = f"""
 rule check_test
-  command = {py} misc/check_test.py one {out} $out $test
+  command = {py} misc/check_test.py one $verbose {out} $out $test
   description = TEST $test
 
 rule test_summary
@@ -105,6 +106,8 @@ build FORCE: phony
         result = f"{out}/results/{p}"
         results.append(result)
         text += f"build {result}: check_test | {luv} {lexdump} FORCE\n  test = {p}\n"
+        if p in named:
+            text += "  verbose = -v\n"
         text += f"build {p}: phony {result}\n"
     # The unittest edge's output is never written, so it always runs.
     text += f"build {out}/results/unittest: run | {unittest}\n  cmd = {unittest}\n"
@@ -143,7 +146,8 @@ rule link
 
 def posix_rules(out, debug):
     cflags = [
-        "-g", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wpedantic", "-Wimplicit-fallthrough", f"-I{out}/gen"
+        "-g", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wpedantic", "-Wimplicit-fallthrough",
+        f"-I{out}/gen"
     ]
     ldflags = ["-g"]
     if debug:
@@ -212,7 +216,7 @@ def generate(args):
         text += f"build {name}: phony {exe}\n"
         text += f"build {exe}: link {' '.join(obj[s] for s in ss)}\n"
     text += f"\ndefault {' '.join(exes)}\n"
-    text += test_edges(out)
+    text += test_edges(out, {a.replace("\\", "/") for a in rest})
 
     write_if_changed(os.path.join(out, "build.ninja"), text)
     write_if_changed(os.path.join(out, "gen", "prelude.h"), prelude_header("src/prelude.luv"))

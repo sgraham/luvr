@@ -4,8 +4,8 @@
 # edge per file in test/ that runs `check_test.py one`, and the summary edge
 # runs `check_test.py summary` once every test has passed.
 #
-# A test prints nothing if it passes, and the reason and exits with 1 if it
-# fails. It writes its result file only when it passes, with whether it ran
+# A test prints nothing if it passes, unless it's run with -v, and the reason
+# and exits with 1 if it fails. It writes its result file only when it passes, with whether it ran
 # with luv il, so that the summary can count them.
 
 import io
@@ -90,25 +90,28 @@ def interpret(dump):
 # Tests in test/ whose functions all emit are also run by interpreting the
 # output of `luv il`. main's return value and the output are checked against
 # the RET and OUT headers, which default to 0 and nothing. Returns whether the
-# test emitted, and the failure if there was one.
+# test emitted, the failure if there was one, and what happened for -v.
 def check_il(luv, path, text):
     r = subprocess.run([luv, "il", path], capture_output=True, text=True)
     if r.returncode != 0:
         if re.search(r"(isn't|aren't) supported yet\.$", r.stderr.rstrip()):
-            return False, None
-        return True, f"{path}: luv il failed\n{indent(r.stderr.strip(), '  got: ')}"
+            return False, None, f"{path}: skipped by luv il\n{r.stderr.rstrip()}"
+        return True, f"{path}: luv il failed\n{indent(r.stderr.strip(), '  got: ')}", None
     got_ret, output, error = interpret(r.stdout)
     ret = re.search(r"^# RET: (\d+)$", text, re.M)
     want_ret = int(ret.group(1)) if ret else 0
     want = "\n".join(l.rstrip() for l in re.findall(r"^# OUT: ?(.*)$", text, re.M))
     got = "\n".join(l.rstrip() for l in output.splitlines())
     if error:
-        return True, f"{path}: interp failed\n{indent(error.strip(), '  got: ')}"
+        return True, f"{path}: interp failed\n{indent(error.strip(), '  got: ')}", None
     if got_ret != want_ret:
-        return True, f"{path}: interp returned {got_ret}, expected {want_ret}"
+        return True, f"{path}: interp returned {got_ret}, expected {want_ret}", None
     if got != want:
-        return True, f"{path}: wrong output\n{indent(want, '  want: ')}\n{indent(got, '   got: ')}"
-    return True, None
+        return True, f"{path}: wrong output\n{indent(want, '  want: ')}\n{indent(got, '   got: ')}", None
+    ran = f"{path}: ran with luv il\n  ret: {got_ret}"
+    if got:
+        ran += "\n" + indent(got, "  out: ")
+    return True, None, ran
 
 
 # Rewinding the lexer and lexing again must reach the same state. Every test
@@ -127,7 +130,7 @@ def check_rewind(lexdump, path):
 # the rewind check is run on them, and their result is "imported". Otherwise
 # it's "il ok" or "il todo" for the tests that are run with luv il, and empty
 # for the rest.
-def run_one(out, result, path):
+def run_one(verbose, out, result, path):
     # The result is only ever written under the build directory, so that a
     # mistake in the arguments can't overwrite a test.
     if not os.path.abspath(result).startswith(os.path.abspath(out) + os.sep):
@@ -137,14 +140,17 @@ def run_one(out, result, path):
     text = open(path, encoding="utf-8").read()
     failure = check_rewind(os.path.join(out, "lexdump" + exe), path)
     status = "imported" if text.startswith("# IMPORTED") else ""
+    ran = f"{path}: only imported" if status else f"{path}: not run with luv il"
     if not failure and not status:
         failure = check_parse(luv, path, text)
         if not failure and os.path.dirname(path) == "test":
-            emitted, failure = check_il(luv, path, text)
+            emitted, failure, ran = check_il(luv, path, text)
             status = "il ok" if emitted else "il todo"
     if failure:
         print(failure)
         return False
+    if verbose:
+        print(ran)
     os.makedirs(os.path.dirname(result), exist_ok=True)
     with open(result, "w", encoding="utf-8") as f:
         f.write(status)
@@ -159,15 +165,19 @@ def summary(results):
     print(f"{il.count('il ok')}/{len(il)} tests run with luv il")
 
 
-# check_test.py one <out> <result> <path>
+# check_test.py one [-v] <out> <result> <path>
 # check_test.py summary <result>...
 def main():
-    if len(sys.argv) == 5 and sys.argv[1] == "one":
-        sys.exit(0 if run_one(*sys.argv[2:]) else 1)
+    args = sys.argv[2:]
+    verbose = args[:1] == ["-v"]
+    if verbose:
+        args = args[1:]
+    if sys.argv[1:2] == ["one"] and len(args) == 3:
+        sys.exit(0 if run_one(verbose, *args) else 1)
     if len(sys.argv) > 2 and sys.argv[1] == "summary":
         summary(sys.argv[2:])
         return
-    sys.exit("usage: check_test.py one <out> <result> <path>\n"
+    sys.exit("usage: check_test.py one [-v] <out> <result> <path>\n"
              "       check_test.py summary <result>...")
 
 
