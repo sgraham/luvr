@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:6:16:    int hits = 100
+# CERR: {ssss}                     ^ error: Fields of generic structs can't have defaults.
+struct Counted{T}:
+    T item
+    int hits = 100

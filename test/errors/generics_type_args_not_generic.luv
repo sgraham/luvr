@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:8:10:    Stuff{int} s
+# CERR: {ssss}               ^ error: 'Stuff' doesn't take type arguments.
+struct Stuff:
+    int a
+
+def main():
+    Stuff{int} s

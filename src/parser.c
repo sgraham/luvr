@@ -188,6 +188,7 @@ struct TypeInfo {
           u32 first_field;  // in Parser.fields
           // The fields' offsets are only set if the layout is known.
           u32 num_fields;
+          u32 num_type_params;  // 0 if it isn't generic
         };
         struct {  // TYPE_ARRAY
           TypeId elem;
@@ -313,8 +314,7 @@ typedef enum GlobalKind {
 // GlobalInfo is a GlobalKind in the low bits. The higher bits are the index of
 // the value in Parser.global_consts for GK_CONST, in Parser.global_funcs for
 // GK_FUNC, and in Parser.global_vars for GK_VAR. For GK_TYPE, they're the
-// TypeId, which is TY_UNKNOWN for a generic struct, since each instantiation
-// will be a different type.
+// TypeId.
 #define GLOBAL_KIND_BITS 3
 #define GLOBAL_KIND_MASK ((1u << GLOBAL_KIND_BITS) - 1)
 
@@ -462,6 +462,7 @@ struct ExpDesc {
 };
 
 static_assert(sizeof(ExpDesc) == 32, "unexpected ExpDesc size");
+static_assert(sizeof(TypeInfo) == 32, "unexpected TypeInfo size");
 
 static void expr(Parser* p);
 static void subexpr(Parser* p, int limit, ExpDesc* e);
@@ -886,17 +887,50 @@ static void end_of_stat(Parser* p) {
 //         | TypeName [type_args] | name '.' TypeName [type_args]
 //         | 'typeof' '(' expr ')'
 
+static bool type_is_generic(Parser* p, TypeId t) {
+  return type_is_struct(p, t) && type_info(p, t)->num_type_params != 0;
+}
+
+// Checks that a generic struct's name, which was at `at`, is followed by its
+// type arguments.
+static void check_type_args_follow(Parser* p, TypeId t, SrcLoc at) {
+  if (T(p) != TK_LBRACE && type_is_generic(p, t)) {
+    error_at(p, at, "'%s' needs type arguments.", type_str(p, t));
+  }
+}
+
+// Checks that t is a generic struct that takes num_args type arguments, which
+// started at `at`.
+static void check_type_arg_count(Parser* p, TypeId t, u32 num_args, SrcLoc at) {
+  if (type_is_unchecked(t)) {
+    return;
+  }
+  if (!type_is_generic(p, t)) {
+    error_at(p, at, "'%s' doesn't take type arguments.", type_str(p, t));
+  }
+  u32 want = type_info(p, t)->num_type_params;
+  if (num_args != want) {
+    error_at(p, at, "'%s' takes %u type argument%s, not %u.", type_str(p, t), want,
+             want == 1 ? "" : "s", num_args);
+  }
+}
+
 // type_args -> '{' type {',' type} '}'
-static void type_args(Parser* p) {
+//
+// The type arguments of t.
+static void type_args(Parser* p, TypeId t) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '{'
+  u32 num_args = 0;
   for (;;) {
     type(p);
+    ++num_args;
     if (!optional(p, TK_COMMA)) {
       break;
     }
   }
   check_match(p, TK_RBRACE, TK_LBRACE, at);
+  check_type_arg_count(p, t, num_args, at);
 }
 
 // Declares the type parameter at position in its list.
@@ -914,16 +948,20 @@ static void type_param(Parser* p, u32 position) {
 }
 
 // type_params -> '{' TypeParam {',' TypeParam} '}'
-static void type_params(Parser* p) {
+//
+// Returns the number of type parameters.
+static u32 type_params(Parser* p) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '{'
-  for (u32 i = 0;; ++i) {
-    type_param(p, i);
+  u32 num_params = 0;
+  for (;;) {
+    type_param(p, num_params++);
     if (!optional(p, TK_COMMA)) {
       break;
     }
   }
   check_match(p, TK_RBRACE, TK_LBRACE, at);
+  return num_params;
 }
 
 // Imported modules
@@ -971,11 +1009,13 @@ static TypeId qualified_type_rest(Parser* p, NameId mod, SrcLoc at) {
   }
   check_module_member(p, m, mod);
   TypeId t = global_type(module_global_info(m, p->ls.pos.t.v.name));
+  SrcLoc name_at = p->ls.pos.t.loc;
   next(p);
   if (T(p) == TK_LBRACE) {
-    type_args(p);
+    type_args(p, t);
     return ty_unknown;
   }
+  check_type_args_follow(p, t, name_at);
   return t;
 }
 
@@ -1105,9 +1145,10 @@ static TypeId type(Parser* p) {
       TypeId t = check_type_name(p);
       next(p);
       if (T(p) == TK_LBRACE) {
-        type_args(p);
+        type_args(p, t);
         return ty_unknown;
       }
+      check_type_args_follow(p, t, at);
       return t;
     }
     case TK_NAME: {
@@ -3927,7 +3968,7 @@ static void postfix(Parser* p, ExpDesc* e) {
         if (e->shape != SH_TYPE) {
           return;
         }
-        type_args(p);
+        type_args(p, e->type);
         e->type = ty_unknown;
         if (T(p) == TK_LBRACE) {
           error_at(p, p->ls.pos.t.loc, "Type arguments were given twice.");
@@ -4137,6 +4178,7 @@ static void primary(Parser* p, ExpDesc* e) {
         next(p);
         if (member_kind == GK_TYPE) {
           e->type = global_type(member);
+          check_type_args_follow(p, e->type, member_at);
         } else if (member_kind == GK_CONST) {
           load_named_const(p, e, &p->global_consts.items[member >> GLOBAL_KIND_BITS]);
         } else if (member_kind == GK_FUNC) {
@@ -4205,6 +4247,7 @@ static void primary(Parser* p, ExpDesc* e) {
     case TK_TYPENAME:
       e->type = check_type_name(p);
       next(p);
+      check_type_args_follow(p, e->type, at);
       e->shape = SH_TYPE;
       break;
     case TK_LPAREN:
@@ -5584,6 +5627,9 @@ static void struct_body(Parser* p, TypeId st) {
     }
     if (optional(p, TK_EQ)) {
       SrcLoc value_at = p->ls.pos.t.loc;
+      if (type_info(p, st)->num_type_params) {
+        error_at(p, value_at, "Fields of generic structs can't have defaults.");
+      }
       ExpDesc v;
       p->const_context = true;
       expr_expect(p, t, &v);
@@ -5646,17 +5692,20 @@ static TypeId receiver(Parser* p) {
       TypeId t = check_type_name(p);
       next(p);
       if (T(p) != TK_LBRACE) {
+        check_type_args_follow(p, t, at);
         return t;
       }
       SrcLoc brace = p->ls.pos.t.loc;
       next(p);
-      for (u32 i = 0;; ++i) {
-        receiver_param(p, i);
+      u32 num_params = 0;
+      for (;;) {
+        receiver_param(p, num_params++);
         if (!optional(p, TK_COMMA)) {
           break;
         }
       }
       check_match(p, TK_RBRACE, TK_LBRACE, brace);
+      check_type_arg_count(p, t, num_params, brace);
       return ty_unknown;
     }
     case TK_LSQUARE:
@@ -5730,12 +5779,17 @@ static void toplevel_stat(Parser* p) {
       NameId name = is_str ? lex_intern_safe(p->ls.ctx, "str") : p->ls.pos.t.v.name;
       SrcLoc at = p->ls.pos.t.loc;
       next(p);
+      u32 num_type_params = 0;
       if (T(p) == TK_LBRACE) {
-        type_params(p);
+        num_type_params = type_params(p);
       }
       // The layout isn't known until the body ends, so the struct can only
       // refer to itself through pointers.
-      TypeInfo info = {.kind = TYPE_STRUCT, .name = name, .agg = {AGG_NONE}, .image = {DATA_NONE}};
+      TypeInfo info = {.kind = TYPE_STRUCT,
+                       .name = name,
+                       .agg = {AGG_NONE},
+                       .image = {DATA_NONE},
+                       .num_type_params = num_type_params};
       TypeId st;
       if (is_str) {
         st = ty_str;
@@ -5745,8 +5799,7 @@ static void toplevel_stat(Parser* p) {
       } else {
         st = (TypeId){p->types.num};
         *vec_push(p->ls.ctx, &p->types) = info;
-        TypeId bound = p->type_params ? ty_unknown : st;
-        declare_definition(p, name, at, GK_TYPE | (bound.u << GLOBAL_KIND_BITS));
+        declare_definition(p, name, at, GK_TYPE | (st.u << GLOBAL_KIND_BITS));
       }
       check(p, TK_COLON);
       struct_body(p, st);

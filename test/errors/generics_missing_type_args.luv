@@ -1,0 +1,9 @@
+# CRET: 1
+# CERR: {self}:9:5:    Pair p
+# CERR: {ssss}         ^ error: 'Pair' needs type arguments.
+struct Pair{A, B}:
+    A first
+    B second
+
+def main():
+    Pair p
