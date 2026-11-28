@@ -3389,9 +3389,10 @@ static const AggInfo* struct_agg(Parser* p, TypeId st) {
 
 // Whether a type's size and alignment are known. They're not for a struct
 // until the end of its definition, or for a struct with a field whose layout
-// isn't known, as with generic struct fields. An array has a layout if its
-// element type does. Dependent types don't have layouts, not even pointers,
-// because generic definitions are never laid out or emitted.
+// isn't known, as with an instance whose type argument is unknown
+// (List{[]int}). An array has a layout if its element type does. Dependent
+// types don't have layouts, not even pointers, because generic definitions
+// are never laid out or emitted.
 static bool type_has_layout(Parser* p, TypeId t) {
   if (t.u & TY_DEPENDENT) {
     return false;
@@ -3706,11 +3707,14 @@ static u32 call_args(Parser* p, TypeId callee, u32 skip, CallEmit* call) {
 // against the struct's fields.
 // They're given in order, a designator moves to its field, and later
 // arguments continue from there. Fields that aren't given get their defaults.
-// Literals of generic structs aren't checked yet.
+// A literal of an unchecked type, such as T(...) in a generic, isn't checked.
 static void struct_args(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
   TypeId st = e->type;
-  bool has_fields = type_is_struct(p, st) && !type_is_unchecked(st);
+  // Only struct names are followed by '(' in expressions, apart from unchecked
+  // types.
+  bool has_fields = !type_is_unchecked(st);
+  ASSERT(!has_fields || type_is_struct(p, st));
   // In a constant context, the literal is built as an image in p->image.
   LiteralEmit lit = {0};
   emit_struct_literal_begin(p, &lit, st, at);
@@ -4476,7 +4480,7 @@ static void primary(Parser* p, ExpDesc* e) {
       break;
     }
     case TK_TYPEPARAM:
-      check_type_param(p);
+      e->type = check_type_param(p);
       next(p);
       e->shape = SH_TYPE;
       break;
