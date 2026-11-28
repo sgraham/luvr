@@ -181,44 +181,50 @@ typedef enum TypeKind {
 struct TypeInfo {
   TypeKind kind;
   TypeId ptr;  // *T for this T, or TY_UNKNOWN if it hasn't been created yet
+  // For TYPE_STRUCT, TYPE_INSTANCE and TYPE_ARRAY. A struct's agg.u is
+  // AGG_NONE if its layout isn't known (see type_has_layout()). An array's is
+  // added by type_agg() when it's first needed.
+  AggId agg;
+  // The initial value, or DATA_NONE if it's all zeros. Only set when EMIT. An
+  // array only has one when its elements are structs with defaults, and it's
+  // added along with its agg.
+  DataId image;
+  // The rest depends on the kind. St, Inst and Gen all start with
+  // first_field and num_fields, so code that only needs a struct's fields
+  // reads them from St, whichever of the three it is. St and Gen also share
+  // name. The members are capitalized so that a union member is easy to
+  // tell from a field where it's used.
   union {
-    struct {  // TYPE_FUNC
+    struct {
       TypeId ret;
       u32 first_param;  // in Parser.param_types
       u32 num_params;
-    };
-    TypeId pointee;  // TYPE_PTR
-    // TYPE_STRUCT, TYPE_INSTANCE, TYPE_GENERIC and TYPE_ARRAY, because of
-    // the shared .agg/.image.
+    } Func;
     struct {
-      // A struct's agg.u is AGG_NONE if its layout isn't known (see
-      // type_has_layout()). An array's is added by type_agg() when it's
-      // first needed.
-      AggId agg;
-      // The initial value, or DATA_NONE if it's all zeros. Only set when
-      // EMIT. An array only has one when its elements are structs with
-      // defaults, and it's added along with its agg.
-      DataId image;
-      union {
-        struct {  // TYPE_STRUCT, TYPE_INSTANCE and TYPE_GENERIC
-          union {
-            NameId name;     // TYPE_STRUCT and TYPE_GENERIC
-            TypeId generic;  // TYPE_INSTANCE, whose name is its generic's
-          };
-          u32 first_field;  // in Parser.fields
-          // The fields' offsets are only set if the layout is known.
-          u32 num_fields;
-          union {
-            u32 num_type_params;  // TYPE_GENERIC
-            u32 first_arg;        // TYPE_INSTANCE, in Parser.instance_args
-          };
-        };
-        struct {  // TYPE_ARRAY
-          TypeId elem;
-          u32 count;
-        };
-      };
-    };
+      TypeId pointee;
+    } Ptr;
+    struct {
+      u32 first_field;  // in Parser.fields
+      // The fields' offsets are only set if the layout is known.
+      u32 num_fields;
+      NameId name;
+    } St;
+    struct {
+      u32 first_field;
+      u32 num_fields;
+      TypeId generic;  // an instance's name is its generic's
+      u32 first_arg;   // in Parser.instance_args
+    } Inst;
+    struct {
+      u32 first_field;
+      u32 num_fields;
+      NameId name;
+      u32 num_type_params;
+    } Gen;
+    struct {
+      TypeId elem;
+      u32 count;
+    } Arr;
   };
 };
 
@@ -588,26 +594,26 @@ static bool type_is_aggregate(Parser* p, TypeId t) {
 // is only for the arguments of error_at().
 static const char* type_str(Parser* p, TypeId t) {
   if (type_is_pointer(p, t)) {
-    return ctx_err_str(p->ls.ctx, "*%s", type_str(p, type_info(p, t)->pointee));
+    return ctx_err_str(p->ls.ctx, "*%s", type_str(p, type_info(p, t)->Ptr.pointee));
   }
   if (type_is_array(p, t)) {
     const TypeInfo* info = type_info(p, t);
-    return ctx_err_str(p->ls.ctx, "[%u]%s", info->count, type_str(p, info->elem));
+    return ctx_err_str(p->ls.ctx, "[%u]%s", info->Arr.count, type_str(p, info->Arr.elem));
   }
   if (type_is_instance(p, t)) {
     // An instance doesn't have a name, so it's printed as its generic's
     // name followed by its type arguments.
     const TypeInfo* info = type_info(p, t);
-    const char* str = type_str(p, info->generic);
-    u32 num_args = type_info(p, info->generic)->num_type_params;
+    const char* str = type_str(p, info->Inst.generic);
+    u32 num_args = type_info(p, info->Inst.generic)->Gen.num_type_params;
     for (u32 i = 0; i < num_args; ++i) {
-      TypeId arg = p->instance_args.items[info->first_arg + i];
+      TypeId arg = p->instance_args.items[info->Inst.first_arg + i];
       str = ctx_err_str(p->ls.ctx, "%s%s%s", str, i == 0 ? "{" : ", ", type_str(p, arg));
     }
     return ctx_err_str(p->ls.ctx, "%s}", str);
   }
   if (type_is_struct(p, t) || type_is_generic(p, t)) {
-    const Name* n = lex_name(p->ls.ctx, type_info(p, t)->name);
+    const Name* n = lex_name(p->ls.ctx, type_info(p, t)->St.name);
     return ctx_err_str(p->ls.ctx, "%.*s", (int)n->len, (const char*)n->str);
   }
   if (type_is_function(p, t)) {
@@ -965,7 +971,7 @@ static void check_type_arg_count(Parser* p, TypeId t, u32 num_args, SrcLoc at) {
   if (!type_is_generic(p, t)) {
     error_at(p, at, "'%s' doesn't take type arguments.", type_str(p, t));
   }
-  u32 want = type_info(p, t)->num_type_params;
+  u32 want = type_info(p, t)->Gen.num_type_params;
   if (num_args != want) {
     error_at(p, at, "'%s' takes %u type argument%s, not %u.", type_str(p, t), want,
              want == 1 ? "" : "s", num_args);
@@ -1143,7 +1149,7 @@ static TypeId type_pointer_to(Parser* p, TypeId t) {
   }
   if (type_info(p, t)->ptr.u == TY_UNKNOWN) {
     TypeId pt = {p->types.num | (t.u & TY_DEPENDENT)};
-    *vec_push(p->ls.ctx, &p->types) = (TypeInfo){.kind = TYPE_PTR, .pointee = t};
+    *vec_push(p->ls.ctx, &p->types) = (TypeInfo){.kind = TYPE_PTR, .Ptr.pointee = t};
     type_info(p, t)->ptr = pt;
   }
   return type_info(p, t)->ptr;
@@ -1166,13 +1172,16 @@ static TypeId type_array_of(Parser* p, TypeId elem, u32 count, SrcLoc at) {
   HashSlot* s = hashtable_first(&p->array_types, tag);
   for (; s->tag != 0; s = hashtable_next(&p->array_types, s, tag)) {
     const TypeInfo* info = type_info(p, (TypeId){s->val});
-    if (info->elem.u == elem.u && info->count == count) {
+    if (info->Arr.elem.u == elem.u && info->Arr.count == count) {
       return (TypeId){s->val};
     }
   }
   TypeId arr = {p->types.num | (elem.u & TY_DEPENDENT)};
-  *vec_push(p->ls.ctx, &p->types) = (TypeInfo){
-      .kind = TYPE_ARRAY, .agg = {AGG_NONE}, .image = {DATA_NONE}, .elem = elem, .count = count};
+  *vec_push(p->ls.ctx, &p->types) = (TypeInfo){.kind = TYPE_ARRAY,
+                                               .agg = {AGG_NONE},
+                                               .image = {DATA_NONE},
+                                               .Arr.elem = elem,
+                                               .Arr.count = count};
   hashtable_insert(p->ls.ctx, &p->array_types, s, tag, arr.u);
   return arr;
 }
@@ -1183,14 +1192,14 @@ static TypeId type_array_of(Parser* p, TypeId elem, u32 count, SrcLoc at) {
 static void type_agg_leaves(Parser* p, TypeId t, u32 offset, AggLeaf* leaves, u32* num_leaves) {
   if (type_is_struct(p, t)) {
     const TypeInfo* info = type_info(p, t);
-    for (u32 i = 0; i < info->num_fields; ++i) {
-      const Field* f = &p->fields.items[info->first_field + i];
+    for (u32 i = 0; i < info->St.num_fields; ++i) {
+      const Field* f = &p->fields.items[info->St.first_field + i];
       type_agg_leaves(p, f->type, offset + f->offset, leaves, num_leaves);
     }
   } else if (type_is_array(p, t)) {
-    TypeId elem = type_info(p, t)->elem;
+    TypeId elem = type_info(p, t)->Arr.elem;
     u32 elem_size = type_size(p, elem);
-    for (u32 i = 0; i < type_info(p, t)->count; ++i) {
+    for (u32 i = 0; i < type_info(p, t)->Arr.count; ++i) {
       type_agg_leaves(p, elem, offset + i * elem_size, leaves, num_leaves);
     }
   } else {
@@ -1227,8 +1236,8 @@ static void emit_instance_image(Parser* p, TypeId inst, u32 size, u32 align) {
   const TypeInfo* info = type_info(p, inst);
   u32 base = image_begin(p, size);
   bool has_image = false;
-  for (u32 i = 0; i < info->num_fields; ++i) {
-    const Field* f = &p->fields.items[info->first_field + i];
+  for (u32 i = 0; i < info->St.num_fields; ++i) {
+    const Field* f = &p->fields.items[info->St.first_field + i];
     has_image |= image_add_field(p, f->type, base + f->offset);
   }
   if (has_image) {
@@ -1254,16 +1263,16 @@ static TypeId substitute_types(Parser* p, TypeId t, const TypeId* args, SrcLoc a
   const TypeInfo* info = type_info(p, t);
   switch (info->kind) {
     case TYPE_PTR:
-      return type_pointer_to(p, substitute_types(p, info->pointee, args, at));
+      return type_pointer_to(p, substitute_types(p, info->Ptr.pointee, args, at));
     case TYPE_ARRAY: {
-      TypeId elem = info->elem;
-      u32 count = info->count;
+      TypeId elem = info->Arr.elem;
+      u32 count = info->Arr.count;
       return type_array_of(p, substitute_types(p, elem, args, at), count, at);
     }
     case TYPE_INSTANCE: {
-      TypeId generic = info->generic;
-      u32 first_arg = info->first_arg;
-      u32 num_args = type_info(p, generic)->num_type_params;
+      TypeId generic = info->Inst.generic;
+      u32 first_arg = info->Inst.first_arg;
+      u32 num_args = type_info(p, generic)->Gen.num_type_params;
       TypeId new_args[MAX_TYPE_PARAMS];
       for (u32 i = 0; i < num_args; ++i) {
         new_args[i] = substitute_types(p, p->instance_args.items[first_arg + i], args, at);
@@ -1280,7 +1289,7 @@ static TypeId substitute_types(Parser* p, TypeId t, const TypeId* args, SrcLoc a
 // array.
 static TypeId type_strip_arrays(Parser* p, TypeId t) {
   while (type_is_array(p, t)) {
-    t = type_info(p, t)->elem;
+    t = type_info(p, t)->Arr.elem;
   }
   return t;
 }
@@ -1298,22 +1307,23 @@ static bool type_is_incomplete(Parser* p, TypeId t) {
 // concrete, by substituting them into its generic's fields, and lays it out.
 static void fill_instance_fields(Parser* p, TypeId inst, SrcLoc at) {
   TypeInfo* info = type_info(p, inst);
-  const TypeInfo* generic = type_info(p, info->generic);
+  const TypeInfo* generic = type_info(p, info->Inst.generic);
   // A struct has at least one field, so its generic has none until its body
   // ends.
-  if (generic->num_fields == 0) {
+  if (generic->St.num_fields == 0) {
     error_at(p, at, "Can't instantiate '%s' inside its own definition.",
-             type_str(p, info->generic));
+             type_str(p, info->Inst.generic));
   }
-  u32 generic_first = generic->first_field;
-  u32 num_fields = generic->num_fields;
+  u32 generic_first = generic->St.first_field;
+  u32 num_fields = generic->St.num_fields;
   TypeId args[MAX_TYPE_PARAMS];
-  memcpy(args, &p->instance_args.items[info->first_arg], generic->num_type_params * sizeof(TypeId));
+  memcpy(args, &p->instance_args.items[info->Inst.first_arg],
+         generic->Gen.num_type_params * sizeof(TypeId));
   // The fields are reserved first, because substituting can make other
   // instances, which add their own fields.
   u32 first = p->fields.num;
-  info->first_field = first;
-  info->num_fields = num_fields;
+  info->St.first_field = first;
+  info->St.num_fields = num_fields;
   for (u32 i = 0; i < num_fields; ++i) {
     *vec_push(p->ls.ctx, &p->fields) = (Field){{0}, {0}, 0};
   }
@@ -1323,7 +1333,7 @@ static void fill_instance_fields(Parser* p, TypeId inst, SrcLoc at) {
   *vec_push(p->ls.ctx, &p->incomplete) = inst;
   if (p->incomplete.num > MAX_INSTANCE_DEPTH) {
     error_at(p, at, "Instantiating '%s' nests too deeply.",
-             type_str(p, type_info(p, inst)->generic));
+             type_str(p, type_info(p, inst)->Inst.generic));
   }
   for (u32 i = 0; i < num_fields; ++i) {
     Field generic_field = p->fields.items[generic_first + i];
@@ -1350,7 +1360,7 @@ static void fill_instance_fields(Parser* p, TypeId inst, SrcLoc at) {
 // type parameters. It's made the first time it's named, at `at`. An instance
 // with a dependent argument is dependent, and has no fields.
 static TypeId type_instance(Parser* p, TypeId generic, const TypeId* args, SrcLoc at) {
-  u32 num_args = type_info(p, generic)->num_type_params;
+  u32 num_args = type_info(p, generic)->Gen.num_type_params;
   u64 key = generic.u;
   bool dependent = false;
   for (u32 i = 0; i < num_args; ++i) {
@@ -1361,8 +1371,8 @@ static TypeId type_instance(Parser* p, TypeId generic, const TypeId* args, SrcLo
   HashSlot* s = hashtable_first(&p->instances, tag);
   for (; s->tag != 0; s = hashtable_next(&p->instances, s, tag)) {
     const TypeInfo* info = type_info(p, (TypeId){s->val});
-    if (info->generic.u == generic.u &&
-        memcmp(&p->instance_args.items[info->first_arg], args, num_args * sizeof(TypeId)) == 0) {
+    if (info->Inst.generic.u == generic.u && memcmp(&p->instance_args.items[info->Inst.first_arg],
+                                                    args, num_args * sizeof(TypeId)) == 0) {
       return (TypeId){s->val};
     }
   }
@@ -1370,8 +1380,8 @@ static TypeId type_instance(Parser* p, TypeId generic, const TypeId* args, SrcLo
   *vec_push(p->ls.ctx, &p->types) = (TypeInfo){.kind = TYPE_INSTANCE,
                                                .agg = {AGG_NONE},
                                                .image = {DATA_NONE},
-                                               .generic = generic,
-                                               .first_arg = p->instance_args.num};
+                                               .Inst.generic = generic,
+                                               .Inst.first_arg = p->instance_args.num};
   for (u32 i = 0; i < num_args; ++i) {
     *vec_push(p->ls.ctx, &p->instance_args) = args[i];
   }
@@ -2659,7 +2669,7 @@ static void deref(Parser* p, ExpDesc* e, SrcLoc at) {
   if (e->kind == EK_CONST) {
     error_at(p, at, "Can't dereference a null constant.");
   }
-  TypeId pointee = type_info(p, e->type)->pointee;
+  TypeId pointee = type_info(p, e->type)->Ptr.pointee;
   emit_deref(p, e, pointee, at);
   e->type = pointee;
 }
@@ -3209,7 +3219,7 @@ static void emit_array_literal_begin(Parser* p, LiteralEmit* lit, TypeId t, SrcL
     lit->temp =
         il_slot_addr(&p->il, il_slot_add_agg(&p->il, type_agg(p, t), (NameId){IL_SLOT_UNNAMED}));
   }
-  lit->elem_size = type_size(p, type_info(p, t)->elem);
+  lit->elem_size = type_size(p, type_info(p, t)->Arr.elem);
 #endif
 }
 
@@ -3300,7 +3310,7 @@ static void list_literal(Parser* p, ExpDesc* e) {
   e->type = ty_unknown;
   next(p);
   bool is_array = type_is_array(p, expected);
-  TypeId elem_type = is_array ? type_info(p, expected)->elem : ty_unknown;
+  TypeId elem_type = is_array ? type_info(p, expected)->Arr.elem : ty_unknown;
   if (p->const_context && !is_array) {
     error_at(p, at, "A list can't be a constant yet.");
   }
@@ -3333,7 +3343,7 @@ static void list_literal(Parser* p, ExpDesc* e) {
   }
   check_match(p, TK_RSQUARE, TK_LSQUARE, at);
   if (is_array) {
-    u32 want = type_info(p, expected)->count;
+    u32 want = type_info(p, expected)->Arr.count;
     if (count != want) {
       error_at(p, at, "Expected %u element%s, not %u.", want, want == 1 ? "" : "s", count);
     }
@@ -3423,7 +3433,7 @@ static bool type_has_layout(Parser* p, TypeId t) {
     return type_info(p, t)->agg.u != AGG_NONE;
   }
   if (type_is_array(p, t)) {
-    return type_has_layout(p, type_info(p, t)->elem);
+    return type_has_layout(p, type_info(p, t)->Arr.elem);
   }
   if (type_is_integer(t)) {
     return !type_is_untyped(t);
@@ -3443,7 +3453,7 @@ static u32 type_size(Parser* p, TypeId t) {
     return struct_agg(p, t)->size;
   }
   if (type_is_array(p, t)) {
-    return type_info(p, t)->count * type_size(p, type_info(p, t)->elem);
+    return type_info(p, t)->Arr.count * type_size(p, type_info(p, t)->Arr.elem);
   }
   switch ((FixedType)t.u) {
     case TY_BOOL:
@@ -3465,7 +3475,7 @@ static u32 type_align(Parser* p, TypeId t) {
     return 1u << struct_agg(p, t)->align_log2;
   }
   if (type_is_array(p, t)) {
-    return type_align(p, type_info(p, t)->elem);
+    return type_align(p, type_info(p, t)->Arr.elem);
   }
   return type_size(p, t);
 }
@@ -3546,7 +3556,7 @@ static void for_iter_find(Parser* p, TypeId iterable, u32 num_targets, ForIter* 
   const Method* next;
   if (make) {
     it->make = make;
-    iter = type_info(p, make->type)->ret;
+    iter = type_info(p, make->type)->Func.ret;
     next = struct_method_find(p, iter, ctx->name___next__);
     if (!next) {
       error_at(p, at, "%s.__iter__ returns %s, which isn't an iterator.", type_str(p, iterable),
@@ -3559,20 +3569,21 @@ static void for_iter_find(Parser* p, TypeId iterable, u32 num_targets, ForIter* 
     }
   }
   const TypeInfo* next_info = type_info(p, next->type);
-  if (next_info->num_params - 1 != num_targets) {
+  if (next_info->Func.num_params - 1 != num_targets) {
     error_at(p, at, "The loop has %u variable%s, but %s.__next__ gives %u.", num_targets,
-             num_targets == 1 ? "" : "s", type_str(p, iter), next_info->num_params - 1);
+             num_targets == 1 ? "" : "s", type_str(p, iter), next_info->Func.num_params - 1);
   }
   it->next = next;
   for (u32 i = 0; i < num_targets; ++i) {
-    it->types[i] = type_info(p, p->param_types.items[next_info->first_param + 1 + i])->pointee;
+    it->types[i] =
+        type_info(p, p->param_types.items[next_info->Func.first_param + 1 + i])->Ptr.pointee;
   }
 }
 
 static const Field* struct_field(Parser* p, TypeId st, NameId name) {
   const TypeInfo* info = type_info(p, st);
-  for (u32 i = 0; i < info->num_fields; ++i) {
-    const Field* f = &p->fields.items[info->first_field + i];
+  for (u32 i = 0; i < info->St.num_fields; ++i) {
+    const Field* f = &p->fields.items[info->St.first_field + i];
     if (f->name.u == name.u) {
       return f;
     }
@@ -3681,8 +3692,8 @@ static void emit_call_end(Parser* p, const CallEmit* call, ExpDesc* e, u32 num_a
 static u32 call_args(Parser* p, TypeId callee, u32 skip, CallEmit* call) {
   SrcLoc at = p->ls.pos.t.loc;
   bool is_function = type_is_function(p, callee);
-  u32 num_params = is_function ? type_info(p, callee)->num_params - skip : 0;
-  u32 first_param = is_function ? type_info(p, callee)->first_param + skip : 0;
+  u32 num_params = is_function ? type_info(p, callee)->Func.num_params - skip : 0;
+  u32 first_param = is_function ? type_info(p, callee)->Func.first_param + skip : 0;
   u32 num_args = 0;
   SrcLoc extra_at = {0};  // the first argument past num_params
   next(p);                // '('
@@ -3740,8 +3751,8 @@ static void struct_args(Parser* p, ExpDesc* e) {
   // In a constant context, the literal is built as an image in p->image.
   LiteralEmit lit = {0};
   emit_struct_literal_begin(p, &lit, st, at);
-  u32 num_fields = has_fields ? type_info(p, st)->num_fields : 0;
-  u32 first_field = has_fields ? type_info(p, st)->first_field : 0;
+  u32 num_fields = has_fields ? type_info(p, st)->St.num_fields : 0;
+  u32 first_field = has_fields ? type_info(p, st)->St.first_field : 0;
   u32 field = 0;  // the field that the next positional argument gives
   // Which fields have been given. Nested literals are recursive calls, so
   // each has its own.
@@ -3882,8 +3893,8 @@ static void emit_cast(Parser* p, ExpDesc* e, TypeId t, bool is_bitcast, SrcLoc a
 // last one's value is the address.
 static Ref emit_through_pointers(Parser* p, const ExpDesc* e, SrcLoc at) {
   Ref ptr = emit_to_ref(p, e, e->type, at);
-  for (TypeId t = type_info(p, e->type)->pointee; type_is_pointer(p, t);
-       t = type_info(p, t)->pointee) {
+  for (TypeId t = type_info(p, e->type)->Ptr.pointee; type_is_pointer(p, t);
+       t = type_info(p, t)->Ptr.pointee) {
     ptr = il_emit(&p->il, OP_LOAD, IT_I64, ptr, 0);
   }
   return ptr;
@@ -4028,11 +4039,11 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
     }
     check_const_conversion(p, ty_i64, &first, first_at);
     const TypeInfo* info = type_info(p, e->type);
-    if (is_array && first.kind == EK_CONST && (first.cv.i < 0 || first.cv.i >= info->count)) {
+    if (is_array && first.kind == EK_CONST && (first.cv.i < 0 || first.cv.i >= info->Arr.count)) {
       error_at(p, first_at, "Index %s is out of range for %s.", int_str(p, first.cv.i),
                type_str(p, e->type));
     }
-    result = is_pointer ? info->pointee : info->elem;
+    result = is_pointer ? info->Ptr.pointee : info->Arr.elem;
   }
   if (is_slice) {
     e->shape = SH_VALUE;
@@ -4091,7 +4102,7 @@ static void method_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc name
   }
   // When self is a pointer, the method could modify the receiver through it.
   // Call results and struct literals are already in temporaries of their own.
-  TypeId self_type = p->param_types.items[type_info(p, method->type)->first_param];
+  TypeId self_type = p->param_types.items[type_info(p, method->type)->Func.first_param];
   if (type_is_pointer(p, self_type) && !type_is_pointer(p, e->type)) {
     if (exp_is_const(e)) {
       error_at(p, name_at, "Can't call a method on a constant.");
@@ -4100,7 +4111,7 @@ static void method_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc name
       error_at(p, name_at, "Can't call a method on a non-lvalue.");
     }
   }
-  TypeId ret = type_info(p, method->type)->ret;
+  TypeId ret = type_info(p, method->type)->Func.ret;
   CallEmit call;
   emit_call_begin(p, &call, ret);
   emit_self_arg(p, &call, e, method, self_type, name_at);
@@ -4129,7 +4140,7 @@ static void static_call(Parser* p, ExpDesc* e) {
   if (T(p) != TK_LPAREN) {
     error_expected(p, "'('");
   }
-  TypeId ret = type_info(p, method->type)->ret;
+  TypeId ret = type_info(p, method->type)->Func.ret;
   CallEmit call;
   emit_call_begin(p, &call, ret);
   emit_method_use(p, e, method, name_at);
@@ -4158,7 +4169,7 @@ static void postfix(Parser* p, ExpDesc* e) {
         // because there are no methods on pointers.
         TypeId base = e->shape == SH_TYPE ? ty_unknown : e->type;
         while (type_is_pointer(p, base)) {
-          base = type_info(p, base)->pointee;
+          base = type_info(p, base)->Ptr.pointee;
         }
         next(p);
         if (T(p) == TK_TYPENAME) {
@@ -4214,7 +4225,7 @@ static void postfix(Parser* p, ExpDesc* e) {
           error_at(p, at, "This call isn't supported yet.");
         }
         TypeId callee = e->type;
-        TypeId ret = type_is_function(p, callee) ? type_info(p, callee)->ret : ty_unknown;
+        TypeId ret = type_is_function(p, callee) ? type_info(p, callee)->Func.ret : ty_unknown;
         CallEmit call;
         emit_call_begin(p, &call, ret);
         emit_capture_block_arg(&call, e);
@@ -4277,7 +4288,7 @@ static void len_call(Parser* p, ExpDesc* e) {
   e->type = ty_i64;
   if (type_is_array(p, t)) {
     e->kind = EK_CONST;
-    e->cv.i = type_info(p, t)->count;
+    e->cv.i = type_info(p, t)->Arr.count;
   } else {
     emit_unsupported(e);
   }
@@ -4300,7 +4311,7 @@ static void range_arg(Parser* p, ExpDesc* arg, u32 num) {
 static void range_call(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
   const GlobalFunc* gf = &p->global_funcs.items[p->range_func];
-  TypeId ret = type_info(p, gf->type)->ret;
+  TypeId ret = type_info(p, gf->type)->Func.ret;
   CallEmit call;
   emit_call_begin(p, &call, ret);
   next(p);  // '('
@@ -5021,7 +5032,7 @@ static void emit_method_sym(Parser* p, Method* method) {
 #if EMIT
   Ctx* ctx = p->ls.ctx;
   const Module* module = p->mod == ctx->modules.items[MODULE_ROOT] ? NULL : p->mod;
-  NameId receiver = type_info(p, method->receiver)->name;
+  NameId receiver = type_info(p, method->receiver)->St.name;
   method->sym = p->in_foreign ? (SymId){FUNC_NO_SYM}
                               : ctx_method_sym_add(ctx, receiver, method->name, module);
 #endif
@@ -5045,13 +5056,13 @@ static void check_for_special_methods(Parser* p,
       (is_next && method_find(p, receiver, ctx->name___iter__))) {
     error_at(p, at, "%s can't have both __iter__ and __next__.", type_str(p, receiver));
   }
-  if (is_iter && (!has_self || info->num_params != 1)) {
+  if (is_iter && (!has_self || info->Func.num_params != 1)) {
     error_at(p, at, "__iter__ must take only self.");
   }
   if (is_next) {
-    bool valid = has_self && info->ret.u == TY_BOOL;
-    for (u32 i = 1; i < info->num_params; ++i) {
-      valid &= type_is_pointer(p, p->param_types.items[info->first_param + i]);
+    bool valid = has_self && info->Func.ret.u == TY_BOOL;
+    for (u32 i = 1; i < info->Func.num_params; ++i) {
+      valid &= type_is_pointer(p, p->param_types.items[info->Func.first_param + i]);
     }
     if (!valid) {
       error_at(p, at, "__next__ must take self and pointers, and return bool.");
@@ -5255,7 +5266,7 @@ static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at
   // added to it as they're parsed.
   TypeId ft = {p->types.num};
   *vec_push(p->ls.ctx, &p->types) =
-      (TypeInfo){.kind = TYPE_FUNC, .ret = ret, .first_param = p->param_types.num};
+      (TypeInfo){.kind = TYPE_FUNC, .Func.ret = ret, .Func.first_param = p->param_types.num};
   if (!is_method) {
     if (p->func_depth == 0) {
       u32 idx = p->global_funcs.num;
@@ -5305,7 +5316,7 @@ static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at
       }
       declare_local(p, name, at, LK_PARAM)->type = t;
       *vec_push(p->ls.ctx, &p->param_types) = t;
-      ++type_info(p, ft)->num_params;
+      ++type_info(p, ft)->Func.num_params;
       first = false;
       if (!optional(p, TK_COMMA)) {
         break;
@@ -5395,7 +5406,7 @@ static Ref emit_func_begin(Parser* p, NameId name, bool is_method, SrcLoc name_a
   }
   // The parameters are the function's first locals, and its captures follow
   // them.
-  u32 num_params = type_info(p, ft)->num_params;
+  u32 num_params = type_info(p, ft)->Func.num_params;
   for (u32 i = 0; i < num_params; ++i) {
     Local* l = &p->locals[p->func_base + i];
     u32 index = first_index + i;
@@ -5475,11 +5486,11 @@ static void emit_iterate(Parser* p,
 #if EMIT
   if (it->make) {
     const TypeInfo* make_info = type_info(p, it->make->type);
-    TypeId self_type = p->param_types.items[make_info->first_param];
+    TypeId self_type = p->param_types.items[make_info->Func.first_param];
     CallEmit make;
-    emit_call_begin(p, &make, make_info->ret);
+    emit_call_begin(p, &make, make_info->Func.ret);
     emit_self_arg(p, &make, iterable, it->make, self_type, at);
-    iterable->type = make_info->ret;
+    iterable->type = make_info->Func.ret;
     emit_call_end(p, &make, iterable, 1, at);
   }
   Ref iter = emit_agg_addr(p, iterable, at);
@@ -5731,12 +5742,12 @@ static bool image_add_field(Parser* p, TypeId t, u32 offset) {
   if (type_is_array(p, t)) {
     const TypeInfo* info = type_info(p, t);
     u32 first_reloc = p->image_relocs.num;
-    if (info->count == 0 || !image_add_field(p, info->elem, offset)) {
+    if (info->Arr.count == 0 || !image_add_field(p, info->Arr.elem, offset)) {
       return false;
     }
     u32 end_reloc = p->image_relocs.num;
-    u32 elem_size = type_size(p, info->elem);
-    for (u32 i = 1; i < info->count; ++i) {
+    u32 elem_size = type_size(p, info->Arr.elem);
+    for (u32 i = 1; i < info->Arr.count; ++i) {
       memcpy(&p->image.items[offset + i * elem_size], &p->image.items[offset], elem_size);
       for (u32 j = first_reloc; j < end_reloc; ++j) {
         IlReloc reloc = p->image_relocs.items[j];
@@ -5870,8 +5881,9 @@ static void struct_body(Parser* p, TypeId st) {
     // Containing it through another struct's field, or through a type
     // argument, is found when that instance's fields are filled in.
     TypeId inner = type_strip_arrays(p, t);
-    if (inner.u == st.u || (type_is_instance(p, inner) && type_info(p, inner)->generic.u == st.u)) {
-      const Name* n = name_of(p, type_info(p, st)->name);
+    if (inner.u == st.u ||
+        (type_is_instance(p, inner) && type_info(p, inner)->Inst.generic.u == st.u)) {
+      const Name* n = name_of(p, type_info(p, st)->St.name);
       error_at(p, type_at, "'%.*s' can't contain itself.", (int)n->len, (const char*)n->str);
     }
     NameId name = p->ls.pos.t.v.name;
@@ -5917,8 +5929,8 @@ static void struct_body(Parser* p, TypeId st) {
   check(p, TK_DEDENT);
   --p->incomplete.num;
   TypeInfo* info = type_info(p, st);
-  info->first_field = p->fields.num;
-  info->num_fields = p->body_fields.num;
+  info->St.first_field = p->fields.num;
+  info->St.num_fields = p->body_fields.num;
   for (u32 i = 0; i < p->body_fields.num; ++i) {
     *vec_push(p->ls.ctx, &p->fields) = p->body_fields.items[i];
   }
@@ -6049,11 +6061,12 @@ static void toplevel_stat(Parser* p) {
       }
       // The layout isn't known until the body ends, so the struct can only
       // refer to itself through pointers.
-      TypeInfo info = {.kind = num_type_params ? TYPE_GENERIC : TYPE_STRUCT,
-                       .name = name,
-                       .agg = {AGG_NONE},
-                       .image = {DATA_NONE},
-                       .num_type_params = num_type_params};
+      TypeInfo info = {
+          .kind = TYPE_STRUCT, .agg = {AGG_NONE}, .image = {DATA_NONE}, .St = {.name = name}};
+      if (num_type_params) {
+        info.kind = TYPE_GENERIC;
+        info.Gen.num_type_params = num_type_params;
+      }
       TypeId st;
       if (is_str) {
         st = ty_str;
