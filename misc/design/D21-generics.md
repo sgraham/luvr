@@ -3,11 +3,11 @@
 Scope: template-style generics only. Structs take type parameters, and
 methods use their receiver's (see the 2026-11-13 revision). No constraints, no value parameters (`Array{int, 4}`), no
 specialization. Each distinct instantiation is monomorphized once, on first
-use. A method body is parsed once at the definition without emitting
-anything, so syntax errors are reported at the definition. Each
-instantiation then rewinds the lexer to the body and re-parses it with the
-type parameters bound, using the same rewind as [D10](D10-comprehensions.md). Struct bodies are
-never re-parsed (see "Implementation" below).
+use. A method body is skipped at the definition, so errors in it are only
+reported when it's instantiated. Each instantiation rewinds the lexer to
+the method and re-parses it with the type parameters bound, using the same
+rewind as [D10](D10-comprehensions.md). Struct bodies are never re-parsed
+(see "Implementation" below).
 
 ## Implementation (proposed 2026-11-28)
 
@@ -109,13 +109,15 @@ parser.c now) also has to pass for dependent types. The top bit of
 
 `TY_UNKNOWN` itself is a placeholder for what isn't typed yet (`[]T`,
 `{K}V`, `typeof`, list and dict iteration), and is removed once the whole
-language is typed. Dependent types are the only lenient types that remain,
-so `type_is_unchecked()` becomes the dependent test alone.
+language is typed.
 
-Some checks don't need to be lenient. Field lookup on a dependent instance
-can use the generic's fields, so `self.frist` is reported at the
-definition rather than per instance. That's an improvement to make later,
-not a requirement.
+Superseded (2026-11-28): method bodies are skipped at the definition (see
+"Methods of generic structs"), so no expression has a dependent type, and
+dependent types only occur in signatures and generic struct fields. They
+don't need to be lenient, and `type_is_unchecked()` goes back to comparing
+with `TY_UNKNOWN` (step 4g). It's removed with `TY_UNKNOWN`. Dependent
+types, `TY_DEPENDENT` and dependent instances are still needed for the
+signatures and fields.
 
 **Methods of generic structs.** A method on `on Pair{A, B}` is recorded
 under the generic struct, with its signature as dependent types (`A`, and
@@ -140,8 +142,24 @@ under the generic struct, with its signature as dependent types (`A`, and
   and `luv il` report the same errors. Parsing the body there would emit
   code for types without layouts in the emitting build. Errors in the
   signature, such as an undefined type parameter, are still reported at
-  the definition. Errors in a body are only found when it's instantiated,
-  and a method that's never used isn't checked, as in C++ templates.
+  the definition. Errors in a body, including syntax errors and undefined
+  names, are only found when it's instantiated, and a method that's never
+  used isn't checked, as in C++ templates.
+- Because the body isn't parsed at the definition, its re-parse sees every
+  global of the defining module that's defined by the end of the top-level
+  item that first uses it, including ones defined after the method. So
+  whether a body that uses a later global is accepted depends on where the
+  method is first used. Globals of an imported module are all defined by
+  the time anything uses them. Functions, structs, methods and typed
+  globals defined later are a subset of what [D11](D11-forward-refs.md)'s
+  skim would find for the whole module, so a body that uses them and is
+  accepted now stays accepted if the skim is added, which is accepted for
+  now (2026-11-28). Untyped globals and constants (`x = 1`, `MAX = 3`)
+  aren't found by the skim, so global variables and constants defined
+  after the method are hidden while instantiating it (step 4i). It sees
+  them as the in-order parse would have: a use is "Undefined reference",
+  `x = 5` declares a local, and `global x` is "Undefined global". Typed
+  globals are hidden too, which is stricter than the skim but simpler.
 - An error in an instantiated body is at the right line, in the defining
   module, but the same body is parsed once per instance, so the error
   doesn't say which instance or which use of it caused it. Most errors
@@ -149,8 +167,11 @@ under the generic struct, with its signature as dependent types (`A`, and
   makes the instance clear, so nothing is added at first. If it's
   confusing in practice, errors can add the bindings while instantiating
   (`(A = int, B = str)`), or the use that caused the instantiation.
-- Symbols print with their arguments, e.g. `@main.Pair{int,str}.swap`,
-  without spaces so that interp.py can read them as one token.
+- Symbols print with their arguments, e.g. `@mod.Pair{int,str}.swap`,
+  without spaces so that interp.py can read them as one token, and with
+  struct names in the arguments qualified by their module (step 5a). This
+  is only meant to work for interp.py. Real mangling, for symbols that a
+  native backend and `foreign` code see, is for a later note.
 
 **Generics from other modules.** With substitution for types and the
 module switch for method bodies, nothing extra is needed while there's one
@@ -268,13 +289,118 @@ the order inside it.
 
 After that, roughly in order:
 
-4. Methods of generic structs in the checking build: method records with
-   dependent signatures, substitution at call sites, the queue, and type
-   checking each instantiated body.
-5. Emitting instantiated methods: instance symbols, and interp.py reading
-   the new symbol names.
-6. Methods from another module, which tests the module switch in the
-   queue.
+4. Methods of generic structs in the checking build. Each letter is one
+   review.
+   - a. Skipping bodies. Methods with type parameters, on generic receivers
+     and on the builtin receivers `[]T` and `{K}V`, have their bodies
+     skipped in both builds by `skip_suite()`, which scans tokens to the
+     `DEDENT` that closes the body, or to the `NEWLINE` of a one-line suite.
+     Nothing is recorded yet. `generics_param_lenient.luv` and
+     `generics_param_lenient_ptr.luv` no longer check anything and are
+     removed. `errors/generics_dependent_type_str.luv`'s error is in a
+     body, so it moves to e, with a concrete type in the message.
+   - b. Recording. `receiver()` returns the generic struct instead of
+     `ty_unknown`, and `self` is a pointer to the dependent instance made
+     from the receiver's list (`*Pair{A, B}`). `declare_method()` records
+     the method under the generic, with its dependent signature and a
+     `LexPos` mark at its `on`. The signature checks (duplicate methods, a
+     field with the same name, `__iter__`/`__next__` signatures) are the
+     same as for other structs. Generic methods get `FUNC_NO_SYM`, so a
+     call to one in the emitting build reports the existing "This method
+     call isn't supported yet." The `SH_PARAM` case for an untyped `self`
+     in postfix's field access is removed. Builtin receivers keep returning
+     `ty_unknown` until `List{T}`. Tests: a duplicate method on a generic,
+     and a method with the same name as one of its fields.
+   - c. One lookup, as a refactor with identical output: `method_lookup()`
+     returns the `Method` to call, and postfix `.`, `static_call()` and
+     `for`'s `__iter__`/`__next__` lookup all use it.
+   - d. Finding methods of instances. For an instance, `method_lookup()`
+     finds the method under `Inst.generic`. This removes postfix's "method
+     calls on instances aren't checked" condition and `static_call()`'s
+     `!type_is_instance` exclusion. Unknown methods, calling a static
+     method on a value (or the reverse), and the number of arguments are
+     now checked. The parameter and result types are still the generic's
+     dependent ones, so they pass as unchecked types do. Tests: an unknown
+     method on an instance, a static method called on a value, and too
+     many arguments.
+   - e. Substitution. `substitute_types()` gets a `TYPE_FUNC` case, which
+     creates a new function type, and `method_lookup()` substitutes the
+     instance's arguments into the signature at every call. The call sites
+     are given a copy of the `Method` with the instance as its receiver and
+     the concrete type, so `method_call()` and `static_call()` don't
+     change. Tests: an argument of the wrong type, a result assigned to the
+     wrong type, and `for` over a generic iterator.
+   - f. A table keyed by (method index, instance), which holds e's
+     substituted type so it's made once per instance instead of once per
+     call. Identical output. It's where g's queue entries and step 5's
+     symbols are kept.
+   - g. Dependent types are no longer lenient. After a, no expression can
+     have a dependent type, because they only occur in signatures and in
+     generic struct fields. `type_is_unchecked()` goes back to comparing
+     with `TY_UNKNOWN`, with a debug `ASSERT` that it's never given a
+     dependent type. Benchmark it, since it's on the hot path.
+   - h. The queue, within one module. A miss in f also queues the entry,
+     unless the method is foreign. `parse_module()` drains the queue after
+     each `toplevel_stat()`. Each entry rewinds to the method's mark, sets
+     `p->inst_args` to the instance's arguments, and parses the `on`
+     statement again. While instantiating, `type_param()` binds each letter
+     to its argument instead of to its `TYPE_PARAM`, so `receiver()`
+     returns the instance, `self` is `*Pair{int, str}`, and the body is
+     concrete code. `funcsig()` doesn't declare the method again. Calls in
+     the body add entries, and a recursive call finds its own. Tests: an
+     error in a body (one instance that's fine and one that isn't), a
+     method that calls another method on `self`, a recursive method, and a
+     nested function in a generic method. Until step 6, the body of an
+     imported generic's method is parsed against the wrong module's
+     globals.
+   - i. Hiding later globals. `Parser.global_vars` and
+     `Parser.global_consts` are shared by every module and only appended
+     to, so their indices are in definition order. The method records
+     `global_vars.num` and `global_consts.num` at its definition. While
+     instantiating, a `GK_VAR` or `GK_CONST` at or past those marks is
+     treated as `GK_NONE`, in `global_info()` and in the `global`
+     statement's lookup. A module's imports and the prelude are parsed
+     before its first top-level item, so their indices are always below
+     the marks. Outside instantiation the cost is one predictable branch
+     per global lookup, which is benchmarked with the piece. Tests: a use
+     of a later constant is an error, a later untyped global is an error,
+     and `x = 5` with a later global `x` assigns a local.
+5. Emitting instantiated methods.
+   - a. Symbols. An entry gets its `SymId` when it's added to f's table,
+     because the call is emitted before the body. `Sym.receiver` is a
+     `NameId`, so the instance is interned as a name for the dump and `Sym`
+     doesn't change. The name comes from its own function rather than
+     `type_str()`, which keeps its spaces for errors. It has no spaces, and
+     the struct names in its arguments are qualified by their module (other
+     than the root's), because two modules can each define a `Box`:
+     `@Pair{int,mod.Box}.swap`, where the symbol's module prefix is the
+     generic's module. interp.py splits operands on `,`, so it splits only
+     outside braces. This is only meant to work for interp.py. Real
+     mangling is part of a later note on `foreign`, once there's a native
+     backend.
+   - b. `emit_func_begin()` takes the symbol and type from the entry being
+     instantiated instead of `method_find()`, and "Methods of generic and
+     builtin types aren't supported yet." is only for builtin receivers.
+     Instantiated functions are printed in the order the queue is drained,
+     after the top-level item that first used them. These are the first
+     calls to functions that come later in the IL. interp.py reads every
+     function before running, and QBE, LLVM and object files allow it. A
+     backend that writes machine code directly needs fixups for forward
+     calls, as D11's mutual recursion would too. Tests (luv il):
+     `Pair{A, B}` methods used with two instances, a static `new`
+     returning an instance by value (`RESULTAGG`), a method calling another
+     method and a recursive one, and `generics_self_field_assign.luv`.
+6. Methods from another module. Each queue entry records the defining
+   module, and draining it saves `p->mod`, `ls.src` and `ls.pos` as
+   `parse_import()` does, and switches to that module before rewinding.
+   That's a few dozen bytes copied per (method, instance), and no tables
+   are rebuilt, because globals are found through `p->mod->globals` and
+   there are no locals at top level. Tests: a body that calls a private
+   helper of its module and uses a global whose name the importer also
+   defines, an instance whose argument is the importer's struct
+   (`mod.Box{Thing}`), an error in an instantiated body reported in the
+   defining module's file, and an instance used by two modules that is
+   emitted once.
 7. `_alloc` in the prelude, and `malloc` in interp.py.
 8. `List{T}` in the prelude (`{data, len, cap}`), with `new`, `append` and
    growth as luv code, then `[]T` as `*List{T}` in `type()`, which is only

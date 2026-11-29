@@ -136,3 +136,16 @@ in many units, then thrown away at link time.
   `unit` line before each.
 - Whether exported data symbols should be qualified the same way as
   functions.
+- The root module's symbols are unqualified, so a module's symbol names
+  depend on whether it's the root. In one program that's harmless: the
+  root is in `Ctx.module_ids` under its file's stem, so a module that
+  imports the root is an import cycle (`test/errors/import_self.luv`), and
+  the root can't also be loaded under a qualified name. A capitalized
+  module can't be imported either (path components must be lowercase), so
+  a root method `@Pair.f` can't collide with a module's `@Pair.f`. With
+  separate units (B), or a module that's the root in one program and
+  imported in another, the same function gets two names. Qualifying the
+  root too, with only `main` and the runtime special, would avoid that.
+  Generic instances have the same issue in their arguments
+  ([D21](D21-generics.md) step 5a): `Pair{int,Box}` for the root's `Box`
+  and `Pair{int,mod.Box}` for another module's.
