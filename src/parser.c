@@ -1288,6 +1288,28 @@ static TypeId substitute_types(Parser* p, TypeId t, const TypeId* args, SrcLoc a
   }
 }
 
+// Returns a new function type that's ft with each type parameter replaced by
+// the type argument at its position in args. Function types aren't marked
+// dependent, so substitute_types() would return ft itself.
+static TypeId substitute_func_type(Parser* p, TypeId ft, const TypeId* args, SrcLoc at) {
+  // Substituting can create types, which can reallocate the TypeInfo VEC.
+  const TypeInfo* info = type_info(p, ft);
+  u32 first_param = info->Func.first_param;
+  u32 num_params = info->Func.num_params;
+  TypeId ret = substitute_types(p, info->Func.ret, args, at);
+  TypeId sub = {p->types.num};
+  *vec_push(p->ls.ctx, &p->types) =
+      (TypeInfo){.kind = TYPE_FUNC,
+                 .Func = {.ret = ret, .first_param = p->param_types.num, .num_params = num_params}};
+  // substitute_types() doesn't add parameter types, so the new parameters are
+  // contiguous.
+  for (u32 i = 0; i < num_params; ++i) {
+    TypeId t = substitute_types(p, p->param_types.items[first_param + i], args, at);
+    *vec_push(p->ls.ctx, &p->param_types) = t;
+  }
+  return sub;
+}
+
 // The element type of t, through any number of arrays, or t if it isn't an
 // array.
 static TypeId type_strip_arrays(Parser* p, TypeId t) {
@@ -3530,18 +3552,35 @@ static const Method* method_find(Parser* p, TypeId receiver, NameId name) {
 // Finds t's method named name for a call, and returns it in *method. Returns
 // false if t isn't a struct or doesn't have the method. Methods of instances
 // don't have records of their own, so the method is returned by value instead
-// of as a pointer to a record.
-static bool method_lookup(Parser* p, TypeId t, NameId name, Method* method) {
+// of as a pointer to a record. at is the call, for errors in instances that
+// substituting creates.
+static bool method_lookup(Parser* p, TypeId t, NameId name, SrcLoc at, Method* method) {
   if (!type_is_struct(p, t)) {
     return false;
   }
-  // An instance's methods are recorded under its generic struct.
-  TypeId receiver = type_is_instance(p, t) ? type_info(p, t)->Inst.generic : t;
-  const Method* found = method_find(p, receiver, name);
+  if (!type_is_instance(p, t)) {
+    const Method* found = method_find(p, t, name);
+    if (!found) {
+      return false;
+    }
+    *method = *found;
+    return true;
+  }
+  // An instance's methods are recorded under its generic struct, with the
+  // generic's type parameters in their signatures.
+  const TypeInfo* info = type_info(p, t);
+  TypeId generic = info->Inst.generic;
+  const Method* found = method_find(p, generic, name);
   if (!found) {
     return false;
   }
   *method = *found;
+  // Substituting can create instances, which can reallocate instance_args.
+  TypeId args[MAX_TYPE_PARAMS];
+  memcpy(args, &p->instance_args.items[info->Inst.first_arg],
+         type_info(p, generic)->Gen.num_type_params * sizeof(TypeId));
+  method->receiver = t;
+  method->type = substitute_func_type(p, method->type, args, at);
   return true;
 }
 
@@ -3571,16 +3610,16 @@ static void for_iter_find(Parser* p, TypeId iterable, u32 num_targets, ForIter* 
   // matter. Containers are more common than iterators, so __iter__ is first.
   Ctx* ctx = p->ls.ctx;
   TypeId iter = iterable;
-  it->has_make = method_lookup(p, iterable, ctx->name___iter__, &it->make);
+  it->has_make = method_lookup(p, iterable, ctx->name___iter__, at, &it->make);
   if (it->has_make) {
     iter = type_info(p, it->make.type)->Func.ret;
-    it->has_next = method_lookup(p, iter, ctx->name___next__, &it->next);
+    it->has_next = method_lookup(p, iter, ctx->name___next__, at, &it->next);
     if (!it->has_next) {
       error_at(p, at, "%s.__iter__ returns %s, which isn't an iterator.", type_str(p, iterable),
                type_str(p, iter));
     }
   } else {
-    it->has_next = method_lookup(p, iterable, ctx->name___next__, &it->next);
+    it->has_next = method_lookup(p, iterable, ctx->name___next__, at, &it->next);
     if (!it->has_next) {
       error_at(p, at, "%s isn't iterable.", type_str(p, iterable));
     }
@@ -4145,7 +4184,7 @@ static void static_call(Parser* p, ExpDesc* e) {
   SrcLoc name_at;
   NameId name = expect_name(p, "method name", &name_at);
   Method method;
-  if (!method_lookup(p, e->type, name, &method)) {
+  if (!method_lookup(p, e->type, name, name_at, &method)) {
     method_error(p, e->type, name, name_at);
   }
   if (method.has_self) {
@@ -4204,7 +4243,7 @@ static void postfix(Parser* p, ExpDesc* e) {
             field_error(p, base, name, name_at);
           }
           Method method;
-          if (method_lookup(p, base, name, &method)) {
+          if (method_lookup(p, base, name, name_at, &method)) {
             method_call(p, e, &method, name_at);
             break;
           }

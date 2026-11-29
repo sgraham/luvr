@@ -1,0 +1,12 @@
+# CRET: 1
+# CERR: {self}:12:11:    b.set("two")
+# CERR: {ssss}                 ^ error: Argument 1 is str, but the parameter is int.
+struct Box{T}:
+    T value
+
+on Box{T} def set(self, T v):
+    self.value = v
+
+def main():
+    Box{int} b = Box{int}(.value=1)
+    b.set("two")

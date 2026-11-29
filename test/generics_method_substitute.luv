@@ -1,0 +1,23 @@
+# A method's signature has the instance's type arguments substituted at each
+# call, including into instances, pointers and arrays.
+
+struct Pair{A, B}:
+    A first
+    B second
+
+struct Box{T}:
+    T value
+
+on Box{T} def Pair{T, int} pair(self, *T p, [2]T a):
+    return Pair{T, int}(.first=self.value, .second=0)
+
+on Box{T} def Box{T} make(T v):
+    return Box{T}(.value=v)
+
+def main():
+    Box{str} b = Box{str}.make("x")
+    str s = "y"
+    [2]str a = ["a", "b"]
+    p = b.pair(&s, a)
+    str first = p.first
+    int second = p.second

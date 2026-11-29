@@ -1,0 +1,13 @@
+# CRET: 1
+# CERR: {self}:13:17:        str s = x
+# CERR: {ssss}                       ^ error: Can't assign int to str.
+struct Count{T}:
+    T n
+
+on Count{T} def bool __next__(self, *T out):
+    return false
+
+def main():
+    Count{int} c = Count{int}(.n=3)
+    for x in c:
+        str s = x
