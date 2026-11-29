@@ -29,6 +29,7 @@ typedef struct Local Local;
 typedef struct LogicalJoin LogicalJoin;
 typedef struct Loop Loop;
 typedef struct Method Method;
+typedef struct MethodInstance MethodInstance;
 typedef struct NamedConst NamedConst;
 typedef struct Parser Parser;
 typedef struct Targets Targets;
@@ -272,6 +273,14 @@ struct Method {
 #endif
 };
 
+// A method of a generic struct, for one instance of the struct. type is the
+// method's type with the instance's type arguments substituted.
+struct MethodInstance {
+  u32 method;  // in Parser.methods
+  TypeId inst;
+  TypeId type;
+};
+
 // A module's global variable. data is its storage.
 struct GlobalVar {
   TypeId type;
@@ -382,6 +391,11 @@ struct Parser {
   // Each method, by a hash of its receiver and name. The slot's val is its
   // index in methods.
   HashTable method_index;
+  // The methods of generic structs that have been called on each instance,
+  // by a hash of the method's index and the instance. The slot's val is the
+  // index in method_instances.
+  VEC(MethodInstance) method_instances;
+  HashTable method_instance_index;
 #if EMIT
   // The image of the struct whose body is being parsed, and its relocations.
   VEC(u8) image;
@@ -3549,11 +3563,40 @@ static const Method* method_find(Parser* p, TypeId receiver, NameId name) {
   return slot->tag != 0 ? &p->methods.items[slot->val] : NULL;
 }
 
+// Returns the entry for method, a method of a generic struct, called on inst,
+// an instance of the struct. A new entry has the instance's type arguments
+// substituted into the method's type. at is the call, for errors in instances
+// that substituting creates.
+static const MethodInstance* method_instance(Parser* p, u32 method, TypeId inst, SrcLoc at) {
+  u32 tag = hashtable_tag_of_key((u64)method << 32 | inst.u);
+  HashSlot* slot = hashtable_first(&p->method_instance_index, tag);
+  for (; slot->tag != 0; slot = hashtable_next(&p->method_instance_index, slot, tag)) {
+    const MethodInstance* mi = &p->method_instances.items[slot->val];
+    if (mi->method == method && mi->inst.u == inst.u) {
+      return mi;
+    }
+  }
+  // Substituting can create instances, which can reallocate instance_args.
+  const TypeInfo* info = type_info(p, inst);
+  TypeId args[MAX_TYPE_PARAMS];
+  memcpy(args, &p->instance_args.items[info->Inst.first_arg],
+         type_info(p, info->Inst.generic)->Gen.num_type_params * sizeof(TypeId));
+  TypeId type = substitute_func_type(p, p->methods.items[method].type, args, at);
+  // Substituting doesn't add entries, so slot is still where this one goes.
+  u32 idx = p->method_instances.num;
+  *vec_push(p->ls.ctx, &p->method_instances) =
+      (MethodInstance){.method = method, .inst = inst, .type = type};
+  hashtable_insert(p->ls.ctx, &p->method_instance_index, slot, tag, idx);
+  return &p->method_instances.items[idx];
+}
+
 // Finds t's method named name for a call, and returns it in *method. Returns
 // false if t isn't a struct or doesn't have the method. Methods of instances
 // don't have records of their own, so the method is returned by value instead
-// of as a pointer to a record. at is the call, for errors in instances that
-// substituting creates.
+// of as a pointer to a record. A pointer to a MethodInstance wouldn't do
+// either, because a loop holds its methods across its body, where calls can
+// add entries and reallocate them. at is the call, for errors in instances
+// that substituting creates.
 static bool method_lookup(Parser* p, TypeId t, NameId name, SrcLoc at, Method* method) {
   if (!type_is_struct(p, t)) {
     return false;
@@ -3568,19 +3611,13 @@ static bool method_lookup(Parser* p, TypeId t, NameId name, SrcLoc at, Method* m
   }
   // An instance's methods are recorded under its generic struct, with the
   // generic's type parameters in their signatures.
-  const TypeInfo* info = type_info(p, t);
-  TypeId generic = info->Inst.generic;
-  const Method* found = method_find(p, generic, name);
+  const Method* found = method_find(p, type_info(p, t)->Inst.generic, name);
   if (!found) {
     return false;
   }
   *method = *found;
-  // Substituting can create instances, which can reallocate instance_args.
-  TypeId args[MAX_TYPE_PARAMS];
-  memcpy(args, &p->instance_args.items[info->Inst.first_arg],
-         type_info(p, generic)->Gen.num_type_params * sizeof(TypeId));
   method->receiver = t;
-  method->type = substitute_func_type(p, method->type, args, at);
+  method->type = method_instance(p, (u32)(found - p->methods.items), t, at)->type;
   return true;
 }
 
@@ -6454,6 +6491,8 @@ static void parse_end(Parser* p) {
   hashtable_free(&p->array_types);
   hashtable_free(&p->instances);
   hashtable_free(&p->method_index);
+  free(p->method_instances.items);
+  hashtable_free(&p->method_instance_index);
   free(p);
 }
 
@@ -6480,7 +6519,7 @@ void PARSE_FILE(Ctx* ctx, const char* path) {
   p->types.num = TY_NUM_FIXED;
   vec_reserve(ctx, &p->param_types, INITIAL_TYPES);
   if (!hashtable_init(&p->array_types, 64) || !hashtable_init(&p->method_index, 64) ||
-      !hashtable_init(&p->instances, 64)) {
+      !hashtable_init(&p->instances, 64) || !hashtable_init(&p->method_instance_index, 64)) {
     ctx_error(ctx, path, NULL, (SrcLoc){0}, "Out of memory.");
   }
 #if EMIT

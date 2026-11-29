@@ -322,8 +322,9 @@ After that, roughly in order:
      dependent ones, so they pass as unchecked types do. Tests: an unknown
      method on an instance, a static method called on a value, and too
      many arguments.
-   - e. Substitution. `substitute_types()` gets a `TYPE_FUNC` case, which
-     creates a new function type, and `method_lookup()` substitutes the
+   - e. Substitution. `substitute_func_type()` creates a new function type
+     (function types aren't marked dependent, so it's separate from
+     `substitute_types()`), and `method_lookup()` substitutes the
      instance's arguments into the signature at every call. The call sites
      are given a copy of the `Method` with the instance as its receiver and
      the concrete type, so `method_call()` and `static_call()` don't
