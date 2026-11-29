@@ -341,21 +341,38 @@ After that, roughly in order:
      generic struct fields. `type_is_unchecked()` goes back to comparing
      with `TY_UNKNOWN`, with a debug `ASSERT` that it's never given a
      dependent type. Benchmark it, since it's on the hot path.
-   - h. The queue, within one module. A miss in f also queues the entry,
-     unless the method is foreign. `parse_module()` drains the queue after
-     each `toplevel_stat()`. A method records a `LexPos` mark at its `on`
-     when it's declared. Each entry rewinds to the method's mark, sets
-     `p->inst_args` to the instance's arguments, and parses the `on`
-     statement again. While instantiating, `type_param()` binds each letter
-     to its argument instead of to its `TYPE_PARAM`, so `receiver()`
-     returns the instance, `self` is `*Pair{int, str}`, and the body is
-     concrete code. `funcsig()` doesn't declare the method again. Calls in
-     the body add entries, and a recursive call finds its own. Tests: an
-     error in a body (one instance that's fine and one that isn't), a
-     method that calls another method on `self`, a recursive method, and a
-     nested function in a generic method. Until step 6, the body of an
-     imported generic's method is parsed against the wrong module's
-     globals.
+   - h. Instantiating bodies, in four reviews:
+     - h1. `toplevel_stat()`'s `on` case moves into `method_def()`, which
+       instantiation re-enters. Identical output.
+     - h2. Within one module. A method records a `LexPos` mark at its `on`
+       and whether it has a body. `method_instances` is also the queue: an
+       entry is added once, on a miss, and `Parser.num_instantiated` is a
+       cursor that `parse_module()` advances after each `toplevel_stat()`,
+       skipping methods without bodies. `instantiate_method()` saves
+       `ls.pos`, sets `p->instantiating` and `p->inst_args`, rewinds to
+       the mark, calls `method_def()`, and rewinds back. While
+       instantiating, `type_param()` binds each letter to its argument, so
+       `receiver()`'s `self_struct` is the instance and the body is concrete
+       code. `funcsig()` doesn't declare the method again, and `funcdef()`
+       parses the body instead of skipping it. Calls in the body add
+       entries, which the same loop drains, and a recursive call finds its
+       own. The emitting build doesn't reach instantiation yet, because a
+       call on an instance is still an error (`FUNC_NO_SYM`) before the
+       queue is drained. Tests: an error in a body (one instance that's fine
+       and one that isn't), and "Missing return" with a concrete instance
+       in the message. `generics.luv` calls methods of `mod.luv`'s generics,
+       so it fails until h3.
+     - h3. The module switch. `Method` records its module, and
+       `instantiate_method()` saves and restores `p->mod` and `ls.src` as
+       `parse_import()` does. That's a few dozen bytes copied per (method,
+       instance), and no tables are rebuilt, because globals are found
+       through `p->mod->globals` and there are no locals at top level.
+       Test: an error in an imported generic's method body, reported in
+       the defining module's file.
+     - h4. Mostly tests: a method that calls another method on `self`, a
+       recursive method, a nested function in a generic method that uses
+       `T`, and an instance made only inside an instantiated body whose
+       methods are then instantiated too.
    - i. Hiding later globals. `Parser.global_vars` and
      `Parser.global_consts` are shared by every module and only appended
      to, so their indices are in definition order. The method records
@@ -393,17 +410,11 @@ After that, roughly in order:
      `Pair{A, B}` methods used with two instances, a static `new`
      returning an instance by value (`RESULTAGG`), a method calling another
      method and a recursive one, and `generics_self_field_assign.luv`.
-6. Methods from another module. Each queue entry records the defining
-   module, and draining it saves `p->mod`, `ls.src` and `ls.pos` as
-   `parse_import()` does, and switches to that module before rewinding.
-   That's a few dozen bytes copied per (method, instance), and no tables
-   are rebuilt, because globals are found through `p->mod->globals` and
-   there are no locals at top level. Tests: a body that calls a private
-   helper of its module and uses a global whose name the importer also
-   defines, an instance whose argument is the importer's struct
-   (`mod.Box{Thing}`), an error in an instantiated body reported in the
-   defining module's file, and an instance used by two modules that is
-   emitted once.
+6. Methods from another module. The module switch is in 4h3, so this is
+   tests: a body that calls a private helper of its module and uses a
+   global whose name the importer also defines, an instance whose argument
+   is the importer's struct (`mod.Box{Thing}`), and an instance used by two
+   modules that is emitted once.
    After step 6, pause for a refactor: the find-or-insert loops over a
    `HashTable` keyed by two values (`array_types`, `instances`,
    `method_index`, `method_instances`, and IL constants in il.c) are

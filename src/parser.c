@@ -268,6 +268,10 @@ struct Method {
   NameId name;
   TypeId type;
   bool has_self;
+  bool is_foreign;
+  // Where the method's definition starts, at its 'on', so that a method of a
+  // generic struct can be parsed again for each instance.
+  LexPos mark;
 #if EMIT
   SymId sym;
 #endif
@@ -426,16 +430,26 @@ struct Parser {
   // struct's list or method's receiver.
   u32 type_params;
   // By letter (c - 'A'), the type that each declared type parameter stands
-  // for, which is the type parameter at the letter's position in its list.
-  // Positions are used rather than letters so that `struct List{T}` and
-  // `on List{E}` agree.
+  // for, which is the type parameter at the letter's position in its list, or
+  // while instantiating, the type argument at that position. Positions are
+  // used rather than letters so that `struct List{T}` and `on List{E}` agree.
   TypeId type_args[MAX_TYPE_PARAMS];
+  // Set while a method of a generic struct is parsed again for an instance,
+  // whose type arguments are in inst_args.
+  bool instantiating_method;
+  TypeId inst_args[MAX_TYPE_PARAMS];
+  // method_instances is also the queue of method bodies to instantiate. The
+  // entries before num_instantiated have had their bodies instantiated, and
+  // the rest are waiting for the end of the current top-level item.
+  u32 num_instantiated;
   // The current method's receiver, and the type of its self. Both are
-  // ty_unknown if they aren't known yet, as for generic receivers and builtin
-  // receivers other than str. self is usually a pointer to the receiver, but
-  // receivers that can't be modified in place, like str, get self by value.
+  // ty_unknown for builtin receivers other than str, which aren't recorded
+  // yet. self is usually a pointer to the receiver, but receivers that can't
+  // be modified in place, like str, get self by value. method_mark is where
+  // the method's definition starts.
   TypeId receiver;
   TypeId self_type;
+  LexPos method_mark;
   TypeId ret_type;  // of the current function
   Loop* loop;       // the current function's innermost loop, or NULL
   // The first name in the current for header. It's a loop variable if it's
@@ -1025,8 +1039,9 @@ static TypeId type_args(Parser* p, TypeId t) {
   return type_instance(p, t, args, at);
 }
 
-// Declares the type parameter at position in its list, and returns its type,
-// which is the dependent TYPE_PARAM for that position.
+// Declares the type parameter at position in its list, and returns the type
+// that it stands for. That's the dependent TYPE_PARAM for the position, or
+// while instantiating, the instance's type argument at the position.
 static TypeId type_param(Parser* p, u32 position) {
   if (T(p) != TK_TYPEPARAM) {
     error_expected(p, "type parameter (A-Z)");
@@ -1036,7 +1051,11 @@ static TypeId type_param(Parser* p, u32 position) {
     error_at(p, p->ls.pos.t.loc, "Duplicate type parameter '%c'.", 'A' + letter);
   }
   p->type_params |= 1u << letter;
-  p->type_args[letter] = type_from_param_position(position);
+  // If we're instantiating a generic method, then we use the concrete type that
+  // we know during the rewind (stashed in inst_args) rather than the dependent
+  // "T" type from the generic specification.
+  p->type_args[letter] =
+      p->instantiating_method ? p->inst_args[position] : type_from_param_position(position);
   next(p);
   return p->type_args[letter];
 }
@@ -5209,7 +5228,12 @@ static void declare_method(Parser* p,
   check_for_special_methods(p, receiver, name, at, ft, has_self);
   u32 idx = p->methods.num;
   Method* method = vec_push(p->ls.ctx, &p->methods);
-  *method = (Method){.receiver = receiver, .name = name, .type = ft, .has_self = has_self};
+  *method = (Method){.receiver = receiver,
+                     .name = name,
+                     .type = ft,
+                     .has_self = has_self,
+                     .is_foreign = p->in_foreign,
+                     .mark = p->method_mark};
   emit_method_sym(p, method);
   hashtable_insert(p->ls.ctx, &p->method_index, slot, tag, idx);
 }
@@ -5449,8 +5473,10 @@ static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at
     hide_enclosing(p, outer);
   }
   // A method is declared after its parameters, because whether it's static
-  // depends on its first one.
-  if (is_method && p->receiver.u != TY_UNKNOWN) {
+  // depends on its first one. If we're instantiating, then we've come back to
+  // this point to define a generic's method which was already declared when it
+  // was first encountered, so don't declare it again.
+  if (is_method && p->receiver.u != TY_UNKNOWN && !p->instantiating_method) {
     declare_method(p, p->receiver, *func_name, *name_at, ft, has_self);
   }
   return outer;
@@ -5565,10 +5591,14 @@ static void funcdef(Parser* p, bool is_method) {
   NameId name;
   SrcLoc name_at;
   u32 outer = funcsig(p, is_method, &name, &name_at);
-  if (is_method && p->type_params) {
-    // The body is parsed when the method is instantiated, with the type
-    // arguments bound. Parsing it here would emit code for types without
-    // layouts.
+  // If it's a generic method, we skip over the body at the first definition
+  // because we don't want to try to write code out for the "T" version. When we
+  // rewind and know the real types to instantiate with (instantiating_method
+  // is set), then we actually parse and instantiate the method with the real
+  // concrete types that we know.
+  bool is_generic_method = is_method && p->type_params;
+  bool should_skip = is_generic_method && !p->instantiating_method;
+  if (should_skip) {
     check(p, TK_COLON);
     skip_suite(p);
   } else {
@@ -6148,6 +6178,7 @@ static TypeId receiver(Parser* p, TypeId* self_struct) {
 
 // method_def -> 'on' receiver ('def' funcdef | 'foreign' funcsig end)
 static void method_def(Parser* p) {
+  lex_mark(&p->ls, &p->method_mark);
   next(p);  // 'on'
   TypeId self_struct;
   p->receiver = receiver(p, &self_struct);
@@ -6164,6 +6195,37 @@ static void method_def(Parser* p) {
   } else {
     check(p, TK_DEF);
     funcdef(p, /*is_method=*/true);
+  }
+}
+
+// Parses the method of method_instances[idx] again, with its instance's type
+// arguments bound to the receiver's type parameters, so that its body is
+// checked with concrete types. It's done between top-level items, where
+// nothing is in scope, so only the lexer's position has to be saved.
+static void instantiate_method(Parser* p, u32 idx) {
+  ASSERT(p->num_locals == 0 && p->func_depth == 0 && !p->instantiating_method);
+  const MethodInstance* mi = &p->method_instances.items[idx];
+  const TypeInfo* info = type_info(p, mi->inst);
+  memcpy(p->inst_args, &p->instance_args.items[info->Inst.first_arg],
+         type_info(p, info->Inst.generic)->Gen.num_type_params * sizeof(TypeId));
+  LexPos pos;
+  lex_mark(&p->ls, &pos);
+  lex_rewind(&p->ls, &p->methods.items[mi->method].mark);
+  p->instantiating_method = true;
+  p->type_params = 0;
+  method_def(p);
+  p->instantiating_method = false;
+  lex_rewind(&p->ls, &pos);
+}
+
+// Instantiates the methods that have been called on new instances. Calls in
+// the instantiated bodies add more, which are instantiated by the same loop.
+static void instantiate_queued(Parser* p) {
+  for (; p->num_instantiated < p->method_instances.num; ++p->num_instantiated) {
+    u32 method = p->method_instances.items[p->num_instantiated].method;
+    if (!p->methods.items[method].is_foreign) {
+      instantiate_method(p, p->num_instantiated);
+    }
   }
 }
 
@@ -6423,6 +6485,7 @@ static void parse_module(Parser* p) {
   }
   while (T(p) != TK_EOS) {
     toplevel_stat(p);
+    instantiate_queued(p);
   }
 }
 

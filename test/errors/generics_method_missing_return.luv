@@ -1,0 +1,16 @@
+# CRET: 1
+# CERR: {self}:11:29:on Node{T} def Pair{T, int} pair(self):
+# CERR: {ssss}                                   ^ error: Missing return at the end of a function returning Pair{u8, int}.
+struct Pair{A, B}:
+    A first
+    B second
+
+struct Node{T}:
+    T value
+
+on Node{T} def Pair{T, int} pair(self):
+    pass
+
+def main():
+    Node{u8} n = Node{u8}(.value=1)
+    p = n.pair()
