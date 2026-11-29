@@ -260,7 +260,8 @@ struct GlobalFunc {
 
 // A method of a struct. receiver is the struct, not self's pointer type.
 // Static methods don't have self. Its sym.u is FUNC_NO_SYM for foreign
-// methods, which don't have symbols yet.
+// methods, which don't have symbols yet, and for methods of generic structs,
+// whose instances each have their own.
 struct Method {
   TypeId receiver;
   NameId name;
@@ -1004,8 +1005,9 @@ static TypeId type_args(Parser* p, TypeId t) {
   return type_instance(p, t, args, at);
 }
 
-// Declares the type parameter at position in its list.
-static void type_param(Parser* p, u32 position) {
+// Declares the type parameter at position in its list, and returns its type,
+// which is the dependent TYPE_PARAM for that position.
+static TypeId type_param(Parser* p, u32 position) {
   if (T(p) != TK_TYPEPARAM) {
     error_expected(p, "type parameter (A-Z)");
   }
@@ -1016,6 +1018,7 @@ static void type_param(Parser* p, u32 position) {
   p->type_params |= 1u << letter;
   p->type_args[letter] = type_from_param_position(position);
   next(p);
+  return p->type_args[letter];
 }
 
 // type_params -> '{' TypeParam {',' TypeParam} '}'
@@ -4198,12 +4201,8 @@ static void postfix(Parser* p, ExpDesc* e) {
           }
           method_error(p, base, name, name_at);
         }
-        // Emitting changes e's kind, so the shape is found first. self isn't
-        // typed yet for generic receivers, but it will be a pointer, so its
-        // fields are assignable.
-        bool through_pointer =
-            type_is_pointer(p, e->type) || (e->shape == SH_PARAM && type_is_unchecked(e->type));
-        Shape shape = through_pointer ? SH_LVALUE : exp_part_shape(e);
+        // Emitting changes e's kind, so the shape is found first.
+        Shape shape = type_is_pointer(p, e->type) ? SH_LVALUE : exp_part_shape(e);
         emit_field(p, e, f, name_at);
         e->shape = shape;
         e->type = f ? f->type : ty_unknown;
@@ -5058,8 +5057,11 @@ static void emit_method_sym(Parser* p, Method* method) {
   Ctx* ctx = p->ls.ctx;
   const Module* module = p->mod == ctx->modules.items[MODULE_ROOT] ? NULL : p->mod;
   NameId receiver = type_info(p, method->receiver)->St.name;
-  method->sym = p->in_foreign ? (SymId){FUNC_NO_SYM}
-                              : ctx_method_sym_add(ctx, receiver, method->name, module);
+  // A generic method's body is only emitted for each instance of its
+  // struct, so the symbols are the instances', not the method's.
+  bool has_sym = !p->in_foreign && !type_is_generic(p, method->receiver);
+  method->sym =
+      has_sym ? ctx_method_sym_add(ctx, receiver, method->name, module) : (SymId){FUNC_NO_SYM};
 #endif
 }
 
@@ -5984,38 +5986,44 @@ static void struct_body(Parser* p, TypeId st) {
 // arguments of a generic receiver are always new type parameters. There are
 // no methods on pointers, because '.' auto-dereferences, and so p.f() would be
 // ambiguous.
-static void receiver_param(Parser* p, u32 position) {
+static TypeId receiver_param(Parser* p, u32 position) {
   if (is_type_start(T(p)) && T(p) != TK_TYPEPARAM) {
     error_at(p, p->ls.pos.t.loc, "Methods can't be defined for specific type arguments.");
   }
-  type_param(p, position);
+  return type_param(p, position);
 }
 
 // Returns the type that the method is recorded under, or ty_unknown for
-// generic receivers and builtin receivers other than str, which aren't
-// recorded yet.
-static TypeId receiver(Parser* p) {
+// builtin receivers other than str, which aren't recorded yet. self_struct is
+// set to the struct that self points to, which for a generic receiver is the
+// instance with the receiver's own type parameters as its arguments.
+static TypeId receiver(Parser* p, TypeId* self_struct) {
   SrcLoc at = p->ls.pos.t.loc;
+  *self_struct = ty_unknown;
   switch (T(p)) {
     case TK_TYPENAME: {
       TypeId t = check_type_name(p);
       next(p);
       if (T(p) != TK_LBRACE) {
         check_type_args_follow(p, t, at);
+        *self_struct = t;
         return t;
       }
       SrcLoc brace = p->ls.pos.t.loc;
       next(p);
+      TypeId args[MAX_TYPE_PARAMS];
       u32 num_params = 0;
       for (;;) {
-        receiver_param(p, num_params++);
+        args[num_params] = receiver_param(p, num_params);
+        ++num_params;
         if (!optional(p, TK_COMMA)) {
           break;
         }
       }
       check_match(p, TK_RBRACE, TK_LBRACE, brace);
       check_type_arg_count(p, t, num_params, brace);
-      return ty_unknown;
+      *self_struct = type_instance(p, t, args, at);
+      return t;
     }
     case TK_LSQUARE:
       next(p);
@@ -6059,16 +6067,17 @@ static void toplevel_stat(Parser* p) {
       next(p);
       funcdef(p, /*is_method=*/false);
       return;
-    case TK_ON:
+    case TK_ON: {
       next(p);
-      p->receiver = receiver(p);
+      TypeId self_struct;
+      p->receiver = receiver(p, &self_struct);
       // A method on a struct gets a pointer to it, since xyz.f(5) is
       // Xyz.f(&xyz, 5). A str can't be modified in place, so a pointer
       // would only add a store and loads.
       if (p->receiver.u == TY_STR) {
         p->self_type = ty_str;
       } else {
-        p->self_type = type_pointer_to(p, p->receiver);
+        p->self_type = type_pointer_to(p, self_struct);
       }
       if (optional(p, TK_FOREIGN)) {
         foreign_decl(p, /*is_method=*/true);
@@ -6077,6 +6086,7 @@ static void toplevel_stat(Parser* p) {
         funcdef(p, /*is_method=*/true);
       }
       return;
+    }
     case TK_STRUCT: {
       next(p);
       // str is a keyword, so the prelude's definition of it fills in TY_STR's

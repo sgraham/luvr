@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:7:17:on Box{T} def T value(self):
+# CERR: {ssss}                      ^ error: 'value' is already a field of Box.
+struct Box{T}:
+    T value
+
+on Box{T} def T value(self):
+    return self.value

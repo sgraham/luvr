@@ -1,0 +1,12 @@
+# CRET: 1
+# CERR: {self}:11:21:on Pair{A, B} def A f(self):
+# CERR: {ssss}                           ^ error: Duplicate method 'f' on Pair.
+struct Pair{A, B}:
+    A first
+    B second
+
+on Pair{A, B} def A f(self):
+    return self.first
+
+on Pair{A, B} def A f(self):
+    return self.first

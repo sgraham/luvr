@@ -302,10 +302,9 @@ After that, roughly in order:
    - b. Recording. `receiver()` returns the generic struct instead of
      `ty_unknown`, and `self` is a pointer to the dependent instance made
      from the receiver's list (`*Pair{A, B}`). `declare_method()` records
-     the method under the generic, with its dependent signature and a
-     `LexPos` mark at its `on`. The signature checks (duplicate methods, a
-     field with the same name, `__iter__`/`__next__` signatures) are the
-     same as for other structs. Generic methods get `FUNC_NO_SYM`, so a
+     the method under the generic, with its dependent signature. The
+     signature checks (duplicate methods, a field with the same name,
+     `__iter__`/`__next__` signatures) are the same as for other structs. Generic methods get `FUNC_NO_SYM`, so a
      call to one in the emitting build reports the existing "This method
      call isn't supported yet." The `SH_PARAM` case for an untyped `self`
      in postfix's field access is removed. Builtin receivers keep returning
@@ -341,7 +340,8 @@ After that, roughly in order:
      dependent type. Benchmark it, since it's on the hot path.
    - h. The queue, within one module. A miss in f also queues the entry,
      unless the method is foreign. `parse_module()` drains the queue after
-     each `toplevel_stat()`. Each entry rewinds to the method's mark, sets
+     each `toplevel_stat()`. A method records a `LexPos` mark at its `on`
+     when it's declared. Each entry rewinds to the method's mark, sets
      `p->inst_args` to the instance's arguments, and parses the `on`
      statement again. While instantiating, `type_param()` binds each letter
      to its argument instead of to its `TYPE_PARAM`, so `receiver()`
