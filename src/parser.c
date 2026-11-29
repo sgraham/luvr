@@ -29,6 +29,7 @@ typedef struct Local Local;
 typedef struct LogicalJoin LogicalJoin;
 typedef struct Loop Loop;
 typedef struct Method Method;
+typedef struct MethodDef MethodDef;
 typedef struct MethodInstance MethodInstance;
 typedef struct NamedConst NamedConst;
 typedef struct Parser Parser;
@@ -269,17 +270,22 @@ struct Method {
   TypeId type;
   bool has_self;
   bool is_foreign;
-  // Where the method's definition starts, at its 'on' in mod, so that a
-  // method of a generic struct can be parsed again for each instance.
-  Module* mod;
-  LexPos mark;
-  // The number of global variables and constants when the method was
-  // defined. Those defined later are hidden when it's instantiated.
-  u32 num_global_vars;
-  u32 num_global_consts;
+  u32 def;  // in Parser.method_defs, for methods of generic structs
 #if EMIT
   SymId sym;
 #endif
+};
+
+// Where a method of a generic struct is defined, so that it can be parsed
+// again for each instance: its 'on' in mod. num_global_vars and
+// num_global_consts are how many of each existed then. Those defined later
+// are hidden when it's instantiated. This is kept apart from Method only for
+// speed: a Method is copied for each call, so it's kept small.
+struct MethodDef {
+  Module* mod;
+  LexPos mark;
+  u32 num_global_vars;
+  u32 num_global_consts;
 };
 
 // A method of a generic struct, for one instance of the struct. type is the
@@ -404,6 +410,7 @@ struct Parser {
   // by a hash of the method's index and the instance. The slot's val is the
   // index in method_instances.
   VEC(MethodInstance) method_instances;
+  VEC(MethodDef) method_defs;
   HashTable method_instance_index;
 #if EMIT
   // The image of the struct whose body is being parsed, and its relocations.
@@ -1174,7 +1181,8 @@ static TypeId check_type_param(Parser* p) {
   return p->type_args[i];
 }
 
-static TypeId check_type_name(Parser* p) {
+// It's used for every type name, and is small enough to always inline.
+static FORCE_INLINE TypeId check_type_name(Parser* p) {
   NameId name = p->ls.pos.t.v.name;
   GlobalInfo info = global_info(p, name);
   if ((info & GLOBAL_KIND_MASK) != GK_TYPE) {
@@ -3648,6 +3656,23 @@ static const MethodInstance* method_instance(Parser* p, u32 method, TypeId inst,
   return &p->method_instances.items[idx];
 }
 
+// Finds the method named name of t, an instance, under its generic struct, and
+// returns it in *method with the instance's type arguments substituted.
+static NOINLINE bool instance_method_lookup(Parser* p,
+                                            TypeId t,
+                                            NameId name,
+                                            SrcLoc at,
+                                            Method* method) {
+  const Method* found = method_find(p, type_info(p, t)->Inst.generic, name);
+  if (!found) {
+    return false;
+  }
+  *method = *found;
+  method->receiver = t;
+  method->type = method_instance(p, (u32)(found - p->methods.items), t, at)->type;
+  return true;
+}
+
 // Finds t's method named name for a call, and returns it in *method. Returns
 // false if t isn't a struct or doesn't have the method. Methods of instances
 // don't have records of their own, so the method is returned by value instead
@@ -3659,23 +3684,16 @@ static bool method_lookup(Parser* p, TypeId t, NameId name, SrcLoc at, Method* m
   if (!type_is_struct(p, t)) {
     return false;
   }
-  if (!type_is_instance(p, t)) {
-    const Method* found = method_find(p, t, name);
-    if (!found) {
-      return false;
-    }
-    *method = *found;
-    return true;
+  // Instances are handled out of line, so that this is small enough to inline
+  // for other structs, such as for each 'for' over a range.
+  if (type_is_instance(p, t)) {
+    return instance_method_lookup(p, t, name, at, method);
   }
-  // An instance's methods are recorded under its generic struct, with the
-  // generic's type parameters in their signatures.
-  const Method* found = method_find(p, type_info(p, t)->Inst.generic, name);
+  const Method* found = method_find(p, t, name);
   if (!found) {
     return false;
   }
   *method = *found;
-  method->receiver = t;
-  method->type = method_instance(p, (u32)(found - p->methods.items), t, at)->type;
   return true;
 }
 
@@ -5266,10 +5284,13 @@ static void declare_method(Parser* p,
                      .type = ft,
                      .has_self = has_self,
                      .is_foreign = p->in_foreign,
-                     .mod = p->mod,
-                     .mark = p->method_mark,
-                     .num_global_vars = p->global_vars.num,
-                     .num_global_consts = p->global_consts.num};
+                     .def = p->method_defs.num};
+  if (type_is_generic(p, receiver)) {
+    *vec_push(p->ls.ctx, &p->method_defs) = (MethodDef){.mod = p->mod,
+                                                        .mark = p->method_mark,
+                                                        .num_global_vars = p->global_vars.num,
+                                                        .num_global_consts = p->global_consts.num};
+  }
   emit_method_sym(p, method);
   hashtable_insert(p->ls.ctx, &p->method_index, slot, tag, idx);
 }
@@ -6243,7 +6264,7 @@ static void method_def(Parser* p) {
 static void instantiate_method(Parser* p, u32 idx) {
   ASSERT(p->num_locals == 0 && p->func_depth == 0 && !p->instantiating_method);
   const MethodInstance* mi = &p->method_instances.items[idx];
-  const Method* method = &p->methods.items[mi->method];
+  const MethodDef* def = &p->method_defs.items[p->methods.items[mi->method].def];
   const TypeInfo* info = type_info(p, mi->inst);
   memcpy(p->inst_args, &p->instance_args.items[info->Inst.first_arg],
          type_info(p, info->Inst.generic)->Gen.num_type_params * sizeof(TypeId));
@@ -6251,11 +6272,11 @@ static void instantiate_method(Parser* p, u32 idx) {
   FileBuf src = p->ls.src;
   LexPos pos;
   lex_mark(&p->ls, &pos);
-  p->inst_global_vars_end = method->num_global_vars;
-  p->inst_global_consts_end = method->num_global_consts;
-  p->mod = method->mod;
-  p->ls.src = method->mod->src;
-  lex_rewind(&p->ls, &method->mark);
+  p->inst_global_vars_end = def->num_global_vars;
+  p->inst_global_consts_end = def->num_global_consts;
+  p->mod = def->mod;
+  p->ls.src = def->mod->src;
+  lex_rewind(&p->ls, &def->mark);
   p->instantiating_method = true;
   p->type_params = 0;
   method_def(p);
@@ -6612,6 +6633,7 @@ static void parse_end(Parser* p) {
   hashtable_free(&p->instances);
   hashtable_free(&p->method_index);
   free(p->method_instances.items);
+  free(p->method_defs.items);
   hashtable_free(&p->method_instance_index);
   free(p);
 }
