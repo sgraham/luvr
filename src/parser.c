@@ -642,7 +642,7 @@ static const char* type_str(Parser* p, TypeId t) {
   }
   switch ((FixedType)t.u) {
     case TY_UNKNOWN:
-    case TY_STR:  // a struct, so it's described above
+    case TY_STR:               // a struct, so it's described above
     case TY_FIRST_TYPE_PARAM:  // always dependent
     case TY_LAST_TYPE_PARAM:
     case TY_NUM_FIXED:
@@ -6146,8 +6146,29 @@ static TypeId receiver(Parser* p, TypeId* self_struct) {
   }
 }
 
+// method_def -> 'on' receiver ('def' funcdef | 'foreign' funcsig end)
+static void method_def(Parser* p) {
+  next(p);  // 'on'
+  TypeId self_struct;
+  p->receiver = receiver(p, &self_struct);
+  // A method on a struct gets a pointer to it, since xyz.f(5) is
+  // Xyz.f(&xyz, 5). A str can't be modified in place, so a pointer would
+  // only add a store and loads.
+  if (p->receiver.u == TY_STR) {
+    p->self_type = ty_str;
+  } else {
+    p->self_type = type_pointer_to(p, self_struct);
+  }
+  if (optional(p, TK_FOREIGN)) {
+    foreign_decl(p, /*is_method=*/true);
+  } else {
+    check(p, TK_DEF);
+    funcdef(p, /*is_method=*/true);
+  }
+}
+
 // toplevel_stat -> 'def' funcdef
-//                | 'on' receiver ('def' funcdef | 'foreign' funcsig end)
+//                | method_def
 //                | 'struct' TypeName [type_params] ':' struct_body
 //                | 'foreign' funcsig end
 //                | decl_or_expr_stat end    (declarations and assignments)
@@ -6158,26 +6179,9 @@ static void toplevel_stat(Parser* p) {
       next(p);
       funcdef(p, /*is_method=*/false);
       return;
-    case TK_ON: {
-      next(p);
-      TypeId self_struct;
-      p->receiver = receiver(p, &self_struct);
-      // A method on a struct gets a pointer to it, since xyz.f(5) is
-      // Xyz.f(&xyz, 5). A str can't be modified in place, so a pointer
-      // would only add a store and loads.
-      if (p->receiver.u == TY_STR) {
-        p->self_type = ty_str;
-      } else {
-        p->self_type = type_pointer_to(p, self_struct);
-      }
-      if (optional(p, TK_FOREIGN)) {
-        foreign_decl(p, /*is_method=*/true);
-      } else {
-        check(p, TK_DEF);
-        funcdef(p, /*is_method=*/true);
-      }
+    case TK_ON:
+      method_def(p);
       return;
-    }
     case TK_STRUCT: {
       next(p);
       // str is a keyword, so the prelude's definition of it fills in TY_STR's
