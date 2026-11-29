@@ -404,6 +404,10 @@ After that, roughly in order:
    (`mod.Box{Thing}`), an error in an instantiated body reported in the
    defining module's file, and an instance used by two modules that is
    emitted once.
+   After step 6, pause for a refactor: the find-or-insert loops over a
+   `HashTable` keyed by two values (`array_types`, `instances`,
+   `method_index`, `method_instances`, and IL constants in il.c) are
+   nearly the same, and could share a helper or a macro.
 7. `_alloc` in the prelude, and `malloc` in interp.py.
 8. `List{T}` in the prelude (`{data, len, cap}`), with `new`, `append` and
    growth as luv code, then `[]T` as `*List{T}` in `type()`, which is only

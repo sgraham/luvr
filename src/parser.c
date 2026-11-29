@@ -560,9 +560,12 @@ static bool type_is_created(TypeId t) {
   return (t.u & ~TY_DEPENDENT) >= TY_NUM_FIXED;
 }
 
-// Checks always pass for types that can't be checked yet.
+// Checks always pass for types that can't be checked yet. Dependent types are
+// only in the signatures of generic methods and the fields of generic structs.
+// Their bodies are only parsed when instantiated, so checks never see them.
 static bool type_is_unchecked(TypeId t) {
-  return t.u == TY_UNKNOWN || (t.u & TY_DEPENDENT);
+  ASSERT(!(t.u & TY_DEPENDENT));
+  return t.u == TY_UNKNOWN;
 }
 
 static TypeInfo* type_info(Parser* p, TypeId t) {
@@ -608,6 +611,9 @@ static bool type_is_aggregate(Parser* p, TypeId t) {
 // Describes a type for error messages, as it would follow "not". The result
 // is only for the arguments of error_at().
 static const char* type_str(Parser* p, TypeId t) {
+  // Errors are never about dependent types, for the same reason as in
+  // type_is_unchecked().
+  ASSERT(!(t.u & TY_DEPENDENT));
   if (type_is_pointer(p, t)) {
     return ctx_err_str(p->ls.ctx, "*%s", type_str(p, type_info(p, t)->Ptr.pointee));
   }
@@ -637,7 +643,7 @@ static const char* type_str(Parser* p, TypeId t) {
   switch ((FixedType)t.u) {
     case TY_UNKNOWN:
     case TY_STR:  // a struct, so it's described above
-    case TY_FIRST_TYPE_PARAM:
+    case TY_FIRST_TYPE_PARAM:  // always dependent
     case TY_LAST_TYPE_PARAM:
     case TY_NUM_FIXED:
       break;
