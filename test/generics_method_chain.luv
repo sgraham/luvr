@@ -1,0 +1,40 @@
+# Calls in an instantiated body instantiate more methods, including through
+# self, through nested functions, and on instances that only the body names.
+# A recursive call finds its own instantiation.
+
+struct Box{T}:
+    T value
+
+struct Pair{A, B}:
+    A first
+    B second
+
+on Pair{A, B} def B get_second(self):
+    return self.second
+
+on Box{T} def T get(self):
+    return self.value
+
+on Box{T} def T get_twice(self):
+    return self.get()
+
+on Box{T} def int count_down(self, int n):
+    if n == 0:
+        return 0
+    return self.count_down(n - 1) + 1
+
+on Box{T} def T nested(self):
+    def T pick(T a, T b):
+        return b
+    return pick(self.value, self.get())
+
+on Box{T} def T paired(self):
+    Pair{int, T} p = Pair{int, T}(.first=1, .second=self.value)
+    return p.get_second()
+
+def main():
+    Box{int} b = Box{int}(.value=3)
+    int x = b.get_twice()
+    int n = b.count_down(5)
+    int y = b.nested()
+    int z = b.paired()

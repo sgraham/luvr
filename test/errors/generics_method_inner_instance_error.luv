@@ -1,0 +1,22 @@
+# CRET: 1
+# CERR: {self}:14:24:    return self.second * 2
+# CERR: {ssss}                              ^ error: Can't multiply str by an integer constant.
+# Pair{int, str} is only named inside an instantiated body, and its method is
+# instantiated too.
+struct Box{T}:
+    T value
+
+struct Pair{A, B}:
+    A first
+    B second
+
+on Pair{A, B} def int double_second(self):
+    return self.second * 2
+
+on Box{T} def int run(self):
+    Pair{int, T} p = Pair{int, T}(.first=1, .second=self.value)
+    return p.double_second()
+
+def main():
+    Box{str} b = Box{str}(.value="x")
+    n = b.run()

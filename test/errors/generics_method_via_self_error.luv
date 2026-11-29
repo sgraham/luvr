@@ -1,0 +1,17 @@
+# CRET: 1
+# CERR: {self}:10:23:    return self.value * 2
+# CERR: {ssss}                             ^ error: Can't multiply str by an integer constant.
+# double is only called from twice's body, so it's only checked once twice is
+# instantiated.
+struct Box{T}:
+    T value
+
+on Box{T} def int double(self):
+    return self.value * 2
+
+on Box{T} def int twice(self):
+    return self.double()
+
+def main():
+    Box{str} b = Box{str}(.value="x")
+    n = b.twice()
