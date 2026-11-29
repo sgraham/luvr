@@ -1,0 +1,10 @@
+# CRET: 1
+# CERR: test/errors/generics_imported_body_error_mod.luv:7:23:    return self.value * 2
+# CERR:                                                                             ^ error: Can't multiply str by an integer constant.
+# An imported generic's method is instantiated in its own module, so its
+# errors are reported in that module's file.
+import "generics_imported_body_error_mod" as m
+
+def main():
+    m.Box{str} b = m.Box{str}(.value="x")
+    y = b.twice()

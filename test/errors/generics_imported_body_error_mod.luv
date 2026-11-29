@@ -1,0 +1,7 @@
+# IMPORTED
+
+struct Box{T}:
+    T value
+
+on Box{T} def int twice(self):
+    return self.value * 2

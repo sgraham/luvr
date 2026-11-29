@@ -269,8 +269,9 @@ struct Method {
   TypeId type;
   bool has_self;
   bool is_foreign;
-  // Where the method's definition starts, at its 'on', so that a method of a
-  // generic struct can be parsed again for each instance.
+  // Where the method's definition starts, at its 'on' in mod, so that a
+  // method of a generic struct can be parsed again for each instance.
+  Module* mod;
   LexPos mark;
 #if EMIT
   SymId sym;
@@ -5233,6 +5234,7 @@ static void declare_method(Parser* p,
                      .type = ft,
                      .has_self = has_self,
                      .is_foreign = p->in_foreign,
+                     .mod = p->mod,
                      .mark = p->method_mark};
   emit_method_sym(p, method);
   hashtable_insert(p->ls.ctx, &p->method_index, slot, tag, idx);
@@ -6201,20 +6203,29 @@ static void method_def(Parser* p) {
 // Parses the method of method_instances[idx] again, with its instance's type
 // arguments bound to the receiver's type parameters, so that its body is
 // checked with concrete types. It's done between top-level items, where
-// nothing is in scope, so only the lexer's position has to be saved.
+// nothing is in scope, so only the module and the lexer's position have to be
+// saved. The method is parsed in its own module, so that its body sees that
+// module's globals, as when it was defined.
 static void instantiate_method(Parser* p, u32 idx) {
   ASSERT(p->num_locals == 0 && p->func_depth == 0 && !p->instantiating_method);
   const MethodInstance* mi = &p->method_instances.items[idx];
+  const Method* method = &p->methods.items[mi->method];
   const TypeInfo* info = type_info(p, mi->inst);
   memcpy(p->inst_args, &p->instance_args.items[info->Inst.first_arg],
          type_info(p, info->Inst.generic)->Gen.num_type_params * sizeof(TypeId));
+  Module* mod = p->mod;
+  FileBuf src = p->ls.src;
   LexPos pos;
   lex_mark(&p->ls, &pos);
-  lex_rewind(&p->ls, &p->methods.items[mi->method].mark);
+  p->mod = method->mod;
+  p->ls.src = method->mod->src;
+  lex_rewind(&p->ls, &method->mark);
   p->instantiating_method = true;
   p->type_params = 0;
   method_def(p);
   p->instantiating_method = false;
+  p->mod = mod;
+  p->ls.src = src;
   lex_rewind(&p->ls, &pos);
 }
 
