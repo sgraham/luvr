@@ -9,3 +9,7 @@ setlocal tw=100
 setlocal expandtab
 setlocal ff=unix
 setlocal encoding=utf-8
+" Import paths are relative to the importing file and leave out the extension,
+" so gf and [i find modules through '.' in the default 'path'.
+setlocal suffixesadd=.luv
+setlocal include=^\\s*import\\s*\"
