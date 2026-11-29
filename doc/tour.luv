@@ -57,7 +57,7 @@ def int main():
 #     def ReturnType function_name(ParamType0 param0, ParamType1 param1, ...):
 #         # ... body ...
 #
-# in an unholy sort of amalgamation of C and Python. The body indented 4 spaces
+# in an unholy amalgamation of C and Python styles. The body indented 4 spaces
 # after `def` (always 4 spaces, `\t` and `\r` are an error).
 #
 # Call functions like you'd expect:

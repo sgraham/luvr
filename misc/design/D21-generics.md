@@ -158,7 +158,7 @@ under the generic struct, with its signature as dependent types (`A`, and
   aren't found by the skim, so global variables and constants defined
   after the method are hidden while instantiating it (step 4i). It sees
   them as the in-order parse would have: a use is "Undefined reference",
-  `x = 5` declares a local, and `global x` is "Undefined global". Typed
+  and `global x` is "Undefined global". Typed
   globals are hidden too, which is stricter than the skim but simpler.
 - An error in an instantiated body is at the right line, in the defining
   module, but the same body is parsed once per instance, so the error
@@ -382,9 +382,11 @@ After that, roughly in order:
      statement's lookup. A module's imports and the prelude are parsed
      before its first top-level item, so their indices are always below
      the marks. Outside instantiation the cost is one predictable branch
-     per global lookup, which is benchmarked with the piece. Tests: a use
-     of a later constant is an error, a later untyped global is an error,
-     and `x = 5` with a later global `x` assigns a local.
+     per global lookup, which is benchmarked with the piece. The hiding is
+     done before `global_info()` falls back to the prelude, so a hidden
+     name resolves to the prelude's global, as it did at the definition.
+     Tests: a use of a later constant, a use of a later global, and
+     `global x` for a later global are errors.
 5. Emitting instantiated methods.
    - a. Symbols. An entry gets its `SymId` when it's added to f's table,
      because the call is emitted before the body. `Sym.receiver` is a

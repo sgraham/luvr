@@ -273,6 +273,10 @@ struct Method {
   // method of a generic struct can be parsed again for each instance.
   Module* mod;
   LexPos mark;
+  // The number of global variables and constants when the method was
+  // defined. Those defined later are hidden when it's instantiated.
+  u32 num_global_vars;
+  u32 num_global_consts;
 #if EMIT
   SymId sym;
 #endif
@@ -439,6 +443,10 @@ struct Parser {
   // whose type arguments are in inst_args.
   bool instantiating_method;
   TypeId inst_args[MAX_TYPE_PARAMS];
+  // While instantiating, global variables and constants at or past these
+  // indices were defined after the method, and are hidden.
+  u32 inst_global_vars_end;
+  u32 inst_global_consts_end;
   // method_instances is also the queue of method bodies to instantiate. The
   // entries before num_instantiated have had their bodies instantiated, and
   // the rest are waiting for the end of the current top-level item.
@@ -789,11 +797,35 @@ static GlobalKind global_kind(Parser* p, NameId name) {
   return module_global_kind(p->mod, name);
 }
 
+// The method's body is parsed when it's instantiated, but it sees the global
+// variables and constants that existed when it was defined, as it would if it
+// had been parsed there. global_vars and global_consts are only appended to,
+// and a module's imports are parsed before it, so the globals defined after
+// the method are the ones at or past its counts.
+static NOINLINE GlobalInfo hide_later_global(Parser* p, GlobalInfo info) {
+  GlobalKind kind = (GlobalKind)(info & GLOBAL_KIND_MASK);
+  u32 idx = info >> GLOBAL_KIND_BITS;
+  if ((kind == GK_VAR && idx >= p->inst_global_vars_end) ||
+      (kind == GK_CONST && idx >= p->inst_global_consts_end)) {
+    return GK_NONE;
+  }
+  return info;
+}
+
+// Returns the current module's global named name, if it can be seen.
+static GlobalInfo visible_global_info(Parser* p, NameId name) {
+  GlobalInfo info = module_global_info(p->mod, name);
+  if (p->instantiating_method) {
+    info = hide_later_global(p, info);
+  }
+  return info;
+}
+
 // Looks for a name that's used, which is in the module's own globals or the
 // prelude. Definitions only check the module's globals, so they can shadow
 // the prelude.
 static GlobalInfo global_info(Parser* p, NameId name) {
-  GlobalInfo info = module_global_info(p->mod, name);
+  GlobalInfo info = visible_global_info(p, name);
   if (info == GK_NONE && name.u < p->prelude_name_end) {
     info = p->prelude_globals[name.u];
   }
@@ -5044,7 +5076,7 @@ static void simple_stat(Parser* p) {
       for (;;) {
         SrcLoc at;
         NameId name = expect_name(p, "variable name", &at);
-        GlobalInfo info = module_global_info(p->mod, name);
+        GlobalInfo info = visible_global_info(p, name);
         if ((GlobalKind)(info & GLOBAL_KIND_MASK) == GK_NONE) {
           const Name* n = name_of(p, name);
           error_at(p, at, "Undefined global '%.*s'.", (int)n->len, (const char*)n->str);
@@ -5235,7 +5267,9 @@ static void declare_method(Parser* p,
                      .has_self = has_self,
                      .is_foreign = p->in_foreign,
                      .mod = p->mod,
-                     .mark = p->method_mark};
+                     .mark = p->method_mark,
+                     .num_global_vars = p->global_vars.num,
+                     .num_global_consts = p->global_consts.num};
   emit_method_sym(p, method);
   hashtable_insert(p->ls.ctx, &p->method_index, slot, tag, idx);
 }
@@ -6217,6 +6251,8 @@ static void instantiate_method(Parser* p, u32 idx) {
   FileBuf src = p->ls.src;
   LexPos pos;
   lex_mark(&p->ls, &pos);
+  p->inst_global_vars_end = method->num_global_vars;
+  p->inst_global_consts_end = method->num_global_consts;
   p->mod = method->mod;
   p->ls.src = method->mod->src;
   lex_rewind(&p->ls, &method->mark);

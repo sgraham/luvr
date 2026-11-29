@@ -1,0 +1,16 @@
+# CRET: 1
+# CERR: {self}:10:12:    return LIMIT
+# CERR: {ssss}                  ^ error: Undefined reference to 'LIMIT'.
+# A method's body is only parsed when it's instantiated, but it doesn't see
+# constants defined after the method.
+struct Box{T}:
+    T value
+
+on Box{T} def int limit(self):
+    return LIMIT
+
+LIMIT = 10
+
+def main():
+    Box{int} b = Box{int}(.value=1)
+    n = b.limit()
