@@ -1,7 +1,27 @@
 #= About luv
 
-#== What luv is, and what it isn't
+#== What luv is, and what it is not
+
+# luv is intended to be a simple, fast, native, compiled language in the C
+# family. Its goals are:
+#
+# - Fast compilation, for fast iteration.
+# - Low-level feel, not trying to be a lot fancier than plain-old-C. Try to
+#   avoid common problems, but you can stil pointer-bash and corrupt memory if
+#   you really try. It's all just bytes.
+# - Try to feel like Python where possible, ergonmically. Built-in string, list,
+#   dict, and arena allocation built in so you don't have to do tons of
+#   bookkeeping for simple code.
+#
+# There are also some things you will probably hate, or maybe like, or both!
+#
+# - There is no garbage collector.
+# - There is (will be) a strict automatic formatter.
+# - The syntax is whitespace-sensitive and even more restricted than Python (no
+#   tabs, always 4).
+#
+# The overarching principle is that it should be fun to work on and work in.
 
 #== Status of this manual and of the implementation
 
-#== Conventions used in this manual
+# Very preliminary on both counts!

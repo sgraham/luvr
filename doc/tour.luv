@@ -1,10 +1,63 @@
 #= A tour of luv
 
+# This is a very basic introduction to luv, assuming you have some knowledge of
+# some other programming languages.
+
 #== Hello, world
+
+def int main():
+    print "Hello, world"
+    return 0
+
+# Save this code to `hello.luv` file, and run `luv run hello.luv`. `run` is a
+# normal way to run the code via JIT in a quick, interactive way, but there are
+# also other commands to build standalone executables.
 
 #== Variables, declarations and types
 
+# Variable declarations are either global, or local to a function (similar to
+# Python, the whole function, not just the nearest scope). A declaration can
+# have a type, or it can be implied from the initializer, for example:
+#
+#     int x
+#     x = 123
+#     int z = 456
+#
+# When a type is included in a declaration it comes before the name in C style,
+# not after it.
+#
+#     Stuff my_stuff
+#     Pair{str, int} pair = Pair{str, int}("hello", 44)
+#
+# But typically you wouldn't repeat the type's name like that, so this is the
+# same and simpler:
+#
+#     pair = Pair{str, int}("hello", 44)
+#
+# The basic types are: `bool`, `int`, `u8`, `u16`, `u32`, `u64`, `i8`, `i16`,
+# `i32`, `i64`, `f32`, `f64`.
+#
+# `i64` is an alias for `int` and is only used when specific size is important
+# (for example when calling C code).
+#
+# `str` is a builtin as well, details later.
+#
+# The naming conventions for variables and types are also tightly regulated by
+# **The Unelected Luv Committee On Naming Things**: variables always start with
+# a lowercase letter, types are always in `CamelCase` (except for the builtin
+# types like `int`, etc.), constants are always `UPPER_CASE`, and type
+# parameters in generics are always a single letter like `T`.
+#
+#
 #== Functions
+#
+# We saw the first one in {Hello, world}. Functions generally look like:
+#
+#     def *<return>* function_name(*<arguments>*):
+#         # ... body ...
+#
+# in an unholy sort of amalgamation of C and Python. The body indented 4 spaces
+# after `def` (always 4 spaces, `\t` and `\r` are an error).
 
 #== Control flow
 
