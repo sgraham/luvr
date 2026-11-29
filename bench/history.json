@@ -40752,6 +40752,4886 @@
      }
     }
    ]
+  },
+  {
+   "commit": "8fab43792b3d7e0f12555246407b4b8b7ff303c1",
+   "short": "8fab437",
+   "date": "2026-11-28T09:46:01-07:00",
+   "subject": "bench update",
+   "measured_at": "2026-11-28T23:11:16+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 213840,
+     "temp_c_before": 38.875,
+     "temp_c_after": 36.25,
+     "perf": {
+      "instructions": {
+       "value": 8502352512.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5411201991.0,
+       "unit": "",
+       "stddev_pct": 0.34
+      },
+      "branches": {
+       "value": 1635434942.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 78723512.0,
+       "unit": "",
+       "stddev_pct": 0.56
+      },
+      "task-clock": {
+       "value": 1655.51,
+       "unit": "msec",
+       "stddev_pct": 0.34
+      },
+      "page-faults": {
+       "value": 56694.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6468408661500002,
+      "stddev_s": 0.009301437156625271,
+      "median_s": 1.642886355,
+      "min_s": 1.6347684720000002,
+      "max_s": 1.668530547,
+      "user_s": 1.44060345,
+      "system_s": 0.20575785
+     },
+     "derived": {
+      "mb_per_s": 118.55450518205491,
+      "lines_per_s": 2213816.207101535,
+      "tokens_per_s": 22966853.55423708,
+      "ipc": 1.5712502556994272,
+      "ghz": 3.268601211107151,
+      "instructions_per_token": 224.79464971785634,
+      "cycles_per_token": 143.067375106196
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 319000,
+     "temp_c_before": 36.875,
+     "temp_c_after": 37.625,
+     "perf": {
+      "instructions": {
+       "value": 9038966901.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3516524911.0,
+       "unit": "",
+       "stddev_pct": 0.32
+      },
+      "branches": {
+       "value": 1718356162.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 17113601.0,
+       "unit": "",
+       "stddev_pct": 0.03
+      },
+      "task-clock": {
+       "value": 1075.87,
+       "unit": "msec",
+       "stddev_pct": 0.32
+      },
+      "page-faults": {
+       "value": 105473.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.0703727165,
+      "stddev_s": 0.014080985912585746,
+      "median_s": 1.0662095055,
+      "min_s": 1.057046257,
+      "max_s": 1.1043833140000001,
+      "user_s": 0.7734308500000001,
+      "system_s": 0.2965649
+     },
+     "derived": {
+      "mb_per_s": 193.85773366729867,
+      "lines_per_s": 9342541.944360182,
+      "tokens_per_s": 38537988.08968427,
+      "ipc": 2.570425954534067,
+      "ghz": 3.268540726110032,
+      "instructions_per_token": 219.1264118935629,
+      "cycles_per_token": 85.24906601843088
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 474860,
+     "temp_c_before": 38.0,
+     "temp_c_after": 38.125,
+     "perf": {
+      "instructions": {
+       "value": 129540759692.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37421990827.0,
+       "unit": "",
+       "stddev_pct": 0.07
+      },
+      "branches": {
+       "value": 25604542438.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 63844223.0,
+       "unit": "",
+       "stddev_pct": 0.35
+      },
+      "task-clock": {
+       "value": 11448.95,
+       "unit": "msec",
+       "stddev_pct": 0.07
+      },
+      "page-faults": {
+       "value": 145443.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.46028389855,
+      "stddev_s": 0.04187128023005684,
+      "median_s": 11.45441185,
+      "min_s": 11.395325806,
+      "max_s": 11.549219336,
+      "user_s": 10.9520296,
+      "system_s": 0.5059088
+     },
+     "derived": {
+      "mb_per_s": 18.106011232955037,
+      "lines_per_s": 872578.9071652265,
+      "tokens_per_s": 3599388.232015711,
+      "ipc": 3.4616212774691886,
+      "ghz": 3.2685958823298207,
+      "instructions_per_token": 3140.381215704403,
+      "cycles_per_token": 907.1995357043662
+     }
+    }
+   ]
+  },
+  {
+   "commit": "e5468b2d012190c9430281ce9d0295a49c92448e",
+   "short": "e5468b2",
+   "date": "2026-11-28T09:48:53-07:00",
+   "subject": "make single test runs verbose",
+   "measured_at": "2026-11-28T23:19:36+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214120,
+     "temp_c_before": 37.5,
+     "temp_c_after": 37.125,
+     "perf": {
+      "instructions": {
+       "value": 8502276510.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5443983279.0,
+       "unit": "",
+       "stddev_pct": 0.29
+      },
+      "branches": {
+       "value": 1635424330.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 79181158.0,
+       "unit": "",
+       "stddev_pct": 0.48
+      },
+      "task-clock": {
+       "value": 1665.56,
+       "unit": "msec",
+       "stddev_pct": 0.29
+      },
+      "page-faults": {
+       "value": 56694.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.66504537955,
+      "stddev_s": 0.01564788707747651,
+      "median_s": 1.6643912335,
+      "min_s": 1.639577777,
+      "max_s": 1.690662561,
+      "user_s": 1.4558071499999998,
+      "system_s": 0.20875815000000003
+     },
+     "derived": {
+      "mb_per_s": 117.25830803047917,
+      "lines_per_s": 2189611.793634913,
+      "tokens_per_s": 22715749.050768867,
+      "ipc": 1.5617749126448042,
+      "ghz": 3.268560291433512,
+      "instructions_per_token": 224.79264029247156,
+      "cycles_per_token": 143.93408324877885
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 318804,
+     "temp_c_before": 37.375,
+     "temp_c_after": 37.5,
+     "perf": {
+      "instructions": {
+       "value": 9039189019.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3544185973.0,
+       "unit": "",
+       "stddev_pct": 0.18
+      },
+      "branches": {
+       "value": 1718419742.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "branch-misses": {
+       "value": 17110164.0,
+       "unit": "",
+       "stddev_pct": 0.03
+      },
+      "task-clock": {
+       "value": 1084.33,
+       "unit": "msec",
+       "stddev_pct": 0.18
+      },
+      "page-faults": {
+       "value": 105472.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.0831677337999999,
+      "stddev_s": 0.006742912141689605,
+      "median_s": 1.0831629405,
+      "min_s": 1.071290129,
+      "max_s": 1.094012685,
+      "user_s": 0.78289325,
+      "system_s": 0.29987250000000004
+     },
+     "derived": {
+      "mb_per_s": 191.5677715694526,
+      "lines_per_s": 9232182.318538707,
+      "tokens_per_s": 38082754.6028218,
+      "ipc": 2.5504274007801904,
+      "ghz": 3.2685492174891406,
+      "instructions_per_token": 219.13179657091484,
+      "cycles_per_token": 85.91963703961194
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 474836,
+     "temp_c_before": 38.5,
+     "temp_c_after": 38.375,
+     "perf": {
+      "instructions": {
+       "value": 129539988449.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37595617922.0,
+       "unit": "",
+       "stddev_pct": 0.23
+      },
+      "branches": {
+       "value": 25604381345.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 64400841.0,
+       "unit": "",
+       "stddev_pct": 0.75
+      },
+      "task-clock": {
+       "value": 11502.04,
+       "unit": "msec",
+       "stddev_pct": 0.23
+      },
+      "page-faults": {
+       "value": 145443.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.524542167250003,
+      "stddev_s": 0.12581841702932525,
+      "median_s": 11.500461811000001,
+      "min_s": 11.41220673,
+      "max_s": 11.998876897,
+      "user_s": 11.022159199999997,
+      "system_s": 0.5000735
+     },
+     "derived": {
+      "mb_per_s": 18.005056165238873,
+      "lines_per_s": 867713.6024038871,
+      "tokens_per_s": 3579318.848537227,
+      "ipc": 3.445614026553783,
+      "ghz": 3.268604345142253,
+      "instructions_per_token": 3140.362518909389,
+      "cycles_per_token": 911.4086762788985
+     }
+    }
+   ]
+  },
+  {
+   "commit": "0e64c691af68f9780ebb850deace954ea609245a",
+   "short": "0e64c69",
+   "date": "2026-11-28T10:38:52-07:00",
+   "subject": "notes on implementation plan for generics",
+   "measured_at": "2026-11-28T23:28:00+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 213876,
+     "temp_c_before": 37.5,
+     "temp_c_after": 36.75,
+     "perf": {
+      "instructions": {
+       "value": 8502314974.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5389965131.0,
+       "unit": "",
+       "stddev_pct": 0.25
+      },
+      "branches": {
+       "value": 1635424762.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 79119235.0,
+       "unit": "",
+       "stddev_pct": 0.48
+      },
+      "task-clock": {
+       "value": 1649.02,
+       "unit": "msec",
+       "stddev_pct": 0.25
+      },
+      "page-faults": {
+       "value": 56694.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.64483276725,
+      "stddev_s": 0.011395687618541633,
+      "median_s": 1.645005284,
+      "min_s": 1.627485025,
+      "max_s": 1.6695491310000001,
+      "user_s": 1.4371823,
+      "system_s": 0.20719020000000002
+     },
+     "derived": {
+      "mb_per_s": 118.69924279683637,
+      "lines_per_s": 2216518.951100073,
+      "tokens_per_s": 22994892.70464617,
+      "ipc": 1.5774341331263058,
+      "ghz": 3.2685868764478294,
+      "instructions_per_token": 224.79365724647278,
+      "cycles_per_token": 142.5058913876523
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 318812,
+     "temp_c_before": 37.25,
+     "temp_c_after": 37.625,
+     "perf": {
+      "instructions": {
+       "value": 9038418476.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3556968772.0,
+       "unit": "",
+       "stddev_pct": 0.26
+      },
+      "branches": {
+       "value": 1718273903.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 17125741.0,
+       "unit": "",
+       "stddev_pct": 0.03
+      },
+      "task-clock": {
+       "value": 1088.24,
+       "unit": "msec",
+       "stddev_pct": 0.26
+      },
+      "page-faults": {
+       "value": 105473.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.07796653375,
+      "stddev_s": 0.01795838741051345,
+      "median_s": 1.074994689,
+      "min_s": 1.059596259,
+      "max_s": 1.141279516,
+      "user_s": 0.7770055000000001,
+      "system_s": 0.30057504999999995
+     },
+     "derived": {
+      "mb_per_s": 192.49208811534686,
+      "lines_per_s": 9276727.69692791,
+      "tokens_per_s": 38266504.30092724,
+      "ipc": 2.541045214439122,
+      "ghz": 3.268551764316695,
+      "instructions_per_token": 219.11311674559312,
+      "cycles_per_token": 86.22952299333932
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 474700,
+     "temp_c_before": 38.375,
+     "temp_c_after": 38.375,
+     "perf": {
+      "instructions": {
+       "value": 129540246569.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37502215336.0,
+       "unit": "",
+       "stddev_pct": 0.14
+      },
+      "branches": {
+       "value": 25604420667.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 64893110.0,
+       "unit": "",
+       "stddev_pct": 1.36
+      },
+      "task-clock": {
+       "value": 11473.39,
+       "unit": "msec",
+       "stddev_pct": 0.14
+      },
+      "page-faults": {
+       "value": 145443.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.456858271799998,
+      "stddev_s": 0.03466929736926555,
+      "median_s": 11.457331781,
+      "min_s": 11.406039108,
+      "max_s": 11.557739701,
+      "user_s": 10.9519741,
+      "system_s": 0.5026162000000001
+     },
+     "derived": {
+      "mb_per_s": 18.111424971603448,
+      "lines_per_s": 872839.810248337,
+      "tokens_per_s": 3600464.45730529,
+      "ipc": 3.4542025159950676,
+      "ghz": 3.2686255183515946,
+      "instructions_per_token": 3140.3687763622656,
+      "cycles_per_token": 909.1443717675614
+     }
+    }
+   ]
+  },
+  {
+   "commit": "b6ab3f948a38fef8019fa3a3c0ad538c394c4196",
+   "short": "b6ab3f9",
+   "date": "2026-11-28T10:47:16-07:00",
+   "subject": "generics: wrap TY_UNKNOWN checks in type_is_unchecked()",
+   "measured_at": "2026-11-28T23:36:20+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 213948,
+     "temp_c_before": 37.5,
+     "temp_c_after": 36.5,
+     "perf": {
+      "instructions": {
+       "value": 8495787889.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5445097145.0,
+       "unit": "",
+       "stddev_pct": 0.39
+      },
+      "branches": {
+       "value": 1640355834.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 79734690.0,
+       "unit": "",
+       "stddev_pct": 0.41
+      },
+      "task-clock": {
+       "value": 1665.89,
+       "unit": "msec",
+       "stddev_pct": 0.39
+      },
+      "page-faults": {
+       "value": 56694.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.65260796805,
+      "stddev_s": 0.015557711545322591,
+      "median_s": 1.6492399850000001,
+      "min_s": 1.628575659,
+      "max_s": 1.678841696,
+      "user_s": 1.4444316,
+      "system_s": 0.20771145
+     },
+     "derived": {
+      "mb_per_s": 118.14078582131886,
+      "lines_per_s": 2206090.6582108983,
+      "tokens_per_s": 22886706.182730727,
+      "ipc": 1.5602637864415916,
+      "ghz": 3.2685814459538145,
+      "instructions_per_token": 224.62108691559285,
+      "cycles_per_token": 143.96353287662586
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 319004,
+     "temp_c_before": 36.875,
+     "temp_c_after": 37.375,
+     "perf": {
+      "instructions": {
+       "value": 9042139060.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3576960906.0,
+       "unit": "",
+       "stddev_pct": 0.37
+      },
+      "branches": {
+       "value": 1724499168.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 17117988.0,
+       "unit": "",
+       "stddev_pct": 0.04
+      },
+      "task-clock": {
+       "value": 1094.34,
+       "unit": "msec",
+       "stddev_pct": 0.37
+      },
+      "page-faults": {
+       "value": 105473.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.0828302302500001,
+      "stddev_s": 0.009436856071077323,
+      "median_s": 1.0814156315,
+      "min_s": 1.068842358,
+      "max_s": 1.109436614,
+      "user_s": 0.7846833500000001,
+      "system_s": 0.29775685
+     },
+     "derived": {
+      "mb_per_s": 191.62748065510982,
+      "lines_per_s": 9235059.865008786,
+      "tokens_per_s": 38094624.482802205,
+      "ipc": 2.5278831101655883,
+      "ghz": 3.268601080103076,
+      "instructions_per_token": 219.20331269729843,
+      "cycles_per_token": 86.71418065803667
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 475180,
+     "temp_c_before": 37.875,
+     "temp_c_after": 38.25,
+     "perf": {
+      "instructions": {
+       "value": 129538707145.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37378324113.0,
+       "unit": "",
+       "stddev_pct": 0.15
+      },
+      "branches": {
+       "value": 25603377947.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 64851047.0,
+       "unit": "",
+       "stddev_pct": 0.58
+      },
+      "task-clock": {
+       "value": 11435.56,
+       "unit": "msec",
+       "stddev_pct": 0.15
+      },
+      "page-faults": {
+       "value": 145443.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.449791435799998,
+      "stddev_s": 0.033996525385875734,
+      "median_s": 11.4429195315,
+      "min_s": 11.399370109,
+      "max_s": 11.544857350000001,
+      "user_s": 10.944816249999999,
+      "system_s": 0.5026252
+     },
+     "derived": {
+      "mb_per_s": 18.122603382207544,
+      "lines_per_s": 873378.5288641198,
+      "tokens_per_s": 3602686.6717435415,
+      "ipc": 3.4656103562424585,
+      "ghz": 3.2686046081696043,
+      "instructions_per_token": 3140.3314570025204,
+      "cycles_per_token": 906.1409489805955
+     }
+    }
+   ]
+  },
+  {
+   "commit": "8ae7d4db805f682387fefb7fd6d0ae57742b3c14",
+   "short": "8ae7d4d",
+   "date": "2026-11-28T11:27:09-07:00",
+   "subject": "generics: TY_DEPENDENT, create and check TYPE_PARAMs",
+   "measured_at": "2026-11-28T23:44:41+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 213700,
+     "temp_c_before": 37.375,
+     "temp_c_after": 36.625,
+     "perf": {
+      "instructions": {
+       "value": 8517987557.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5348913092.0,
+       "unit": "",
+       "stddev_pct": 0.24
+      },
+      "branches": {
+       "value": 1641411181.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 76654537.0,
+       "unit": "",
+       "stddev_pct": 0.15
+      },
+      "task-clock": {
+       "value": 1636.47,
+       "unit": "msec",
+       "stddev_pct": 0.24
+      },
+      "page-faults": {
+       "value": 56629.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6356536925,
+      "stddev_s": 0.011414092458617638,
+      "median_s": 1.6341617775000001,
+      "min_s": 1.620592314,
+      "max_s": 1.665185733,
+      "user_s": 1.42619325,
+      "system_s": 0.2090039
+     },
+     "derived": {
+      "mb_per_s": 119.36536743397473,
+      "lines_per_s": 2228957.765764956,
+      "tokens_per_s": 23123937.037179403,
+      "ipc": 1.5924707338654962,
+      "ghz": 3.2685677659840997,
+      "instructions_per_token": 225.20802642261393,
+      "cycles_per_token": 141.4205119336501
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 318936,
+     "temp_c_before": 37.125,
+     "temp_c_after": 37.375,
+     "perf": {
+      "instructions": {
+       "value": 9054326908.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3571435555.0,
+       "unit": "",
+       "stddev_pct": 0.32
+      },
+      "branches": {
+       "value": 1725714015.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 17129947.0,
+       "unit": "",
+       "stddev_pct": 0.06
+      },
+      "task-clock": {
+       "value": 1092.67,
+       "unit": "msec",
+       "stddev_pct": 0.32
+      },
+      "page-faults": {
+       "value": 105474.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.0872797331500001,
+      "stddev_s": 0.009074775524681186,
+      "median_s": 1.0847995125,
+      "min_s": 1.072254246,
+      "max_s": 1.105597767,
+      "user_s": 0.7859926999999998,
+      "system_s": 0.3009018
+     },
+     "derived": {
+      "mb_per_s": 190.84327857270333,
+      "lines_per_s": 9197266.991290832,
+      "tokens_per_s": 37938728.868322596,
+      "ipc": 2.5352065768970595,
+      "ghz": 3.268539957169136,
+      "instructions_per_token": 219.4987756003265,
+      "cycles_per_token": 86.5802327907258
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 474428,
+     "temp_c_before": 38.125,
+     "temp_c_after": 38.125,
+     "perf": {
+      "instructions": {
+       "value": 129676686685.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37579515820.0,
+       "unit": "",
+       "stddev_pct": 0.15
+      },
+      "branches": {
+       "value": 25598185158.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 64060859.0,
+       "unit": "",
+       "stddev_pct": 0.43
+      },
+      "task-clock": {
+       "value": 11497.18,
+       "unit": "msec",
+       "stddev_pct": 0.15
+      },
+      "page-faults": {
+       "value": 145443.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.499823064349998,
+      "stddev_s": 0.062360189640842854,
+      "median_s": 11.480135345,
+      "min_s": 11.431758706,
+      "max_s": 11.641295468,
+      "user_s": 10.9985873,
+      "system_s": 0.49891785000000005
+     },
+     "derived": {
+      "mb_per_s": 18.043758398619197,
+      "lines_per_s": 869578.770389997,
+      "tokens_per_s": 3587012.666992852,
+      "ipc": 3.450727979203645,
+      "ghz": 3.2685854983569884,
+      "instructions_per_token": 3143.6764146559863,
+      "cycles_per_token": 911.0183223951141
+     }
+    }
+   ]
+  },
+  {
+   "commit": "14dab276b88b0eaf5d6e3ace728c66f879111704",
+   "short": "14dab27",
+   "date": "2026-11-28T11:41:11-07:00",
+   "subject": "generics: type pointers and arrays of dependent types",
+   "measured_at": "2026-11-28T23:53:03+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 213868,
+     "temp_c_before": 37.375,
+     "temp_c_after": 36.625,
+     "perf": {
+      "instructions": {
+       "value": 8518354609.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5463286111.0,
+       "unit": "",
+       "stddev_pct": 0.16
+      },
+      "branches": {
+       "value": 1641564452.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 76963022.0,
+       "unit": "",
+       "stddev_pct": 0.17
+      },
+      "task-clock": {
+       "value": 1671.46,
+       "unit": "msec",
+       "stddev_pct": 0.16
+      },
+      "page-faults": {
+       "value": 56630.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6718488306500003,
+      "stddev_s": 0.010380210747041055,
+      "median_s": 1.6716897435,
+      "min_s": 1.6458912840000002,
+      "max_s": 1.695025757,
+      "user_s": 1.4657819500000002,
+      "system_s": 0.20558284999999993
+     },
+     "derived": {
+      "mb_per_s": 116.78113500494673,
+      "lines_per_s": 2180701.348807083,
+      "tokens_per_s": 22623309.18118646,
+      "ipc": 1.5591997995215374,
+      "ghz": 3.268571255668697,
+      "instructions_per_token": 225.2177309515254,
+      "cycles_per_token": 144.44443298455826
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 319024,
+     "temp_c_before": 37.125,
+     "temp_c_after": 37.5,
+     "perf": {
+      "instructions": {
+       "value": 9052998259.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3577798346.0,
+       "unit": "",
+       "stddev_pct": 0.24
+      },
+      "branches": {
+       "value": 1725419655.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 17114277.0,
+       "unit": "",
+       "stddev_pct": 0.03
+      },
+      "task-clock": {
+       "value": 1094.6,
+       "unit": "msec",
+       "stddev_pct": 0.24
+      },
+      "page-faults": {
+       "value": 105473.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.09084293535,
+      "stddev_s": 0.014341529958731671,
+      "median_s": 1.0862295225,
+      "min_s": 1.07602457,
+      "max_s": 1.129195306,
+      "user_s": 0.78722425,
+      "system_s": 0.30323259999999996
+     },
+     "derived": {
+      "mb_per_s": 190.21989534489953,
+      "lines_per_s": 9167224.424285676,
+      "tokens_per_s": 37814803.271164626,
+      "ipc": 2.530326581743017,
+      "ghz": 3.268589755161703,
+      "instructions_per_token": 219.4665659361885,
+      "cycles_per_token": 86.7344822283805
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 474456,
+     "temp_c_before": 38.125,
+     "temp_c_after": 38.5,
+     "perf": {
+      "instructions": {
+       "value": 129696077749.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 38626326936.0,
+       "unit": "",
+       "stddev_pct": 0.14
+      },
+      "branches": {
+       "value": 25612072235.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 64411019.0,
+       "unit": "",
+       "stddev_pct": 0.4
+      },
+      "task-clock": {
+       "value": 11817.33,
+       "unit": "msec",
+       "stddev_pct": 0.14
+      },
+      "page-faults": {
+       "value": 145442.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.872506323849997,
+      "stddev_s": 0.17101733008275086,
+      "median_s": 11.821532574999999,
+      "min_s": 11.760020504,
+      "max_s": 12.551251939,
+      "user_s": 11.365986949999998,
+      "system_s": 0.5041787999999999
+     },
+     "derived": {
+      "mb_per_s": 17.477356788866484,
+      "lines_per_s": 842282.3056250195,
+      "tokens_per_s": 3474414.7423307933,
+      "ipc": 3.35771190369443,
+      "ghz": 3.2686171018326475,
+      "instructions_per_token": 3144.1465009306303,
+      "cycles_per_token": 936.3955548036097
+     }
+    }
+   ]
+  },
+  {
+   "commit": "249a86c67db637db117864e8cba96053b266571e",
+   "short": "249a86c",
+   "date": "2026-11-28T11:56:37-07:00",
+   "subject": "generics: generic structs get real TypeIds now, and various related error checks",
+   "measured_at": "2026-11-29T00:01:38+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214188,
+     "temp_c_before": 37.5,
+     "temp_c_after": 36.75,
+     "perf": {
+      "instructions": {
+       "value": 8512916478.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5441050226.0,
+       "unit": "",
+       "stddev_pct": 0.59
+      },
+      "branches": {
+       "value": 1643334999.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 78223053.0,
+       "unit": "",
+       "stddev_pct": 0.46
+      },
+      "task-clock": {
+       "value": 1664.64,
+       "unit": "msec",
+       "stddev_pct": 0.59
+      },
+      "page-faults": {
+       "value": 56822.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6435722858,
+      "stddev_s": 0.010990091780894133,
+      "median_s": 1.6409192615000001,
+      "min_s": 1.63160121,
+      "max_s": 1.673257932,
+      "user_s": 1.4362095000000001,
+      "system_s": 0.20692964999999997
+     },
+     "derived": {
+      "mb_per_s": 118.79027511404392,
+      "lines_per_s": 2218218.8343638475,
+      "tokens_per_s": 23012527.84971972,
+      "ipc": 1.5645723021120297,
+      "ghz": 3.2686047589869283,
+      "instructions_per_token": 225.07395159733613,
+      "cycles_per_token": 143.85653593222048
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 322640,
+     "temp_c_before": 37.5,
+     "temp_c_after": 37.375,
+     "perf": {
+      "instructions": {
+       "value": 9044992408.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3601074183.0,
+       "unit": "",
+       "stddev_pct": 0.3
+      },
+      "branches": {
+       "value": 1727310032.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 17344380.0,
+       "unit": "",
+       "stddev_pct": 0.03
+      },
+      "task-clock": {
+       "value": 1101.73,
+       "unit": "msec",
+       "stddev_pct": 0.3
+      },
+      "page-faults": {
+       "value": 106642.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.0940191225499998,
+      "stddev_s": 0.012463117615101943,
+      "median_s": 1.092080917,
+      "min_s": 1.077597089,
+      "max_s": 1.121600044,
+      "user_s": 0.7898568,
+      "system_s": 0.3037633
+     },
+     "derived": {
+      "mb_per_s": 189.6676435749565,
+      "lines_per_s": 9140609.879552605,
+      "tokens_per_s": 37705018.26682171,
+      "ipc": 2.511748425150396,
+      "ghz": 3.2685632441705317,
+      "instructions_per_token": 219.2724847515798,
+      "cycles_per_token": 87.298744793062
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 474688,
+     "temp_c_before": 38.125,
+     "temp_c_after": 38.0,
+     "perf": {
+      "instructions": {
+       "value": 129638069452.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37957744704.0,
+       "unit": "",
+       "stddev_pct": 0.11
+      },
+      "branches": {
+       "value": 25612066999.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 65180933.0,
+       "unit": "",
+       "stddev_pct": 0.75
+      },
+      "task-clock": {
+       "value": 11612.77,
+       "unit": "msec",
+       "stddev_pct": 0.11
+      },
+      "page-faults": {
+       "value": 145548.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.6229567945,
+      "stddev_s": 0.07799952909257517,
+      "median_s": 11.625437432,
+      "min_s": 11.493168461,
+      "max_s": 11.828443102,
+      "user_s": 11.11982695,
+      "system_s": 0.5008679999999999
+     },
+     "derived": {
+      "mb_per_s": 17.852602626742044,
+      "lines_per_s": 860366.4434795125,
+      "tokens_per_s": 3549011.8159537134,
+      "ipc": 3.4153259226262382,
+      "ghz": 3.2686210700806093,
+      "instructions_per_token": 3142.7402395601785,
+      "cycles_per_token": 920.1875050166653
+     }
+    }
+   ]
+  },
+  {
+   "commit": "8bcbdad77698825c465534d70b2522d7259cccac",
+   "short": "8bcbdad",
+   "date": "2026-11-28T12:21:55-07:00",
+   "subject": "generics: refactor some layout helpers",
+   "measured_at": "2026-11-29T00:10:05+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214812,
+     "temp_c_before": 37.375,
+     "temp_c_after": 36.625,
+     "perf": {
+      "instructions": {
+       "value": 8513142446.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5458392184.0,
+       "unit": "",
+       "stddev_pct": 0.3
+      },
+      "branches": {
+       "value": 1643459994.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 76790695.0,
+       "unit": "",
+       "stddev_pct": 0.53
+      },
+      "task-clock": {
+       "value": 1669.94,
+       "unit": "msec",
+       "stddev_pct": 0.3
+      },
+      "page-faults": {
+       "value": 56821.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6717094485000001,
+      "stddev_s": 0.018238719468897366,
+      "median_s": 1.668984255,
+      "min_s": 1.651303156,
+      "max_s": 1.71632606,
+      "user_s": 1.4627027499999998,
+      "system_s": 0.2085648
+     },
+     "derived": {
+      "mb_per_s": 116.79087186782745,
+      "lines_per_s": 2180883.169184289,
+      "tokens_per_s": 22625195.445259813,
+      "ipc": 1.5596428690034927,
+      "ghz": 3.268615749068829,
+      "instructions_per_token": 225.07992599058034,
+      "cycles_per_token": 144.31504190083677
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 322896,
+     "temp_c_before": 37.125,
+     "temp_c_after": 37.5,
+     "perf": {
+      "instructions": {
+       "value": 9045490890.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "cycles": {
+       "value": 3590652943.0,
+       "unit": "",
+       "stddev_pct": 0.2
+      },
+      "branches": {
+       "value": 1727552573.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "branch-misses": {
+       "value": 17344503.0,
+       "unit": "",
+       "stddev_pct": 0.03
+      },
+      "task-clock": {
+       "value": 1098.54,
+       "unit": "msec",
+       "stddev_pct": 0.2
+      },
+      "page-faults": {
+       "value": 106642.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.0942996995499998,
+      "stddev_s": 0.014742088398200003,
+      "median_s": 1.0922460675,
+      "min_s": 1.076176049,
+      "max_s": 1.144978203,
+      "user_s": 0.78852045,
+      "system_s": 0.30541019999999997
+     },
+     "derived": {
+      "mb_per_s": 189.61901304124328,
+      "lines_per_s": 9138266.239232471,
+      "tokens_per_s": 37695350.74985666,
+      "ipc": 2.5191771618123773,
+      "ghz": 3.268568229650263,
+      "instructions_per_token": 219.28456916047853,
+      "cycles_per_token": 87.04610873921949
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 475176,
+     "temp_c_before": 37.875,
+     "temp_c_after": 38.375,
+     "perf": {
+      "instructions": {
+       "value": 129642134723.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 38536136915.0,
+       "unit": "",
+       "stddev_pct": 0.13
+      },
+      "branches": {
+       "value": 25613031576.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 64961648.0,
+       "unit": "",
+       "stddev_pct": 0.51
+      },
+      "task-clock": {
+       "value": 11789.75,
+       "unit": "msec",
+       "stddev_pct": 0.13
+      },
+      "page-faults": {
+       "value": 145548.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.790573837850001,
+      "stddev_s": 0.09191375147548521,
+      "median_s": 11.753605222000001,
+      "min_s": 11.694187132,
+      "max_s": 12.015169143,
+      "user_s": 11.28570145,
+      "system_s": 0.5025204499999999
+     },
+     "derived": {
+      "mb_per_s": 17.598806627535392,
+      "lines_per_s": 848135.3102508105,
+      "tokens_per_s": 3498558.388021757,
+      "ipc": 3.3641704929831056,
+      "ghz": 3.2686135766237623,
+      "instructions_per_token": 3142.8387915581407,
+      "cycles_per_token": 934.2091306351409
+     }
+    }
+   ]
+  },
+  {
+   "commit": "237f033db4674a68cf5ef548d70b34bfe3f2a540",
+   "short": "237f033",
+   "date": "2026-11-28T14:24:08-07:00",
+   "subject": "generics: dependent type instances via TYPE_GENERIC and TYPE_INSTANCE",
+   "measured_at": "2026-11-29T00:18:39+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214636,
+     "temp_c_before": 37.5,
+     "temp_c_after": 36.5,
+     "perf": {
+      "instructions": {
+       "value": 8510093093.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5408641427.0,
+       "unit": "",
+       "stddev_pct": 0.27
+      },
+      "branches": {
+       "value": 1644908279.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 77571301.0,
+       "unit": "",
+       "stddev_pct": 0.37
+      },
+      "task-clock": {
+       "value": 1654.73,
+       "unit": "msec",
+       "stddev_pct": 0.27
+      },
+      "page-faults": {
+       "value": 56822.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6575419969999998,
+      "stddev_s": 0.02748226764028712,
+      "median_s": 1.6463079405,
+      "min_s": 1.636070132,
+      "max_s": 1.736240041,
+      "user_s": 1.448632,
+      "system_s": 0.20845470000000002
+     },
+     "derived": {
+      "mb_per_s": 117.78911445584328,
+      "lines_per_s": 2199523.7566218968,
+      "tokens_per_s": 22818578.997368235,
+      "ipc": 1.573425269147538,
+      "ghz": 3.268594530225475,
+      "instructions_per_token": 224.99930380530472,
+      "cycles_per_token": 142.99967606800067
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 323112,
+     "temp_c_before": 37.125,
+     "temp_c_after": 37.375,
+     "perf": {
+      "instructions": {
+       "value": 9044958426.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3566555896.0,
+       "unit": "",
+       "stddev_pct": 0.22
+      },
+      "branches": {
+       "value": 1727731996.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "branch-misses": {
+       "value": 17338488.0,
+       "unit": "",
+       "stddev_pct": 0.03
+      },
+      "task-clock": {
+       "value": 1091.17,
+       "unit": "msec",
+       "stddev_pct": 0.22
+      },
+      "page-faults": {
+       "value": 106642.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.0922159892,
+      "stddev_s": 0.017850254559131678,
+      "median_s": 1.0865685695,
+      "min_s": 1.0745340859999999,
+      "max_s": 1.151067838,
+      "user_s": 0.7865040000000001,
+      "system_s": 0.30533554999999996
+     },
+     "derived": {
+      "mb_per_s": 189.98076484119647,
+      "lines_per_s": 9155700.061967194,
+      "tokens_per_s": 37767265.27343169,
+      "ipc": 2.5360484147028775,
+      "ghz": 3.2685611737859364,
+      "instructions_per_token": 219.2716609457389,
+      "cycles_per_token": 86.4619380586347
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 474936,
+     "temp_c_before": 38.125,
+     "temp_c_after": 38.125,
+     "perf": {
+      "instructions": {
+       "value": 129645203265.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37653431052.0,
+       "unit": "",
+       "stddev_pct": 0.11
+      },
+      "branches": {
+       "value": 25610894457.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 64509776.0,
+       "unit": "",
+       "stddev_pct": 0.82
+      },
+      "task-clock": {
+       "value": 11519.73,
+       "unit": "msec",
+       "stddev_pct": 0.11
+      },
+      "page-faults": {
+       "value": 145548.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.520150904400001,
+      "stddev_s": 0.06599336808272097,
+      "median_s": 11.5140545225,
+      "min_s": 11.441709863,
+      "max_s": 11.740121275,
+      "user_s": 11.0177523,
+      "system_s": 0.5001637000000001
+     },
+     "derived": {
+      "mb_per_s": 18.011919350878255,
+      "lines_per_s": 868044.3583582402,
+      "tokens_per_s": 3580683.2169398917,
+      "ipc": 3.443117921603422,
+      "ghz": 3.268603608938751,
+      "instructions_per_token": 3142.9131804352733,
+      "cycles_per_token": 912.8102063293995
+     }
+    }
+   ]
+  },
+  {
+   "commit": "d7ce6128b9beb374a576658f8037738cb870ea7a",
+   "short": "d7ce612",
+   "date": "2026-11-28T15:01:53-07:00",
+   "subject": "generics: concrete instances",
+   "measured_at": "2026-11-29T00:27:02+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214628,
+     "temp_c_before": 37.375,
+     "temp_c_after": 36.75,
+     "perf": {
+      "instructions": {
+       "value": 8504481142.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5400088110.0,
+       "unit": "",
+       "stddev_pct": 0.15
+      },
+      "branches": {
+       "value": 1643936084.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 77998918.0,
+       "unit": "",
+       "stddev_pct": 0.21
+      },
+      "task-clock": {
+       "value": 1652.1,
+       "unit": "msec",
+       "stddev_pct": 0.15
+      },
+      "page-faults": {
+       "value": 56822.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6482429872000002,
+      "stddev_s": 0.008814074920951107,
+      "median_s": 1.6460270015,
+      "min_s": 1.634362289,
+      "max_s": 1.664976403,
+      "user_s": 1.4373317499999998,
+      "system_s": 0.21044639999999998
+     },
+     "derived": {
+      "mb_per_s": 118.45365368832555,
+      "lines_per_s": 2211932.9663846544,
+      "tokens_per_s": 22947316.19896195,
+      "ipc": 1.5748782184222545,
+      "ghz": 3.2686206101325586,
+      "instructions_per_token": 224.85092880468008,
+      "cycles_per_token": 142.7735339624802
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 323116,
+     "temp_c_before": 37.0,
+     "temp_c_after": 37.5,
+     "perf": {
+      "instructions": {
+       "value": 9048312053.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3603557832.0,
+       "unit": "",
+       "stddev_pct": 0.23
+      },
+      "branches": {
+       "value": 1727881683.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "branch-misses": {
+       "value": 17335923.0,
+       "unit": "",
+       "stddev_pct": 0.02
+      },
+      "task-clock": {
+       "value": 1102.48,
+       "unit": "msec",
+       "stddev_pct": 0.23
+      },
+      "page-faults": {
+       "value": 106641.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.0973108307999997,
+      "stddev_s": 0.012855014890086912,
+      "median_s": 1.0936316775,
+      "min_s": 1.080246377,
+      "max_s": 1.133668007,
+      "user_s": 0.7964240499999999,
+      "system_s": 0.3004961499999999
+     },
+     "derived": {
+      "mb_per_s": 189.09867940401273,
+      "lines_per_s": 9113189.917855319,
+      "tokens_per_s": 37591910.917279914,
+      "ipc": 2.510938487694014,
+      "ghz": 3.2685924751469413,
+      "instructions_per_token": 219.35296097254374,
+      "cycles_per_token": 87.35895444973336
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 475532,
+     "temp_c_before": 38.25,
+     "temp_c_after": 38.25,
+     "perf": {
+      "instructions": {
+       "value": 129659493487.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37618588583.0,
+       "unit": "",
+       "stddev_pct": 0.2
+      },
+      "branches": {
+       "value": 25612301325.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 66561195.0,
+       "unit": "",
+       "stddev_pct": 1.37
+      },
+      "task-clock": {
+       "value": 11509.04,
+       "unit": "msec",
+       "stddev_pct": 0.2
+      },
+      "page-faults": {
+       "value": 145549.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.471922022449998,
+      "stddev_s": 0.04454201683376672,
+      "median_s": 11.45895345,
+      "min_s": 11.416760784000001,
+      "max_s": 11.56119724,
+      "user_s": 10.970097399999998,
+      "system_s": 0.4995610999999999
+     },
+     "derived": {
+      "mb_per_s": 18.08764290708501,
+      "lines_per_s": 871693.6865880432,
+      "tokens_per_s": 3595736.696891394,
+      "ipc": 3.446686820823301,
+      "ghz": 3.2686122024947344,
+      "instructions_per_token": 3143.259609967134,
+      "cycles_per_token": 911.9655406394922
+     }
+    }
+   ]
+  },
+  {
+   "commit": "aa1bed1220666cf441ff9c23ee1c90a5b5a315b3",
+   "short": "aa1bed1",
+   "date": "2026-11-28T15:26:20-07:00",
+   "subject": "generics: error checks for self-containment",
+   "measured_at": "2026-11-29T00:35:25+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214692,
+     "temp_c_before": 37.375,
+     "temp_c_after": 36.625,
+     "perf": {
+      "instructions": {
+       "value": 8505620050.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5406399491.0,
+       "unit": "",
+       "stddev_pct": 0.23
+      },
+      "branches": {
+       "value": 1644241693.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 77901676.0,
+       "unit": "",
+       "stddev_pct": 0.48
+      },
+      "task-clock": {
+       "value": 1654.05,
+       "unit": "msec",
+       "stddev_pct": 0.23
+      },
+      "page-faults": {
+       "value": 56822.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6517179711,
+      "stddev_s": 0.00787658336594894,
+      "median_s": 1.6518876915,
+      "min_s": 1.635603228,
+      "max_s": 1.6668409510000002,
+      "user_s": 1.4432302999999997,
+      "system_s": 0.20803965
+     },
+     "derived": {
+      "mb_per_s": 118.2044437465163,
+      "lines_per_s": 2207279.368385144,
+      "tokens_per_s": 22899038.25094974,
+      "ipc": 1.573250379325326,
+      "ghz": 3.2685828669024515,
+      "instructions_per_token": 224.881040520768,
+      "cycles_per_token": 142.94040127116077
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 322852,
+     "temp_c_before": 37.125,
+     "temp_c_after": 37.375,
+     "perf": {
+      "instructions": {
+       "value": 9045169350.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3616574787.0,
+       "unit": "",
+       "stddev_pct": 0.66
+      },
+      "branches": {
+       "value": 1727761864.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "branch-misses": {
+       "value": 17345537.0,
+       "unit": "",
+       "stddev_pct": 0.05
+      },
+      "task-clock": {
+       "value": 1106.46,
+       "unit": "msec",
+       "stddev_pct": 0.66
+      },
+      "page-faults": {
+       "value": 106642.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.0932778845000002,
+      "stddev_s": 0.007984453688008045,
+      "median_s": 1.09361044,
+      "min_s": 1.079827553,
+      "max_s": 1.108269136,
+      "user_s": 0.7889461000000002,
+      "system_s": 0.3039704
+     },
+     "derived": {
+      "mb_per_s": 189.79623748165187,
+      "lines_per_s": 9146807.176634148,
+      "tokens_per_s": 37730582.11898733,
+      "ipc": 2.5010320213792943,
+      "ghz": 3.268599666503986,
+      "instructions_per_token": 219.27677425346627,
+      "cycles_per_token": 87.67451691103791
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 475468,
+     "temp_c_before": 38.125,
+     "temp_c_after": 38.0,
+     "perf": {
+      "instructions": {
+       "value": 129652985418.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 38181810419.0,
+       "unit": "",
+       "stddev_pct": 0.11
+      },
+      "branches": {
+       "value": 25611493169.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 66126295.0,
+       "unit": "",
+       "stddev_pct": 0.96
+      },
+      "task-clock": {
+       "value": 11681.3,
+       "unit": "msec",
+       "stddev_pct": 0.11
+      },
+      "page-faults": {
+       "value": 145549.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.680706699549997,
+      "stddev_s": 0.0404250499933835,
+      "median_s": 11.6782349625,
+      "min_s": 11.607863393,
+      "max_s": 11.772002499,
+      "user_s": 11.1797297,
+      "system_s": 0.4986191
+     },
+     "derived": {
+      "mb_per_s": 17.76433860872425,
+      "lines_per_s": 856112.7556079507,
+      "tokens_per_s": 3531465.3523137574,
+      "ipc": 3.3956741179952585,
+      "ghz": 3.268626815422941,
+      "instructions_per_token": 3143.10183863951,
+      "cycles_per_token": 925.6193996893722
+     }
+    }
+   ]
+  },
+  {
+   "commit": "70b7c8327a4e7708db34b5062bc7c78b7092c31b",
+   "short": "70b7c83",
+   "date": "2026-11-28T15:32:50-07:00",
+   "subject": "generics: remove some temporary code for GENERICs",
+   "measured_at": "2026-11-29T00:43:54+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214812,
+     "temp_c_before": 37.25,
+     "temp_c_after": 36.375,
+     "perf": {
+      "instructions": {
+       "value": 8499388178.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5394345255.0,
+       "unit": "",
+       "stddev_pct": 0.21
+      },
+      "branches": {
+       "value": 1643302825.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 77845975.0,
+       "unit": "",
+       "stddev_pct": 0.35
+      },
+      "task-clock": {
+       "value": 1650.37,
+       "unit": "msec",
+       "stddev_pct": 0.21
+      },
+      "page-faults": {
+       "value": 56823.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.65342276655,
+      "stddev_s": 0.009000562486299874,
+      "median_s": 1.6523167890000001,
+      "min_s": 1.6383087980000002,
+      "max_s": 1.678771443,
+      "user_s": 1.4440349499999996,
+      "system_s": 0.2089186
+     },
+     "derived": {
+      "mb_per_s": 118.08256663078667,
+      "lines_per_s": 2205003.507727949,
+      "tokens_per_s": 22875427.72797318,
+      "ipc": 1.5756107138529827,
+      "ghz": 3.2685672031120294,
+      "instructions_per_token": 224.71627535943773,
+      "cycles_per_token": 142.62169797634772
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 322904,
+     "temp_c_before": 37.0,
+     "temp_c_after": 37.125,
+     "perf": {
+      "instructions": {
+       "value": 9045437093.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3634568122.0,
+       "unit": "",
+       "stddev_pct": 0.25
+      },
+      "branches": {
+       "value": 1727836123.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 17341977.0,
+       "unit": "",
+       "stddev_pct": 0.06
+      },
+      "task-clock": {
+       "value": 1111.98,
+       "unit": "msec",
+       "stddev_pct": 0.25
+      },
+      "page-faults": {
+       "value": 106641.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.10079235815,
+      "stddev_s": 0.009144499637564583,
+      "median_s": 1.0988437850000001,
+      "min_s": 1.089724373,
+      "max_s": 1.129643223,
+      "user_s": 0.7957137,
+      "system_s": 0.30468025
+     },
+     "derived": {
+      "mb_per_s": 188.50060818802024,
+      "lines_per_s": 9084367.206914552,
+      "tokens_per_s": 37473017.22672301,
+      "ipc": 2.4887240490137112,
+      "ghz": 3.2685552995557474,
+      "instructions_per_token": 219.28326499112933,
+      "cycles_per_token": 88.11071885532346
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 475652,
+     "temp_c_before": 38.25,
+     "temp_c_after": 37.75,
+     "perf": {
+      "instructions": {
+       "value": 129654193139.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 38405170065.0,
+       "unit": "",
+       "stddev_pct": 0.22
+      },
+      "branches": {
+       "value": 25611718715.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 65030288.0,
+       "unit": "",
+       "stddev_pct": 0.68
+      },
+      "task-clock": {
+       "value": 11749.74,
+       "unit": "msec",
+       "stddev_pct": 0.22
+      },
+      "page-faults": {
+       "value": 145549.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.686922190100002,
+      "stddev_s": 0.05729197367498848,
+      "median_s": 11.67891856,
+      "min_s": 11.585691666,
+      "max_s": 11.799052308,
+      "user_s": 11.176238699999997,
+      "system_s": 0.50831515
+     },
+     "derived": {
+      "mb_per_s": 17.75489094774443,
+      "lines_per_s": 855657.4466176395,
+      "tokens_per_s": 3529587.202603514,
+      "ipc": 3.3759567506031822,
+      "ghz": 3.268597438326295,
+      "instructions_per_token": 3143.131116716551,
+      "cycles_per_token": 931.0341775424012
+     }
+    }
+   ]
+  },
+  {
+   "commit": "7fd78b82b11e7c5165fa26a08cb6c3b2aa7bb1f5",
+   "short": "7fd78b8",
+   "date": "2026-11-28T15:35:53-07:00",
+   "subject": "generics: cross-module generics import test",
+   "measured_at": "2026-11-29T00:52:25+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214944,
+     "temp_c_before": 37.0,
+     "temp_c_after": 36.5,
+     "perf": {
+      "instructions": {
+       "value": 8499567627.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5408935798.0,
+       "unit": "",
+       "stddev_pct": 0.24
+      },
+      "branches": {
+       "value": 1643330074.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 77967375.0,
+       "unit": "",
+       "stddev_pct": 0.32
+      },
+      "task-clock": {
+       "value": 1654.85,
+       "unit": "msec",
+       "stddev_pct": 0.24
+      },
+      "page-faults": {
+       "value": 56823.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6534337857500003,
+      "stddev_s": 0.013546309372717363,
+      "median_s": 1.6563911500000001,
+      "min_s": 1.628737514,
+      "max_s": 1.679483973,
+      "user_s": 1.4450584000000002,
+      "system_s": 0.20788639999999997
+     },
+     "derived": {
+      "mb_per_s": 118.08177967733896,
+      "lines_per_s": 2204988.812628053,
+      "tokens_per_s": 22875275.276199546,
+      "ipc": 1.5713936982100596,
+      "ghz": 3.2685353947487688,
+      "instructions_per_token": 224.72101983163415,
+      "cycles_per_token": 143.00745897581808
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 323080,
+     "temp_c_before": 36.875,
+     "temp_c_after": 37.125,
+     "perf": {
+      "instructions": {
+       "value": 9044851247.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3618588376.0,
+       "unit": "",
+       "stddev_pct": 0.57
+      },
+      "branches": {
+       "value": 1727660058.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 17342641.0,
+       "unit": "",
+       "stddev_pct": 0.02
+      },
+      "task-clock": {
+       "value": 1107.1,
+       "unit": "msec",
+       "stddev_pct": 0.57
+      },
+      "page-faults": {
+       "value": 106641.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.0958728316499997,
+      "stddev_s": 0.008017264920551308,
+      "median_s": 1.098530834,
+      "min_s": 1.080863119,
+      "max_s": 1.1074514930000001,
+      "user_s": 0.7898656,
+      "system_s": 0.3056174
+     },
+     "derived": {
+      "mb_per_s": 189.34681379734346,
+      "lines_per_s": 9125148.202591635,
+      "tokens_per_s": 37641238.845105745,
+      "ipc": 2.499552396450853,
+      "ghz": 3.2685289278294642,
+      "instructions_per_token": 219.2690626676439,
+      "cycles_per_token": 87.72333117680866
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 475176,
+     "temp_c_before": 38.0,
+     "temp_c_after": 38.0,
+     "perf": {
+      "instructions": {
+       "value": 129652485976.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 38278116903.0,
+       "unit": "",
+       "stddev_pct": 0.09
+      },
+      "branches": {
+       "value": 25611387532.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 65607206.0,
+       "unit": "",
+       "stddev_pct": 1.17
+      },
+      "task-clock": {
+       "value": 11710.9,
+       "unit": "msec",
+       "stddev_pct": 0.09
+      },
+      "page-faults": {
+       "value": 145549.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.696720916700002,
+      "stddev_s": 0.06059064960643123,
+      "median_s": 11.7109468435,
+      "min_s": 11.579974315,
+      "max_s": 11.779238303,
+      "user_s": 11.1873774,
+      "system_s": 0.50702415
+     },
+     "derived": {
+      "mb_per_s": 17.740017093486575,
+      "lines_per_s": 854940.6343210677,
+      "tokens_per_s": 3526630.351683032,
+      "ipc": 3.3871176658076054,
+      "ghz": 3.2685888277587547,
+      "instructions_per_token": 3143.08973095789,
+      "cycles_per_token": 927.9541017092092
+     }
+    }
+   ]
+  },
+  {
+   "commit": "3a367a0c92711ef27e0381a4e7866b8bb44604ac",
+   "short": "3a367a0",
+   "date": "2026-11-28T15:42:07-07:00",
+   "subject": "generics: test for more complicated instance emitting",
+   "measured_at": "2026-11-29T01:00:55+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214316,
+     "temp_c_before": 37.125,
+     "temp_c_after": 36.25,
+     "perf": {
+      "instructions": {
+       "value": 8499464121.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5413273349.0,
+       "unit": "",
+       "stddev_pct": 0.13
+      },
+      "branches": {
+       "value": 1643314971.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 77917300.0,
+       "unit": "",
+       "stddev_pct": 0.28
+      },
+      "task-clock": {
+       "value": 1656.14,
+       "unit": "msec",
+       "stddev_pct": 0.13
+      },
+      "page-faults": {
+       "value": 56822.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6524993751000001,
+      "stddev_s": 0.01125166246824145,
+      "median_s": 1.650065769,
+      "min_s": 1.631916871,
+      "max_s": 1.66984561,
+      "user_s": 1.4442773499999997,
+      "system_s": 0.20773995000000003
+     },
+     "derived": {
+      "mb_per_s": 118.1485493682472,
+      "lines_per_s": 2206235.63006151,
+      "tokens_per_s": 22888210.168134663,
+      "ipc": 1.5701154501222658,
+      "ghz": 3.268608540944606,
+      "instructions_per_token": 224.7182832249149,
+      "cycles_per_token": 143.12213997220138
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 322608,
+     "temp_c_before": 36.875,
+     "temp_c_after": 37.0,
+     "perf": {
+      "instructions": {
+       "value": 9044960848.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "cycles": {
+       "value": 3616224320.0,
+       "unit": "",
+       "stddev_pct": 0.4
+      },
+      "branches": {
+       "value": 1727694892.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "branch-misses": {
+       "value": 17340695.0,
+       "unit": "",
+       "stddev_pct": 0.02
+      },
+      "task-clock": {
+       "value": 1106.37,
+       "unit": "msec",
+       "stddev_pct": 0.4
+      },
+      "page-faults": {
+       "value": 106642.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.0940996796,
+      "stddev_s": 0.006287856693459182,
+      "median_s": 1.0935801895,
+      "min_s": 1.085606318,
+      "max_s": 1.111748897,
+      "user_s": 0.7872333999999998,
+      "system_s": 0.3065133
+     },
+     "derived": {
+      "mb_per_s": 189.65367860802363,
+      "lines_per_s": 9139936.869057465,
+      "tokens_per_s": 37702242.098344184,
+      "ipc": 2.5012167519519366,
+      "ghz": 3.268548785668447,
+      "instructions_per_token": 219.27171966087477,
+      "cycles_per_token": 87.6660207436066
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 475072,
+     "temp_c_before": 38.0,
+     "temp_c_after": 37.75,
+     "perf": {
+      "instructions": {
+       "value": 129653174524.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 38188266825.0,
+       "unit": "",
+       "stddev_pct": 0.14
+      },
+      "branches": {
+       "value": 25611497308.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 64443945.0,
+       "unit": "",
+       "stddev_pct": 0.8
+      },
+      "task-clock": {
+       "value": 11683.34,
+       "unit": "msec",
+       "stddev_pct": 0.14
+      },
+      "page-faults": {
+       "value": 145549.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.687208429200002,
+      "stddev_s": 0.07569473660954684,
+      "median_s": 11.672708691,
+      "min_s": 11.594629642,
+      "max_s": 11.906850176,
+      "user_s": 11.1807872,
+      "system_s": 0.5040683499999998
+     },
+     "derived": {
+      "mb_per_s": 17.75445610104547,
+      "lines_per_s": 855636.4901489575,
+      "tokens_per_s": 3529500.7571644373,
+      "ipc": 3.3951049708053884,
+      "ghz": 3.2686087047881855,
+      "instructions_per_token": 3143.106423026166,
+      "cycles_per_token": 925.7759185809672
+     }
+    }
+   ]
+  },
+  {
+   "commit": "6e3788d14ea9103b8dc652f565412b8e0108ccad",
+   "short": "6e3788d",
+   "date": "2026-11-28T15:47:31-07:00",
+   "subject": "generics: handle instance images",
+   "measured_at": "2026-11-29T01:09:24+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214584,
+     "temp_c_before": 37.0,
+     "temp_c_after": 36.5,
+     "perf": {
+      "instructions": {
+       "value": 8500265372.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "cycles": {
+       "value": 5424093395.0,
+       "unit": "",
+       "stddev_pct": 0.37
+      },
+      "branches": {
+       "value": 1643543123.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 77934200.0,
+       "unit": "",
+       "stddev_pct": 0.37
+      },
+      "task-clock": {
+       "value": 1659.47,
+       "unit": "msec",
+       "stddev_pct": 0.37
+      },
+      "page-faults": {
+       "value": 56822.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6579040410500003,
+      "stddev_s": 0.019202956484333712,
+      "median_s": 1.653719466,
+      "min_s": 1.6312623830000001,
+      "max_s": 1.727480472,
+      "user_s": 1.4486312499999998,
+      "system_s": 0.20881045
+     },
+     "derived": {
+      "mb_per_s": 117.76339231090142,
+      "lines_per_s": 2199043.4366098796,
+      "tokens_per_s": 22813596.000433,
+      "ipc": 1.5671310858761494,
+      "ghz": 3.268569721055518,
+      "instructions_per_token": 224.7394675897865,
+      "cycles_per_token": 143.40821237946375
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 322944,
+     "temp_c_before": 36.875,
+     "temp_c_after": 37.125,
+     "perf": {
+      "instructions": {
+       "value": 9046325171.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3631003150.0,
+       "unit": "",
+       "stddev_pct": 0.62
+      },
+      "branches": {
+       "value": 1728048371.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "branch-misses": {
+       "value": 17341625.0,
+       "unit": "",
+       "stddev_pct": 0.05
+      },
+      "task-clock": {
+       "value": 1110.88,
+       "unit": "msec",
+       "stddev_pct": 0.62
+      },
+      "page-faults": {
+       "value": 106642.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.1017179720999999,
+      "stddev_s": 0.010342245032954573,
+      "median_s": 1.0989191085,
+      "min_s": 1.090242308,
+      "max_s": 1.127012324,
+      "user_s": 0.79767735,
+      "system_s": 0.3036645
+     },
+     "derived": {
+      "mb_per_s": 188.3422384446369,
+      "lines_per_s": 9076734.929665219,
+      "tokens_per_s": 37441534.08097064,
+      "ipc": 2.491412096681877,
+      "ghz": 3.268582700201642,
+      "instructions_per_token": 219.3047941490246,
+      "cycles_per_token": 88.02429531473337
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 474996,
+     "temp_c_before": 37.75,
+     "temp_c_after": 38.0,
+     "perf": {
+      "instructions": {
+       "value": 129653234082.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37799781266.0,
+       "unit": "",
+       "stddev_pct": 0.13
+      },
+      "branches": {
+       "value": 25611680431.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 64425579.0,
+       "unit": "",
+       "stddev_pct": 0.66
+      },
+      "task-clock": {
+       "value": 11564.46,
+       "unit": "msec",
+       "stddev_pct": 0.13
+      },
+      "page-faults": {
+       "value": 145550.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.55175874145,
+      "stddev_s": 0.032655228382557674,
+      "median_s": 11.548612025499999,
+      "min_s": 11.507050421,
+      "max_s": 11.618001196,
+      "user_s": 11.0444975,
+      "system_s": 0.5048652499999999
+     },
+     "derived": {
+      "mb_per_s": 17.96263527002592,
+      "lines_per_s": 865669.2217885413,
+      "tokens_per_s": 3570885.777936721,
+      "ipc": 3.4299995857018355,
+      "ghz": 3.268616197038167,
+      "instructions_per_token": 3143.107866856084,
+      "cycles_per_token": 916.3580893590549
+     }
+    }
+   ]
+  },
+  {
+   "commit": "ddc3037ce717ad29cd8c1fe92dc201cfb13d068a",
+   "short": "ddc3037",
+   "date": "2026-11-28T16:04:56-07:00",
+   "subject": "restructure TypeInfo so it's less confused",
+   "measured_at": "2026-11-29T01:17:50+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214544,
+     "temp_c_before": 37.25,
+     "temp_c_after": 36.375,
+     "perf": {
+      "instructions": {
+       "value": 8505358760.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5371388146.0,
+       "unit": "",
+       "stddev_pct": 0.19
+      },
+      "branches": {
+       "value": 1647924253.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 76006341.0,
+       "unit": "",
+       "stddev_pct": 0.11
+      },
+      "task-clock": {
+       "value": 1643.35,
+       "unit": "msec",
+       "stddev_pct": 0.19
+      },
+      "page-faults": {
+       "value": 56823.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6378495011000003,
+      "stddev_s": 0.00975537885628179,
+      "median_s": 1.634932992,
+      "min_s": 1.629156332,
+      "max_s": 1.6680399170000002,
+      "user_s": 1.4299589999999998,
+      "system_s": 0.20743635
+     },
+     "derived": {
+      "mb_per_s": 119.20533838357804,
+      "lines_per_s": 2225969.478606815,
+      "tokens_per_s": 23092935.568620782,
+      "ipc": 1.5834563671094641,
+      "ghz": 3.268560042595917,
+      "instructions_per_token": 224.87413224521228,
+      "cycles_per_token": 142.01473240194863
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 322416,
+     "temp_c_before": 36.875,
+     "temp_c_after": 37.25,
+     "perf": {
+      "instructions": {
+       "value": 9049491696.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3593752228.0,
+       "unit": "",
+       "stddev_pct": 0.2
+      },
+      "branches": {
+       "value": 1731492690.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 17325668.0,
+       "unit": "",
+       "stddev_pct": 0.04
+      },
+      "task-clock": {
+       "value": 1099.5,
+       "unit": "msec",
+       "stddev_pct": 0.2
+      },
+      "page-faults": {
+       "value": 106641.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.0918266394500002,
+      "stddev_s": 0.009173457921881558,
+      "median_s": 1.091365026,
+      "min_s": 1.075908533,
+      "max_s": 1.115362037,
+      "user_s": 0.7864443999999999,
+      "system_s": 0.30498905
+     },
+     "derived": {
+      "mb_per_s": 190.0485127423953,
+      "lines_per_s": 9158965.021257797,
+      "tokens_per_s": 37780733.23140329,
+      "ipc": 2.518117867306683,
+      "ghz": 3.26853317689859,
+      "instructions_per_token": 219.38155837097838,
+      "cycles_per_token": 87.12124290100189
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 474848,
+     "temp_c_before": 38.0,
+     "temp_c_after": 38.125,
+     "perf": {
+      "instructions": {
+       "value": 129653556584.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37685246699.0,
+       "unit": "",
+       "stddev_pct": 0.18
+      },
+      "branches": {
+       "value": 25611512743.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 64228809.0,
+       "unit": "",
+       "stddev_pct": 0.52
+      },
+      "task-clock": {
+       "value": 11529.46,
+       "unit": "msec",
+       "stddev_pct": 0.18
+      },
+      "page-faults": {
+       "value": 145549.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.5448057031,
+      "stddev_s": 0.11685390237589645,
+      "median_s": 11.5217992765,
+      "min_s": 11.443888095,
+      "max_s": 12.004635678,
+      "user_s": 11.040766399999999,
+      "system_s": 0.5016666999999999
+     },
+     "derived": {
+      "mb_per_s": 17.97345354580392,
+      "lines_per_s": 866190.584508045,
+      "tokens_per_s": 3573036.3992980486,
+      "ipc": 3.4404327406841797,
+      "ghz": 3.2686046613631516,
+      "instructions_per_token": 3143.115685084302,
+      "cycles_per_token": 913.5814945358438
+     }
+    }
+   ]
+  },
+  {
+   "commit": "3bec8a7abfb3767afe894752a3f885712db11ebe",
+   "short": "3bec8a7",
+   "date": "2026-11-28T17:11:30-07:00",
+   "subject": "doc: placeholder of reference manual and lib-extracting doc generator",
+   "measured_at": "2026-11-29T02:01:03+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214512,
+     "temp_c_before": 38.5,
+     "temp_c_after": 36.5,
+     "perf": {
+      "instructions": {
+       "value": 8508225164.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "cycles": {
+       "value": 5387311966.0,
+       "unit": "",
+       "stddev_pct": 0.3
+      },
+      "branches": {
+       "value": 1648762208.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "branch-misses": {
+       "value": 77135896.0,
+       "unit": "",
+       "stddev_pct": 0.27
+      },
+      "task-clock": {
+       "value": 1648.2,
+       "unit": "msec",
+       "stddev_pct": 0.3
+      },
+      "page-faults": {
+       "value": 56822.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6523733325999999,
+      "stddev_s": 0.023142230549645752,
+      "median_s": 1.6481392945,
+      "min_s": 1.63511112,
+      "max_s": 1.745355583,
+      "user_s": 1.44481935,
+      "system_s": 0.20708074999999998
+     },
+     "derived": {
+      "mb_per_s": 118.1575617011383,
+      "lines_per_s": 2206403.920997291,
+      "tokens_per_s": 22889956.073356688,
+      "ipc": 1.5793080515285682,
+      "ghz": 3.268603304210654,
+      "instructions_per_token": 224.94991742139976,
+      "cycles_per_token": 142.4357440612533
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 322856,
+     "temp_c_before": 36.75,
+     "temp_c_after": 37.625,
+     "perf": {
+      "instructions": {
+       "value": 9055018334.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3582939567.0,
+       "unit": "",
+       "stddev_pct": 0.17
+      },
+      "branches": {
+       "value": 1733035051.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 17340042.0,
+       "unit": "",
+       "stddev_pct": 0.03
+      },
+      "task-clock": {
+       "value": 1096.19,
+       "unit": "msec",
+       "stddev_pct": 0.17
+      },
+      "page-faults": {
+       "value": 106642.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.09688935325,
+      "stddev_s": 0.02456537916083367,
+      "median_s": 1.089991533,
+      "min_s": 1.079183448,
+      "max_s": 1.1864407670000001,
+      "user_s": 0.7919871499999999,
+      "system_s": 0.30451780000000006
+     },
+     "derived": {
+      "mb_per_s": 189.1713401950645,
+      "lines_per_s": 9116691.64293623,
+      "tokens_per_s": 37606355.534201644,
+      "ipc": 2.5272595768568262,
+      "ghz": 3.268538818088105,
+      "instructions_per_token": 219.51553743828092,
+      "cycles_per_token": 86.85911785575038
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 475380,
+     "temp_c_before": 37.875,
+     "temp_c_after": 37.875,
+     "perf": {
+      "instructions": {
+       "value": 129660217496.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37653393866.0,
+       "unit": "",
+       "stddev_pct": 0.15
+      },
+      "branches": {
+       "value": 25613445762.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 63819333.0,
+       "unit": "",
+       "stddev_pct": 0.25
+      },
+      "task-clock": {
+       "value": 11519.71,
+       "unit": "msec",
+       "stddev_pct": 0.15
+      },
+      "page-faults": {
+       "value": 145549.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.560452380849998,
+      "stddev_s": 0.07618546302684012,
+      "median_s": 11.536704482000001,
+      "min_s": 11.459565162,
+      "max_s": 11.680586301,
+      "user_s": 11.0579912,
+      "system_s": 0.50017065
+     },
+     "derived": {
+      "mb_per_s": 17.949127089846918,
+      "lines_per_s": 865018.2251141919,
+      "tokens_per_s": 3568200.416476006,
+      "ipc": 3.4435200703934337,
+      "ghz": 3.2686060557079997,
+      "instructions_per_token": 3143.277161695787,
+      "cycles_per_token": 912.8093048508521
+     }
+    }
+   ]
+  },
+  {
+   "commit": "a5ef4d169eafbb6411bb5a0afb7fd13582c72457",
+   "short": "a5ef4d1",
+   "date": "2026-11-28T17:14:43-07:00",
+   "subject": "vim: make gf work",
+   "measured_at": "2026-11-29T02:09:27+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214044,
+     "temp_c_before": 37.0,
+     "temp_c_after": 36.875,
+     "perf": {
+      "instructions": {
+       "value": 8505860389.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5405525698.0,
+       "unit": "",
+       "stddev_pct": 0.26
+      },
+      "branches": {
+       "value": 1648096146.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 77099100.0,
+       "unit": "",
+       "stddev_pct": 0.2
+      },
+      "task-clock": {
+       "value": 1653.79,
+       "unit": "msec",
+       "stddev_pct": 0.26
+      },
+      "page-faults": {
+       "value": 56822.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.64853223275,
+      "stddev_s": 0.009883569765522175,
+      "median_s": 1.6456631025,
+      "min_s": 1.637328187,
+      "max_s": 1.679276436,
+      "user_s": 1.43902625,
+      "system_s": 0.2090398
+     },
+     "derived": {
+      "mb_per_s": 118.432870235306,
+      "lines_per_s": 2211544.868563626,
+      "tokens_per_s": 22943289.94520535,
+      "ipc": 1.5735491539975655,
+      "ghz": 3.2685683780891166,
+      "instructions_per_token": 224.88739487048974,
+      "cycles_per_token": 142.91729896023168
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 323084,
+     "temp_c_before": 37.0,
+     "temp_c_after": 37.25,
+     "perf": {
+      "instructions": {
+       "value": 9051930871.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3630696662.0,
+       "unit": "",
+       "stddev_pct": 0.57
+      },
+      "branches": {
+       "value": 1732124904.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 17343398.0,
+       "unit": "",
+       "stddev_pct": 0.04
+      },
+      "task-clock": {
+       "value": 1110.8,
+       "unit": "msec",
+       "stddev_pct": 0.57
+      },
+      "page-faults": {
+       "value": 106641.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.0965492039,
+      "stddev_s": 0.011811033035649555,
+      "median_s": 1.093681562,
+      "min_s": 1.078238663,
+      "max_s": 1.122093136,
+      "user_s": 0.7894327499999999,
+      "system_s": 0.30671645000000003
+     },
+     "derived": {
+      "mb_per_s": 189.23002110803867,
+      "lines_per_s": 9119519.638912575,
+      "tokens_per_s": 37618021.018381774,
+      "ipc": 2.493166384771364,
+      "ghz": 3.2685421876125313,
+      "instructions_per_token": 219.4406898703615,
+      "cycles_per_token": 88.0168653045935
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 475112,
+     "temp_c_before": 38.125,
+     "temp_c_after": 38.0,
+     "perf": {
+      "instructions": {
+       "value": 129655324816.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37727652625.0,
+       "unit": "",
+       "stddev_pct": 0.19
+      },
+      "branches": {
+       "value": 25611993322.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 64731034.0,
+       "unit": "",
+       "stddev_pct": 1.18
+      },
+      "task-clock": {
+       "value": 11542.41,
+       "unit": "msec",
+       "stddev_pct": 0.19
+      },
+      "page-faults": {
+       "value": 145549.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.5493156851,
+      "stddev_s": 0.10076344108943038,
+      "median_s": 11.519128704,
+      "min_s": 11.45351052,
+      "max_s": 11.911615397,
+      "user_s": 11.039524749999998,
+      "system_s": 0.5075616
+     },
+     "derived": {
+      "mb_per_s": 17.9664349523063,
+      "lines_per_s": 865852.3390179039,
+      "tokens_per_s": 3571641.1365581993,
+      "ipc": 3.4366125585583,
+      "ghz": 3.2686113753540207,
+      "instructions_per_token": 3143.158551303174,
+      "cycles_per_token": 914.6095167101895
+     }
+    }
+   ]
+  },
+  {
+   "commit": "d8a48198a940dad8190fa26ba2a7f15e51f6e463",
+   "short": "d8a4819",
+   "date": "2026-11-28T17:33:57-07:00",
+   "subject": "fix list indent, and make comments 80, code 100 wide",
+   "measured_at": "2026-11-29T02:17:52+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214252,
+     "temp_c_before": 37.25,
+     "temp_c_after": 36.375,
+     "perf": {
+      "instructions": {
+       "value": 8506053210.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5379985801.0,
+       "unit": "",
+       "stddev_pct": 0.1
+      },
+      "branches": {
+       "value": 1648130291.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 76732931.0,
+       "unit": "",
+       "stddev_pct": 0.31
+      },
+      "task-clock": {
+       "value": 1645.97,
+       "unit": "msec",
+       "stddev_pct": 0.1
+      },
+      "page-faults": {
+       "value": 56822.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6395983195500001,
+      "stddev_s": 0.009931453203172933,
+      "median_s": 1.6374052155,
+      "min_s": 1.6256204250000001,
+      "max_s": 1.6596833000000002,
+      "user_s": 1.4300824500000002,
+      "system_s": 0.2090617
+     },
+     "derived": {
+      "mb_per_s": 119.07819230601869,
+      "lines_per_s": 2223595.2284951215,
+      "tokens_per_s": 23068304.3212564,
+      "ipc": 1.5810549552786821,
+      "ghz": 3.268580715930424,
+      "instructions_per_token": 224.89249288649083,
+      "cycles_per_token": 142.24204676481375
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 322504,
+     "temp_c_before": 36.75,
+     "temp_c_after": 37.125,
+     "perf": {
+      "instructions": {
+       "value": 9052601414.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3592838497.0,
+       "unit": "",
+       "stddev_pct": 0.3
+      },
+      "branches": {
+       "value": 1732214401.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 17341469.0,
+       "unit": "",
+       "stddev_pct": 0.09
+      },
+      "task-clock": {
+       "value": 1099.2,
+       "unit": "msec",
+       "stddev_pct": 0.3
+      },
+      "page-faults": {
+       "value": 106641.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.0932286434499998,
+      "stddev_s": 0.008522273585291068,
+      "median_s": 1.091214074,
+      "min_s": 1.078152948,
+      "max_s": 1.110610527,
+      "user_s": 0.7881438000000001,
+      "system_s": 0.30471919999999997
+     },
+     "derived": {
+      "mb_per_s": 189.8047862569476,
+      "lines_per_s": 9147219.165829845,
+      "tokens_per_s": 37732281.574532874,
+      "ipc": 2.519623807626998,
+      "ghz": 3.268593974708879,
+      "instructions_per_token": 219.45694545390546,
+      "cycles_per_token": 87.09909185236339
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 474752,
+     "temp_c_before": 37.875,
+     "temp_c_after": 37.75,
+     "perf": {
+      "instructions": {
+       "value": 129656218545.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 38052292859.0,
+       "unit": "",
+       "stddev_pct": 0.94
+      },
+      "branches": {
+       "value": 25612162897.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 63886633.0,
+       "unit": "",
+       "stddev_pct": 0.57
+      },
+      "task-clock": {
+       "value": 11641.71,
+       "unit": "msec",
+       "stddev_pct": 0.94
+      },
+      "page-faults": {
+       "value": 145549.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.53766345345,
+      "stddev_s": 0.1164118538095542,
+      "median_s": 11.525801515000001,
+      "min_s": 11.448510654,
+      "max_s": 11.996399242,
+      "user_s": 11.0292295,
+      "system_s": 0.5062168499999999
+     },
+     "derived": {
+      "mb_per_s": 17.98457979270952,
+      "lines_per_s": 866726.7892104959,
+      "tokens_per_s": 3575248.243843115,
+      "ipc": 3.407316847513806,
+      "ghz": 3.268617141210355,
+      "instructions_per_token": 3143.1802174549725,
+      "cycles_per_token": 922.4795808902936
+     }
+    }
+   ]
+  },
+  {
+   "commit": "2dc50f951c22b8a5340a56c7ca788713d1e8eb0a",
+   "short": "2dc50f9",
+   "date": "2026-11-28T18:01:59-07:00",
+   "subject": "docs: start intro and tour",
+   "measured_at": "2026-11-29T02:26:16+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770540,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "{luv} parse -q {input}",
+     "il": "{luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "tokens": {
+    "betterbench": 37822753,
+    "dumbbench": 41250011
+   },
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214616,
+     "temp_c_before": 37.0,
+     "temp_c_after": 36.25,
+     "perf": {
+      "instructions": {
+       "value": 8506026393.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5363276694.0,
+       "unit": "",
+       "stddev_pct": 0.14
+      },
+      "branches": {
+       "value": 1648125742.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 76607263.0,
+       "unit": "",
+       "stddev_pct": 0.25
+      },
+      "task-clock": {
+       "value": 1640.85,
+       "unit": "msec",
+       "stddev_pct": 0.14
+      },
+      "page-faults": {
+       "value": 56822.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6446425993000002,
+      "stddev_s": 0.009324922720526973,
+      "median_s": 1.643966189,
+      "min_s": 1.632066384,
+      "max_s": 1.670191336,
+      "user_s": 1.4381779,
+      "system_s": 0.20600385000000002
+     },
+     "derived": {
+      "mb_per_s": 118.71296784061113,
+      "lines_per_s": 2216775.244391543,
+      "tokens_per_s": 22997551.575094968,
+      "ipc": 1.5859756783601813,
+      "ghz": 3.268596577383673,
+      "instructions_per_token": 224.89178386882625,
+      "cycles_per_token": 141.80027281462034
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 322696,
+     "temp_c_before": 36.875,
+     "temp_c_after": 37.25,
+     "perf": {
+      "instructions": {
+       "value": 9051540140.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3576831110.0,
+       "unit": "",
+       "stddev_pct": 0.13
+      },
+      "branches": {
+       "value": 1732047609.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 17328502.0,
+       "unit": "",
+       "stddev_pct": 0.02
+      },
+      "task-clock": {
+       "value": 1094.31,
+       "unit": "msec",
+       "stddev_pct": 0.13
+      },
+      "page-faults": {
+       "value": 106642.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.0956876479,
+      "stddev_s": 0.010216603619481677,
+      "median_s": 1.0940182895,
+      "min_s": 1.08469493,
+      "max_s": 1.127004697,
+      "user_s": 0.7905732999999999,
+      "system_s": 0.3047446
+     },
+     "derived": {
+      "mb_per_s": 189.3788155754932,
+      "lines_per_s": 9126690.457053203,
+      "tokens_per_s": 37647600.64518384,
+      "ipc": 2.5306031684565617,
+      "ghz": 3.2685720773820948,
+      "instructions_per_token": 219.43121760622077,
+      "cycles_per_token": 86.71103408917878
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 475416,
+     "temp_c_before": 37.875,
+     "temp_c_after": 38.125,
+     "perf": {
+      "instructions": {
+       "value": 129655956221.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37659311496.0,
+       "unit": "",
+       "stddev_pct": 0.11
+      },
+      "branches": {
+       "value": 25612193357.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 64428868.0,
+       "unit": "",
+       "stddev_pct": 1.1
+      },
+      "task-clock": {
+       "value": 11521.56,
+       "unit": "msec",
+       "stddev_pct": 0.11
+      },
+      "page-faults": {
+       "value": 145549.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.5186919018,
+      "stddev_s": 0.0695109313027845,
+      "median_s": 11.5033419015,
+      "min_s": 11.450853283,
+      "max_s": 11.752687784,
+      "user_s": 11.01688845,
+      "system_s": 0.49952725000000003
+     },
+     "derived": {
+      "mb_per_s": 18.0142008110812,
+      "lines_per_s": 868154.3082541622,
+      "tokens_per_s": 3581136.760290806,
+      "ipc": 3.442865816460066,
+      "ghz": 3.2685948340328914,
+      "instructions_per_token": 3143.173858086971,
+      "cycles_per_token": 912.9527625095664
+     }
+    }
+   ]
   }
  ]
 }
