@@ -397,9 +397,10 @@ After that, roughly in order:
      than the root's), because two modules can each define a `Box`:
      `@Pair{int,mod.Box}.swap`, where the symbol's module prefix is the
      generic's module. interp.py splits operands on `,`, so it splits only
-     outside braces. This is only meant to work for interp.py. Real
-     mangling is part of a later note on `foreign`, once there's a native
-     backend.
+     outside braces. Revised (2026-11-29): before 5a, a mangling
+     scheme is designed that's meant to work everywhere symbols could go
+     (interp.py, MASM, GAS, C compilers, QBE and LLVM), and 5a uses it
+     instead of names with braces and commas.
    - b. `emit_func_begin()` takes the symbol and type from the entry being
      instantiated instead of `method_find()`, and "Methods of generic and
      builtin types aren't supported yet." is only for builtin receivers.
