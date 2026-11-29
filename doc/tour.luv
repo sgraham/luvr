@@ -44,20 +44,29 @@ def int main():
 #
 # The naming conventions for variables and types are also tightly regulated by
 # **The Unelected Luv Committee On Naming Things**: variables always start with
-# a lowercase letter, types are always in `CamelCase` (except for the builtin
-# types like `int`, etc.), constants are always `UPPER_CASE`, and type
-# parameters in generics are always a single letter like `T`.
+# a lowercase letter (either `snake_case` or `whateverThisIsCalled`, types are
+# always in `CamelCase` (except for the builtin types like `int`, etc.),
+# constants are always `UPPER_CASE`, and type parameters in generics are always
+# a single letter like `T`.
 #
 #
 #== Functions
 #
 # We saw the first one in {Hello, world}. Functions generally look like:
 #
-#     def *<return>* function_name(*<arguments>*):
+#     def ReturnType function_name(ParamType0 param0, ParamType1 param1, ...):
 #         # ... body ...
 #
 # in an unholy sort of amalgamation of C and Python. The body indented 4 spaces
 # after `def` (always 4 spaces, `\t` and `\r` are an error).
+#
+# Functions can take zero or more parameters, and (currently) return zero or
+# one. By default all luv code uses the C calling convention and ABI for the
+# platform, so you can call C libraries without worrying about wrappers or
+# bridges.
+#
+# There are no multiple results, no named results, no named arguments, and no
+# default values. There is no overloading.
 
 #== Control flow
 

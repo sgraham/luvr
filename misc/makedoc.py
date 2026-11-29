@@ -32,7 +32,8 @@
 # declaration in a library chapter, such as {str.join}. A heading that isn't
 # unique can be qualified with the titles above it, as {Types/Overview}.
 # Text in backquotes is code, and braces in it are left alone. Braces outside
-# of backquotes have to be refs.
+# of backquotes have to be refs. **Text** is emphasized, as italics in HTML and
+# as _text_ in the text output.
 #
 # The root file lists the chapters in order:
 #
@@ -561,18 +562,33 @@ def inline(text, loc, headings, as_html):
             continue
         if "`" in piece:
             raise DocError(f"{loc}: unmatched backquote")
-        for j, part in enumerate(re.split(r"(\{[^{}]*\})", piece)):
+        for j, span in enumerate(re.split(r"(\*\*.+?\*\*)", piece)):
             if j % 2:
-                label = part[1:-1]
-                h = resolve(headings, label, loc)
-                if as_html:
-                    out.append(f'<a href="#{h.anchor}">{html.escape(label)}</a>')
-                else:
-                    out.append(f"{label}\xa0({h.number})")
+                body = inline_refs(span[2:-2], loc, headings, as_html)
+                out.append(f"<em>{body}</em>" if as_html else f"_{body}_")
                 continue
-            if "{" in part or "}" in part:
-                raise DocError(f"{loc}: braces in prose have to be refs, or be in backquotes")
-            out.append(html.escape(part) if as_html else part)
+            if "**" in span:
+                raise DocError(f"{loc}: unmatched **")
+            out.append(inline_refs(span, loc, headings, as_html))
+    return "".join(out)
+
+
+def inline_refs(text, loc, headings, as_html):
+    out = []
+    for i, part in enumerate(re.split(r"(\{[^{}]*\})", text)):
+        if i % 2:
+            ref = part[1:-1]
+            h = resolve(headings, ref, loc)
+            # The titles that qualify a ref are only there to find it.
+            label = ref.split("/")[-1].strip()
+            if as_html:
+                out.append(f'<a href="#{h.anchor}">{html.escape(label)}</a>')
+            else:
+                out.append(f"{label}\xa0({h.number})")
+            continue
+        if "{" in part or "}" in part:
+            raise DocError(f"{loc}: braces in prose have to be refs, or be in backquotes")
+        out.append(html.escape(part) if as_html else part)
     return "".join(out)
 
 
