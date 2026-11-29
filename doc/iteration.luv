@@ -1,0 +1,10 @@
+#= Iteration
+#- See D33 in misc/design.
+
+#== The iteration protocol
+
+#== range
+
+#== Iterating arrays, lists, and strings
+
+#== Modifying a collection while iterating it

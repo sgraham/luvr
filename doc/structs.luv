@@ -1,0 +1,18 @@
+#= Structs and methods
+
+#== Struct declarations
+#- See D31 in misc/design.
+
+#== Methods
+#- See D22 in misc/design.
+
+#== self
+
+#== Static methods
+#- See D22 in misc/design.
+
+#== Dunder methods
+#- See D22, D33 in misc/design.
+
+#== Where methods may be defined
+#- See D22 in misc/design.

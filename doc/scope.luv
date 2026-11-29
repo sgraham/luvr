@@ -1,0 +1,21 @@
+#= Declarations and scope
+
+#== Declaration by assignment
+#- See D6 in misc/design.
+
+#== Typed declarations
+#- See D5 in misc/design.
+
+#== Function scope and comprehension scope
+#- See D6, D10 in misc/design.
+
+#== Globals
+#- See D6 in misc/design.
+
+#== Order of declarations
+#- See D11 in misc/design.
+
+#== Shadowing
+#- See D32 in misc/design.
+
+#== Immutability

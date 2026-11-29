@@ -1,15 +1,17 @@
+#= The prelude
+
 # Parsed before every program as module 0. Its definitions are visible in
 # every module, after the module's own globals, and can be shadowed.
 
-# The fields are only for the prelude's own methods. Other code passes the str
-# itself, and uses len() for its length. The compiler builds and reads strs
-# through these fields, by name.
+#- The fields are only for the prelude's own methods. Other code passes the str
+#- itself, and uses len() for its length. The compiler builds and reads strs
+#- through these fields, by name.
 struct str:
     *u8 _data
     int _len
 
 
-# Not implemented yet. Calls are checked, but can't be emitted.
+#- Not implemented yet. Calls are checked, but can't be emitted.
 on str foreign str join(self, []str parts)
 
 
@@ -19,11 +21,11 @@ struct Range:
     int step
 
 
-# The position of a loop over a Range. It doesn't refer to the Range, so it
-# stays valid if the Range is a temporary. The number of elements is found
-# up front, as Python does, so that a step past either end of int can't wrap
-# into another element. The fields are unsigned because they're expected
-# to wrap.
+#- The position of a loop over a Range. It doesn't refer to the Range, so it
+#- stays valid if the Range is a temporary. The number of elements is found
+#- up front, as Python does, so that a step past either end of int can't wrap
+#- into another element. The fields are unsigned because they're expected
+#- to wrap.
 struct RangeIter:
     u64 _cur
     u64 _step

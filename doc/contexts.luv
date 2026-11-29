@@ -1,0 +1,9 @@
+#= Contexts
+
+#== Creating and destroying
+
+#== Loading files
+#- See D24 in misc/design.
+
+#== Error reporting
+#- See D16 in misc/design.

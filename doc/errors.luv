@@ -1,0 +1,9 @@
+#= Errors and unspecified behaviour
+
+#== Compile-time errors
+#- See D16 in misc/design.
+
+#== check failures
+
+#== Unspecified behaviour
+#- See D27 in misc/design.

@@ -1,0 +1,41 @@
+#@ title The luv reference manual
+
+#@ part Introduction
+import "intro"
+import "tour"
+import "running"
+
+#@ part Language reference
+import "notation"
+import "source"
+import "lexical"
+import "constants"
+import "types"
+import "scope"
+import "expressions"
+import "statements"
+import "functions"
+import "structs"
+import "generics"
+import "iteration"
+import "modules"
+import "memory"
+import "c_interop"
+import "errors"
+
+#@ part Library reference
+import "builtins"
+#@ api ../src/prelude.luv
+
+#@ part Embedding luv
+import "embedding"
+import "contexts"
+import "compiling"
+
+#@ appendices
+import "grammar"
+import "keywords"
+import "from_python"
+import "from_c"
+import "limits"
+import "glossary"

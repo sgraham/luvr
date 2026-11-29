@@ -1,0 +1,43 @@
+#= Expressions
+
+#== Primary expressions
+
+#== Operator precedence
+#- See D8 in misc/design.
+
+#== Arithmetic operators
+
+#== Comparison operators
+#- See D8 in misc/design.
+
+#== Logical operators
+
+#== Membership
+
+#== Indexing and slicing
+#- See D8 in misc/design.
+
+#== Field selection
+
+#== Calls
+#- See D9 in misc/design.
+
+#== Compound literals
+#- See D9 in misc/design.
+
+#== List and array literals
+#- See D34 in misc/design.
+
+#== Comprehensions
+#- See D10 in misc/design.
+
+#== Address-of and dereference
+#- See D37 in misc/design.
+
+#== Conversions
+#- See D27 in misc/design.
+
+#== sizeof, alignof, and offsetof
+#- See D7 in misc/design.
+
+#== Order of evaluation

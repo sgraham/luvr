@@ -1,0 +1,27 @@
+#= Statements
+
+#== Expression statements
+#- See D5 in misc/design.
+
+#== Assignment
+#- See D8 in misc/design.
+
+#== if |
+
+#== for
+#- See D20 in misc/design.
+
+#== break and continue
+#- See D20 in misc/design.
+
+#== return
+
+#== pass
+
+#== check
+
+#== print
+#- See D7 in misc/design.
+
+#== with and defer [open]
+#- See D38 in misc/design.

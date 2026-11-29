@@ -1,0 +1,12 @@
+#= Generics
+#- See D21 in misc/design.
+
+#== Type parameters
+
+#== Generic structs
+
+#== Methods of generic structs [design]
+
+#== Explicit type arguments
+
+#== Instantiation

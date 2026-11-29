@@ -1,0 +1,10 @@
+#= Constants
+#- See D28 in misc/design.
+
+#== Untyped and typed constants
+
+#== Named constants
+
+#== Constant expressions
+
+#== Range checks and overflow

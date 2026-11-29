@@ -1,0 +1,24 @@
+#= Lexical elements
+
+#== Comments
+#- See D14 in misc/design.
+
+#== Identifiers and the naming rule
+#- See D4 in misc/design.
+
+#== Keywords
+#- See D7 in misc/design.
+
+#== Operators and punctuation
+
+#== Integer literals
+#- See D13 in misc/design.
+
+#== Floating-point literals
+#- See D13 in misc/design.
+
+#== String literals
+#- See D13 in misc/design.
+
+#== String interpolation [open]
+#- See D13, D35 in misc/design.

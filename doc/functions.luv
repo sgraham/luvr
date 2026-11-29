@@ -1,0 +1,14 @@
+#= Functions
+
+#== Function definitions
+
+#== Parameters and results
+
+#== Passing structs by value
+#- See D31 in misc/design.
+
+#== Nested functions
+#- See D12 in misc/design.
+
+#== Recursion
+#- See D11 in misc/design.

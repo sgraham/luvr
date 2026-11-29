@@ -1,0 +1,35 @@
+#= Types
+
+#== Booleans
+
+#== Integer types
+#- See D27 in misc/design.
+
+#== Floating-point types
+#- See D27 in misc/design.
+
+#== Strings
+#- See D23, D32 in misc/design.
+
+#== Pointers
+
+#== Arrays
+#- See D23 in misc/design.
+
+#== Lists [design]
+#- See D23 in misc/design.
+
+#== Dicts [open]
+
+#== Structs
+#- See D31 in misc/design.
+
+#== Function types
+
+#== Generic types and instances
+#- See D21 in misc/design.
+
+#== typeof
+
+#== Size, alignment and layout
+#- See D31 in misc/design.

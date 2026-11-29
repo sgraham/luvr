@@ -1,0 +1,12 @@
+#= Source text
+
+#== Encoding
+
+#== Lines and indentation
+#- See D2, D3 in misc/design.
+
+#== Layout
+#- See D3 in misc/design.
+
+#== One-line suites
+#- See D3a in misc/design.

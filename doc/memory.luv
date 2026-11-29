@@ -1,0 +1,10 @@
+#= Memory [open]
+#- See D23 in misc/design.
+
+#== Values and references
+
+#== Arenas
+
+#== What allocates
+
+#== Freeing

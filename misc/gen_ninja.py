@@ -112,8 +112,24 @@ build FORCE: phony
     # The unittest edge's output is never written, so it always runs.
     text += f"build {out}/results/unittest: run | {unittest}\n  cmd = {unittest}\n"
     text += f"build {out}/results/summary: test_summary {' '.join(results)} | FORCE\n"
-    text += f"build test: phony {out}/results/summary {out}/results/unittest\n"
+    text += f"build test: phony {out}/results/summary {out}/results/unittest {out}/doc/luv.txt\n"
     return text
+
+
+# The manual's chapters are found by makedoc.py from doc/manual.luv, so its edge
+# always runs rather than listing them as inputs. `m d doc` writes <out>/doc/luv.txt
+# and luv.html and checks the examples, and `test` includes it.
+def doc_edges(out):
+    py = quote(sys.executable)
+    luv = f"{out}/luv{EXE_EXT}"
+    return f"""
+rule makedoc
+  command = {py} misc/makedoc.py --luv {luv} --out {out}/doc doc/manual.luv
+  description = DOC doc/manual.luv
+
+build {out}/doc/luv.txt {out}/doc/luv.html: makedoc | {luv} FORCE
+build doc: phony {out}/doc/luv.txt
+"""
 
 
 def windows_rules(out, debug, msvc):
@@ -217,6 +233,7 @@ def generate(args):
         text += f"build {exe}: link {' '.join(obj[s] for s in ss)}\n"
     text += f"\ndefault {' '.join(exes)}\n"
     text += test_edges(out, {a.replace("\\", "/") for a in rest})
+    text += doc_edges(out)
 
     write_if_changed(os.path.join(out, "build.ninja"), text)
     write_if_changed(os.path.join(out, "gen", "prelude.h"), prelude_header("src/prelude.luv"))

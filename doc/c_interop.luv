@@ -1,0 +1,14 @@
+#= Interfacing with C
+
+#== foreign functions
+
+#== Type correspondence with C
+#- See D27 in misc/design.
+
+#== foreign methods
+
+#== Struct layout and C
+#- See D31 in misc/design.
+
+#== Restrictions
+#- See D31 in misc/design.

@@ -1,0 +1,6 @@
+#= The single-header library
+
+#== Building it in
+
+#== Library safety
+#- See D16 in misc/design.

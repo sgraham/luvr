@@ -64,18 +64,19 @@ def check_parse(luv, path, text):
 
 
 # Runs the dump with misc/interp.py in this process, since starting another
-# Python for each test would be most of the time a test takes. Returns main's
-# exit status, the output, and an error message, or None if there wasn't one.
-def interpret(dump):
+# Python for each test would be most of the time a test takes. Returns the
+# function's result as an exit status, the output, and an error message, or
+# None if there wasn't one.
+def interpret(dump, name="main"):
     buf = io.BytesIO()
     out = io.TextIOWrapper(buf, encoding="utf-8", newline="")
     saved = sys.stdout
     sys.stdout = out
     try:
         prog = interp.parse(dump)
-        if "main" not in prog.funcs:
-            raise interp.Error("no main")
-        ret = interp.run(prog, prog.funcs["main"], [], None)
+        if name not in prog.funcs:
+            raise interp.Error(f"no {name}")
+        ret = interp.run(prog, prog.funcs[name], [], None)
         error = None
     except interp.Error as e:
         ret, error = 1, f"interp: {e}"
