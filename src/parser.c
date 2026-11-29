@@ -3527,14 +3527,25 @@ static const Method* method_find(Parser* p, TypeId receiver, NameId name) {
   return slot->tag != 0 ? &p->methods.items[slot->val] : NULL;
 }
 
-static const Method* struct_method_find(Parser* p, TypeId t, NameId name) {
-  return type_is_struct(p, t) ? method_find(p, t, name) : NULL;
+// Finds t's method named name for a call, and returns it in *method. Returns
+// false if t isn't a struct or doesn't have the method. Methods of instances
+// don't have records of their own, so the method is returned by value instead
+// of as a pointer to a record.
+static bool method_lookup(Parser* p, TypeId t, NameId name, Method* method) {
+  const Method* found = type_is_struct(p, t) ? method_find(p, t, name) : NULL;
+  if (!found) {
+    return false;
+  }
+  *method = *found;
+  return true;
 }
 
 // The methods that a loop calls, and the types of its loop variables.
 struct ForIter {
-  const Method* make;  // __iter__, or NULL if the iterable is the iterator
-  const Method* next;  // NULL if the iterable isn't a struct
+  Method make;  // __iter__
+  Method next;
+  bool has_make;  // false if the iterable is the iterator
+  bool has_next;  // false if the iterable isn't a struct
   TypeId types[MAX_TARGETS];
 };
 
@@ -3543,8 +3554,8 @@ struct ForIter {
 // don't have iterators until there are generics, so their loop variables are
 // untyped.
 static void for_iter_find(Parser* p, TypeId iterable, u32 num_targets, ForIter* it, SrcLoc at) {
-  it->make = NULL;
-  it->next = NULL;
+  it->has_make = false;
+  it->has_next = false;
   if (type_is_unchecked(iterable) || iterable.u == TY_STR || type_is_array(p, iterable)) {
     for (u32 i = 0; i < num_targets; ++i) {
       it->types[i] = ty_unknown;
@@ -3555,28 +3566,25 @@ static void for_iter_find(Parser* p, TypeId iterable, u32 num_targets, ForIter* 
   // matter. Containers are more common than iterators, so __iter__ is first.
   Ctx* ctx = p->ls.ctx;
   TypeId iter = iterable;
-  const Method* make = struct_method_find(p, iterable, ctx->name___iter__);
-  const Method* next;
-  if (make) {
-    it->make = make;
-    iter = type_info(p, make->type)->Func.ret;
-    next = struct_method_find(p, iter, ctx->name___next__);
-    if (!next) {
+  it->has_make = method_lookup(p, iterable, ctx->name___iter__, &it->make);
+  if (it->has_make) {
+    iter = type_info(p, it->make.type)->Func.ret;
+    it->has_next = method_lookup(p, iter, ctx->name___next__, &it->next);
+    if (!it->has_next) {
       error_at(p, at, "%s.__iter__ returns %s, which isn't an iterator.", type_str(p, iterable),
                type_str(p, iter));
     }
   } else {
-    next = struct_method_find(p, iterable, ctx->name___next__);
-    if (!next) {
+    it->has_next = method_lookup(p, iterable, ctx->name___next__, &it->next);
+    if (!it->has_next) {
       error_at(p, at, "%s isn't iterable.", type_str(p, iterable));
     }
   }
-  const TypeInfo* next_info = type_info(p, next->type);
+  const TypeInfo* next_info = type_info(p, it->next.type);
   if (next_info->Func.num_params - 1 != num_targets) {
     error_at(p, at, "The loop has %u variable%s, but %s.__next__ gives %u.", num_targets,
              num_targets == 1 ? "" : "s", type_str(p, iter), next_info->Func.num_params - 1);
   }
-  it->next = next;
   for (u32 i = 0; i < num_targets; ++i) {
     it->types[i] =
         type_info(p, p->param_types.items[next_info->Func.first_param + 1 + i])->Ptr.pointee;
@@ -4131,11 +4139,11 @@ static void static_call(Parser* p, ExpDesc* e) {
   next(p);  // '.'
   SrcLoc name_at;
   NameId name = expect_name(p, "method name", &name_at);
-  const Method* method = method_find(p, e->type, name);
-  if (!method) {
+  Method method;
+  if (!method_lookup(p, e->type, name, &method)) {
     method_error(p, e->type, name, name_at);
   }
-  if (method->has_self) {
+  if (method.has_self) {
     const Name* n = name_of(p, name);
     error_at(p, name_at, "'%.*s' isn't a static method of %s.", (int)n->len, (const char*)n->str,
              type_str(p, e->type));
@@ -4143,11 +4151,11 @@ static void static_call(Parser* p, ExpDesc* e) {
   if (T(p) != TK_LPAREN) {
     error_expected(p, "'('");
   }
-  TypeId ret = type_info(p, method->type)->Func.ret;
+  TypeId ret = type_info(p, method.type)->Func.ret;
   CallEmit call;
   emit_call_begin(p, &call, ret);
-  emit_method_use(p, e, method, name_at);
-  u32 num_args = call_args(p, method->type, /*skip=*/0, &call);
+  emit_method_use(p, e, &method, name_at);
+  u32 num_args = call_args(p, method.type, /*skip=*/0, &call);
   e->shape = SH_CALL;
   e->type = ret;
   emit_call_end(p, &call, e, num_args, name_at);
@@ -4194,9 +4202,9 @@ static void postfix(Parser* p, ExpDesc* e) {
           if (T(p) != TK_LPAREN) {
             field_error(p, base, name, name_at);
           }
-          const Method* method = method_find(p, base, name);
-          if (method) {
-            method_call(p, e, method, name_at);
+          Method method;
+          if (method_lookup(p, base, name, &method)) {
+            method_call(p, e, &method, name_at);
             break;
           }
           method_error(p, base, name, name_at);
@@ -5519,12 +5527,12 @@ static void emit_iterate(Parser* p,
                          u32 num_vars,
                          SrcLoc at) {
 #if EMIT
-  if (it->make) {
-    const TypeInfo* make_info = type_info(p, it->make->type);
+  if (it->has_make) {
+    const TypeInfo* make_info = type_info(p, it->make.type);
     TypeId self_type = p->param_types.items[make_info->Func.first_param];
     CallEmit make;
     emit_call_begin(p, &make, make_info->Func.ret);
-    emit_self_arg(p, &make, iterable, it->make, self_type, at);
+    emit_self_arg(p, &make, iterable, &it->make, self_type, at);
     iterable->type = make_info->Func.ret;
     emit_call_end(p, &make, iterable, 1, at);
   }
@@ -5547,7 +5555,7 @@ static void emit_iterate(Parser* p,
     next.args[1 + i] = il_slot_addr(&p->il, outs[i]);
   }
   ExpDesc more = {.type = ty_bool};
-  emit_method_use(p, &more, it->next, at);
+  emit_method_use(p, &more, &it->next, at);
   emit_call_end(p, &next, &more, num_vars + 1, at);
   il_branch(&p->il, more.ref, loop->exit);
   for (u32 i = 0; i < num_vars; ++i) {
@@ -5580,10 +5588,10 @@ static void for_header(Parser* p, Loop* loop) {
       subexpr(p, -1, &iterable);
       ForIter it;
       for_iter_find(p, iterable.type, t.num_targets, &it, iterable_at);
-      if (it.next && !it.make) {
+      if (it.has_next && !it.has_make) {
         check_iterated_in_place(p, &iterable, iterable_at);
       }
-      if (EMIT && !it.next) {
+      if (EMIT && !it.has_next) {
         error_at(p, at, "Iterating isn't supported yet.");
       }
       Local* vars[MAX_TARGETS];
