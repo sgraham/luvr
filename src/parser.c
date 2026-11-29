@@ -4997,6 +4997,31 @@ static Flow suite(Parser* p) {
   return flow;
 }
 
+// Skips a suite without parsing it. Newlines and indentation inside brackets
+// aren't tokens, so the end is found by counting INDENTs and DEDENTs.
+static void skip_suite(Parser* p) {
+  if (T(p) != TK_INDENT) {
+    if (T(p) == TK_NEWLINE || block_follow(T(p))) {
+      error_expected(p, "an indented block");
+    }
+    while (T(p) != TK_NEWLINE && !block_follow(T(p))) {
+      next(p);
+    }
+    end_of_stat(p);
+    return;
+  }
+  u32 depth = 0;
+  for (;;) {
+    if (T(p) == TK_INDENT) {
+      ++depth;
+    } else if (T(p) == TK_DEDENT && --depth == 0) {
+      break;
+    }
+    next(p);
+  }
+  next(p);  // DEDENT
+}
+
 // One branch of an 'if', `cond ':' suite`. A false condition goes to the
 // next branch. A suite that falls through jumps to the block after the whole
 // 'if', which is declared in *end when it's first needed, because there isn't
@@ -5447,14 +5472,22 @@ static void funcdef(Parser* p, bool is_method) {
   NameId name;
   SrcLoc name_at;
   u32 outer = funcsig(p, is_method, &name, &name_at);
-  Ref outer_capture_block = emit_func_begin(p, name, is_method, name_at);
-  check(p, TK_COLON);
-  Flow flow = suite(p);
-  if (flow == FLOW_FALLS_THROUGH && p->ret_type.u != TY_VOID) {
-    error_at(p, name_at, "Missing return at the end of a function returning %s.",
-             type_str(p, p->ret_type));
+  if (is_method && p->type_params) {
+    // The body is parsed when the method is instantiated, with the type
+    // arguments bound. Parsing it here would emit code for types without
+    // layouts.
+    check(p, TK_COLON);
+    skip_suite(p);
+  } else {
+    Ref outer_capture_block = emit_func_begin(p, name, is_method, name_at);
+    check(p, TK_COLON);
+    Flow flow = suite(p);
+    if (flow == FLOW_FALLS_THROUGH && p->ret_type.u != TY_VOID) {
+      error_at(p, name_at, "Missing return at the end of a function returning %s.",
+               type_str(p, p->ret_type));
+    }
+    emit_func_end(p, flow, outer_capture_block);
   }
-  emit_func_end(p, flow, outer_capture_block);
   func_close(p, outer);
   p->ret_type = outer_ret;
   p->loop = outer_loop;

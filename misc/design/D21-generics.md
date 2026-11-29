@@ -297,8 +297,8 @@ After that, roughly in order:
      `DEDENT` that closes the body, or to the `NEWLINE` of a one-line suite.
      Nothing is recorded yet. `generics_param_lenient.luv` and
      `generics_param_lenient_ptr.luv` no longer check anything and are
-     removed. `errors/generics_dependent_type_str.luv`'s error is in a
-     body, so it moves to e, with a concrete type in the message.
+     removed, as is `errors/generics_dependent_type_str.luv`, whose error
+     is in a body and would print concrete types once instantiated.
    - b. Recording. `receiver()` returns the generic struct instead of
      `ty_unknown`, and `self` is a pointer to the dependent instance made
      from the receiver's list (`*Pair{A, B}`). `declare_method()` records
