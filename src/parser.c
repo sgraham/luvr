@@ -3532,7 +3532,12 @@ static const Method* method_find(Parser* p, TypeId receiver, NameId name) {
 // don't have records of their own, so the method is returned by value instead
 // of as a pointer to a record.
 static bool method_lookup(Parser* p, TypeId t, NameId name, Method* method) {
-  const Method* found = type_is_struct(p, t) ? method_find(p, t, name) : NULL;
+  if (!type_is_struct(p, t)) {
+    return false;
+  }
+  // An instance's methods are recorded under its generic struct.
+  TypeId receiver = type_is_instance(p, t) ? type_info(p, t)->Inst.generic : t;
+  const Method* found = method_find(p, receiver, name);
   if (!found) {
     return false;
   }
@@ -4172,7 +4177,7 @@ static void postfix(Parser* p, ExpDesc* e) {
   for (;;) {
     switch (T(p)) {
       case TK_DOT: {
-        if (e->shape == SH_TYPE && type_is_struct(p, e->type) && !type_is_instance(p, e->type)) {
+        if (e->shape == SH_TYPE && type_is_struct(p, e->type)) {
           static_call(p, e);
           break;
         }
@@ -4194,11 +4199,7 @@ static void postfix(Parser* p, ExpDesc* e) {
         next(p);
         bool has_fields = type_is_struct(p, base) && !type_is_unchecked(base);
         const Field* f = has_fields ? struct_field(p, base, name) : NULL;
-        // Methods of generic structs aren't recorded until their bodies can
-        // be instantiated, so in `xs.append(1)` with xs a List{int}, append
-        // isn't found. A call on an instance isn't checked until then, but a
-        // field still is.
-        if (has_fields && !f && !(type_is_instance(p, base) && T(p) == TK_LPAREN)) {
+        if (has_fields && !f) {
           if (T(p) != TK_LPAREN) {
             field_error(p, base, name, name_at);
           }

@@ -1,0 +1,11 @@
+# CRET: 1
+# CERR: {self}:11:18:    x = Box{int}.get()
+# CERR: {ssss}                        ^ error: 'get' isn't a static method of Box{int}.
+struct Box{T}:
+    T value
+
+on Box{T} def T get(self):
+    return self.value
+
+def main():
+    x = Box{int}.get()

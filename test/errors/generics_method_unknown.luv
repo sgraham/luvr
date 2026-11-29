@@ -1,0 +1,12 @@
+# CRET: 1
+# CERR: {self}:12:11:    x = b.nope()
+# CERR: {ssss}                 ^ error: 'nope' isn't a method of Box{int}.
+struct Box{T}:
+    T value
+
+on Box{T} def T get(self):
+    return self.value
+
+def main():
+    Box{int} b = Box{int}(.value=1)
+    x = b.nope()

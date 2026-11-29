@@ -1,0 +1,12 @@
+# CRET: 1
+# CERR: {self}:12:11:    c = b.make()
+# CERR: {ssss}                 ^ error: Static method 'make' can't be called on a value.
+struct Box{T}:
+    T value
+
+on Box{T} def Box{T} make():
+    return Box{T}()
+
+def main():
+    Box{int} b = Box{int}(.value=1)
+    c = b.make()

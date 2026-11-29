@@ -332,7 +332,9 @@ After that, roughly in order:
    - f. A table keyed by (method index, instance), which holds e's
      substituted type so it's made once per instance instead of once per
      call. Identical output. It's where g's queue entries and step 5's
-     symbols are kept.
+     symbols are kept. `method_lookup()`'s comment gets the second reason
+     it returns a copy: a pointer into this table could dangle if the table
+     grows while `ForIter` holds it across a loop body.
    - g. Dependent types are no longer lenient. After a, no expression can
      have a dependent type, because they only occur in signatures and in
      generic struct fields. `type_is_unchecked()` goes back to comparing
