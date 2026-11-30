@@ -587,7 +587,8 @@ static AggId type_agg(Parser* p, TypeId t);
 static void image_extend(Parser* p, u32 size);
 static u32 image_begin(Parser* p, u32 size);
 static DataId image_end(Parser* p, u32 base, u32 align, bool writable);
-static bool image_add_field(Parser* p, TypeId t, u32 offset);
+static bool type_has_image(Parser* p, TypeId t);
+static void image_add_field(Parser* p, TypeId t, u32 offset);
 static void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offset, SrcLoc at);
 #endif
 static Flow stat(Parser* p);
@@ -1351,17 +1352,19 @@ static void struct_add_agg(Parser* p, TypeId st, u32 size, u32 align) {
 static void emit_instance_image(Parser* p, TypeId inst, u32 size, u32 align) {
 #if EMIT
   const TypeInfo* info = type_info(p, inst);
-  u32 base = image_begin(p, size);
   bool has_image = false;
   for (u32 i = 0; i < info->St.num_fields; ++i) {
+    has_image |= type_has_image(p, p->fields.items[info->St.first_field + i].type);
+  }
+  if (!has_image) {
+    return;
+  }
+  u32 base = image_begin(p, size);
+  for (u32 i = 0; i < info->St.num_fields; ++i) {
     const Field* f = &p->fields.items[info->St.first_field + i];
-    has_image |= image_add_field(p, f->type, base + f->offset);
+    image_add_field(p, f->type, base + f->offset);
   }
-  if (has_image) {
-    type_info(p, inst)->image = image_end(p, base, align, /*writable=*/false);
-  } else {
-    p->image.num = base;
-  }
+  type_info(p, inst)->image = image_end(p, base, align, /*writable=*/false);
 #endif
 }
 
@@ -6011,6 +6014,10 @@ static Flow stat(Parser* p) {
 
 // Grows p->image to size bytes with zeros.
 static void image_extend(Parser* p, u32 size) {
+  // An array literal's image starts empty, and items may still be NULL.
+  if (size == p->image.num) {
+    return;
+  }
   vec_reserve(p->ls.ctx, &p->image, size - p->image.num);
   memset(&p->image.items[p->image.num], 0, size - p->image.num);
   p->image.num = size;
@@ -6088,15 +6095,29 @@ static void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offs
   }
 }
 
+// Whether t's initial value isn't all zeros, because it contains a struct
+// with an image. Images are only built for these, so that large zeroed types
+// don't need large buffers.
+static bool type_has_image(Parser* p, TypeId t) {
+  while (type_is_array(p, t)) {
+    if (type_info(p, t)->Arr.count == 0) {
+      return false;
+    }
+    t = type_info(p, t)->Arr.elem;
+  }
+  return type_is_struct(p, t) && type_info(p, t)->image.u != DATA_NONE;
+}
+
 // Copies the images of any structs in a field of type t to offset in
-// p->image. Returns whether there were any.
-static bool image_add_field(Parser* p, TypeId t, u32 offset) {
+// p->image.
+static void image_add_field(Parser* p, TypeId t, u32 offset) {
+  if (!type_has_image(p, t)) {
+    return;
+  }
   if (type_is_array(p, t)) {
     const TypeInfo* info = type_info(p, t);
     u32 first_reloc = p->image_relocs.num;
-    if (info->Arr.count == 0 || !image_add_field(p, info->Arr.elem, offset)) {
-      return false;
-    }
+    image_add_field(p, info->Arr.elem, offset);
     u32 end_reloc = p->image_relocs.num;
     u32 elem_size = type_size(p, info->Arr.elem);
     for (u32 i = 1; i < info->Arr.count; ++i) {
@@ -6107,13 +6128,9 @@ static bool image_add_field(Parser* p, TypeId t, u32 offset) {
         *vec_push(p->ls.ctx, &p->image_relocs) = reloc;
       }
     }
-    return true;
-  }
-  if (!type_is_struct(p, t) || type_info(p, t)->image.u == DATA_NONE) {
-    return false;
+    return;
   }
   image_add_data(p, type_info(p, t)->image, offset);
-  return true;
 }
 
 // Adds the storage of a global of type t, which starts as v, or if v is NULL,
@@ -6134,12 +6151,14 @@ static DataId emit_global_data(Parser* p, TypeId t, const ExpDesc* v, u32 data_m
   }
   u32 size = type_size(p, t);
   u32 align = type_align(p, t);
+  if (!v && !type_has_image(p, t)) {
+    return il_data_add_zero(p->ls.ctx, size, align, /*writable=*/true);
+  }
   u32 base = image_begin(p, size);
   if (v) {
     image_add_const(p, t, v, base, at);
-  } else if (!image_add_field(p, t, base)) {
-    p->image.num = base;
-    return il_data_add_zero(p->ls.ctx, size, align, /*writable=*/true);
+  } else {
+    image_add_field(p, t, base);
   }
   return image_end(p, base, align, /*writable=*/true);
 }
@@ -6159,11 +6178,10 @@ static AggId type_agg(Parser* p, TypeId t) {
     type_agg_leaves(p, t, 0, leaves, &num_leaves);
   }
   info->agg = il_agg_add(p->ls.ctx, size, type_align(p, t), leaves, num_leaves);
-  u32 base = image_begin(p, size);
-  if (image_add_field(p, t, base)) {
+  if (type_has_image(p, t)) {
+    u32 base = image_begin(p, size);
+    image_add_field(p, t, base);
     info->image = image_end(p, base, type_align(p, t), /*writable=*/false);
-  } else {
-    p->image.num = base;
   }
   return info->agg;
 }
@@ -6180,8 +6198,12 @@ static void emit_struct_image_begin(Parser* p) {
 // defined, whose size is now size. Returns whether it has a nonzero image.
 static bool emit_field_image(Parser* p, TypeId t, u32 offset, u32 size) {
 #if EMIT
+  if (!type_has_image(p, t)) {
+    return false;
+  }
   image_extend(p, size);
-  return image_add_field(p, t, offset);
+  image_add_field(p, t, offset);
+  return true;
 #else
   return false;
 #endif
@@ -6190,6 +6212,7 @@ static bool emit_field_image(Parser* p, TypeId t, u32 offset, u32 size) {
 // Writes a field's default value v into the image of the struct being defined.
 static void emit_field_default(Parser* p, TypeId t, const ExpDesc* v, u32 offset, SrcLoc at) {
 #if EMIT
+  image_extend(p, offset + type_size(p, t));
   image_add_const(p, t, v, offset, at);
 #endif
 }
