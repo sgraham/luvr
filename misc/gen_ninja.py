@@ -7,7 +7,7 @@
 # as when building by hand. Everything written by the build is under <out>, so
 # configurations don't share any state.
 #
-# gen_ninja.py <d|r> [--msvc] [ninja arguments...]
+# gen_ninja.py <d|r|f> [--msvc] [ninja arguments...]
 #
 # Prints the arguments for ninja: the build file, -k 0, and the rest of the
 # arguments. m and m.bat pass them to ninja as they are, so that the shell
@@ -16,23 +16,31 @@
 
 import glob
 import os
+import re
 import sys
+
+# The front end, without a main(). lex.c is first so that changes to the
+# parser don't move lex_next. Its speed depends on its address by up to ~4% on
+# dumbbench, even with functions aligned to 64 bytes.
+FRONT_END = [
+    "src/lex.c",
+    "src/parser_check.c",
+    "src/parser_emit.c",
+    "src/il.c",
+    "src/path.c",
+    "src/ctx.c",
+]
 
 TARGETS = {
     "lexdump": ["src/lexdump.c", "src/lex.c", "src/ctx.c"],
-    # lex.c is first so that changes to the parser don't move lex_next. Its
-    # speed depends on its address by up to ~4% on dumbbench, even with
-    # functions aligned to 64 bytes.
-    "luv": [
-        "src/lex.c",
-        "src/luv.c",
-        "src/parser_check.c",
-        "src/parser_emit.c",
-        "src/il.c",
-        "src/path.c",
-        "src/ctx.c",
-    ],
+    "luv": FRONT_END + ["src/luv.c"],
     "unittest": ["src/unittest.c", "src/il.c", "src/path.c", "src/lex.c", "src/ctx.c"],
+}
+
+# The f configuration only builds the fuzzer, since every object is built with
+# its instrumentation.
+FUZZ_TARGETS = {
+    "luv_fuzz": FRONT_END + ["src/fuzz.c"],
 }
 
 
@@ -131,6 +139,41 @@ build doc: phony {out}/doc/luv.txt
 """
 
 
+# Spellings of the tokens in luvr.h, plus some other common sequences, for
+# libFuzzer's -dict. Generated so that it follows the lexer.
+def fuzz_dict():
+    with open("src/luvr.h", encoding="utf-8") as f:
+        toks = re.findall(r'(?:X|KW|TY)\([A-Z_0-9]+, "([^"<]+)"\)', f.read())
+    toks += ["\\x0a    ", "\\x0a        ", "\\\"", "\\\\(", "self", "range", "__iter__", "__next__"]
+    return "".join(f'"{t}"\n' for t in toks)
+
+
+# `m f fuzz` runs the fuzzer until it's interrupted, with half of the cores.
+# Crashes, ASSERT failures, leaks, timeouts, and running out of memory are
+# written to <out>/crashes/ and the fuzzer keeps going. New inputs go in
+# <out>/corpus/, which is kept between runs. The tests are the seeds, since
+# they're mostly valid and so reach checking and emission. The inputs in
+# test/fuzz don't end in .luv, so they're neither seeds nor tests.
+def fuzz_edges(out):
+    seeds = sorted(p.replace("\\", "/") for p in glob.glob("test/**/*.luv", recursive=True))
+    write_if_changed(os.path.join(out, "gen", "fuzz.dict"), fuzz_dict())
+    write_if_changed(os.path.join(out, "gen", "seeds.txt"), ",".join(seeds) + "\n")
+    os.makedirs(os.path.join(out, "corpus"), exist_ok=True)
+    os.makedirs(os.path.join(out, "crashes"), exist_ok=True)
+    jobs = max(1, (os.cpu_count() or 2) // 2)
+    return f"""
+rule fuzz
+  command = $in -fork={jobs} -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 $
+      -timeout=10 -dict={out}/gen/fuzz.dict -seed_inputs=@{out}/gen/seeds.txt $
+      -artifact_prefix={out}/crashes/ {out}/corpus
+  description = FUZZ
+  pool = console
+
+build FORCE: phony
+build fuzz: fuzz {out}/luv_fuzz | FORCE
+"""
+
+
 def windows_rules(out, debug, msvc):
     cc = "cl" if msvc else "clang-cl"
     # /Z7 keeps debug info in each .obj rather than a shared compiler .pdb, so
@@ -159,15 +202,23 @@ rule link
 """
 
 
-def posix_rules(out, debug):
+def posix_rules(out, config):
     cflags = [
         "-g", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wpedantic", "-Wimplicit-fallthrough",
         f"-I{out}/gen"
     ]
     ldflags = ["-g"]
-    if debug:
+    if config == "d":
         san = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
         cflags += ["-O0", "-DBUILD_DEBUG=1"] + san
+        ldflags += san
+    elif config == "f":
+        # -fsanitize=fuzzer only adds coverage instrumentation and libFuzzer's
+        # main(), so the sanitizers are listed too. -O1 runs a lot more inputs
+        # per second than -O0, and ASSERTs are on so that broken invariants
+        # are found and not only crashes.
+        san = ["-fsanitize=fuzzer,address,undefined", "-fno-sanitize-recover=all"]
+        cflags += ["-O1", "-DBUILD_DEBUG=1"] + san
         ldflags += san
     else:
         # Without the alignment, a size change in one file moves the
@@ -199,9 +250,11 @@ EXE_EXT = ".exe" if PLATFORM == "win" else ""
 # Windows debug or out/lr for Linux release. Returns the directory and the
 # rest of args, or None if args don't start with a configuration.
 def generate(args):
-    if not args or args[0] not in ("d", "r"):
+    if not args or args[0] not in ("d", "r", "f"):
         return None
-    debug = args[0] == "d"
+    config = args[0]
+    debug = config == "d"
+    fuzz = config == "f"
     rest = args[1:]
     msvc = "--msvc" in rest
     if msvc:
@@ -209,14 +262,17 @@ def generate(args):
     win = PLATFORM == "win"
     if msvc and not win:
         sys.exit("--msvc is only supported on Windows")
+    if fuzz and PLATFORM != "linux":
+        sys.exit("m f is only supported on Linux, since Apple's clang doesn't include libFuzzer")
     out = f"out/{PLATFORM[0]}{args[0]}" + ("-msvc" if msvc else "")
     obj_ext = ".obj" if win else ".o"
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     os.chdir(root)
     text = f"ninja_required_version = 1.10\nbuilddir = {out}\n\n"
-    text += windows_rules(out, debug, msvc) if win else posix_rules(out, debug)
-    srcs = sorted({s for ss in TARGETS.values() for s in ss})
+    text += windows_rules(out, debug, msvc) if win else posix_rules(out, config)
+    targets = FUZZ_TARGETS if fuzz else TARGETS
+    srcs = sorted({s for ss in targets.values() for s in ss})
     obj = {s: f"{out}/obj/{os.path.splitext(s)[0]}{obj_ext}" for s in srcs}
     text += "\n"
     for s in srcs:
@@ -225,14 +281,17 @@ def generate(args):
     # Objects are linked in the order listed in TARGETS, since that decides
     # where functions land in the executable.
     exes = []
-    for name, ss in TARGETS.items():
+    for name, ss in targets.items():
         exe = f"{out}/{name}{EXE_EXT}"
         exes.append(exe)
         text += f"build {name}: phony {exe}\n"
         text += f"build {exe}: link {' '.join(obj[s] for s in ss)}\n"
     text += f"\ndefault {' '.join(exes)}\n"
-    text += test_edges(out, {a.replace("\\", "/") for a in rest})
-    text += doc_edges(out)
+    if fuzz:
+        text += fuzz_edges(out)
+    else:
+        text += test_edges(out, {a.replace("\\", "/") for a in rest})
+        text += doc_edges(out)
 
     write_if_changed(os.path.join(out, "build.ninja"), text)
     write_if_changed(os.path.join(out, "gen", "prelude.h"), prelude_header("src/prelude.luv"))
@@ -242,7 +301,7 @@ def generate(args):
 def main():
     generated = generate(sys.argv[1:])
     if not generated:
-        sys.exit("usage: m <d|r> [--msvc] [ninja arguments...]")
+        sys.exit("usage: m <d|r|f> [--msvc] [ninja arguments...]")
     out, rest = generated
     # -k 0 keeps going after a failure, so that every failing test is shown.
     print(" ".join([f"-f {out}/build.ninja -k 0"] + rest))

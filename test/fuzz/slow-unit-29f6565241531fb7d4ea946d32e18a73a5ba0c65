@@ -1,0 +1,6 @@
+# C\E][8]u7% a
+# CERR: {ssss}         ^ error: Array is too large.
+
+def int main():
+    [1 << 30][0]u8 a
+    return 0

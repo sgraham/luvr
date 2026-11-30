@@ -1,10 +1,11 @@
 #!/bin/sh
 
-# m <d|r> [ninja arguments...]
+# m <d|r|f> [ninja arguments...]
 #
 # Writes build.ninja with misc/gen_ninja.py, and runs ninja with the rest of
 # the arguments. For example, `m d` builds everything, `m d test` runs all of
-# the tests, and `m d test/add_int.luv` runs one.
+# the tests, and `m d test/add_int.luv` runs one. `m f` builds the fuzzer
+# (Linux only), and `m f fuzz` runs it.
 
 cd "$(dirname "$0")" || exit 1
 case "$(uname -s)" in

@@ -1,0 +1,14 @@
+# IMPORTED
+
+struct Map{K, V}:
+  
+    bool has
+
+struct Thing{T}:
+    T x
+
+on Map{K, V} def Map{K, V} new():
+    return Map{K, V}(.keys=null, .vals=null, .le0)
+
+on Thing{T} def Thing{T} create():
+ing{T}()

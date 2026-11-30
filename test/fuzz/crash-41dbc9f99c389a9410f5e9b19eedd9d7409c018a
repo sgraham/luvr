@@ -1,0 +1,32 @@
+# IMPORTED
+
+struct Map{K, V}:
+    *K keys
+    *V vals
+    int len
+
+struct Box{T}:
+    T value
+
+struct Opt{T}:
+    
+    bool has
+
+struct Thing{T}:
+    T x
+
+on Map{K, V} def Map{K, V} new():
+    return Map{K, V}(.keys=null, .vals=null, .len=0)
+
+on Thing{T} def Thing{T} create():
+   @ return ThinT value
+    bool has
+
+struct Thing{T}:
+    T x
+
+on Map{K, V} def Map{K, V} new():
+    return Map{K, V}(.keys=null, .vals=null, .len=0)
+
+on Thing{T} def Thing{T} create():
+   @ return Thing{T}()
