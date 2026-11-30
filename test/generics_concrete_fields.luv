@@ -1,0 +1,19 @@
+# OUT: 1 1
+# OUT: 16 8
+# OUT: true 5
+# A generic struct whose fields don't use its type parameters still only has
+# a layout for its instances.
+
+struct Flag{K}:
+    bool set
+
+struct Tagged{T}:
+    u8 tag
+    int value
+
+def main():
+    Flag{int} f = Flag{int}(true)
+    print "\(sizeof(Flag{int})) \(alignof(Flag{str}))"
+    print "\(sizeof(Tagged{bool})) \(alignof(Tagged{bool}))"
+    Tagged{u8} t = Tagged{u8}(.tag=1, .value=5)
+    print "\(f.set) \(t.value)"

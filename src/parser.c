@@ -6196,7 +6196,9 @@ static void struct_body(Parser* p, TypeId st) {
   *vec_push(p->ls.ctx, &p->incomplete) = st;
   u32 size = 0;
   u32 align = 1;
-  bool known = true;
+  // Only instances of a generic struct are laid out, even if none of its
+  // fields depend on its type parameters.
+  bool known = !type_is_generic(p, st);
   bool has_image = false;
   emit_struct_image_begin(p);
   for (;;) {
