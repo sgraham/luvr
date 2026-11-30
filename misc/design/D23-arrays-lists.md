@@ -433,3 +433,138 @@ copy.**
 **To decide during codegen:** whether calls whose result isn't kept run in a
 per-statement scratch arena (statement temporaries, from option A). Keep it
 if the compiler can elide temporaries cheaply.
+
+## Implementation (proposed 2026-11-30)
+
+The language side (lists, literals, comprehensions, allocating strings) can
+be built before arenas exist. Everything that allocates goes through the
+runtime's allocator, which never frees for now. That behaves the same as
+option B's root arena, which is never reset. Until `with Arena()` exists
+there's no other arena, so no program can tell the difference, and the
+lifetimes and garbage are the same as they will be. Real arenas then change
+what the compiler emits for an allocation, and the runtime behind it, and
+nothing that allocates.
+
+**Allocation is a builtin, not a prelude function (2026-11-30).** An arena
+allocation has three parts, and none of them is naturally luv code:
+
+- The fast path (align the top, compare with the end, bump) is a few
+  instructions and has to be inline to be fast. There's no inliner, so the
+  compiler emits it as IL from the context's arena field.
+- The slow path (new chunks, committing pages, the free list of arenas,
+  each thread's context) is OS specific, and is C in the runtime. The
+  compiler's own arenas ([D16](D16-errors.md)) could be the same code,
+  which matters when they share a process (step 9).
+- `with Arena()` and `into a:` are compiler constructs that store and
+  restore the context's arena field around calls into the runtime.
+
+So `alloc`, `alloc_zeroed` and `alloc_grow` are `GK_BUILTIN`s, like `len`
+and `range`, which the prelude's `List` code and user code can call:
+
+```
+*T data = alloc(T, n)                     # n * sizeof(T), aligned for T, uninitialized
+*T data = alloc_zeroed(T, n)
+self.data = alloc_grow(self.data, old_n, new_n) # T comes from the pointer
+```
+
+The names are temporary (2026-11-30). These are a different kind of builtin
+from `len` and `range`, because they take a type and aren't functions, and
+the name could show that: a namespace (`Mem.alloc`, `Arena.alloc`) or a
+sigil (`@alloc`). A sigil would suggest moving `sizeof`, `alignof` and
+`offsetof` too, which would diverge further from C. Deferred until the
+mechanics work.
+
+A builtin can take a type argument, which a prelude function can't, since
+there are no free generic functions ([D21](D21-generics.md)), so none of
+these need casts. Each one emits a call to a runtime function (`luv_alloc`
+and so on) through one helper in the compiler, as `print` calls
+`luv_print_*`, and interp.py implements them in its `RUNTIME` table. The
+runtime is passed the count, size and alignment separately, so that it
+checks the multiplication for overflow in one place. In step 8 the helper
+emits the inline bump and calls the runtime only on the slow path.
+
+### Steps
+
+1. The allocation builtins, with interp.py providing the memory, and
+   `&Stuff(...)` under EMIT. Tests that take the address of a struct
+   literal run under `luv il`.
+   - 1a. A heap region in interp.py separate from frames, which are freed
+     on return. Runtime `luv_alloc(count, size, align)`, which fills new
+     blocks with a pattern. The `alloc(T, n)` builtin.
+   - 1b. `alloc_zeroed` and `alloc_grow`, with runtime `luv_alloc_zeroed` and
+     `luv_alloc_grow`.
+   - 1c. `&Stuff(...)` through the allocation helper and a `COPY` from the
+     literal's temporary. Building the literal directly in the allocation
+     can wait until the copy is shown to matter.
+2. `List{T}` in the prelude (`{data, len, cap}`) as an ordinary generic
+   struct, with `append` and growth written in luv. Tested as `List{int}`
+   and `*List{int}`, with no new syntax. This is [D21](D21-generics.md)
+   step 8's first half.
+3. `[]T` as a synonym for `*List{T}` in `type()`, with diagnostics printing
+   the short form. Needs the zero value of `[]int xs` decided first, because
+   a declaration without an initializer has to emit something.
+4. List literals. The length is known, so the storage is allocated once and
+   the elements stored directly. A literal assigned to a declared `[N]T`
+   still fills the array.
+5. `len()`, indexing and `for x in xs` ([D33](D33-iteration.md) step 8).
+   Needs whether indexing is a dunder or built in, and what bounds checks
+   look like ([D26](D26-il.md), "What's likely to change" 4).
+6. Comprehensions that produce lists ([D21](D21-generics.md) step 9), and
+   the `compr_*` tests.
+7. Allocating strings: a builder, `str + str`, and interpolation outside
+   `print`. This is the first place a real arena matters. The check for
+   growing in place at the top of the arena is what makes a string-building
+   loop linear, and a leaking allocator can't do it. So step 8 may come
+   first, or alongside.
+8. Real arenas. The arena and context block in the runtime, with their
+   layouts known to the compiler, a `CTX` IL operation (a fixed address in
+   interp.py), and the allocation helper emitting the bump from the
+   context's arena. Then `with Arena()` and `into a:`, which wait
+   on [D38](D38-defer.md).
+9. A design note on compiler and runtime memory, for when the compiler and
+   a luv program share a process (JIT). The compiler's arenas
+   ([D16](D16-errors.md)) and the runtime's could share an implementation.
+   Not needed until the JIT is closer.
+
+Steps 1 and 2 need no decisions. Step 3 needs the zero value of lists, and
+step 5 needs indexing and bounds checks.
+
+### Things the leaking version could hide
+
+None of these make the leaking version harder to write. They're about
+choosing interfaces now that don't rule out arenas later.
+
+- **Growth.** If `List.append` used `realloc`, or allocated, copied and
+  freed, it would need rewriting for arenas. Growth instead goes through
+  its own builtin, `alloc_grow`. For now it allocates and copies. With arenas it first checks
+  whether the block is at the top of the arena and extends it in place. The
+  string builder (step 7) grows through the same function, so it gets
+  in-place growth without changes. Nothing in the prelude calls `free` or
+  `realloc`.
+- **Zeroing.** Decided 2026-11-30: `alloc` returns uninitialized memory,
+  and the compiler initializes everything it allocates, which it does
+  anyway. Struct literals store every field from the arguments or the
+  defaults, and list literals, comprehensions and `append` store every
+  element before it can be read. Arenas that guarantee zeros would write
+  most allocations twice. `alloc_zeroed` is for the things that need
+  zeros (a dict's slots, resizing a list). For now it's `alloc` and a fill.
+  An arena could skip the fill for memory above its high-water mark, which
+  is still zero from the OS, but that's an optimization for later.
+  interp.py's memory is a `bytearray` that's extended with zeros, so its
+  allocator fills each new block with a pattern, so that code relying on
+  zeros fails immediately.
+- **Alignment.** `malloc` doesn't need it and a bump allocator does, so
+  the runtime is passed an alignment from step 1, even though interp.py
+  does little with it.
+- **Allocation in the runtime.** Foreign runtime functions that return new
+  memory (`on str foreign str join` in the prelude) have to allocate in the
+  caller's current arena, not with `malloc`. They call `luv_alloc`, which
+  takes, or will take, the context, from the start.
+- **Allocation sites in the compiler.** `&Stuff(...)`, list literals and
+  comprehensions emit their allocation through one helper. Turning
+  allocation into an inline bump from `CTX`, and the lifetime rule's roots
+  for allocated values, then both change in one place.
+- **Static storage.** If a global list literal becomes a constant image
+  ([D34](D34-constant-data.md)), its storage is in the output's data and
+  was never allocated. Growth by allocating and copying works for it,
+  because it's never at the top of an arena. `realloc` wouldn't.

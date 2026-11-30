@@ -12,7 +12,7 @@ import ast
 import math
 import struct
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 TYPES = {"i8", "u8", "i16", "u16", "i32", "i64", "f32", "f64"}
 
@@ -36,8 +36,8 @@ class Operand:
     val: int | float | str
 
 
-# All of the program's memory: data, then the frames of the calls that are
-# running. Address 0 is never used, so that it can be null.
+# A range of data that's an error to write to, as it would be in a read-only
+# section.
 @dataclass
 class ReadOnly:
     start: int
@@ -45,13 +45,33 @@ class ReadOnly:
     name: str  # the data's symbol name
 
 
+# The start of the heap's addresses, which is far above anything the frames
+# could reach.
+HEAP_BASE = 1 << 40
+
+# New heap blocks are filled with this, so that code that relies on
+# allocations being zeroed fails.
+HEAP_FILL = 0xA5
+
+
+# All of the program's memory, in two address ranges. Address 0 is never
+# used, so that it can be null.
 @dataclass
 class Memory:
+    # The data, and above it the frames of the calls that are running. The
+    # data is loaded first and never moves.
     bytes: bytearray
-    top: int  # the first unused address
-    # The ro data, which is an error to write to, as it would be in a
-    # read-only section.
+    # The end of the last frame. A call's frame starts at top, and returning
+    # frees it by setting top back to where the frame started.
+    top: int
+    # The parts of the data in bytes that are read-only. Nothing in the heap
+    # is read-only.
     readonly: list
+    # Everything allocated by the runtime, at HEAP_BASE + its offset. It's
+    # separate from bytes because allocations outlive the frame that made
+    # them. Nothing is freed, which is the same as one arena that's never
+    # reset.
+    heap: bytearray = field(default_factory=bytearray)
 
 
 @dataclass
@@ -154,14 +174,20 @@ def round_to_f32(v):
         return math.copysign(math.inf, v)
 
 
-def load(mem, addr, ty):
-    if ty in FLOAT_FORMATS:
-        fmt = FLOAT_FORMATS[ty]
-        return struct.unpack(fmt, mem.bytes[addr:addr + struct.calcsize(fmt)])[0]
-    if ty not in INT_SIZES:
-        raise Error(f"LOAD {ty} isn't supported yet")
-    n = INT_SIZES[ty]
-    return int.from_bytes(mem.bytes[addr:addr + n], "little", signed=ty[0] == "i")
+# Returns the buffer that n bytes at addr are in, and their offset in it.
+def region(mem, addr, n):
+    if addr < HEAP_BASE:
+        return mem.bytes, addr
+    offset = addr - HEAP_BASE
+    if offset + n > len(mem.heap):
+        raise Error(f"access past the end of the heap at {addr:#x}")
+    return mem.heap, offset
+
+
+# Every read from memory goes through here.
+def read(mem, addr, n):
+    buf, offset = region(mem, addr, n)
+    return buf[offset:offset + n]
 
 
 # Every write to memory goes through here.
@@ -169,7 +195,18 @@ def write(mem, addr, b):
     for r in mem.readonly:
         if addr < r.end and r.start < addr + len(b):
             raise Error(f"write to read-only data @{r.name}")
-    mem.bytes[addr:addr + len(b)] = b
+    buf, offset = region(mem, addr, len(b))
+    buf[offset:offset + len(b)] = b
+
+
+def load(mem, addr, ty):
+    if ty in FLOAT_FORMATS:
+        fmt = FLOAT_FORMATS[ty]
+        return struct.unpack(fmt, read(mem, addr, struct.calcsize(fmt)))[0]
+    if ty not in INT_SIZES:
+        raise Error(f"LOAD {ty} isn't supported yet")
+    n = INT_SIZES[ty]
+    return int.from_bytes(read(mem, addr, n), "little", signed=ty[0] == "i")
 
 
 # Values are kept in the signed range of their type, except after ZEXT32, so
@@ -397,7 +434,7 @@ def print_str(mem, s):
     data = load(mem, s, "i64")
     n = load(mem, s + 8, "i64")
     sys.stdout.flush()
-    sys.stdout.buffer.write(mem.bytes[data:data + n])
+    sys.stdout.buffer.write(read(mem, data, n))
 
 
 # The same format as float_as_str_precise_slow() in ctx.c. That's repr() for an
@@ -433,6 +470,17 @@ def f32_str(v):
     return sign + whole + "." + (digits[exp + 1:] or "0")
 
 
+def luv_alloc(mem, count, size, align):
+    if count < 0:
+        raise Error(f"luv_alloc: negative count {count}")
+    n = count * size
+    if n >= 1 << 63:
+        raise Error(f"luv_alloc: {count} * {size} bytes is too large")
+    start = (len(mem.heap) + align - 1) & -align
+    mem.heap.extend(bytes([HEAP_FILL]) * (start + n - len(mem.heap)))
+    return HEAP_BASE + start
+
+
 # The runtime's functions, by symbol name. Each is passed the Memory first.
 RUNTIME = {
     "luv_print_i64": lambda mem, v: sys.stdout.write(str(v)),
@@ -442,6 +490,7 @@ RUNTIME = {
     "luv_print_bool": lambda mem, v: sys.stdout.write("true" if v else "false"),
     "luv_print_str": print_str,
     "luv_print_end": lambda mem: sys.stdout.write("\n"),
+    "luv_alloc": luv_alloc,
 }
 
 
@@ -468,7 +517,7 @@ def run(prog, f, args, result_dst):
             src = value_of(values, prog, ins.operands[0])
             agg = prog.aggs[ins.operands[1].val]
             addr = alloc(mem, agg.size, agg.align)
-            write(mem, addr, mem.bytes[src:src + agg.size])
+            write(mem, addr, read(mem, src, agg.size))
             values[ins.result] = addr
             continue
         if ins.op == "SLOT":
@@ -489,7 +538,7 @@ def run(prog, f, args, result_dst):
         if ins.op == "COPY":
             dst, src = (value_of(values, prog, o) for o in ins.operands[:2])
             size = prog.aggs[ins.operands[2].val].size
-            write(mem, dst, mem.bytes[src:src + size])
+            write(mem, dst, read(mem, src, size))
             continue
         if ins.ty in FLOAT_FORMATS and ins.op in FLOAT_ARITH:
             a, b = (float_value(ins.ty, value_of(values, prog, o)) for o in ins.operands)
@@ -585,7 +634,7 @@ def run(prog, f, args, result_dst):
             # destination here, before that frame is freed.
             src = value_of(values, prog, ins.operands[0])
             size = prog.aggs[int(f.ret[1:])].size
-            write(mem, result_dst, mem.bytes[src:src + size])
+            write(mem, result_dst, read(mem, src, size))
             mem.top = frame_base
             return None
         if ins.op == "RET":

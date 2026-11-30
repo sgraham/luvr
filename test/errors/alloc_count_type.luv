@@ -1,0 +1,5 @@
+# CRET: 1
+# CERR: {self}:5:20:    p = alloc(int, 1.5)
+# CERR: {ssss}                         ^ error: Argument 2 is a float constant, but the parameter is int.
+def main():
+    p = alloc(int, 1.5)

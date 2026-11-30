@@ -4653,6 +4653,46 @@ static void range_call(Parser* p, ExpDesc* e) {
   emit_call_end(p, &call, e, 3, at);
 }
 
+// Allocates uninitialized space for count values of type t. Every allocation
+// is emitted here, so that it's the only place that changes when arenas are
+// bumped inline.
+static void emit_alloc(Parser* p, ExpDesc* e, TypeId t, const ExpDesc* count, SrcLoc at) {
+#if EMIT
+  if (!type_has_layout(p, t)) {
+    exp_mark_unsupported(e);
+    return;
+  }
+  Ref args[3] = {
+      emit_to_ref(p, count, ty_i64, at),
+      il_const_int(&p->il, IT_I64, type_size(p, t)),
+      il_const_int(&p->il, IT_I64, type_align(p, t)),
+  };
+  e->ref = il_call(&p->il, IT_I64, il_const_sym(&p->il, (SymId){SYM_luv_alloc}), args, 3);
+  e->kind = EK_REF;
+#else
+  exp_mark_non_const(e);
+#endif
+}
+
+// alloc_call -> 'alloc' '(' type ',' expr ')'
+static void alloc_call(Parser* p, ExpDesc* e) {
+  SrcLoc at = p->ls.pos.t.loc;
+  next(p);  // '('
+  TypeId t = type(p);
+  check(p, TK_COMMA);
+  SrcLoc count_at = p->ls.pos.t.loc;
+  ExpDesc count;
+  expr_expect(p, ty_i64, &count);
+  if (!assignable(p, count.type, ty_i64)) {
+    error_at(p, count_at, "Argument 2 is %s, but the parameter is int.", type_str(p, count.type));
+  }
+  check_const_conversion(p, ty_i64, &count, count_at);
+  check_match(p, TK_RPAREN, TK_LPAREN, at);
+  e->shape = SH_VALUE;
+  e->type = type_pointer_to(p, t);
+  emit_alloc(p, e, t, &count, count_at);
+}
+
 #if EMIT
 // Writes the low size bytes of bits to dst. Every target is little-endian.
 static void store_le(u8* dst, u64 bits, u32 size) {
@@ -4778,6 +4818,10 @@ static void primary(Parser* p, ExpDesc* e) {
         }
         if (name.u == p->ls.ctx->name_range.u) {
           range_call(p, e);
+          break;
+        }
+        if (name.u == p->ls.ctx->name_alloc.u) {
+          alloc_call(p, e);
           break;
         }
       }
@@ -6757,7 +6801,7 @@ static void parse_module(Parser* p) {
 // globals, so their entries are GK_NONE.
 static void prelude_load(Ctx* ctx, Parser* p) {
   ASSERT(ctx->modules.num == MODULE_PRELUDE);
-  static const char* const builtins[] = {"len", "max", "range"};
+  static const char* const builtins[] = {"len", "max", "range", "alloc"};
   NameId builtin_names[COUNTOF(builtins)];
   for (u32 i = 0; i < COUNTOF(builtins); ++i) {
     builtin_names[i] = lex_intern_safe(ctx, builtins[i]);

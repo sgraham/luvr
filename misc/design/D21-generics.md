@@ -187,12 +187,13 @@ open. Substitution means an instance's layout depends only on the generic
 and its arguments, as D36 needs for identical copies.
 
 **Allocation before arenas.** Everything that allocates (`&Stuff(...)`,
-list storage and growth, list literals) calls one prelude function,
-something like `def *u8 _alloc(int size, int align)`, which calls `malloc`
-and never frees. interp.py implements `malloc` (and `realloc`, `free`)
-on its own memory. When arenas exist, `_alloc` changes to allocate from the
-current arena, and the code that calls it stays the same. Leaking is fine
-for tests and small programs.
+list storage and growth, list literals) goes through allocation builtins
+(`alloc(T, n)`, `alloc_zeroed`, `alloc_grow`) that call the runtime, which
+never frees for now. When arenas exist, what the compiler emits for them
+changes, and the code that calls them stays the same. Leaking is fine for
+tests and small programs. These were a prelude `_alloc` that called
+`malloc` until 2026-11-30. [D23](D23-arrays-lists.md)'s "Implementation"
+has why they're builtins.
 
 **Performance.** The worry is that generics make compilation slow, either
 for code that doesn't use them or in proportion to how much they're used,
@@ -283,7 +284,7 @@ the order inside it.
      each instance gets, since an instance is an ordinary `TYPE_STRUCT`.
      Test: `generic_pair.luv`, with `Pair{int, str}`.
    - b. Nested instances (`Pair{int, Pair{u8, str}}`), `[4]T` and `*T`
-     fields (pointing at a local, since there's no `_alloc` yet), and
+     fields (pointing at a local, since there's no `alloc` yet), and
      `sizeof`/`alignof`/`offsetof` of instances.
    - c. An instance of a generic from another module, run with luv il.
    - d. Images for instances whose fields are structs with defaults (or
@@ -426,7 +427,8 @@ After that, roughly in order:
    `HashTable` keyed by two values (`array_types`, `instances`,
    `method_index`, `method_instances`, and IL constants in il.c) are
    nearly the same, and could share a helper or a macro.
-7. `_alloc` in the prelude, and `malloc` in interp.py.
+7. The allocation builtins, and the runtime's allocator in interp.py
+   ([D23](D23-arrays-lists.md) step 1).
 8. `List{T}` in the prelude (`{data, len, cap}`), with `new`, `append` and
    growth as luv code, then `[]T` as `*List{T}` in `type()`, which is only
    a synonym once `List{T}` exists. Then literals, `len()`, indexing and

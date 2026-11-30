@@ -1,0 +1,42 @@
+# OUT: 30
+# OUT: 1
+# OUT: 7
+# OUT: 42
+struct Pair:
+    int a
+    i8 b
+
+
+def *int make_answer():
+    *int answer = alloc(int, 1)
+    answer[0] = 42
+    return answer
+
+
+def int clobber(int a, int b, int c):
+    d = a + b + c
+    return d
+
+
+def int main():
+    *int xs = alloc(int, 3)
+    xs[0] = 10
+    xs[1] = 20
+    xs[2] = xs[0] + xs[1]
+    print xs[2]
+
+    n = 1
+    *i8 small = alloc(i8, n)
+    *int ys = alloc(int, 1)
+    small[0] = 1
+    ys[0] = 2
+    print small[0]
+
+    ps = alloc(Pair, 2)
+    ps[1].b = 7
+    print ps[1].b
+
+    answer = make_answer()
+    clobber(1, 2, 3)
+    print answer[0]
+    return 0
