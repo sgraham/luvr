@@ -8,7 +8,7 @@ struct Pair:
 
 
 def *int make_answer():
-    *int answer = alloc(int, 1)
+    *int answer = _alloc_uninit(int, 1)
     answer[0] = 42
     return answer
 
@@ -19,20 +19,20 @@ def int clobber(int a, int b, int c):
 
 
 def int main():
-    *int xs = alloc(int, 3)
+    *int xs = _alloc_uninit(int, 3)
     xs[0] = 10
     xs[1] = 20
     xs[2] = xs[0] + xs[1]
     print xs[2]
 
     n = 1
-    *i8 small = alloc(i8, n)
-    *int ys = alloc(int, 1)
+    *i8 small = _alloc_uninit(i8, n)
+    *int ys = _alloc_uninit(int, 1)
     small[0] = 1
     ys[0] = 2
     print small[0]
 
-    ps = alloc(Pair, 2)
+    ps = _alloc_uninit(Pair, 2)
     ps[1].b = 7
     print ps[1].b
 

@@ -188,7 +188,7 @@ and its arguments, as D36 needs for identical copies.
 
 **Allocation before arenas.** Everything that allocates (`&Stuff(...)`,
 list storage and growth, list literals) goes through allocation builtins
-(`alloc(T, n)`, `alloc_zeroed`, `alloc_grow`) that call the runtime, which
+(`_alloc_uninit(T, n)`, `_alloc_zeroed`, `_alloc_resize`) that call the runtime, which
 never frees for now. When arenas exist, what the compiler emits for them
 changes, and the code that calls them stays the same. Leaking is fine for
 tests and small programs. These were a prelude `_alloc` that called
@@ -284,7 +284,7 @@ the order inside it.
      each instance gets, since an instance is an ordinary `TYPE_STRUCT`.
      Test: `generic_pair.luv`, with `Pair{int, str}`.
    - b. Nested instances (`Pair{int, Pair{u8, str}}`), `[4]T` and `*T`
-     fields (pointing at a local, since there's no `alloc` yet), and
+     fields (pointing at a local, since there was no `_alloc` yet), and
      `sizeof`/`alignof`/`offsetof` of instances.
    - c. An instance of a generic from another module, run with luv il.
    - d. Images for instances whose fields are structs with defaults (or

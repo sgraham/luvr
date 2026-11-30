@@ -53,6 +53,11 @@ HEAP_BASE = 1 << 40
 # allocations being zeroed fails.
 HEAP_FILL = 0xA5
 
+# Memory that luv_alloc_resize leaves behind is filled with this, so that a
+# pointer into it that's used after resizing reads values that are obviously
+# wrong.
+HEAP_STALE_FILL = 0xDD
+
 
 # All of the program's memory, in two address ranges. Address 0 is never
 # used, so that it can be null.
@@ -153,7 +158,7 @@ def parse_ins(line):
     return Ins(result, op, ty, operands)
 
 
-def alloc(mem, size, align):
+def _alloc_uninit(mem, size, align):
     addr = (mem.top + align - 1) & -align
     mem.top = addr + size
     if mem.top > len(mem.bytes):
@@ -255,7 +260,7 @@ def parse(text):
                             b += data[tok[1:]].to_bytes(8, "little")
                         else:
                             b.append(int(tok, 16))
-                addr = alloc(mem, len(b), align)
+                addr = _alloc_uninit(mem, len(b), align)
                 mem.bytes[addr:addr + len(b)] = b
                 data[name[1:]] = addr
                 if access == "ro":
@@ -483,14 +488,32 @@ def heap_alloc(mem, name, count, size, align):
     return start, n
 
 
-def luv_alloc(mem, count, size, align):
-    start, _ = heap_alloc(mem, "luv_alloc", count, size, align)
+def luv_alloc_uninit(mem, count, size, align):
+    start, _ = heap_alloc(mem, "luv_alloc_uninit", count, size, align)
     return HEAP_BASE + start
 
 
 def luv_alloc_zeroed(mem, count, size, align):
     start, n = heap_alloc(mem, "luv_alloc_zeroed", count, size, align)
     mem.heap[start:start + n] = bytes(n)
+    return HEAP_BASE + start
+
+
+# Shrinking returns old, and growing always moves to a new block, which is
+# what an arena does for a block that isn't at its top.
+def luv_alloc_resize(mem, old, old_count, new_count, size, align):
+    if old_count < 0 or new_count < 0:
+        raise Error("luv_alloc_resize: negative count")
+    if old == 0 and old_count != 0:
+        raise Error(f"luv_alloc_resize: null with a count of {old_count}")
+    if new_count <= old_count:
+        dropped = (old_count - new_count) * size
+        write(mem, old + new_count * size, bytes([HEAP_STALE_FILL]) * dropped)
+        return old
+    start, _ = heap_alloc(mem, "luv_alloc_resize", new_count, size, align)
+    n = old_count * size
+    write(mem, HEAP_BASE + start, read(mem, old, n))
+    write(mem, old, bytes([HEAP_STALE_FILL]) * n)
     return HEAP_BASE + start
 
 
@@ -503,8 +526,9 @@ RUNTIME = {
     "luv_print_bool": lambda mem, v: sys.stdout.write("true" if v else "false"),
     "luv_print_str": print_str,
     "luv_print_end": lambda mem: sys.stdout.write("\n"),
-    "luv_alloc": luv_alloc,
+    "luv_alloc_uninit": luv_alloc_uninit,
     "luv_alloc_zeroed": luv_alloc_zeroed,
+    "luv_alloc_resize": luv_alloc_resize,
 }
 
 
@@ -514,7 +538,7 @@ def run(prog, f, args, result_dst):
     values = {}
     mem = prog.mem
     frame_base = mem.top
-    slot_addrs = [alloc(mem, s.size, s.align) for s in f.slots]
+    slot_addrs = [_alloc_uninit(mem, s.size, s.align) for s in f.slots]
     pc = 0
     while pc < len(f.ins):
         ins = f.ins[pc]
@@ -530,7 +554,7 @@ def run(prog, f, args, result_dst):
             # evaluated. It's in the caller's frame, which outlives the call.
             src = value_of(values, prog, ins.operands[0])
             agg = prog.aggs[ins.operands[1].val]
-            addr = alloc(mem, agg.size, agg.align)
+            addr = _alloc_uninit(mem, agg.size, agg.align)
             write(mem, addr, read(mem, src, agg.size))
             values[ins.result] = addr
             continue

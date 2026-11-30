@@ -1,0 +1,5 @@
+# CRET: 1
+# CERR: {self}:5:24:    xs = _alloc_resize(5, 0, 2)
+# CERR: {ssss}                             ^ error: _alloc_resize expects a pointer, not an integer constant.
+def main():
+    xs = _alloc_resize(5, 0, 2)

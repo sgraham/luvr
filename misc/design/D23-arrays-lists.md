@@ -458,26 +458,39 @@ allocation has three parts, and none of them is naturally luv code:
 - `with Arena()` and `into a:` are compiler constructs that store and
   restore the context's arena field around calls into the runtime.
 
-So `alloc`, `alloc_zeroed` and `alloc_grow` are `GK_BUILTIN`s, like `len`
-and `range`, which the prelude's `List` code and user code can call:
+So `_alloc_uninit`, `_alloc_zeroed` and `_alloc_resize` are `GK_BUILTIN`s,
+like `len` and `range`, which the prelude's `List` code can call:
 
 ```
-*T data = alloc(T, n)                     # n * sizeof(T), aligned for T, uninitialized
-*T data = alloc_zeroed(T, n)
-self.data = alloc_grow(self.data, old_n, new_n) # T comes from the pointer
+*T data = _alloc_uninit(T, n)                    # n * sizeof(T), aligned for T
+*T data = _alloc_zeroed(T, n)
+self.data = _alloc_resize(self.data, old_n, new_n) # T comes from the pointer
 ```
 
-The names are temporary (2026-11-30). These are a different kind of builtin
-from `len` and `range`, because they take a type and aren't functions, and
-the name could show that: a namespace (`Mem.alloc`, `Arena.alloc`) or a
-sigil (`@alloc`). A sigil would suggest moving `sizeof`, `alignof` and
-`offsetof` too, which would diverge further from C. Deferred until the
-mechanics work.
+They're internal, which is what the `_` means (as in `_range` and
+`str._data`), and it also keeps them from colliding with user names. Users
+allocate with `&Stuff(...)`, list literals and the containers' methods, so
+calling these directly is for the prelude and tests (2026-11-30). That's
+also why `_alloc_resize` taking the old count is acceptable. A bump allocator
+doesn't record block sizes, so something has to pass it (as with Zig's
+`realloc` and Odin's `resize`), and `List` and a string builder already
+have it as their capacity. There's no plain `_alloc`, so each use chooses
+between uninitialized and zeroed memory.
+
+Names that mark builtins which take a type, a namespace (`Mem.alloc`) or a
+sigil (`@alloc`), were considered. A sigil would suggest moving `sizeof`,
+`alignof` and `offsetof` too, which would diverge further from C.
+
+The details of these builtins are expected to change once real arenas
+exist. Container code will probably want to work with the arena more
+directly, for example moving its top, or one allocation with explicit
+alignments that holds all of a dict's parts. They only need to be good
+enough for `List` and the builder until then.
 
 A builtin can take a type argument, which a prelude function can't, since
 there are no free generic functions ([D21](D21-generics.md)), so none of
-these need casts. Each one emits a call to a runtime function (`luv_alloc`
-and so on) through one helper in the compiler, as `print` calls
+these need casts. Each one emits a call to a runtime function
+(`luv_alloc_uninit` and so on) through one helper in the compiler, as `print` calls
 `luv_print_*`, and interp.py implements them in its `RUNTIME` table. The
 runtime is passed the count, size and alignment separately, so that it
 checks the multiplication for overflow in one place. In step 8 the helper
@@ -489,10 +502,11 @@ emits the inline bump and calls the runtime only on the slow path.
    `&Stuff(...)` under EMIT. Tests that take the address of a struct
    literal run under `luv il`.
    - 1a. A heap region in interp.py separate from frames, which are freed
-     on return. Runtime `luv_alloc(count, size, align)`, which fills new
-     blocks with a pattern. The `alloc(T, n)` builtin.
-   - 1b. `alloc_zeroed` and `alloc_grow`, with runtime `luv_alloc_zeroed` and
-     `luv_alloc_grow`.
+     on return. Runtime `luv_alloc_uninit(count, size, align)`, which fills
+     new blocks with a pattern. The `_alloc_uninit(T, n)` builtin.
+   - 1b. `_alloc_zeroed` and `_alloc_resize`, with runtime `luv_alloc_zeroed`
+     and `luv_alloc_resize`. Growing fills the old block with a second
+     pattern, and shrinking fills the dropped tail with it.
    - 1c. `&Stuff(...)` through the allocation helper and a `COPY` from the
      literal's temporary. Building the literal directly in the allocation
      can wait until the copy is shown to matter.
@@ -536,20 +550,23 @@ choosing interfaces now that don't rule out arenas later.
 
 - **Growth.** If `List.append` used `realloc`, or allocated, copied and
   freed, it would need rewriting for arenas. Growth instead goes through
-  its own builtin, `alloc_grow`. For now it allocates and copies. With arenas it first checks
-  whether the block is at the top of the arena and extends it in place. The
-  string builder (step 7) grows through the same function, so it gets
-  in-place growth without changes. Nothing in the prelude calls `free` or
-  `realloc`.
-- **Zeroing.** Decided 2026-11-30: `alloc` returns uninitialized memory,
-  and the compiler initializes everything it allocates, which it does
-  anyway. Struct literals store every field from the arguments or the
+  its own builtin, `_alloc_resize`. For now growing allocates and copies,
+  and shrinking returns the same block. With arenas it first checks whether
+  the block is at the top of the arena, and if it is, it grows or shrinks
+  in place by moving the top. A shrink that isn't at the top leaves the tail
+  as garbage until the reset. The string builder (step 7) uses the same
+  function, so it gets in-place growth, and can give back an
+  over-reservation when it's finished. Nothing in the prelude calls `free`
+  or `realloc`.
+- **Zeroing.** Decided 2026-11-30: `_alloc_uninit` returns uninitialized
+  memory, and the compiler initializes everything it allocates, which it
+  does anyway. Struct literals store every field from the arguments or the
   defaults, and list literals, comprehensions and `append` store every
   element before it can be read. Arenas that guarantee zeros would write
-  most allocations twice. `alloc_zeroed` is for the things that need
-  zeros (a dict's slots, resizing a list). For now it's `alloc` and a fill.
-  An arena could skip the fill for memory above its high-water mark, which
-  is still zero from the OS, but that's an optimization for later.
+  most allocations twice. `_alloc_zeroed` is for the things that need zeros
+  (a dict's slots, resizing a list). For now it's `_alloc_uninit` and a
+  fill. An arena could skip the fill for memory above its high-water mark,
+  which is still zero from the OS, but that's an optimization for later.
   interp.py's memory is a `bytearray` that's extended with zeros, so its
   allocator fills each new block with a pattern, so that code relying on
   zeros fails immediately.
@@ -558,7 +575,7 @@ choosing interfaces now that don't rule out arenas later.
   does little with it.
 - **Allocation in the runtime.** Foreign runtime functions that return new
   memory (`on str foreign str join` in the prelude) have to allocate in the
-  caller's current arena, not with `malloc`. They call `luv_alloc`, which
+  caller's current arena, not with `malloc`. They call `luv_alloc_uninit` or `luv_alloc_zeroed`, which
   takes, or will take, the context, from the start.
 - **Allocation sites in the compiler.** `&Stuff(...)`, list literals and
   comprehensions emit their allocation through one helper. Turning

@@ -493,8 +493,9 @@ typedef void (*AggDoneFn)(Ctx* ctx, AggId agg);
   X(luv_print_bool)     \
   X(luv_print_str)      \
   X(luv_print_end)      \
-  X(luv_alloc)          \
-  X(luv_alloc_zeroed)
+  X(luv_alloc_uninit)   \
+  X(luv_alloc_zeroed)   \
+  X(luv_alloc_resize)
 
 // clang-format off
 typedef enum RuntimeSym {
@@ -524,8 +525,9 @@ struct Ctx {
   // calls.
   NameId name_len;
   NameId name_range;
-  NameId name_alloc;
-  NameId name_alloc_zeroed;
+  NameId name__alloc_uninit;
+  NameId name__alloc_zeroed;
+  NameId name__alloc_resize;
   NameId name___iter__;
   NameId name___next__;
 
