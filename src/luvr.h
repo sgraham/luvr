@@ -525,8 +525,8 @@ struct Ctx {
   HashTable name_table;
   VEC(Name) names;
   // Padded buffers that Names point into, for names that aren't in any
-  // source, such as the instances in method symbols. They're separate
-  // allocations because Names point into them.
+  // source, such as module names and the instances in method symbols.
+  // They're separate allocations because Names point into them.
   VEC(u8*) name_bufs;
 
   // Decoded copies of string literals that contained escapes.
@@ -765,9 +765,7 @@ enum {
 struct Module {
   // The path relative to the root module's directory, without .luv.
   NameId name;
-  u32 index;  // in Ctx.modules
-  // A padded copy of the canonical name, which the Name may point into.
-  u8* name_buf;
+  u32 index;    // in Ctx.modules
   FileBuf src;  // freed with the Ctx unless is_static
   // Until it's been parsed. Importing a module that's still loading is an
   // import cycle.

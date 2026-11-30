@@ -418,6 +418,8 @@ struct Parser {
   VEC(MethodInstance) method_instances;
   VEC(MethodDef) method_defs;
   HashTable method_instance_index;
+  // Where a module's canonical name is built before it's interned.
+  VEC(u8) module_name;
 #if EMIT
   // Where an instance's name is built for its methods' symbols.
   VEC(u8) sym_name;
@@ -6487,28 +6489,24 @@ static void toplevel_stat(Parser* p) {
 
 // Modules
 
-// Returns len zero bytes followed by LEX_PADDING more, for a name that will be
-// interned, because lex_intern_padded() reads past the end.
-static u8* name_buf_new(Ctx* ctx, u32 len) {
-  u8* buf = (u8*)calloc(len + LEX_PADDING, 1);
-  if (!buf) {
-    ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
-  }
-  return buf;
+// Returns len zero bytes followed by LEX_PADDING more in Parser.module_name,
+// because interning reads past the end. It's only valid until the next call.
+static u8* module_name_buf(Ctx* ctx, Parser* p, u32 len) {
+  p->module_name.num = 0;
+  vec_reserve(ctx, &p->module_name, len + LEX_PADDING);
+  memset(p->module_name.items, 0, len + LEX_PADDING);
+  return p->module_name.items;
 }
 
-// Adds a module to ctx, which takes ownership of name_buf. Its source isn't
-// set yet.
-static Module* module_new(Ctx* ctx, u8* name_buf, NameId name) {
+// Adds a module to ctx. Its source isn't set yet.
+static Module* module_new(Ctx* ctx, NameId name) {
   Module* m = (Module*)calloc(1, sizeof(Module));
   if (!m) {
-    free(name_buf);
     ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
   }
   *vec_push(ctx, &ctx->modules) = m;
   m->name = name;
   m->index = ctx->modules.num - 1;
-  m->name_buf = name_buf;
   m->loading = true;
   if (!namemap_init(&m->imports, 16)) {
     ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
@@ -6600,7 +6598,7 @@ static u32 import_module(Parser* p, const u8* path, u32 len, SrcLoc at) {
   const Name* from = lex_name(ctx, p->mod->name);
   u32 dir = path_dir_len(from->str, from->len);
   u32 name_len = dir + len;
-  u8* name_buf = name_buf_new(ctx, name_len);
+  u8* name_buf = module_name_buf(ctx, p, name_len);
   memcpy(name_buf, from->str, dir);
   memcpy(name_buf + dir, path, len);
   u32 joined_len = name_len;
@@ -6611,22 +6609,19 @@ static u32 import_module(Parser* p, const u8* path, u32 len, SrcLoc at) {
   if (name_len == strlen("prelude") && memcmp(name_buf, "prelude", name_len) == 0) {
     error_at(p, at, "A module can't be named 'prelude'.");
   }
-  NameId name = lex_intern_padded(ctx, name_buf, name_len);
+  NameId name = lex_intern_copy(ctx, name_buf, name_len);
   const u32* idx = namemap_find(&ctx->module_ids, name);
   // TypeInfo stores a struct's module in 16 bits.
   if (!idx && ctx->modules.num > UINT16_MAX) {
     error_at(p, at, "Too many modules.");
   }
   if (idx) {
-    // The module's name was already interned when it was added, so the Name
-    // doesn't point into name_buf.
-    free(name_buf);
     if (ctx->modules.items[*idx]->loading) {
       error_import_cycle(p, *idx, at);
     }
     return *idx;
   }
-  Module* m = module_new(ctx, name_buf, name);
+  Module* m = module_new(ctx, name);
   // Modules that m imports are added after it.
   u32 m_idx = ctx->modules.num - 1;
   // Files are found relative to the root module's directory.
@@ -6743,6 +6738,7 @@ static void parse_end(Parser* p) {
   free(p->image.items);
   free(p->image_relocs.items);
 #endif
+  free(p->module_name.items);
   free(p->prelude_globals);
   free(p->global_consts.items);
   free(p->global_vars.items);
@@ -6797,9 +6793,9 @@ void PARSE_FILE(Ctx* ctx, const char* path) {
   // or .luv.
   u32 len;
   const char* name = path_stem(path, &len);
-  u8* name_buf = name_buf_new(ctx, len);
+  u8* name_buf = module_name_buf(ctx, p, len);
   memcpy(name_buf, name, len);
-  p->mod = module_new(ctx, name_buf, lex_intern_padded(ctx, name_buf, len));
+  p->mod = module_new(ctx, lex_intern_copy(ctx, name_buf, len));
   size_t path_len = strlen(path);
   char* filename = filename_new(ctx, path_len);
   memcpy(filename, path, path_len + 1);
