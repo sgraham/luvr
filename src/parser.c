@@ -6012,11 +6012,19 @@ static Flow stat(Parser* p) {
 // emitting.
 #if EMIT
 
+#  define MAX_CONST_DATA (16u << 20)
+
 // Grows p->image to size bytes with zeros.
 static void image_extend(Parser* p, u32 size) {
   // An array literal's image starts empty, and items may still be NULL.
   if (size == p->image.num) {
     return;
+  }
+  // Initial values larger than this should be loaded from a file instead. It's
+  // only checked when emitting, so the error is at the current token. p->image
+  // can also hold an enclosing image, so nested ones have less room.
+  if (size > MAX_CONST_DATA) {
+    error_at(p, p->ls.pos.t.loc, "Constant data can't be larger than %u MB.", MAX_CONST_DATA >> 20);
   }
   vec_reserve(p->ls.ctx, &p->image, size - p->image.num);
   memset(&p->image.items[p->image.num], 0, size - p->image.num);
@@ -6223,6 +6231,8 @@ static void emit_struct_image(Parser* p, TypeInfo* info, u32 size, u32 align) {
   image_extend(p, size);
   info->image = il_data_add(p->ls.ctx, p->image.items, size, align, /*writable=*/false,
                             p->image_relocs.items, p->image_relocs.num);
+  p->image.num = 0;
+  p->image_relocs.num = 0;
 #endif
 }
 
