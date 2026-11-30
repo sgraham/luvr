@@ -580,6 +580,12 @@ static void primary(Parser* p, ExpDesc* e);
 static TypeId type(Parser* p);
 static u32 array_size(Parser* p);
 static IlType il_mem_type_of(Parser* p, TypeId t);
+static void emit_alloc(Parser* p,
+                       ExpDesc* e,
+                       RuntimeSym sym,
+                       TypeId t,
+                       const ExpDesc* count,
+                       SrcLoc at);
 #if EMIT
 static DataId emit_str_data(Parser* p, const u8* s, u32 len);
 static DataId emit_global_data(Parser* p, TypeId t, const ExpDesc* v, u32 data_mark, SrcLoc at);
@@ -2751,17 +2757,25 @@ static void emit_not(Parser* p, ExpDesc* e, SrcLoc at) {
 #endif
 }
 
-// Makes e its own address. A struct literal's address isn't emitted yet.
-static void emit_addr_of(Parser* p, ExpDesc* e) {
+// Makes e its own address. A struct literal is built in a temporary in the
+// frame, so it's copied to a new allocation, which outlives the frame.
+static void emit_addr_of(Parser* p, ExpDesc* e, SrcLoc at) {
 #if EMIT
-  if (e->shape != SH_STRUCT_LITERAL && e->kind == EK_LOCAL) {
+  if (e->shape == SH_STRUCT_LITERAL && e->kind == EK_ADDR) {
+    ExpDesc one = {.type = ty_i64, .kind = EK_CONST, .cv.i = 1};
+    ExpDesc dst;
+    emit_alloc(p, &dst, SYM_luv_alloc_uninit, e->type, &one, at);
+    il_copy(&p->il, dst.ref, emit_addr(p, e), type_agg(p, e->type));
+    e->ref = dst.ref;
+    e->kind = EK_REF;
+  } else if (e->shape != SH_STRUCT_LITERAL && e->kind == EK_LOCAL) {
     e->ref = il_slot_addr(&p->il, e->slot);
     e->kind = EK_REF;
   } else if (e->shape != SH_STRUCT_LITERAL && e->kind == EK_ADDR) {
     e->ref = emit_addr(p, e);
     e->kind = EK_REF;
   } else {
-    exp_mark_unsupported(e);
+    ASSERT(e->kind == EK_REF && e->ref == 0);
   }
 #else
   exp_mark_non_const(e);
@@ -2958,7 +2972,7 @@ static void subexpr(Parser* p, int limit, ExpDesc* e) {
       if (exp_is_const(e)) {
         error_at(p, at, "Can't take the address of a constant.");
       }
-      emit_addr_of(p, e);
+      emit_addr_of(p, e, at);
       e->shape = SH_VALUE;
       e->type = type_pointer_to(p, e->type);
       break;

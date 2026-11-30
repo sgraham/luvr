@@ -1,0 +1,22 @@
+# OUT: 1
+# OUT: 2
+# OUT: 5
+# OUT: 3
+struct Stuff:
+    int a
+    int b = 5
+
+
+def *Stuff make(int a):
+    return &Stuff(.a=a)
+
+
+def int main():
+    s = make(1)
+    t = make(2)
+    print s.a
+    print t.a
+    print s.b
+    s.a = 3
+    print s.a
+    return 0
