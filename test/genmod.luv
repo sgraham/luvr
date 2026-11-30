@@ -1,0 +1,26 @@
+# IMPORTED
+# Generic methods whose bodies use names that only this module sees, or that
+# the importer also defines with different meanings.
+
+count = 100
+SCALE = 10
+
+def int helper(int x):
+    return x * SCALE
+
+struct Box{T}:
+    T value
+
+on Box{T} def Box{T} make(T v):
+    return Box{T}(.value=v)
+
+on Box{T} def T get(self):
+    return self.value
+
+on Box{T} def int scaled(self, int x):
+    return helper(x)
+
+on Box{T} def int bump(self):
+    global count
+    count += 1
+    return count

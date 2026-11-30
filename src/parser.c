@@ -447,7 +447,8 @@ struct Parser {
   u32 func_base;   // first of the current function's entries in locals
   u32 func_depth;  // 0 at top level
   // Bit c - 'A' is set for each type parameter declared by the current
-  // struct's list or method's receiver.
+  // struct's list or method's receiver. The struct or method clears it at its
+  // end, so that it's 0 between top-level items.
   u32 type_params;
   // By letter (c - 'A'), the type that each declared type parameter stands
   // for, which is the type parameter at the letter's position in its list, or
@@ -6364,6 +6365,7 @@ static void method_def(Parser* p) {
     check(p, TK_DEF);
     funcdef(p, /*is_method=*/true);
   }
+  p->type_params = 0;
 }
 
 // Parses the method of method_instances[idx] again, with its instance's type
@@ -6373,7 +6375,8 @@ static void method_def(Parser* p) {
 // saved. The method is parsed in its own module, so that its body sees that
 // module's globals, as when it was defined.
 static void instantiate_method(Parser* p, u32 idx) {
-  ASSERT(p->num_locals == 0 && p->func_depth == 0 && !p->instantiating_method);
+  ASSERT(p->num_locals == 0 && p->func_depth == 0 && p->type_params == 0 &&
+         !p->instantiating_method);
   const MethodInstance* mi = &p->method_instances.items[idx];
   const MethodDef* def = &p->method_defs.items[p->methods.items[mi->method].def];
   const TypeInfo* info = type_info(p, mi->inst);
@@ -6389,7 +6392,6 @@ static void instantiate_method(Parser* p, u32 idx) {
   p->ls.src = def->mod->src;
   lex_rewind(&p->ls, &def->mark);
   p->instantiating_method = true;
-  p->type_params = 0;
   method_def(p);
   p->instantiating_method = false;
   p->mod = mod;
@@ -6414,7 +6416,6 @@ static void instantiate_queued(Parser* p) {
 //                | 'foreign' funcsig end
 //                | decl_or_expr_stat end    (declarations and assignments)
 static void toplevel_stat(Parser* p) {
-  p->type_params = 0;
   switch (T(p)) {
     case TK_DEF:
       next(p);
@@ -6461,6 +6462,7 @@ static void toplevel_stat(Parser* p) {
       }
       check(p, TK_COLON);
       struct_body(p, st);
+      p->type_params = 0;
       if (is_str) {
         p->str_data_offset = str_field_offset(p, "_data");
         p->str_len_offset = str_field_offset(p, "_len");

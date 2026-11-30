@@ -1,0 +1,36 @@
+# RET: 42
+# OUT: 7
+# OUT: 30
+# OUT: 101
+# OUT: 102
+# OUT: 3
+# OUT: 5
+# OUT: 9
+# Methods of a generic from another module are instantiated in that module: a
+# body calls the module's own helper and uses its globals and constants,
+# though the root defines the same names. An argument can be the root's own
+# struct, and an instance used by two modules is emitted once.
+import "genmod"
+import "genmod_user"
+
+count = 0
+SCALE = 1000
+
+def int helper(int x):
+    return -x
+
+struct Thing:
+    int a
+    int b
+
+def int main():
+    b = genmod.Box{int}.make(7)
+    print b.get()
+    print b.scaled(3)
+    print b.bump()
+    print b.bump()
+    t = genmod.Box{Thing}.make(Thing(3, 5))
+    print t.get().a
+    print t.value.b
+    print genmod_user.get_from_box(9)
+    return 42 + count + helper(0) + SCALE - 1000

@@ -1,0 +1,7 @@
+# IMPORTED
+# Uses the same instance as the root, so that its methods are only emitted
+# once.
+import "genmod"
+
+def int get_from_box(int v):
+    return genmod.Box{int}.make(v).get()
