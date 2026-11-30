@@ -129,7 +129,7 @@ def parse_ins(line):
         rest = first[1] if len(first) > 1 else ""
     operands = []
     if rest:
-        operands = [parse_operand(s.strip()) for s in rest.split(",")]
+        operands = [parse_operand(s) for s in rest.split()]
     return Ins(result, op, ty, operands)
 
 

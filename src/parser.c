@@ -194,7 +194,8 @@ struct TypeInfo {
   // The rest depends on the kind. St, Inst and Gen all start with
   // first_field and num_fields, so code that only needs a struct's fields
   // reads them from St, whichever of the three it is. St and Gen also share
-  // name. The members are capitalized so that a union member is easy to
+  // name and module, the index of the module that defines them in
+  // Ctx.modules. The members are capitalized so that a union member is easy to
   // tell from a field where it's used.
   union {
     struct {
@@ -210,6 +211,7 @@ struct TypeInfo {
       // The fields' offsets are only set if the layout is known.
       u32 num_fields;
       NameId name;
+      u16 module;
     } St;
     struct {
       u32 first_field;
@@ -221,7 +223,8 @@ struct TypeInfo {
       u32 first_field;
       u32 num_fields;
       NameId name;
-      u32 num_type_params;
+      u16 module;
+      u16 num_type_params;
     } Gen;
     struct {
       TypeId elem;
@@ -294,6 +297,9 @@ struct MethodInstance {
   u32 method;  // in Parser.methods
   TypeId inst;
   TypeId type;
+#if EMIT
+  SymId sym;
+#endif
 };
 
 // A module's global variable. data is its storage.
@@ -413,6 +419,8 @@ struct Parser {
   VEC(MethodDef) method_defs;
   HashTable method_instance_index;
 #if EMIT
+  // Where an instance's name is built for its methods' symbols.
+  VEC(u8) sym_name;
   // The image of the struct whose body is being parsed, and its relocations.
   VEC(u8) image;
   VEC(IlReloc) image_relocs;
@@ -552,6 +560,11 @@ struct ExpDesc {
 
 static_assert(sizeof(ExpDesc) == 32, "unexpected ExpDesc size");
 static_assert(sizeof(TypeInfo) == 32, "unexpected TypeInfo size");
+static_assert(offsetof(TypeInfo, St.name) == offsetof(TypeInfo, Gen.name) &&
+                  sizeof(((TypeInfo*)0)->St.name) == sizeof(((TypeInfo*)0)->Gen.name) &&
+                  offsetof(TypeInfo, St.module) == offsetof(TypeInfo, Gen.module) &&
+                  sizeof(((TypeInfo*)0)->St.module) == sizeof(((TypeInfo*)0)->Gen.module),
+              "St and Gen must share name and module");
 
 static void expr(Parser* p);
 static void subexpr(Parser* p, int limit, ExpDesc* e);
@@ -3629,6 +3642,94 @@ static const Method* method_find(Parser* p, TypeId receiver, NameId name) {
   return slot->tag != 0 ? &p->methods.items[slot->val] : NULL;
 }
 
+#if EMIT
+static void sym_name_append(Parser* p, const char* s, u32 len) {
+  vec_reserve(p->ls.ctx, &p->sym_name, len);
+  memcpy(&p->sym_name.items[p->sym_name.num], s, len);
+  p->sym_name.num += len;
+}
+
+static void sym_name_append_name(Parser* p, NameId name) {
+  const Name* n = lex_name(p->ls.ctx, name);
+  sym_name_append(p, (const char*)n->str, n->len);
+}
+
+static void sym_name_append_args(Parser* p, TypeId inst);
+
+// Appends t as it's written in source, but without spaces, so that symbols
+// are one token in the IL dump. Struct names are qualified by their module,
+// other than the root's, because two modules can define structs with the same
+// name.
+static void sym_name_append_type(Parser* p, TypeId t) {
+  ASSERT(!(t.u & TY_DEPENDENT) && !type_is_function(p, t));
+  const TypeInfo* info = type_info(p, t);
+  if (type_is_pointer(p, t)) {
+    sym_name_append(p, "*", 1);
+    sym_name_append_type(p, info->Ptr.pointee);
+  } else if (type_is_array(p, t)) {
+    char count[16];
+    int len = snprintf(count, sizeof(count), "[%u]", info->Arr.count);
+    sym_name_append(p, count, (u32)len);
+    sym_name_append_type(p, info->Arr.elem);
+  } else if (type_is_instance(p, t)) {
+    sym_name_append_type(p, info->Inst.generic);
+    sym_name_append_args(p, t);
+  } else if (t.u == TY_STR) {
+    sym_name_append(p, "str", 3);
+  } else if (type_is_struct(p, t) || type_is_generic(p, t)) {
+    if (info->St.module != MODULE_ROOT) {
+      sym_name_append_name(p, p->ls.ctx->modules.items[info->St.module]->name);
+      sym_name_append(p, ".", 1);
+    }
+    sym_name_append_name(p, info->St.name);
+  } else {
+    // A builtin type's string is a literal, so it doesn't use up the error
+    // string space.
+    const char* s = type_str(p, t);
+    sym_name_append(p, s, (u32)strlen(s));
+  }
+}
+
+static void sym_name_append_args(Parser* p, TypeId inst) {
+  const TypeInfo* info = type_info(p, inst);
+  u32 num_args = type_info(p, info->Inst.generic)->Gen.num_type_params;
+  for (u32 i = 0; i < num_args; ++i) {
+    sym_name_append(p, i == 0 ? "{" : ",", 1);
+    sym_name_append_type(p, p->instance_args.items[info->Inst.first_arg + i]);
+  }
+  sym_name_append(p, "}", 1);
+}
+
+// The receiver of an instance's method symbols is the instance, as in
+// Pair{int,sub/util.Box}. The generic's own name has no module prefix, because
+// the symbol is already prefixed with the generic's module.
+static NameId instance_sym_name(Parser* p, TypeId inst) {
+  const TypeInfo* generic = type_info(p, type_info(p, inst)->Inst.generic);
+  p->sym_name.num = 0;
+  sym_name_append_name(p, generic->Gen.name);
+  sym_name_append_args(p, inst);
+  u32 len = p->sym_name.num;
+  vec_reserve(p->ls.ctx, &p->sym_name, LEX_PADDING);
+  memset(&p->sym_name.items[len], 0, LEX_PADDING);
+  return lex_intern_copy(p->ls.ctx, p->sym_name.items, len);
+}
+#endif
+
+// Foreign methods don't have symbols yet.
+static void emit_method_instance_sym(Parser* p, MethodInstance* mi) {
+#if EMIT
+  if (p->methods.items[mi->method].is_foreign) {
+    mi->sym = (SymId){FUNC_NO_SYM};
+    return;
+  }
+  Ctx* ctx = p->ls.ctx;
+  u32 module = type_info(p, type_info(p, mi->inst)->Inst.generic)->Gen.module;
+  mi->sym =
+      ctx_method_sym_add(ctx, instance_sym_name(p, mi->inst), p->methods.items[mi->method].name,
+                         module == MODULE_ROOT ? NULL : ctx->modules.items[module]);
+#endif
+}
+
 // Returns the entry for method, a method of a generic struct, called on inst,
 // an instance of the struct. A new entry has the instance's type arguments
 // substituted into the method's type. at is the call, for errors in instances
@@ -3650,10 +3751,11 @@ static const MethodInstance* method_instance(Parser* p, u32 method, TypeId inst,
   TypeId type = substitute_func_type(p, p->methods.items[method].type, args, at);
   // Substituting doesn't add entries, so slot is still where this one goes.
   u32 idx = p->method_instances.num;
-  *vec_push(p->ls.ctx, &p->method_instances) =
-      (MethodInstance){.method = method, .inst = inst, .type = type};
+  MethodInstance* mi = vec_push(p->ls.ctx, &p->method_instances);
+  *mi = (MethodInstance){.method = method, .inst = inst, .type = type};
+  emit_method_instance_sym(p, mi);
   hashtable_insert(p->ls.ctx, &p->method_instance_index, slot, tag, idx);
-  return &p->method_instances.items[idx];
+  return mi;
 }
 
 // Finds the method named name of t, an instance, under its generic struct, and
@@ -3669,7 +3771,11 @@ static NOINLINE bool instance_method_lookup(Parser* p,
   }
   *method = *found;
   method->receiver = t;
-  method->type = method_instance(p, (u32)(found - p->methods.items), t, at)->type;
+  const MethodInstance* mi = method_instance(p, (u32)(found - p->methods.items), t, at);
+  method->type = mi->type;
+#if EMIT
+  method->sym = mi->sym;
+#endif
   return true;
 }
 
@@ -6329,11 +6435,13 @@ static void toplevel_stat(Parser* p) {
       }
       // The layout isn't known until the body ends, so the struct can only
       // refer to itself through pointers.
-      TypeInfo info = {
-          .kind = TYPE_STRUCT, .agg = {AGG_NONE}, .image = {DATA_NONE}, .St = {.name = name}};
+      TypeInfo info = {.kind = TYPE_STRUCT,
+                       .agg = {AGG_NONE},
+                       .image = {DATA_NONE},
+                       .St = {.name = name, .module = (u16)p->mod->index}};
       if (num_type_params) {
         info.kind = TYPE_GENERIC;
-        info.Gen.num_type_params = num_type_params;
+        info.Gen.num_type_params = (u16)num_type_params;
       }
       TypeId st;
       if (is_str) {
@@ -6389,6 +6497,7 @@ static Module* module_new(Ctx* ctx, u8* name_buf, NameId name) {
   }
   *vec_push(ctx, &ctx->modules) = m;
   m->name = name;
+  m->index = ctx->modules.num - 1;
   m->name_buf = name_buf;
   m->loading = true;
   if (!namemap_init(&m->imports, 16)) {
@@ -6494,6 +6603,10 @@ static u32 import_module(Parser* p, const u8* path, u32 len, SrcLoc at) {
   }
   NameId name = lex_intern_padded(ctx, name_buf, name_len);
   const u32* idx = namemap_find(&ctx->module_ids, name);
+  // TypeInfo stores a struct's module in 16 bits.
+  if (!idx && ctx->modules.num > UINT16_MAX) {
+    error_at(p, at, "Too many modules.");
+  }
   if (idx) {
     // The module's name was already interned when it was added, so the Name
     // doesn't point into name_buf.
@@ -6579,6 +6692,7 @@ static void prelude_load(Ctx* ctx, Parser* p) {
   *vec_push(ctx, &ctx->modules) = m;
   // It isn't in Ctx.module_ids, so it can't be imported.
   m->name = lex_intern_safe(ctx, "prelude");
+  m->index = MODULE_PRELUDE;
   m->src = (FileBuf){"<prelude>", prelude_src, prelude_src + PRELUDE_LEN, /*is_static=*/true};
   m->loading = true;
   if (!namemap_init(&m->globals, MIN_GLOBALS) || !namemap_init(&m->imports, 16)) {
@@ -6615,6 +6729,7 @@ static void parse_end(Parser* p) {
     il_free(&p->il_outer.items[i]);
   }
   free(p->il_outer.items);
+  free(p->sym_name.items);
   free(p->image.items);
   free(p->image_relocs.items);
 #endif

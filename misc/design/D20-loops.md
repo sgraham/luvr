@@ -100,7 +100,7 @@ the loop (`skim_to_for()`, for example).
     JMP :head
 :head
     %c = <cond>
-    BR %c, :body, :exit
+    BR %c :body :exit
 :body
     ... (continue -> :head, break -> :exit)
     JMP :head

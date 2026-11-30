@@ -24,6 +24,10 @@ bool ctx_init(Ctx* ctx) {
 void ctx_free(Ctx* ctx) {
   hashtable_free(&ctx->name_table);
   free(ctx->names.items);
+  for (u32 i = 0; i < ctx->name_bufs.num; ++i) {
+    free(ctx->name_bufs.items[i]);
+  }
+  free(ctx->name_bufs.items);
   free(ctx->strs.items);
   free(ctx->strbytes.items);
   free(ctx->syms.items);

@@ -142,7 +142,7 @@ After the temporary slot is promoted, `if a and b:` is:
 :0  BR a, :J              (a is false: the phi gets 0)
 :B  %b = ...              (continues into :J)
 :J  %t = PHI [:0: 0], [:B: %b]
-    BR %t, :else
+    BR %t :else
 :then ...
 ```
 
@@ -212,7 +212,7 @@ func i64 @add
   %1 = PARAM i64 0
   %2 = PARAM i64 1
   ;     return a + b
-  %3 = ADD i64 %1, %2
+  %3 = ADD i64 %1 %2
   RET i64 %3
 
 func i64 @main
@@ -220,16 +220,16 @@ func i64 @main
 :0
   ;     int x = add(1, 2)
   %1 = SLOT $0
-  %2 = CALL i64 @add, 1, 2
-  STORE i64 %2, %1
+  %2 = CALL i64 @add 1 2
+  STORE i64 %2 %1
   ;     if x > 2:
   %5 = SLOT $0
   %6 = LOAD i64 %5
-  %7 = GT i64 %6, 2
-  BR %7, :2
+  %7 = GT i64 %6 2
+  BR %7 :2
 :3
   ;         print "big \(x)"
-  CALL @luv_print_str, @.dat1
+  CALL @luv_print_str @.dat1
   ...
 ```
 
@@ -251,7 +251,9 @@ func i64 @main
   place of the 8 bytes of a relocation to that data
   ([D34](D34-constant-data.md)). A string literal is its bytes, then a
   `str` image that refers to them. Data only refers to data before it.
-- An instruction is `[%n =] OP [type] operand, operand, ...`. The type is
+- An instruction is `[%n =] OP [type] operand operand ...`, with operands
+  separated by spaces. No operand contains a space, including symbols
+  ([D40](D40-mangling.md)). The type is
   left out when it's `void`, for `SLOT`, which is always an `i64` address,
   and for the aggregate operations. Types are a fixed set of words that no
   operand can look like.

@@ -205,8 +205,8 @@ static void test_il_dump(void) {
   il_emit(&f, OP_RET, IT_I64, diff, 0);
   expect_il_dump(&f, "",
                  "func i64 @f\n"
-                 "  %0 = ADD i64 1, 2\n"
-                 "  %1 = SUB i64 %0, -3\n"
+                 "  %0 = ADD i64 1 2\n"
+                 "  %1 = SUB i64 %0 -3\n"
                  "  RET i64 %1\n",
                  "test_il_dump");
   il_reset(&f, f.sym, IT_VOID);
@@ -230,7 +230,7 @@ static void test_il_blocks(void) {
   expect_il_dump(&f, "",
                  "func @f\n"
                  ":0\n"
-                 "  BR 1, :1\n"
+                 "  BR 1 :1\n"
                  ":2\n"
                  "  JMP :1\n"
                  ":1\n"
@@ -269,7 +269,7 @@ static void test_il_slots(void) {
                  ":0\n"
                  "  ;     int x = 5\n"
                  "  %1 = SLOT $0\n"
-                 "  STORE i64 5, %1\n"
+                 "  STORE i64 5 %1\n"
                  "  ;     pass\n"
                  "  ;     return x\n"
                  "  %3 = SLOT $0\n"
@@ -302,8 +302,8 @@ static void test_il_call(void) {
                  "func i64 @f\n"
                  ":0\n"
                  "  %1 = PARAM i32 1\n"
-                 "  CALL @g, 5\n"
-                 "  %4 = CALL i64 @g, 1, %1, 3\n"
+                 "  CALL @g 5\n"
+                 "  %4 = CALL i64 @g 1 %1 3\n"
                  "  RET i64 %4\n",
                  "test_il_call");
   il_free(&f);
@@ -345,7 +345,7 @@ static void test_il_data(void) {
                  "data @.dat7 rw align 8 zero 4000\n"
                  "func @f\n"
                  ":0\n"
-                 "  CALL @g, @.dat1, 6, @.dat0, 2\n"
+                 "  CALL @g @.dat1 6 @.dat0 2\n"
                  "  RET\n",
                  "test_il_data");
   il_free(&f);
@@ -435,13 +435,13 @@ static void test_il_agg_slot(void) {
                  "  slot $0 #0 s\n"
                  "  slot $1 #0\n"
                  ":0\n"
-                 "  %1 = PARAMAGG 0, #0\n"
+                 "  %1 = PARAMAGG 0 #0\n"
                  "  %2 = SLOT $0\n"
-                 "  ZERO %2, #0\n"
+                 "  ZERO %2 #0\n"
                  "  %4 = SLOT $1\n"
-                 "  COPY %4, %1, #0\n"
-                 "  %7 = ARGAGG %2, #0\n"
-                 "  CALL @g, %7\n"
+                 "  COPY %4 %1 #0\n"
+                 "  %7 = ARGAGG %2 #0\n"
+                 "  CALL @g %7\n"
                  "  RET\n",
                  "test_il_agg_slot");
   il_free(&f);
@@ -468,8 +468,8 @@ static void test_il_agg_result(void) {
                  "  slot $0 #0\n"
                  ":0\n"
                  "  %1 = SLOT $0\n"
-                 "  %2 = RESULTAGG %1, #0\n"
-                 "  CALL @g, %2, 3\n"
+                 "  %2 = RESULTAGG %1 #0\n"
+                 "  CALL @g %2 3\n"
                  "  RET %1\n",
                  "test_il_agg_result");
   il_free(&f);

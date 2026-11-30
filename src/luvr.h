@@ -516,6 +516,10 @@ struct Ctx {
   // the index in names.
   HashTable name_table;
   VEC(Name) names;
+  // Padded buffers that Names point into, for names that aren't in any
+  // source, such as the instances in method symbols. They're separate
+  // allocations because Names point into them.
+  VEC(u8*) name_bufs;
 
   // Decoded copies of string literals that contained escapes.
   VEC(StrRef) strs;
@@ -753,6 +757,7 @@ enum {
 struct Module {
   // The path relative to the root module's directory, without .luv.
   NameId name;
+  u32 index;  // in Ctx.modules
   // A padded copy of the canonical name, which the Name may point into.
   u8* name_buf;
   FileBuf src;  // freed with the Ctx unless is_static
@@ -811,6 +816,10 @@ bool lex_intern_init(Ctx* ctx);
 // text is, because of LEX_PADDING). The Name points to s, so s has to live as
 // long as ctx.
 NameId lex_intern_padded(Ctx* ctx, const u8* s, u32 len);
+
+// Like lex_intern_padded(), but s doesn't have to outlive the call. It's only
+// copied if it isn't already interned.
+NameId lex_intern_copy(Ctx* ctx, const u8* s, u32 len);
 
 // Interns a NUL-terminated s of at most 64 bytes that isn't padded, such as
 // a string literal. s has to live as long as ctx.

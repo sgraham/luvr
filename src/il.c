@@ -366,7 +366,7 @@ void il_dump(const IlFunc* f, const u8* src, FILE* out) {
       il_dump_ref(f, ins_a(ins), out);
       for (u32 j = 0; j < ins_b(ins); ++j) {
         Ins ext = f->ins.items[i + 1 + j / 2];
-        fputs(", ", out);
+        fputc(' ', out);
         il_dump_ref(f, j % 2 ? ins_b(ext) : ins_a(ext), out);
       }
       fputc('\n', out);
@@ -375,9 +375,9 @@ void il_dump(const IlFunc* f, const u8* src, FILE* out) {
     if (op == OP_COPY) {
       fputc(' ', out);
       il_dump_ref(f, ins_a(ins), out);
-      fputs(", ", out);
+      fputc(' ', out);
       il_dump_ref(f, ins_b(ins), out);
-      fprintf(out, ", #%u\n", ins_a(f->ins.items[i + 1]));
+      fprintf(out, " #%u\n", ins_a(f->ins.items[i + 1]));
       continue;
     }
     u32 operands[2] = {ins_a(ins), ins_b(ins)};
@@ -386,7 +386,7 @@ void il_dump(const IlFunc* f, const u8* src, FILE* out) {
       if (kind == OPND_NONE || (kind == OPND_REF && operands[j] == 0)) {
         break;
       }
-      fputs(j ? ", " : " ", out);
+      fputc(' ', out);
       if (kind == OPND_BLOCK) {
         fprintf(out, ":%u", operands[j]);
       } else if (kind == OPND_SLOT) {

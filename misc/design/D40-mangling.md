@@ -21,8 +21,8 @@ with struct names qualified by their module other than the root's. A name
 can be read back without knowing anything about the program: module
 components are lowercase and can't contain `.` or `/`, struct names are
 capitalized, braces delimit arguments, and `$` only separates a nested
-function from its parent. interp.py splits an instruction's operands on
-`,` outside braces.
+function from its parent. No symbol contains a space, so the IL dump
+separates operands with spaces.
 
 Foreign functions keep their C names, and so do the runtime's symbols
 (`luv_print_i64`).

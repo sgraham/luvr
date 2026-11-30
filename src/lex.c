@@ -174,6 +174,21 @@ NameId lex_intern_padded(Ctx* ctx, const u8* s, u32 len) {
   return (NameId){intern(ctx, s, len, hash_ident(s, len), 0)};
 }
 
+NameId lex_intern_copy(Ctx* ctx, const u8* s, u32 len) {
+  u32 idx = intern(ctx, s, len, hash_ident(s, len), 0);
+  Name* n = &ctx->names.items[idx];
+  if (n->str == s) {
+    u8* copy = (u8*)calloc(len + LEX_PADDING, 1);
+    if (!copy) {
+      ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
+    }
+    memcpy(copy, s, len);
+    *vec_push(ctx, &ctx->name_bufs) = copy;
+    n->str = copy;
+  }
+  return (NameId){idx};
+}
+
 NameId lex_intern_safe(Ctx* ctx, const char* s) {
   u32 len = (u32)strlen(s);
   return (NameId){intern(ctx, (const u8*)s, len, hash_ident_safe(s, len), 0)};

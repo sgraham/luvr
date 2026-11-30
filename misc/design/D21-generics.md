@@ -396,8 +396,8 @@ After that, roughly in order:
      the struct names in its arguments are qualified by their module (other
      than the root's), because two modules can each define a `Box`:
      `@Pair{int,mod.Box}.swap`, where the symbol's module prefix is the
-     generic's module. interp.py splits operands on `,`, so it splits only
-     outside braces. These are the real symbol names, not only
+     generic's module. The dump separates operands with spaces rather than
+     `,`, so commas in symbols don't matter. These are the real symbol names, not only
      interp.py's ([D40](D40-mangling.md)). Backends that can't take them
      (MASM, C source) escape them on output.
    - b. `emit_func_begin()` takes the symbol and type from the entry being
