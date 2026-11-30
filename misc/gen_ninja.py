@@ -20,7 +20,6 @@ import sys
 
 TARGETS = {
     "lexdump": ["src/lexdump.c", "src/lex.c", "src/ctx.c"],
-    "lexfloor": ["bench/lexfloor.c", "src/lex.c", "src/ctx.c"],
     # lex.c is first so that changes to the parser don't move lex_next. Its
     # speed depends on its address by up to ~4% on dumbbench, even with
     # functions aligned to 64 bytes.

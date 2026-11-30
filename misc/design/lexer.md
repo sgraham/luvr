@@ -61,7 +61,7 @@ inside `lex_next`, and the hot cursor is already cached in a local and
 written back once per token. So keep the pointer: it's library-safe.
 
 **Where the lexer's time goes** (2026-11-07, macOS arm64, `dumbbench.luv`
-207.5 MB / 41.25M tokens, buffer already in memory, `bench/lexfloor.c`, best
+207.5 MB / 41.25M tokens, buffer already in memory, `bench/lexfloor.c` as of 9956dc4, best
 of 5):
 
 | Pass | ms | ns/byte |
