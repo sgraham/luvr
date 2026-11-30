@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:6:15:    [1 << 30][0]u8 a
+# CERR: {ssss}                    ^ error: Array size can't be zero.
+
+def int main():
+    [1 << 30][0]u8 a
+    return 0

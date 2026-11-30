@@ -1838,8 +1838,10 @@ static NOINLINE NORETURN void assign_type_error(Parser* p, TypeId from, TypeId t
   error_at(p, at, "Can't assign %s to %s.", type_str(p, from), type_str(p, to));
 }
 
-// The size in [N]T has to be a constant integer, and can't be negative. It's
-// limited to u32, like the size in bytes of every type.
+// The size in [N]T has to be a positive constant integer. It's limited to u32,
+// like the size in bytes of every type. Zero could be allowed for the last
+// field of a struct, like a flexible array member in C, once there's a way to
+// allocate the elements after it.
 static u32 array_size(Parser* p) {
   SrcLoc at = p->ls.pos.t.loc;
   ExpDesc e;
@@ -1852,6 +1854,9 @@ static u32 array_size(Parser* p) {
   }
   if (e.cv.i < 0) {
     error_at(p, at, "Array size can't be negative.");
+  }
+  if (e.cv.i == 0) {
+    error_at(p, at, "Array size can't be zero.");
   }
   if (e.cv.i > UINT32_MAX) {
     error_at(p, at, "Array size %s is too large.", int_str(p, e.cv.i));
@@ -6108,9 +6113,6 @@ static void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offs
 // don't need large buffers.
 static bool type_has_image(Parser* p, TypeId t) {
   while (type_is_array(p, t)) {
-    if (type_info(p, t)->Arr.count == 0) {
-      return false;
-    }
     t = type_info(p, t)->Arr.elem;
   }
   return type_is_struct(p, t) && type_info(p, t)->image.u != DATA_NONE;

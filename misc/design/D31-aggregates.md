@@ -23,6 +23,11 @@ Fields are never reordered.
   a `u8` field. That avoids matching C, where GCC and clang make an empty
   struct size 0, C++ makes it size 1, MSVC's C rejects it, and Apple ignores
   empty-struct parameters.
+- An array size of zero is an error, which also keeps every type's size
+  nonzero. C's flexible array members (a trailing `[]` field) could be
+  added later as a zero-size array that's the last field of a struct with
+  other fields, as in C, once foreign calls or allocation can make use of
+  the elements past the end.
 - Field defaults (`int x = 5` in a struct body) must be constant
   expressions, like global initializers ([D28](D28-constants.md)). A struct
   with defaults has a constant image in the data table, and creating one is
