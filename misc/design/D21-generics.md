@@ -170,8 +170,8 @@ under the generic struct, with its signature as dependent types (`A`, and
 - Symbols print with their arguments, e.g. `@mod.Pair{int,str}.swap`,
   without spaces so that interp.py can read them as one token, and with
   struct names in the arguments qualified by their module (step 5a). This
-  is only meant to work for interp.py. Real mangling, for symbols that a
-  native backend and `foreign` code see, is for a later note.
+  is how symbols are named everywhere, with backends that can't take them
+  escaping on output ([D40](D40-mangling.md)).
 
 **Generics from other modules.** With substitution for types and the
 module switch for method bodies, nothing extra is needed while there's one
@@ -397,10 +397,9 @@ After that, roughly in order:
      than the root's), because two modules can each define a `Box`:
      `@Pair{int,mod.Box}.swap`, where the symbol's module prefix is the
      generic's module. interp.py splits operands on `,`, so it splits only
-     outside braces. Revised (2026-11-29): before 5a, a mangling
-     scheme is designed that's meant to work everywhere symbols could go
-     (interp.py, MASM, GAS, C compilers, QBE and LLVM), and 5a uses it
-     instead of names with braces and commas.
+     outside braces. These are the real symbol names, not only
+     interp.py's ([D40](D40-mangling.md)). Backends that can't take them
+     (MASM, C source) escape them on output.
    - b. `emit_func_begin()` takes the symbol and type from the entry being
      instantiated instead of `method_find()`, and "Methods of generic and
      builtin types aren't supported yet." is only for builtin receivers.
