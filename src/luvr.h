@@ -121,7 +121,7 @@ typedef struct Token Token;
 #include <string.h>
 #include <time.h>
 
-#if COMPILER_MSVC
+#if OS_WINDOWS
 #  include <malloc.h>
 #  define ALLOCA(size) _alloca(size)
 #else
