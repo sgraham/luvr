@@ -490,6 +490,10 @@ struct Parser {
   // Set while parsing an expression that has to be a constant, so that struct
   // literals are constant data instead of stores into a temporary.
   bool const_context;
+  // Set while parsing an array size. Array sizes are the only expressions in
+  // generic definitions, and they're evaluated there, so they can't use type
+  // parameters.
+  bool in_array_size;
   bool in_foreign;  // in a foreign function's signature
   // The offsets of the prelude str's _data and _len, which are both 8 bytes.
   // Set at the end of its definition.
@@ -1187,6 +1191,13 @@ static TypeId qualified_type_rest(Parser* p, NameId mod, SrcLoc at) {
   return t;
 }
 
+// A generic's signature and field types are parsed once at its definition,
+// and substituted for each instance, so an array size there has to be known
+// at the definition. See test/errors/generics_array_size_sizeof.luv.
+static NOINLINE NORETURN void error_array_size_dependent(Parser* p, SrcLoc at) {
+  error_at(p, at, "Array sizes can't depend on type parameters.");
+}
+
 // Returns the type that the current token, a type parameter, stands for.
 static TypeId check_type_param(Parser* p) {
   const Name* n = name_of(p, p->ls.pos.t.v.name);
@@ -1194,7 +1205,11 @@ static TypeId check_type_param(Parser* p) {
   if (!(p->type_params & (1u << i))) {
     error_at(p, p->ls.pos.t.loc, "Undefined type parameter '%c'.", 'A' + i);
   }
-  return p->type_args[i];
+  TypeId t = p->type_args[i];
+  if (p->in_array_size && (t.u & TY_DEPENDENT)) {
+    error_array_size_dependent(p, p->ls.pos.t.loc);
+  }
+  return t;
 }
 
 // It's used for every type name, and is small enough to always inline.
@@ -1825,7 +1840,10 @@ static NOINLINE NORETURN void assign_type_error(Parser* p, TypeId from, TypeId t
 static u32 array_size(Parser* p) {
   SrcLoc at = p->ls.pos.t.loc;
   ExpDesc e;
+  bool in_array_size = p->in_array_size;
+  p->in_array_size = true;
   subexpr(p, -1, &e);
+  p->in_array_size = in_array_size;
   if (e.kind != EK_CONST || !type_is_integer(e.type)) {
     error_at(p, at, "Array size must be a constant integer.");
   }
@@ -4756,7 +4774,11 @@ static void primary(Parser* p, ExpDesc* e) {
       }
       if (n->binding) {
         const Local* l = (const Local*)n->binding;
-        e->type = l->type;
+        // Only the parameters in a generic method's signature, such as self,
+        // have dependent types. They're only visible in array sizes, where
+        // they're an error for not being constant, so they're unchecked until
+        // then.
+        e->type = (l->type.u & TY_DEPENDENT) ? ty_unknown : l->type;
         if (l->kind >= LK_CONST) {
           if (l->kind == LK_CONST) {
             load_named_const(p, e, &p->local_consts[l - p->locals]);

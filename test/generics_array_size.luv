@@ -1,0 +1,15 @@
+# OUT: 8 2
+# Array sizes can use type parameters in method bodies, where they're
+# concrete because the body is parsed when it's instantiated.
+
+struct Box{T}:
+    [2]T items
+
+on Box{T} def int bytes(self):
+    [sizeof(T)]u8 buf
+    return sizeof(buf)
+
+def main():
+    Box{int} a = Box{int}()
+    Box{u16} b = Box{u16}()
+    print "\(a.bytes()) \(b.bytes())"

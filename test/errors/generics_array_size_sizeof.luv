@@ -1,0 +1,11 @@
+# CRET: 1
+# CERR: {self}:10:31:on Box{T} def f(self, [sizeof(T)]int b):
+# CERR: {ssss}                                     ^ error: Array sizes can't depend on type parameters.
+# sizeof(T) would be a constant in each instance, but the signature's types
+# are built once at the definition, where T has no size, and substituted for
+# each instance. An array type can't hold a count that's an expression.
+struct Box{T}:
+    int n
+
+on Box{T} def f(self, [sizeof(T)]int b):
+    pass

@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:7:24:on Box{T} def f(self, [self.n]int b):
+# CERR: {ssss}                             ^ error: Array size must be a constant integer.
+struct Box{T}:
+    int n
+
+on Box{T} def f(self, [self.n]int b):
+    pass

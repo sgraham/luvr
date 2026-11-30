@@ -1,0 +1,5 @@
+# CRET: 1
+# CERR: {self}:5:6:    [T(1)]u8 a
+# CERR: {ssss}          ^ error: Array sizes can't depend on type parameters.
+struct Box{T}:
+    [T(1)]u8 a

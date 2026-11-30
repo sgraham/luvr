@@ -118,6 +118,11 @@ don't need to be lenient, and `type_is_unchecked()` goes back to comparing
 with `TY_UNKNOWN` (step 4g). It's removed with `TY_UNKNOWN`. Dependent
 types, `TY_DEPENDENT` and dependent instances are still needed for the
 signatures and fields.
+Array sizes in signatures and fields are the only expressions that are
+parsed in a generic definition. A type parameter in one is an error
+("Array sizes can't depend on type parameters."). A parameter with a
+dependent type, such as `self`, is `TY_UNKNOWN` when it's referenced, so
+it's an error for not being constant.
 
 **Methods of generic structs.** A method on `on Pair{A, B}` is recorded
 under the generic struct, with its signature as dependent types (`A`, and
