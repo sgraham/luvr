@@ -129,6 +129,10 @@ otherwise run, is covered by always compiling the struct functions and
 testing them against `__int128` on Linux and macOS, and by a build flag
 that selects them on any platform.
 
+Revised 2026-11-30: B is built first, and then measured against the
+struct on Linux to decide whether to switch to A (see "Measuring B
+against A").
+
 ## The implementation
 
 ### Representation
@@ -231,14 +235,18 @@ mantissa becomes a `u64`, which is shifted left into place.
 
 ### Where it lives
 
-The portable bodies are out of line, in a new `src/const_int.c`, so that
-`luvr.h` only gets declarations and the short native path (decided
-2026-11-29). The `ConstInt` typedef moves from `parser.c` to `luvr.h`,
-in a section with three parts:
+The portable functions are split by size (decided 2026-11-30). The short
+ones are `static inline` in `luvr.h`: `cip_from_i64`, `cip_from_u64`,
+`cip_lo`, `cip_is_neg`, `cip_is_zero`, `cip_cmp`, `cip_lt_u64`, the
+bitwise ops, and `cip_add_ovf`, `cip_sub_ovf` and `cip_neg_ovf`. The long
+ones are out of line in a new `src/const_int.c`: `cip_mul_ovf`,
+`cip_divmod`, `cip_udivmod_u64`, the shifts, and the conversions to and
+from `double` and `float`. The `ConstInt` typedef moves from `parser.c` to
+`luvr.h`, in a section with three parts:
 
-1. The portable type and the declarations of its functions, always
-   present, under their own names: `CiPortable` and `cip_add_ovf()`,
-   `cip_mul_ovf()`, and so on.
+1. The portable type and its functions, always present, under their own
+   names: `CiPortable` and `cip_add_ovf()`, `cip_mul_ovf()`, and so on.
+   The short ones are defined here and the long ones are declared.
 2. If native: `typedef __int128 ConstInt` and `ci_*` as `static inline`
    one-liners over it.
 3. Otherwise: `typedef CiPortable ConstInt` and each `ci_*` defined as a
@@ -250,11 +258,11 @@ declared, is what lets `unittest.c` compare the portable functions with
 `__int128` in a normal Linux or macOS build. The stb-style single header
 picks up `const_int.c` like the other `.c` files.
 
-Out of line, every `ci_*` on Windows is a call, including the trivial ones
-on the paths that run often (setting a literal's value, the `< 128` check
-in `check_const_conversion()`). That's accepted for now. LTCG is already
-planned to be investigated, and would inline them across the file
-boundary. The native path is unaffected either way.
+The paths that run often (setting a literal's value, the `< 128` check in
+`check_const_conversion()`) only use the short functions, so they're
+inlined on every platform without LTCG. The long functions are calls, but
+`__int128`'s multiply, divide and float conversions are calls to
+compiler-rt too, so the native path doesn't avoid that cost either.
 
 `gen_ninja.py` gets a `--portable-int` option (as `--msvc` is done) that
 adds `-DCONST_INT_PORTABLE=1` and builds into its own `out/` directory, so
@@ -298,6 +306,28 @@ spent on testing the multiply, divide and float conversions.
   before, but a run with and without LTCG, when that's investigated, will
   show what the out-of-line calls cost.
 
+## Measuring B against A
+
+Once the parser uses `ci_*` (step 4), the native build and the
+`--portable-int` build differ only in `ConstInt`, so benchmarking the two
+on the desktop answers whether `__int128` is worth having a second
+implementation. If the instructions and cycles on betterbench and
+dumbbench are within noise, switch to A:
+
+- The struct is `ConstInt` everywhere, and the native one-liners, the
+  forwarding macros and `--portable-int` are removed.
+- The `alignas(16)` is removed, so `ConstInt` has 8-byte alignment.
+  `NamedConst` goes from 32 to 24 bytes, since its 12-byte hole after
+  `type` comes from the 16-byte alignment (see
+  [D41](D41-struct-padding.md)). The checking build's `ExpDesc` goes
+  from 32 to 24.
+- `__int128` stays only in `unittest.c`, as the oracle for the
+  differential test.
+- Windows runs the same code as everywhere else, so the differential test
+  covers the code every platform runs.
+
+If the struct is measurably slower, B stays as decided.
+
 ## Steps
 
 1. Add the `CiPortable` type and `cip_*` declarations to `luvr.h`, their
@@ -311,12 +341,12 @@ spent on testing the multiply, divide and float conversions.
    `#if`, and `--portable-int` in `gen_ninja.py`.
 4. Switch `parser.c` to `ci_*`: the typedef moves out, then each use.
    Remove `ConstUInt`, the direct `__builtin_*_overflow` calls and the
-   `#error`. Run the suite natively and with `--portable-int`, and the
-   benchmarks natively.
+   `#error`. Run the suite natively and with `--portable-int`.
+   Benchmark native against `--portable-int`, and switch to A if they're
+   within noise (see "Measuring B against A").
 5. Build and test on Windows with clang-cl and `--msvc`.
-6. Update D28's representation section and the README log: `ConstInt` is
-   `__int128` where it's supported and two `u64`s on Windows, behind
-   `ci_*`.
+6. Update D28's representation section and the README log with what
+   `ConstInt` ended up as, B or A.
 
 ## Decided
 
@@ -328,3 +358,12 @@ All on 2026-11-29:
   (investigated later) expected to recover the cost of the calls.
 - No stopgap (option C) for clang-cl. Windows stays broken until B is
   done.
+
+On 2026-11-30:
+
+- The short portable functions are `static inline` in `luvr.h`, and only
+  the long ones are out of line in `src/const_int.c`, so the paths that
+  run often are inlined without LTCG. No LTO was chosen on 2026-11-29.
+- After step 4, the native build is benchmarked against
+  `--portable-int`. If they're within noise, A replaces B, and the
+  `alignas(16)` goes.
