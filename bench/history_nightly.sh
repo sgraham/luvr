@@ -2,10 +2,11 @@
 # Measures the commits on GitHub's main that aren't in the history log yet. Runs
 # on the benchmark machine from cron, from a copy in ~/luvr/scratch/history:
 #
-#   30 23 * * * $HOME/luvr/scratch/history/history_nightly.sh >> $HOME/luvr/scratch/history/nightly.log 2>&1
+#   30 23 * * * $HOME/luvr/scratch/history/history_nightly.sh --fuzz >> $HOME/luvr/scratch/history/nightly.log 2>&1
 #
-# history.py is taken from the newest main each time, so only this script has
-# to be copied again when it changes. bench/history_sync.sh copies the log back.
+# With --fuzz, it runs bench/fuzz_nightly.sh afterwards. history.py and
+# fuzz_nightly.sh are taken from the newest main each time, so only this script
+# has to be copied again when it changes. bench/history_sync.sh copies the log back.
 set -e
 dir="$HOME/luvr/scratch/history"
 inputs="$HOME/luvr/scratch/inputs"
@@ -25,3 +26,9 @@ git -C repo.git show main:bench/history.py > history.py
 python3 history.py --repo repo.git --log history.json \
     --input betterbench="$inputs/betterbench.luv" --input dumbbench="$inputs/dumbbench.luv"
 echo "$(date -Is) done"
+# history_sync.sh --now doesn't pass --fuzz, so that it doesn't wait for it.
+# The lock is still held, so a measurement can't start while fuzzing.
+if [ "$1" = "--fuzz" ] && git -C repo.git cat-file -e main:bench/fuzz_nightly.sh 2>/dev/null; then
+    git -C repo.git show main:bench/fuzz_nightly.sh > fuzz_nightly.sh
+    sh fuzz_nightly.sh
+fi
