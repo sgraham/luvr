@@ -8,14 +8,14 @@ Runs on the benchmark machine, in a git repository that has the commits:
       [REV_RANGE]
 
 REV_RANGE defaults to b06070e^..main, from when parsecheck became `luv parse`.
-Each commit is extracted with `git archive`, built with its own
-`m r`, and each input is measured with perf stat and hyperfine, pinned to one
-CPU, in each mode: `luv parse` (the checking build) and `luv il` (the
-emitting build). Boost is turned off for the run with cpu_fixed_clocks.sh,
-and back on at the end with cpu_normal_clocks.sh, unless --keep-clocks is
-given. Commits
-that are already in the log are skipped, unless --force is given. The log is
-rewritten after each commit, so an interrupted run loses at most one.
+Each commit is extracted with `git archive`, built with its own `m r`, and
+each input is measured with perf stat and hyperfine, pinned to one CPU and
+with address space randomization off, in each mode: `luv parse` (the checking
+build) and `luv il` (the emitting build). Boost is turned off for the run with
+cpu_fixed_clocks.sh, and back on at the end with cpu_normal_clocks.sh, unless
+--keep-clocks is given. Commits that are already in the log are skipped,
+unless --force is given. The log is rewritten after each commit, so an
+interrupted run loses at most one.
 
 The inputs are regenerated when the language changes and they stop being
 valid. Each result records the md5 of the input it measured, so that the page
@@ -323,9 +323,11 @@ def main():
     ap.add_argument("range", nargs="?", default=DEFAULT_RANGE)
     args = ap.parse_args()
 
+    # setarch -R turns off address space randomization, which reduces the
+    # spread between runs of the same binary by a third to a half.
     settings = Settings(args.cpu, args.perf_runs, args.hyperfine_runs, args.hyperfine_warmup, {
-        "parse": "{luv} parse -q {input}",
-        "il": "{luv} il {input}",
+        "parse": "setarch -R {luv} parse -q {input}",
+        "il": "setarch -R {luv} il {input}",
     })
     inputs = [describe_input(spec) for spec in args.input]
     log = load_log(args.log)
