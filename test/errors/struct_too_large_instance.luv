@@ -1,0 +1,10 @@
+# CRET: 1
+# CERR: {self}:10:9:    Wide{u8} w
+# CERR: {ssss}              ^ error: Struct is too large.
+
+struct Wide{T}:
+    [4294967289]T data
+    int x
+
+def main():
+    Wide{u8} w

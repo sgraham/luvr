@@ -191,6 +191,11 @@ static inline u32 align_up(u32 v, u32 align) {
   return (v + align - 1) & ~(align - 1);
 }
 
+// align must be a power of 2.
+static inline u64 align_up_u64(u64 v, u64 align) {
+  return (v + align - 1) & ~(align - 1);
+}
+
 // The bits of v as an f64, or rounded to f32 in the low 32 bits.
 static inline u64 float_bits(double v, bool is_f32) {
   if (is_f32) {

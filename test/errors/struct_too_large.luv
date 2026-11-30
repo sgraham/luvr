@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:7:5:    [4294967281]u8 data
+# CERR: {ssss}         ^ error: Struct is too large.
+
+struct Big:
+    int x
+    [4294967281]u8 data

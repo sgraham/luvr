@@ -1326,13 +1326,20 @@ static void type_agg_leaves(Parser* p, TypeId t, u32 offset, AggLeaf* leaves, u3
 }
 
 // Adds a field of type t, which has a layout, to the end of a struct whose
-// size and alignment so far are *size and *align. Returns its offset.
-static u32 struct_place_field(Parser* p, TypeId t, u32* size, u32* align) {
+// size and alignment so far are *size and *align. Returns its offset. The
+// size is checked after rounding up to the new alignment, so the struct's
+// final size also fits, and the field is at `at` for errors.
+static u32 struct_place_field(Parser* p, TypeId t, u32* size, u32* align, SrcLoc at) {
   u32 field_align = type_align(p, t);
-  u32 offset = align_up(*size, field_align);
-  *size = offset + type_size(p, t);
-  *align = field_align > *align ? field_align : *align;
-  return offset;
+  u32 new_align = field_align > *align ? field_align : *align;
+  u64 offset = align_up_u64(*size, field_align);
+  u64 end = offset + type_size(p, t);
+  if (align_up_u64(end, new_align) > UINT32_MAX) {
+    error_at(p, at, "Struct is too large.");
+  }
+  *size = (u32)end;
+  *align = new_align;
+  return (u32)offset;
 }
 
 // Gives st, whose fields all have layouts, its agg. size is already rounded up
@@ -1487,7 +1494,7 @@ static void fill_instance_fields(Parser* p, TypeId inst, SrcLoc at) {
     // The arguments are concrete, but a field's type can still be without a
     // layout, if it's a struct whose body hasn't ended yet, or unknown.
     known = known && type_has_layout(p, t);
-    u32 offset = known ? struct_place_field(p, t, &size, &align) : 0;
+    u32 offset = known ? struct_place_field(p, t, &size, &align, at) : 0;
     p->fields.items[first + i] = (Field){generic_field.name, t, offset};
   }
   --p->incomplete.num;
@@ -6288,7 +6295,7 @@ static void struct_body(Parser* p, TypeId st) {
     known = known && type_has_layout(p, t);
     u32 offset = 0;
     if (known) {
-      offset = struct_place_field(p, t, &size, &align);
+      offset = struct_place_field(p, t, &size, &align, type_at);
       has_image |= emit_field_image(p, t, offset, size);
     }
     if (optional(p, TK_EQ)) {
