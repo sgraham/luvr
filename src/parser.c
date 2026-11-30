@@ -4653,10 +4653,15 @@ static void range_call(Parser* p, ExpDesc* e) {
   emit_call_end(p, &call, e, 3, at);
 }
 
-// Allocates uninitialized space for count values of type t. Every allocation
-// is emitted here, so that it's the only place that changes when arenas are
-// bumped inline.
-static void emit_alloc(Parser* p, ExpDesc* e, TypeId t, const ExpDesc* count, SrcLoc at) {
+// Allocates space for count values of type t with sym, which is luv_alloc or
+// luv_alloc_zeroed. Every allocation is emitted here, so that it's the only
+// place that changes when arenas are bumped inline.
+static void emit_alloc(Parser* p,
+                       ExpDesc* e,
+                       RuntimeSym sym,
+                       TypeId t,
+                       const ExpDesc* count,
+                       SrcLoc at) {
 #if EMIT
   if (!type_has_layout(p, t)) {
     exp_mark_unsupported(e);
@@ -4667,15 +4672,15 @@ static void emit_alloc(Parser* p, ExpDesc* e, TypeId t, const ExpDesc* count, Sr
       il_const_int(&p->il, IT_I64, type_size(p, t)),
       il_const_int(&p->il, IT_I64, type_align(p, t)),
   };
-  e->ref = il_call(&p->il, IT_I64, il_const_sym(&p->il, (SymId){SYM_luv_alloc}), args, 3);
+  e->ref = il_call(&p->il, IT_I64, il_const_sym(&p->il, (SymId){sym}), args, 3);
   e->kind = EK_REF;
 #else
   exp_mark_non_const(e);
 #endif
 }
 
-// alloc_call -> 'alloc' '(' type ',' expr ')'
-static void alloc_call(Parser* p, ExpDesc* e) {
+// alloc_call -> ('alloc' | 'alloc_zeroed') '(' type ',' expr ')'
+static void alloc_call(Parser* p, ExpDesc* e, RuntimeSym sym) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '('
   TypeId t = type(p);
@@ -4690,7 +4695,7 @@ static void alloc_call(Parser* p, ExpDesc* e) {
   check_match(p, TK_RPAREN, TK_LPAREN, at);
   e->shape = SH_VALUE;
   e->type = type_pointer_to(p, t);
-  emit_alloc(p, e, t, &count, count_at);
+  emit_alloc(p, e, sym, t, &count, count_at);
 }
 
 #if EMIT
@@ -4821,7 +4826,11 @@ static void primary(Parser* p, ExpDesc* e) {
           break;
         }
         if (name.u == p->ls.ctx->name_alloc.u) {
-          alloc_call(p, e);
+          alloc_call(p, e, SYM_luv_alloc);
+          break;
+        }
+        if (name.u == p->ls.ctx->name_alloc_zeroed.u) {
+          alloc_call(p, e, SYM_luv_alloc_zeroed);
           break;
         }
       }
@@ -6801,7 +6810,7 @@ static void parse_module(Parser* p) {
 // globals, so their entries are GK_NONE.
 static void prelude_load(Ctx* ctx, Parser* p) {
   ASSERT(ctx->modules.num == MODULE_PRELUDE);
-  static const char* const builtins[] = {"len", "max", "range", "alloc"};
+  static const char* const builtins[] = {"len", "max", "range", "alloc", "alloc_zeroed"};
   NameId builtin_names[COUNTOF(builtins)];
   for (u32 i = 0; i < COUNTOF(builtins); ++i) {
     builtin_names[i] = lex_intern_safe(ctx, builtins[i]);

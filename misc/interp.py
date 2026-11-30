@@ -470,14 +470,27 @@ def f32_str(v):
     return sign + whole + "." + (digits[exp + 1:] or "0")
 
 
-def luv_alloc(mem, count, size, align):
+# Returns the offset in the heap of n bytes, and n. name is the runtime
+# function, for errors.
+def heap_alloc(mem, name, count, size, align):
     if count < 0:
-        raise Error(f"luv_alloc: negative count {count}")
+        raise Error(f"{name}: negative count {count}")
     n = count * size
     if n >= 1 << 63:
-        raise Error(f"luv_alloc: {count} * {size} bytes is too large")
+        raise Error(f"{name}: {count} * {size} bytes is too large")
     start = (len(mem.heap) + align - 1) & -align
     mem.heap.extend(bytes([HEAP_FILL]) * (start + n - len(mem.heap)))
+    return start, n
+
+
+def luv_alloc(mem, count, size, align):
+    start, _ = heap_alloc(mem, "luv_alloc", count, size, align)
+    return HEAP_BASE + start
+
+
+def luv_alloc_zeroed(mem, count, size, align):
+    start, n = heap_alloc(mem, "luv_alloc_zeroed", count, size, align)
+    mem.heap[start:start + n] = bytes(n)
     return HEAP_BASE + start
 
 
@@ -491,6 +504,7 @@ RUNTIME = {
     "luv_print_str": print_str,
     "luv_print_end": lambda mem: sys.stdout.write("\n"),
     "luv_alloc": luv_alloc,
+    "luv_alloc_zeroed": luv_alloc_zeroed,
 }
 
 

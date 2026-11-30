@@ -1,0 +1,15 @@
+# OUT: 0
+# OUT: 0
+# OUT: 0
+struct Pair:
+    int a
+    i8 b
+
+
+def int main():
+    *int xs = alloc_zeroed(int, 3)
+    print xs[2]
+    ps = alloc_zeroed(Pair, 2)
+    print ps[1].a
+    print ps[1].b
+    return 0

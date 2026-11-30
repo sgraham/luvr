@@ -493,7 +493,8 @@ typedef void (*AggDoneFn)(Ctx* ctx, AggId agg);
   X(luv_print_bool)     \
   X(luv_print_str)      \
   X(luv_print_end)      \
-  X(luv_alloc)
+  X(luv_alloc)          \
+  X(luv_alloc_zeroed)
 
 // clang-format off
 typedef enum RuntimeSym {
@@ -519,11 +520,12 @@ struct Ctx {
   char err_scratch[1024];
   u32 err_scratch_used;
 
-  // The builtins len, range and alloc, which the parser types itself, and
-  // the methods that 'for' calls.
+  // The builtins that the parser types itself, and the methods that 'for'
+  // calls.
   NameId name_len;
   NameId name_range;
   NameId name_alloc;
+  NameId name_alloc_zeroed;
   NameId name___iter__;
   NameId name___next__;
 
