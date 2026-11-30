@@ -5450,7 +5450,9 @@ static void declare_method(Parser* p,
 // code is still being emitted, so this is where the definition is in it.
 static void emit_capture_block(Parser* p, u32 first, SrcLoc at) {
 #if EMIT
-  u32 size = 0;
+  // size is a u64 so that a block that doesn't fit in u32 can be detected
+  // after all the captures are placed.
+  u64 size = 0;
   u32 align = 1;
   for (u32 i = first; i < p->num_locals; ++i) {
     Local* l = &p->locals[i];
@@ -5474,11 +5476,11 @@ static void emit_capture_block(Parser* p, u32 first, SrcLoc at) {
       capture_size = type_size(p, l->type);
       capture_align = type_align(p, l->type);
     }
-    size = align_up(size, capture_align);
+    size = align_up_u64(size, capture_align);
     if (l->kind == LK_FUNC) {
-      l->block_offset = size;
+      l->block_offset = (u32)size;
     } else {
-      l->offset = size;
+      l->offset = (u32)size;
     }
     size += capture_size;
     align = capture_align > align ? capture_align : align;
@@ -5486,9 +5488,13 @@ static void emit_capture_block(Parser* p, u32 first, SrcLoc at) {
   if (size == 0) {
     return;
   }
+  size = align_up_u64(size, align);
+  if (size > UINT32_MAX) {
+    error_at(p, at, "Captures are too large.");
+  }
   // The block is only ever passed by address, so it doesn't need the leaves
   // that classify it for passing by value.
-  AggId agg = il_agg_add(p->ls.ctx, align_up(size, align), align, NULL, 0);
+  AggId agg = il_agg_add(p->ls.ctx, (u32)size, align, NULL, 0);
   Local* func = &p->locals[p->func_base - 1];
   func->capture_block = il_slot_add_agg(&p->il, agg, func->name);
   Ref block = il_slot_addr(&p->il, func->capture_block);
