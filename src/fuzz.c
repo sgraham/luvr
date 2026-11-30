@@ -1,5 +1,6 @@
 // libFuzzer target for the front end, built by `m f` (Linux only). Each input
-// is a program, and is parsed with checking and then again with emission.
+// is a program, and is parsed with checking and then again with emission. The
+// whole input is also lexed on its own to check rewinding at every bracket.
 // Inputs that found bugs are kept in test/fuzz.
 //
 // An input can hold several modules. A line starting with FUZZ_MARKER starts
@@ -88,10 +89,73 @@ static void fuzz_parse(void (*parse)(Ctx* ctx, const char* path)) {
   ctx_free(&ctx);
 }
 
+static void fuzz_lex_past_close(LexState* ls, u32 depth) {
+  for (;;) {
+    lex_next(ls);
+    if (ls->pos.bracket_depth < depth || ls->pos.t.kind == TK_EOS) {
+      break;
+    }
+  }
+}
+
+// ls has just opened a bracket. Lexing past its close, rewinding, and lexing
+// past it again has to reach the same state. It's rewound to the bracket
+// afterwards so that the brackets nested inside are also checked.
+static void fuzz_check_rewind(LexState* ls) {
+  u32 depth = ls->pos.bracket_depth;
+  LexPos mark, first;
+  lex_mark(ls, &mark);
+  fuzz_lex_past_close(ls, depth);
+  lex_mark(ls, &first);
+  lex_rewind(ls, &mark);
+  fuzz_lex_past_close(ls, depth);
+  if (!lex_same_pos_for_testing(ls, &first, &ls->pos)) {
+    fprintf(stderr, "Lexing again after rewinding gave a different state.\n");
+    abort();
+  }
+  lex_rewind(ls, &mark);
+}
+
+static void fuzz_lex_rewinds(void) {
+  Ctx ctx;
+  if (!ctx_init(&ctx)) {
+    abort();
+  }
+  u8* buf = (u8*)malloc(fuzz_size + LEX_PADDING);
+  if (!buf) {
+    abort();
+  }
+  memcpy(buf, fuzz_data, fuzz_size);
+  memset(buf + fuzz_size, 0, LEX_PADDING);
+  jmp_buf jb;
+  ctx.on_error = &jb;
+  if (!setjmp(jb)) {
+    FileBuf src = {FUZZ_PATH, buf, buf + fuzz_size, /*is_static=*/false};
+    LexState ls;
+    lex_init(&ls, &ctx, &src);
+    for (;;) {
+      lex_next(&ls);
+      TokenKind kind = ls.pos.t.kind;
+      if (kind == TK_EOS) {
+        break;
+      }
+      // Not at a \(, because lexing past its ')' closes the interpolation,
+      // and a mark can't be restored after that.
+      if (kind == TK_LPAREN || kind == TK_LSQUARE || kind == TK_LBRACE) {
+        fuzz_check_rewind(&ls);
+      }
+    }
+  }
+  // Interned names can point into buf.
+  ctx_free(&ctx);
+  free(buf);
+}
+
 int LLVMFuzzerTestOneInput(const u8* data, size_t size) {
   fuzz_data = data;
   fuzz_size = size;
   fuzz_parse(parse_file);
   fuzz_parse(parse_file_emit);
+  fuzz_lex_rewinds();
   return 0;
 }

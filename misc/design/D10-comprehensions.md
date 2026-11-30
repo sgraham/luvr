@@ -84,9 +84,8 @@ local to `[`/`{`.
   at, and it's compared with the state when the element parse reaches the
   same `for`. Both lexed the same text from E, so they should be equal,
   and lexer state added outside `LexPos` is caught when it's first used.
-  `lexdump -r` (run by `./m test`) does the same check at every `(`, `[`
-  and `{` in the tests: it lexes past the close, rewinds, lexes again and
-  compares.
+  The fuzzer does the same check at every `(`, `[` and `{` in its inputs:
+  it lexes past the close, rewinds, lexes again and compares.
 
 Dict comprehensions (`{k: v for ...}`) would use the same mechanism with
 `{`/`}`.

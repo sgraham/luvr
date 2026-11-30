@@ -27,10 +27,10 @@ Test runs are ninja targets, so there's no test logic outside of them.
   prints the pass counts from the result files. If any test fails, the
   summary doesn't run, and the failures are ninja's `FAILED:` blocks. The
   arguments include `-k 0` so that every failure is shown.
-- One rule covers every kind of test. `check_test.py` runs `lexdump -r` on
-  each file, `luv parse` and the `CRET`/`CERR` check on tests, and `luv il`
-  on tests in `test/`. The interpreter runs in the same process, since
-  starting a Python per test is most of the time a test takes. Files that
-  are only imported by other tests only get the rewind check.
+- One rule covers every kind of test. `check_test.py` runs `luv parse` and
+  the `CRET`/`CERR` check on tests, and `luv il` on tests in `test/`. The
+  interpreter runs in the same process, since starting a Python per test is
+  most of the time a test takes. Files that are only imported by other
+  tests are only checked through the tests that import them.
 - Test output isn't on the console pool, so ninja buffers it and each
   failure is printed in one piece.

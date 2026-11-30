@@ -26,7 +26,7 @@ NOISE_PCT = {"instructions": 0.1, "cycles": 0.75, "branch_misses": 1.0, "time": 
 REPO_URL = "https://github.com/sgraham/luvr"
 
 
-def cell(bench, tokens):
+def cell(bench):
     if not bench["ok"]:
         return {"ok": False, "error": bench["error"].strip().split("\n")[-1][:300]}
     perf = bench["perf"]
@@ -47,11 +47,10 @@ def cell(bench, tokens):
         "branch_misses": counter("branch-misses"),
         "ipc": derived.get("ipc"),
         "ghz": derived.get("ghz"),
-        "mtok_s": derived.get("tokens_per_s", 0) / 1e6,
+        "mb_s": derived.get("mb_per_s", 0),
         "rss_mb": bench.get("max_rss_kb", 0) / 1024,
         "temp": [bench.get("temp_c_before", 0),
                  bench.get("temp_c_after", 0)],
-        "tokens": tokens,
         "md5": bench.get("input_md5", ""),
     }
 
@@ -61,7 +60,7 @@ def rows_from_log(log):
     for e in sorted(log["entries"], key=lambda e: e["date"]):
         cells = {}
         for b in e["benches"]:
-            cells[f"{b['input']} {b['mode']}"] = cell(b, e["tokens"].get(b["input"], 0))
+            cells[f"{b['input']} {b['mode']}"] = cell(b)
         m = e["machine"]
         rows.append({
             "commit": e["commit"],
@@ -534,7 +533,7 @@ function bigChart(sec) {
 }
 
 function table(key) {
-  const head = ["Commit", "Date", "Subject", "Time", "", "Instructions", "", "Cycles", "", "Branch misses", "", "IPC", "GHz", "Mtok/s", "RSS", "Temp"];
+  const head = ["Commit", "Date", "Subject", "Time", "", "Instructions", "", "Cycles", "", "Branch misses", "", "IPC", "GHz", "MB/s", "RSS", "Temp"];
   let s = "<table><thead><tr>" + head.map((h, k) => `<th class="${k < 3 ? "l" : ""}">${h}</th>`).join("") + "</tr></thead><tbody>";
   let prevCell = null;
   const out = [];
@@ -552,7 +551,7 @@ function table(key) {
         const sd = m.key === "time" ? ` <span class="muted">&plusmn;${(c.time_sd * 1000).toFixed(0)}ms</span>` : "";
         tds += `<td>${m.fmt(c[m.key])}${sd}</td><td>${deltaHtml(delta(m.key, c, prevCell))}</td>`;
       }
-      tds += `<td>${c.ipc.toFixed(3)}</td><td>${c.ghz ? c.ghz.toFixed(2) : "-"}</td><td>${c.mtok_s.toFixed(1)}</td>`;
+      tds += `<td>${c.ipc.toFixed(3)}</td><td>${c.ghz ? c.ghz.toFixed(2) : "-"}</td><td>${c.mb_s.toFixed(1)}</td>`;
       tds += `<td>${c.rss_mb.toFixed(0)} MB</td><td class="muted">${c.temp[0] ? c.temp[0].toFixed(0) + "&rarr;" + c.temp[1].toFixed(0) + "&deg;C" : "-"}</td>`;
       prevCell = c;
     }

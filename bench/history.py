@@ -114,7 +114,6 @@ class Entry:
     build_ok: bool
     build_error: str = ""
     cflags: str = ""  # from the commit's own build.ninja
-    tokens: dict = field(default_factory=dict)  # Input.name -> count by this commit's lexdump
     benches: list = field(default_factory=list)  # BenchResult
 
 
@@ -212,17 +211,10 @@ def build(repo, sha, work):
     subprocess.run(["tar", "-x", "-C", work], stdin=archive.stdout, check=True)
     archive.wait()
     out = os.path.join(work, "out", "lr")
-    run(["./m", "r", "luv", "lexdump"], cwd=work)
+    run(["./m", "r", "luv"], cwd=work)
     ninja = read_file(os.path.join(out, "build.ninja"))
     m = re.search(r"^cflags = (.*)$", ninja, re.M)
     return (m.group(1) if m else ""), out
-
-
-def count_tokens(lexdump, path):
-    # lexdump prints a summary that includes the token count.
-    r = run([lexdump, path])
-    m = re.search(r"(\d+) tokens", r.stdout + r.stderr)
-    return int(m.group(1)) if m else 0
 
 
 def perf_stat(settings, cmd):
@@ -260,7 +252,7 @@ def max_rss_kb(cmd):
     return int(r.stderr.strip().split("\n")[-1])
 
 
-def measure(settings, mode, luv, inp, tokens, scratch):
+def measure(settings, mode, luv, inp, scratch):
     cmd = settings.modes[mode].format(luv=luv, input=inp.path).split()
     r = run(cmd, check=False, quiet=True)
     if r.returncode != 0:
@@ -278,12 +270,9 @@ def measure(settings, mode, luv, inp, tokens, scratch):
     res.derived = {
         "mb_per_s": inp.bytes / 1e6 / t,
         "lines_per_s": inp.lines / t,
-        "tokens_per_s": tokens / t if tokens else 0,
         "ipc": instructions.value / cycles.value if instructions and cycles else 0,
         # The average clock while running, from the cycles and the msec of CPU time.
         "ghz": cycles.value / (task_clock.value * 1e6) if cycles and task_clock else 0,
-        "instructions_per_token": instructions.value / tokens if instructions and tokens else 0,
-        "cycles_per_token": cycles.value / tokens if cycles and tokens else 0,
     }
     return res
 
@@ -376,11 +365,9 @@ def measure_commits(args, settings, inputs, log):
                 entry.build_error = str(e)[-2000:]
             if entry.build_ok:
                 luv = os.path.join(out, "luv")
-                lexdump = os.path.join(out, "lexdump")
                 for inp in inputs:
-                    entry.tokens[inp.name] = count_tokens(lexdump, inp.path)
                     for mode in settings.modes:
-                        res = measure(settings, mode, luv, inp, entry.tokens[inp.name], work)
+                        res = measure(settings, mode, luv, inp, work)
                         entry.benches.append(res)
                         note = f"{res.times.mean_s:.3f} s" if res.ok else "failed"
                         print(f"  {inp.name} {mode}: {note}", flush=True)

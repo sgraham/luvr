@@ -115,20 +115,9 @@ def check_il(luv, path, text):
     return True, None, ran
 
 
-# Rewinding the lexer and lexing again must reach the same state. Every test
-# file lexes without error, including those in todo/ and those that are only
-# imported, except for the lexer error tests in test/errors/lex_*.luv.
-def check_rewind(lexdump, path):
-    if path.startswith("test/errors/lex_"):
-        return None
-    r = subprocess.run([lexdump, "-r", path], capture_output=True, text=True)
-    if r.returncode != 0:
-        return f"{path}: lexdump -r: rewind check failed\n  got: {r.stderr.strip()}"
-    return None
-
-
-# Files that start with '# IMPORTED' are only imported by other tests, so only
-# the rewind check is run on them, and their result is "imported". Otherwise
+# Files that start with '# IMPORTED' are only imported by other tests, so
+# they're only checked through the tests that import them, and their result
+# is "imported". Otherwise
 # it's "il ok" or "il todo" for the tests that are run with luv il, and empty
 # for the rest.
 def run_one(verbose, out, result, path):
@@ -139,10 +128,10 @@ def run_one(verbose, out, result, path):
     exe = ".exe" if sys.platform == "win32" else ""
     luv = os.path.join(out, "luv" + exe)
     text = open(path, encoding="utf-8").read()
-    failure = check_rewind(os.path.join(out, "lexdump" + exe), path)
+    failure = None
     status = "imported" if text.startswith("# IMPORTED") else ""
     ran = f"{path}: only imported" if status else f"{path}: not run with luv il"
-    if not failure and not status:
+    if not status:
         failure = check_parse(luv, path, text)
         if not failure and os.path.dirname(path) == "test":
             emitted, failure, ran = check_il(luv, path, text)

@@ -33,7 +33,6 @@ FRONT_END = [
 ]
 
 TARGETS = {
-    "lexdump": ["src/lexdump.c", "src/lex.c", "src/ctx.c"],
     "luv": FRONT_END + ["src/luv.c"],
     "unittest": ["src/unittest.c", "src/il.c", "src/path.c", "src/lex.c", "src/ctx.c"],
 }
@@ -91,7 +90,6 @@ def quote(arg):
 def test_edges(out, named):
     py = quote(sys.executable)
     luv = f"{out}/luv{EXE_EXT}"
-    lexdump = f"{out}/lexdump{EXE_EXT}"
     unittest = f"{out}/unittest{EXE_EXT}"
     paths = sorted(p.replace("\\", "/") for p in glob.glob("test/**/*.luv", recursive=True))
     text = f"""
@@ -113,7 +111,7 @@ build FORCE: phony
     for p in paths:
         result = f"{out}/results/{p}"
         results.append(result)
-        text += f"build {result}: check_test | {luv} {lexdump} FORCE\n  test = {p}\n"
+        text += f"build {result}: check_test | {luv} FORCE\n  test = {p}\n"
         if p in named:
             text += "  verbose = -v\n"
         text += f"build {p}: phony {result}\n"
