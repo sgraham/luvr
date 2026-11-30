@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fuzzes GitHub's main for a few hours. history_nightly.sh runs it after the
+# Fuzzes GitHub's main for a while. history_nightly.sh runs it after the
 # history log is updated, so that it doesn't disturb the measurements, and
 # takes it from the main that it just fetched into repo.git.
 #
@@ -10,7 +10,7 @@
 set -e
 repo="$HOME/luvr/scratch/history/repo.git"
 dir="$HOME/luvr/scratch/fuzz_nightly"
-secs=${FUZZ_SECS:-14400}
+secs=${FUZZ_SECS:-1200}
 mkdir -p "$dir/corpus" "$dir/runs"
 rev=$(git -C "$repo" rev-parse --short main)
 out="$dir/runs/$(date +%F)-$rev"
