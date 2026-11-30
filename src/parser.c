@@ -1256,6 +1256,11 @@ static bool type_has_layout(Parser* p, TypeId t);
 static u32 type_size(Parser* p, TypeId t);
 static u32 type_align(Parser* p, TypeId t);
 
+static bool array_type_is(Parser* p, TypeId t, TypeId elem, u32 count) {
+  const TypeInfo* info = type_info(p, t);
+  return info->Arr.elem.u == elem.u && info->Arr.count == count;
+}
+
 // [count]elem, which is at `at` for errors. Like pointers, an array of an
 // unknown type is unknown, and an array of a dependent type is dependent.
 static TypeId type_array_of(Parser* p, TypeId elem, u32 count, SrcLoc at) {
@@ -1266,12 +1271,10 @@ static TypeId type_array_of(Parser* p, TypeId elem, u32 count, SrcLoc at) {
     error_at(p, at, "Array is too large.");
   }
   u32 tag = hashtable_tag_of_key((u64)elem.u << 32 | count);
-  HashSlot* s = hashtable_first(&p->array_types, tag);
-  for (; s->tag != 0; s = hashtable_next(&p->array_types, s, tag)) {
-    const TypeInfo* info = type_info(p, (TypeId){s->val});
-    if (info->Arr.elem.u == elem.u && info->Arr.count == count) {
-      return (TypeId){s->val};
-    }
+  HashSlot* s;
+  hashtable_find(&p->array_types, tag, s, array_type_is(p, (TypeId){s->val}, elem, count));
+  if (s->tag != 0) {
+    return (TypeId){s->val};
   }
   TypeId arr = {p->types.num | (elem.u & TY_DEPENDENT)};
   *vec_push(p->ls.ctx, &p->types) = (TypeInfo){.kind = TYPE_ARRAY,
@@ -1475,6 +1478,12 @@ static void fill_instance_fields(Parser* p, TypeId inst, SrcLoc at) {
   }
 }
 
+static bool instance_is(Parser* p, TypeId t, TypeId generic, const TypeId* args, u32 num_args) {
+  const TypeInfo* info = type_info(p, t);
+  return info->Inst.generic.u == generic.u && memcmp(&p->instance_args.items[info->Inst.first_arg],
+                                                     args, num_args * sizeof(TypeId)) == 0;
+}
+
 // Returns the instance of generic with args, which has as many as generic has
 // type parameters. It's made the first time it's named, at `at`. An instance
 // with a dependent argument is dependent, and has no fields.
@@ -1487,13 +1496,10 @@ static TypeId type_instance(Parser* p, TypeId generic, const TypeId* args, SrcLo
     dependent |= (args[i].u & TY_DEPENDENT) != 0;
   }
   u32 tag = hashtable_tag_of_key(key);
-  HashSlot* s = hashtable_first(&p->instances, tag);
-  for (; s->tag != 0; s = hashtable_next(&p->instances, s, tag)) {
-    const TypeInfo* info = type_info(p, (TypeId){s->val});
-    if (info->Inst.generic.u == generic.u && memcmp(&p->instance_args.items[info->Inst.first_arg],
-                                                    args, num_args * sizeof(TypeId)) == 0) {
-      return (TypeId){s->val};
-    }
+  HashSlot* s;
+  hashtable_find(&p->instances, tag, s, instance_is(p, (TypeId){s->val}, generic, args, num_args));
+  if (s->tag != 0) {
+    return (TypeId){s->val};
   }
   TypeId inst = {p->types.num | (dependent ? TY_DEPENDENT : 0)};
   *vec_push(p->ls.ctx, &p->types) = (TypeInfo){.kind = TYPE_INSTANCE,
@@ -3628,13 +3634,10 @@ static u32 method_tag(TypeId receiver, NameId name) {
 // Returns the slot of receiver's method named name, or the empty slot where it
 // would be inserted.
 static HashSlot* method_slot(Parser* p, TypeId receiver, NameId name, u32 tag) {
-  HashSlot* slot = hashtable_first(&p->method_index, tag);
-  for (; slot->tag != 0; slot = hashtable_next(&p->method_index, slot, tag)) {
-    const Method* method = &p->methods.items[slot->val];
-    if (method->receiver.u == receiver.u && method->name.u == name.u) {
-      break;
-    }
-  }
+  HashSlot* slot;
+  hashtable_find(&p->method_index, tag, slot,
+                 p->methods.items[slot->val].receiver.u == receiver.u &&
+                     p->methods.items[slot->val].name.u == name.u);
   return slot;
 }
 
@@ -3737,12 +3740,12 @@ static void emit_method_instance_sym(Parser* p, MethodInstance* mi) {
 // that substituting creates.
 static const MethodInstance* method_instance(Parser* p, u32 method, TypeId inst, SrcLoc at) {
   u32 tag = hashtable_tag_of_key((u64)method << 32 | inst.u);
-  HashSlot* slot = hashtable_first(&p->method_instance_index, tag);
-  for (; slot->tag != 0; slot = hashtable_next(&p->method_instance_index, slot, tag)) {
-    const MethodInstance* mi = &p->method_instances.items[slot->val];
-    if (mi->method == method && mi->inst.u == inst.u) {
-      return mi;
-    }
+  HashSlot* slot;
+  hashtable_find(&p->method_instance_index, tag, slot,
+                 p->method_instances.items[slot->val].method == method &&
+                     p->method_instances.items[slot->val].inst.u == inst.u);
+  if (slot->tag != 0) {
+    return &p->method_instances.items[slot->val];
   }
   // Substituting can create instances, which can reallocate instance_args.
   const TypeInfo* info = type_info(p, inst);

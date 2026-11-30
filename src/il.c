@@ -82,11 +82,11 @@ static Ref il_const(IlFunc* f, IlType ty, u64 v) {
   // operands can be compared by Ref alone, both when looking for common
   // subexpressions and when folding.
   u32 tag = hashtable_tag_of_key(v ^ ty);
-  HashSlot* s = hashtable_first(&f->const_map, tag);
-  for (; s->tag != 0; s = hashtable_next(&f->const_map, s, tag)) {
-    if (f->consts.items[s->val] == v && f->const_types.items[s->val] == ty) {
-      return s->val + 1;
-    }
+  HashSlot* s;
+  hashtable_find(&f->const_map, tag, s,
+                 f->consts.items[s->val] == v && f->const_types.items[s->val] == ty);
+  if (s->tag != 0) {
+    return s->val + 1;
   }
   if (f->consts.num >= REF_INS - 1) {
     il_error_too_large(f);

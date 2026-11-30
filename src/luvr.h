@@ -289,6 +289,14 @@ static inline HashSlot* hashtable_next(const HashTable* t, const HashSlot* s, u3
   return hashtable_probe_(t, tag, (u32)(s - t->slots + 1) & t->mask);
 }
 
+// Leaves s at the first slot with tag for which matches is true, or at the
+// empty slot where the entry would be inserted. matches is an expression that
+// compares the entry that s->val refers to with the key being looked for.
+#define hashtable_find(t, tag, s, matches)                             \
+  for ((s) = hashtable_first((t), (tag)); (s)->tag != 0 && !(matches); \
+       (s) = hashtable_next((t), (s), (tag))) {                        \
+  }
+
 // Fills the empty slot s, which was returned by hashtable_first() or
 // hashtable_next() for tag. s can't be used afterwards, because the table
 // might have grown.

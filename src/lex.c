@@ -116,15 +116,17 @@ static TokenKind classify_ident(const u8* s, u32 len, bool* is_const) {
   return TK_NAME;
 }
 
+static bool name_is(const Name* n, const u8* s, u32 len) {
+  return n->len == len && memcmp(n->str, s, len) == 0;
+}
+
 static u32 intern(Ctx* ctx, const u8* s, u32 len, u64 h, TokenKind kind_if_new) {
   HashTable* t = &ctx->name_table;
   u32 tag = hashtable_tag(h);
-  HashSlot* slot = hashtable_first(t, tag);
-  for (; slot->tag != 0; slot = hashtable_next(t, slot, tag)) {
-    const Name* n = &ctx->names.items[slot->val];
-    if (n->len == len && memcmp(n->str, s, len) == 0) {
-      return slot->val;
-    }
+  HashSlot* slot;
+  hashtable_find(t, tag, slot, name_is(&ctx->names.items[slot->val], s, len));
+  if (slot->tag != 0) {
+    return slot->val;
   }
   u32 idx = ctx->names.num;
   Name* n = vec_push(ctx, &ctx->names);
