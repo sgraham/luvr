@@ -5673,7 +5673,7 @@ static void emit_swap_il(Parser* p) {
 static Ref emit_func_begin(Parser* p, NameId name, bool is_method, SrcLoc name_at) {
 #if EMIT
   if (is_method && p->receiver.u == TY_UNKNOWN) {
-    error_at(p, name_at, "Methods of generic and builtin types aren't supported yet.");
+    error_at(p, name_at, "Methods of builtin types aren't supported yet.");
   }
   SymId sym;
   TypeId ft;
@@ -5687,6 +5687,11 @@ static Ref emit_func_begin(Parser* p, NameId name, bool is_method, SrcLoc name_a
     ft = l->type;
     has_captures = l->capture_block.u != CAPTURE_BLOCK_NONE;
     emit_swap_il(p);
+  } else if (p->instantiating_method) {
+    // The method being instantiated is the next entry in the queue.
+    const MethodInstance* mi = &p->method_instances.items[p->num_instantiated];
+    sym = mi->sym;
+    ft = mi->type;
   } else if (is_method) {
     const Method* method = method_find(p, p->receiver, name);
     sym = method->sym;
