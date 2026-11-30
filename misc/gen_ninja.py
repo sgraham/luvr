@@ -16,6 +16,7 @@
 
 import glob
 import os
+import posixpath
 import re
 import sys
 
@@ -145,27 +146,64 @@ def fuzz_dict():
     with open("src/luvr.h", encoding="utf-8") as f:
         toks = re.findall(r'(?:X|KW|TY)\([A-Z_0-9]+, "([^"<]+)"\)', f.read())
     toks += ["\\x0a    ", "\\x0a        ", "\\\"", "\\\\(", "self", "range", "__iter__", "__next__"]
+    toks += ["\\x0a#=== "]
     return "".join(f'"{t}"\n' for t in toks)
+
+
+# Returns the test at path as a fuzz input, with each module it imports,
+# directly or not, appended after a "#=== " line with its file name, as in
+# src/fuzz.c. Module names are relative to path's directory, as the root's
+# directory is the fuzzer's. Imports of files that don't exist are left out,
+# so that the tests of those errors still fail in the same way.
+def fuzz_bundle(path):
+    root_dir = os.path.dirname(path)
+    with open(path, encoding="utf-8") as f:
+        root_text = f.read()
+    parts = [root_text]
+    seen = set()
+    pending = [("", root_text)]
+    while pending:
+        mod, text = pending.pop(0)
+        for imp in re.findall(r'^import "([^"]*)"', text, re.M):
+            name = posixpath.normpath(posixpath.join(posixpath.dirname(mod), imp))
+            file = os.path.join(root_dir, name + ".luv")
+            if name in seen or name.startswith("..") or not os.path.isfile(file):
+                continue
+            seen.add(name)
+            with open(file, encoding="utf-8") as f:
+                imported = f.read()
+            parts.append(f"#=== {name}.luv\n{imported}")
+            pending.append((name, imported))
+    return "".join(p if p.endswith("\n") else p + "\n" for p in parts)
 
 
 # `m f fuzz` runs the fuzzer until it's interrupted, with half of the cores.
 # Crashes, ASSERT failures, leaks, timeouts, and running out of memory are
 # written to <out>/crashes/ and the fuzzer keeps going. New inputs go in
 # <out>/corpus/, which is kept between runs. The tests are the seeds, since
-# they're mostly valid and so reach checking and emission. The inputs in
-# test/fuzz don't end in .luv, so they're neither seeds nor tests.
+# they're mostly valid and so reach checking and emission. They're written to
+# <out>/gen/seeds/, with each one bundled with the tests it imports. The seeds
+# are given as a corpus directory, because -fork ignores -seed_inputs. The
+# inputs in test/fuzz don't end in .luv, so they're neither seeds nor tests.
 def fuzz_edges(out):
-    seeds = sorted(p.replace("\\", "/") for p in glob.glob("test/**/*.luv", recursive=True))
+    seeds_dir = os.path.join(out, "gen", "seeds")
+    seeds = set()
+    for path in glob.glob("test/**/*.luv", recursive=True):
+        name = path.replace("\\", "/").replace("/", "_")
+        write_if_changed(os.path.join(seeds_dir, name), fuzz_bundle(path))
+        seeds.add(name)
+    for name in os.listdir(seeds_dir):
+        if name not in seeds:
+            os.remove(os.path.join(seeds_dir, name))
     write_if_changed(os.path.join(out, "gen", "fuzz.dict"), fuzz_dict())
-    write_if_changed(os.path.join(out, "gen", "seeds.txt"), ",".join(seeds) + "\n")
     os.makedirs(os.path.join(out, "corpus"), exist_ok=True)
     os.makedirs(os.path.join(out, "crashes"), exist_ok=True)
     jobs = max(1, (os.cpu_count() or 2) // 2)
     return f"""
 rule fuzz
   command = $in -fork={jobs} -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 $
-      -timeout=10 -dict={out}/gen/fuzz.dict -seed_inputs=@{out}/gen/seeds.txt $
-      -artifact_prefix={out}/crashes/ {out}/corpus
+      -timeout=10 -dict={out}/gen/fuzz.dict -artifact_prefix={out}/crashes/ $
+      {out}/corpus {out}/gen/seeds
   description = FUZZ
   pool = console
 

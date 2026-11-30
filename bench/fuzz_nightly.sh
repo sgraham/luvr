@@ -24,8 +24,8 @@ echo "$(date -Is) fuzz $rev for ${secs}s"
 # Half of the cores, as `m f fuzz` uses. Failures are expected, so the exit
 # status is ignored and the artifacts are counted instead.
 ./out/lf/luv_fuzz -fork=16 -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 -timeout=10 \
-    -max_total_time="$secs" -dict=out/lf/gen/fuzz.dict -seed_inputs=@out/lf/gen/seeds.txt \
-    -artifact_prefix="$out/" "$dir/corpus" > "$out/fuzz.log" 2>&1 || true
+    -max_total_time="$secs" -dict=out/lf/gen/fuzz.dict -artifact_prefix="$out/" \
+    "$dir/corpus" out/lf/gen/seeds > "$out/fuzz.log" 2>&1 || true
 counts=$(ls "$out" | sed -n 's/^\(crash\|leak\|oom\|timeout\|slow-unit\)-.*/\1/p' | sort | uniq -c |
     awk '{printf "%s %s, ", $1, $2}')
 echo "$(date -Is) fuzz done: ${counts:-no failures, }$(tail -n 1 "$out/fuzz.log")"
