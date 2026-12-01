@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:8:17:    *Stuff s = &Stuff(.a=1)
+# CERR: {ssss}                      ^ error: Can't take the address of non-lvalue.
+struct Stuff:
+    int a
+
+def main():
+    *Stuff s = &Stuff(.a=1)

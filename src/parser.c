@@ -490,6 +490,10 @@ struct Parser {
   // Set while parsing an expression that has to be a constant, so that struct
   // literals are constant data instead of stores into a temporary.
   bool const_context;
+  // Set by new() before its operand, and cleared by the first postfix(). A
+  // struct literal's primary parses nothing before its postfix(), so only a
+  // literal that starts the operand is built in new's allocation.
+  bool new_operand;
   // Set while parsing an array size. Array sizes are the only expressions in
   // generic definitions, and they're evaluated there, so they can't use type
   // parameters.
@@ -518,7 +522,7 @@ typedef enum Shape {
   SH_PARAM,
   SH_CALL,            // a function or method call: valid as a statement
   SH_TYPE,            // TypeName or module.TypeName
-  SH_STRUCT_LITERAL,  // Stuff(...): '&' allocates it in the current arena
+  SH_STRUCT_LITERAL,  // Stuff(...)
 } Shape;
 
 // How control leaves a statement or block. A block's flow is its last
@@ -580,13 +584,8 @@ static void primary(Parser* p, ExpDesc* e);
 static TypeId type(Parser* p);
 static u32 array_size(Parser* p);
 static IlType il_mem_type_of(Parser* p, TypeId t);
-static void emit_alloc(Parser* p,
-                       ExpDesc* e,
-                       RuntimeSym sym,
-                       TypeId t,
-                       const ExpDesc* count,
-                       SrcLoc at);
 #if EMIT
+static Ref emit_alloc_one(Parser* p, TypeId t, SrcLoc at);
 static DataId emit_str_data(Parser* p, const u8* s, u32 len);
 static DataId emit_global_data(Parser* p, TypeId t, const ExpDesc* v, u32 data_mark, SrcLoc at);
 static AggId type_agg(Parser* p, TypeId t);
@@ -2757,21 +2756,13 @@ static void emit_not(Parser* p, ExpDesc* e, SrcLoc at) {
 #endif
 }
 
-// Makes e its own address. A struct literal is built in a temporary in the
-// frame, so it's copied to a new allocation, which outlives the frame.
-static void emit_addr_of(Parser* p, ExpDesc* e, SrcLoc at) {
+// Makes e its own address.
+static void emit_addr_of(Parser* p, ExpDesc* e) {
 #if EMIT
-  if (e->shape == SH_STRUCT_LITERAL && e->kind == EK_ADDR) {
-    ExpDesc one = {.type = ty_i64, .kind = EK_CONST, .cv.i = 1};
-    ExpDesc dst;
-    emit_alloc(p, &dst, SYM_luv_alloc_uninit, e->type, &one, at);
-    il_copy(&p->il, dst.ref, emit_addr(p, e), type_agg(p, e->type));
-    e->ref = dst.ref;
-    e->kind = EK_REF;
-  } else if (e->shape != SH_STRUCT_LITERAL && e->kind == EK_LOCAL) {
+  if (e->kind == EK_LOCAL) {
     e->ref = il_slot_addr(&p->il, e->slot);
     e->kind = EK_REF;
-  } else if (e->shape != SH_STRUCT_LITERAL && e->kind == EK_ADDR) {
+  } else if (e->kind == EK_ADDR) {
     e->ref = emit_addr(p, e);
     e->kind = EK_REF;
   } else {
@@ -2965,14 +2956,14 @@ static void subexpr(Parser* p, int limit, ExpDesc* e) {
       NameId name = p->ls.pos.t.v.name;
       subexpr(p, PRIORITY_UNARY, e);
       const Local* l = e->shape == SH_NAME ? lookup(p, name) : NULL;
-      if ((e->shape != SH_NAME && e->shape != SH_LVALUE && e->shape != SH_STRUCT_LITERAL) ||
+      if ((e->shape != SH_NAME && e->shape != SH_LVALUE) ||
           (l && (l->kind == LK_PARAM || l->kind == LK_CAPTURE_VALUE))) {
         error_at(p, at, "Can't take the address of non-lvalue.");
       }
       if (exp_is_const(e)) {
         error_at(p, at, "Can't take the address of a constant.");
       }
-      emit_addr_of(p, e, at);
+      emit_addr_of(p, e);
       e->shape = SH_VALUE;
       e->type = type_pointer_to(p, e->type);
       break;
@@ -3362,8 +3353,13 @@ typedef int LiteralEmit;
 #endif
 
 // The literal is built in a temporary, because most uses of it, such as an
-// argument or a field of another literal, have nowhere else to build it.
-static void emit_struct_literal_begin(Parser* p, LiteralEmit* lit, TypeId st, SrcLoc at) {
+// argument or a field of another literal, have nowhere else to build it. The
+// exception is new's operand, which is built in new's allocation.
+static void emit_struct_literal_begin(Parser* p,
+                                      LiteralEmit* lit,
+                                      TypeId st,
+                                      bool in_new,
+                                      SrcLoc at) {
 #if EMIT
   if (!type_is_struct(p, st) || !type_has_layout(p, st)) {
     error_at(p, at, "This struct literal isn't supported yet.");
@@ -3371,6 +3367,9 @@ static void emit_struct_literal_begin(Parser* p, LiteralEmit* lit, TypeId st, Sr
   if (p->const_context) {
     lit->image = image_begin(p, type_size(p, st));
     image_add_field(p, st, lit->image);
+  } else if (in_new) {
+    lit->temp = emit_alloc_one(p, st, at);
+    emit_agg_init(p, lit->temp, st);
   } else {
     AggId agg = type_info(p, st)->agg;
     lit->temp = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
@@ -4068,7 +4067,7 @@ static u32 call_args(Parser* p, TypeId callee, u32 skip, CallEmit* call) {
 // They're given in order, a designator moves to its field, and later
 // arguments continue from there. Fields that aren't given get their defaults.
 // A literal of an unchecked type, such as T(...) in a generic, isn't checked.
-static void struct_args(Parser* p, ExpDesc* e) {
+static void struct_args(Parser* p, ExpDesc* e, bool in_new) {
   SrcLoc at = p->ls.pos.t.loc;
   TypeId st = e->type;
   // Only struct names are followed by '(' in expressions, apart from unchecked
@@ -4077,7 +4076,7 @@ static void struct_args(Parser* p, ExpDesc* e) {
   ASSERT(!has_fields || type_is_struct(p, st));
   // In a constant context, the literal is built as an image in p->image.
   LiteralEmit lit = {0};
-  emit_struct_literal_begin(p, &lit, st, at);
+  emit_struct_literal_begin(p, &lit, st, in_new, at);
   u32 num_fields = has_fields ? type_info(p, st)->St.num_fields : 0;
   u32 first_field = has_fields ? type_info(p, st)->St.first_field : 0;
   u32 field = 0;  // the field that the next positional argument gives
@@ -4485,6 +4484,8 @@ static void static_call(Parser* p, ExpDesc* e) {
 // (Pair{int, str}). Only structs have type parameters, so after a name it's an
 // error.
 static void postfix(Parser* p, ExpDesc* e) {
+  bool new_operand = p->new_operand;
+  p->new_operand = false;
   for (;;) {
     switch (T(p)) {
       case TK_DOT: {
@@ -4537,7 +4538,7 @@ static void postfix(Parser* p, ExpDesc* e) {
       case TK_LPAREN: {
         SrcLoc at = p->ls.pos.t.loc;
         if (e->shape == SH_TYPE) {
-          struct_args(p, e);
+          struct_args(p, e, new_operand);
           break;
         }
         if (EMIT && e->kind != EK_FUNC) {
@@ -4701,6 +4702,59 @@ static void alloc_count_arg(Parser* p, ExpDesc* count, u32 num) {
     error_at(p, at, "Argument %u is %s, but the parameter is int.", num, type_str(p, count->type));
   }
   check_const_conversion(p, ty_i64, count, at);
+}
+
+#if EMIT
+// Allocates uninitialized space for one t, and returns its address.
+static Ref emit_alloc_one(Parser* p, TypeId t, SrcLoc at) {
+  ExpDesc one = {.type = ty_i64, .kind = EK_CONST, .cv.i = 1};
+  ExpDesc ptr;
+  emit_alloc(p, &ptr, SYM_luv_alloc_uninit, t, &one, at);
+  return ptr.ref;
+}
+#endif
+
+// Makes e a pointer to a new copy of e, which is t. A struct literal that's
+// the whole operand was built in its allocation, so it's already there.
+static void emit_new(Parser* p, ExpDesc* e, TypeId t, SrcLoc at) {
+#if EMIT
+  if (e->shape == SH_STRUCT_LITERAL && e->kind == EK_ADDR) {
+    e->ref = emit_addr(p, e);
+    e->kind = EK_REF;
+    return;
+  }
+  if (!type_has_layout(p, t)) {
+    exp_mark_unsupported(e);
+    return;
+  }
+  Ref ptr = emit_alloc_one(p, t, at);
+  ExpDesc dst = {.type = t, .kind = EK_ADDR, .base = ptr, .offset = 0};
+  emit_assign_to_addr(p, &dst, e, at);
+  e->ref = ptr;
+  e->kind = EK_REF;
+#else
+  exp_mark_non_const(e);
+#endif
+}
+
+// new_expr -> 'new' '(' expr ')'
+static void new_expr(Parser* p, ExpDesc* e) {
+  next(p);  // 'new'
+  SrcLoc at = p->ls.pos.t.loc;
+  check(p, TK_LPAREN);
+  SrcLoc operand_at = p->ls.pos.t.loc;
+  p->new_operand = true;
+  subexpr(p, -1, e);
+  check_match(p, TK_RPAREN, TK_LPAREN, at);
+  check_not_void(p, e, operand_at);
+  if (e->type.u == TY_NULL) {
+    error_at(p, operand_at, "Can't infer a type from null.");
+  }
+  TypeId t = type_concrete(e->type);
+  check_const_conversion(p, t, e, operand_at);
+  emit_new(p, e, t, operand_at);
+  e->shape = SH_VALUE;
+  e->type = type_pointer_to(p, t);
 }
 
 // alloc_call -> ('_alloc_uninit' | '_alloc_zeroed') '(' type ',' expr ')'
@@ -4976,6 +5030,9 @@ static void primary(Parser* p, ExpDesc* e) {
       break;
     case TK_LBRACE:
       dict_literal(p);
+      break;
+    case TK_NEW:
+      new_expr(p, e);
       break;
     case TK_SIZEOF:
     case TK_ALIGNOF: {

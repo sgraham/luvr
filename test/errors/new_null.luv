@@ -1,0 +1,5 @@
+# CRET: 1
+# CERR: {self}:5:13:    p = new(null)
+# CERR: {ssss}                  ^ error: Can't infer a type from null.
+def main():
+    p = new(null)

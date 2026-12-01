@@ -1,0 +1,35 @@
+# OUT: 5
+# OUT: 7
+# OUT: 2
+# OUT: 1
+# OUT: 3
+# OUT: 4
+struct Pair:
+    int a
+    int b
+
+
+def Pair make_pair():
+    return Pair(3, 4)
+
+
+def int main():
+    *int five = new(5)
+    print five[0]
+
+    *u8 seven = new(cast u8(7))
+    print seven[0]
+
+    [3]int xs = [1, 2, 3]
+    *int two = new(xs[1])
+    print two[0]
+
+    p = Pair(1, 2)
+    q = new(p)
+    p.a = 9
+    print q.a
+
+    r = new(make_pair())
+    print r.a
+    print r.b
+    return 0

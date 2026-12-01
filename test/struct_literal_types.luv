@@ -14,5 +14,5 @@ def int main():
     s2 = Stuff(.inner=Inner(.b=false), 7)
     s3 = Stuff(.ratio=2.5, .data=null)
     s4 = Stuff(null, .small=3, 0.5)
-    *Stuff p = &Stuff(.small=1)
+    *Stuff p = new(Stuff(.small=1))
     return 0
