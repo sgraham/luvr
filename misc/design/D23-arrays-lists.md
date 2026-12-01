@@ -38,6 +38,9 @@ What's agreed so far:
   "Values and references" below). The compiler knows about them only to
   make code less noisy. Diagnostics print the short form. This replaces the
   inclination in [D21](D21-generics.md) to replace them with verbose synonyms.
+  Revised (2026-12-01): the synonyms are dropped, and lists and dicts are
+  values written `List{T}` and `Dict{K, V}`. See "Decided (2026-12-01), for
+  now: E1".
 - Fixed arrays `[N]T` stay primitive value types.
 
 ## Option A (explored 2026-11-12): regions, a current pool and scratch space
@@ -326,6 +329,9 @@ copy.**
 - A comprehension produces a new list in the current arena. Into a declared
   array type (`[4]int all = [...]`) it fills the array and checks the size,
   which is what the `compr_array_*` error tests describe.
+- Revised (2026-12-01): passing a `List{T}` by value passes the value, and
+  a function that changes the caller's list takes `*List{T}` (E1 below).
+  The original decision was:
 - Passing a list to a function passes the list itself, as in Python, so a
   callee's `append` is visible to the caller, because `[]T` is a pointer
   (see "Values and references" below).
@@ -402,6 +408,10 @@ copy.**
 | `[]T`, `{K}V` | references, like Python's list and dict | `*_List{T}`, `*Dict{K, V}` |
 | `*T` | an explicit pointer | a pointer |
 
+Revised (2026-12-01): `List{T}` and `Dict{K, V}` are values, with the
+storage they own copied only by `copy()` (E1 below), and the `[]T` and
+`{K}V` rows go away.
+
 - `s = Stuff(...)` is a value in the frame, or inline in whatever contains
   it, like C's `Stuff s = {...}`. This follows from compound literals ([D7](D07-keywords.md),
   [D9](D09-calls.md)) and from luv having `*T` and `&`.
@@ -459,14 +469,777 @@ in the current arena, initialized as declaring it with `X` would:
   `new` is one object, always initialized, for users. `_alloc_*` take a
   count at run time and are for containers in the prelude.
 - Open: zero values in general, and in particular what `[]int xs` with no
-  initializer holds. Allocating an empty list is cheap (a bump) and matches
-  Python, which has no null lists. Treating null as the same as an empty
-  list would avoid that, but a method can't replace a null `self` with a new
-  list, so `xs.append()` on a null `xs` would still need the declaration to
-  allocate. Making it work would mean a method on `*[]int` that can replace
-  its `self`, which [D22](D22-methods.md)'s rule against methods on pointers rules out, and
-  that's probably not worth reopening. It probably belongs with a general
-  decision about zero values.
+  initializer holds. See "Open: the zero value of `[]T`" below.
+
+**Open (2026-11-30): the zero value of `[]T`.** Resolved (2026-12-01) by
+E1 at the end of this section: lists are values, and the zero value is an
+empty list. The options considered follow. This is worth more care, and
+more special treatment in the compiler, than any other type would get.
+Lists are everywhere in Python-style code, and they're built into the
+language through `[]T`, literals, comprehensions and much of the standard
+library.
+
+Null has to be a valid `[]T` whatever a declaration does. A `[]T` can be
+in memory that no code runs for: a field of a zeroed struct (`Holder h`,
+`new(Holder)`, `new([100]Holder)`), an image in constant data, or the
+elements of a `_List{[]int}` after `_alloc_zeroed`. Allocating there would
+mean zero-init isn't all zeros any more. So the question is what a null
+`[]T` means, not whether there is one.
+
+A method can't replace a null `self`. On a `[]int`, `self` is the
+`*_List{int}` itself, so `append` on a null list would have to store into
+the caller's variable, which needs a `**_List{int}` receiver, and
+[D22](D22-methods.md) doesn't allow methods on pointers. Anything that makes
+`xs.append(x)` work on null is in the compiler.
+
+The example that has to be considered for each option:
+
+```
+struct Stuff:
+    []int xs
+
+def collect(Node n, []int out):
+    out.append(n.value)
+    for c in n.children:
+        collect(c, out)
+
+def main():
+    []int xs
+    xs.append(3)
+    Stuff s
+    s.xs.append(3)
+    collect(root, s.xs)
+```
+
+*Option 1: null is a read-only empty list.* `len`, indexing and `for`
+treat null as empty, which is one compare in code the compiler emits
+anyway. A declaration without an initializer allocates, so `xs.append(3)`
+works. `s.xs.append(3)` fails a check, like a write to Go's nil map, so a
+field has to be assigned before it's appended to. It's simple, and nothing
+is written behind the user's back, but a local and a field of the same type
+behave differently, which is wrong for something this common.
+
+*Option 2: allocate on the first mutation.* A mutating call on a null `[]T`
+lvalue allocates a list, stores it back, then runs. Both appends in `main`
+work. The list's identity starts at its first append, so any copy made
+while it's null refers to nothing rather than to the list:
+
+```
+[]int xs
+ys = xs            # both null
+xs.append(1)       # xs gets a list, ys is still null
+print len(ys)      # 0, where Python prints 1
+```
+
+The same happens with an argument, a return value, a store into another
+container (`rows.append(s.xs)`) or a capture (captures are by value,
+[D12](D12-nested-functions.md)). In `collect(root, s.xs)`, `out` is a copy
+of a null pointer, the allocation goes into the callee's parameter, and
+everything collected is lost without an error. Collecting into a parameter
+is ordinary Python, so this option isn't acceptable as it is.
+
+*Option 2': allocate on the first use of the list's identity.* A null `[]T`
+is an empty list that belongs to the location holding it. The compiler
+treats a `[]T` read from an lvalue in one of two ways:
+
+- `len`, indexing and `for` don't need its identity, and treat null as
+  empty. Indexing gets this for free, since the bounds check against a
+  length of 0 fails.
+- Every other use needs it: assignment, passing, returning, storing,
+  capturing, and calling a method (which passes the pointer). Before these
+  the compiler emits `if null: lvalue = new(_List{T})`.
+
+Every `[]T` value comes from an allocation or from reading a location, so
+null can't escape the location that holds it. `ys = xs` and
+`collect(root, s.xs)` both allocate first and then share the list. A
+program can't tell this from every `[]T` having been allocated when its
+memory was zeroed, and a list that's only declared or only read is never
+allocated. The compiler doesn't have to know which methods mutate. The
+cost is one predictable branch per copy or method call on a `[]T` lvalue.
+What's left:
+
+1. Copying a struct that contains a list. `t = s` is a `COPY`, so a null
+   field stays null in both and they get different lists when they're
+   first used, while an allocated field is shared. Whether `t.xs` is
+   `s.xs` depends on whether `s.xs` had been used before the copy. Either
+   copies of a type that contains a `[]T` (a flag on the type, so other
+   copies stay a plain `COPY`) first allocate every list in the source,
+   including in nested structs and arrays, so `[100]Stuff` becomes a loop.
+   Or it's accepted that a copy of a null field is an independent list.
+   Structs are values, so users may expect that anyway, though Python
+   would share.
+2. Reads write. Copying a list out of a struct stores into the struct. An
+   image with a `[]T` field can't be in read-only data, two threads reading
+   a shared struct race on the allocation, and read-only views (if luv gets
+   them) can't contain lists. Nothing relies on these yet, but this is
+   hard to take back once code depends on it.
+3. The arena. The list is allocated in whichever arena is current at its
+   first use, not at its declaration. A struct declared outside
+   `with Arena():` whose list is first used inside it gets a list in the
+   inner arena. Growth already does this (an `append` inside the block
+   grows into the inner arena), so it's not a new kind of problem, but it's
+   one more way to get it.
+4. Identity comparison. If `==` on `[]T` compares pointers, two unused
+   lists are equal. This probably doesn't matter if `[]T` can't be
+   compared with `null` or by address, so that null is invisible.
+
+*Option 3: a value header and a builtin `append`, as in Hare and Go.* `[]T`
+is the `{data, len, cap}` header itself, stored inline, and its zero value
+is an empty list with no allocation and no null. Since a method on a value
+gets a copy, growth has to be done by a builtin that writes the header back.
+In Hare, `append(xs, x)` takes an lvalue of slice type and updates it in
+place, `insert(xs[i], x)` and `delete(xs[a..b])` are the same kind of
+builtin, and `free(xs)` returns the storage. Allocation can fail, so in
+recent versions these return `(void | nomem)` and are written
+`append(xs, x)!`. Go writes the store explicitly, `xs = append(xs, x)`.
+Both appends in `main` work, and nothing is allocated until there's an
+element. But this is the aliasing that `_List{T}` was renamed to hide:
+`ys = xs` copies the header, a store through one is seen by the other, an
+append to one isn't, and growth leaves the other with a freed (Hare) or
+stale (luvr) block. Go's GC keeps the old block valid, so for Go it's only
+surprising. `collect` would have to take `*[]int` and append through
+`*out`, which is how Hare and Go write it, but not Python. Reference
+semantics would have to come from writing `*[]T` everywhere, which
+`[]T` was meant to avoid.
+
+*Attaching the arena to the list.* Problem 3 suggests storing the arena in
+the list. Odin's `[dynamic]T` and Jai's `[..]T` are a header with an
+allocator field. The zero value has no allocator, and the first append
+fills it from the context's allocator, after which growth always uses the
+stored one. Zig's `ArrayList` once stored its allocator, and now has it
+passed to each call instead. Odin and Jai still pick the arena at the
+first use, so storing it fixes where later growth goes, but not which
+arena the list starts in. Two variations for luvr:
+
+- `_List` gets an arena field, set when the header is allocated, and
+  growth uses it rather than the current arena. In option 2' the header
+  allocation is the materialization, so the arena is still chosen at the
+  first use.
+- No field. Growth allocates in the arena that holds the header, found from
+  the header's address (arena chunks aligned so that a mask finds the
+  chunk's header). Option 2' could do the same at materialization, and use
+  the arena holding the location that has the null, or the current arena
+  for a location in a frame.
+
+Either way the list's storage stays with the header, which makes "a list
+lives where it was made" true for growth inside `with Arena():`.
+
+The second variation doesn't need aligned chunks. The runtime knows the
+extent of every arena, so it can find the arena that holds any pointer with
+a range check (a search over the arenas' chunks, or a small sorted table).
+Collections stick to the arena they first allocated in (2026-11-30):
+growth finds the arena from the storage's address and allocates there,
+rather than in the current arena. The same lookup is an API for runtime
+and prelude code (`Arena.of(ptr)`, or similar), and it answers "is this in
+an arena that's still alive" for debug checks. It applies to every option
+here, not only 2'. Under option 3 there's no header allocation, so the
+arena is chosen by the first growth, and growth after that uses the arena
+that holds `_data`.
+
+*Value lists and dicts (explored 2026-12-01).* The hidden read-only
+reference parameters in this part were rejected in favor of E1 below, and
+its "Order" is replaced by "Steps" in the implementation section. This
+replaces the version
+of option 3 with compiler support that was written on 2026-11-30. These
+were raised together, and the leaning is towards values:
+
+- `[]T` and `{K}V` exist because earlier prototypes had no generics, so
+  lists needed compiler support to be type safe. With generics they're
+  only shorthand. Python's own annotations are `list[int]` and
+  `dict[str, list[int]]`, so `List{int}` and `Dict{str, List{int}}` read
+  the same way. Dropping them also removes the synonym that has to be
+  bound by TypeId, the shadowing problem, and `[]int` looking like `[4]int`
+  while behaving differently. The compiler still knows `List`'s layout for
+  literals, comprehensions, indexing, `len()` and `for`. The shorthand
+  matters more if lists are references, because every use would otherwise
+  be `*List{int}`, so this goes with the choice of values.
+- Full C mode: `List{T}` is a plain struct (`_List` renamed back), and a
+  copy aliases its storage. That's what `list_append.luv` and
+  `list_elements.luv` already test. The language only adds `xs[i]` for
+  `xs._data[i]`, and debug checks (below) that make aliasing errors as
+  visible as possible.
+- Full Java mode: `[]T` is `*List{T}`, null everywhere until it's set,
+  with no special handling. Python's sharing works once a list exists, but
+  every list needs an explicit `xs = []`, a field default of `[]` can't be
+  an image, so it runs code on every construction (Python's own
+  `field(default_factory=list)` problem), and there are two allocations
+  per list and two loads before every element access.
+- Move-only lists: copies of a list are moves, checked at compile time
+  where possible, as in `std::unique_ptr`, but where a move is a memcpy and
+  zeroing the source, since there are no destructors.
+
+The rest of this explores the last one, built on C mode.
+
+Methods already mutate in place, so no builtins are needed. Hare uses
+builtins because it has no methods. In luvr `self` is `*T` for structs
+([D22](D22-methods.md)), so `xs.append(x)` is `List.append(&xs, x)` and
+updates the header where it's stored. Any lvalue works: `xs.append(x)`,
+`s.xs.append(x)`, `grid[i].append(x)` and `p.xs.append(x)`. The zero value
+is an empty list with no allocation and no null, and zero-init stays all
+zeros.
+
+The problem is every other copy of a header. Debug checks catch some of
+it after the fact:
+
+- On growth, the old block is poisoned (ASan's manual poisoning, or
+  interp.py's 0xDD fill), so a copy that's stale after growth faults when
+  it's used.
+- A generation number in the block and the header, bumped on growth, and
+  checked by `append` and indexing in debug builds, catches the same case
+  without ASan.
+- Neither catches two copies both appending within the shared capacity and
+  writing the same slot. Detecting that needs to know about the copy, and a
+  memcpy is invisible. Debug refcounts have the same problem.
+
+Memory stays valid in all of these while the arena is alive, because an
+arena doesn't reuse a block before it's reset. A stale copy reads old
+values, not freed memory. That isn't safe in any useful sense, though,
+because the values are wrong without any error. The one way to get freed
+memory is shrinking in place at the top of the arena, which lowers the
+top, so lists would never shrink in place.
+
+**Parameters are hidden read-only references.** A parameter whose type
+contains a `List` or `Dict` is passed as a pointer to the caller's value,
+like C++'s `const T&`, rather than as a copy of the header.
+
+- The caller passes the address of its lvalue. For an rvalue (a literal, a
+  call's result) it passes the address of a temporary in its frame that
+  lives until the call returns.
+- Every read in the callee goes through the pointer, so there's no
+  snapshot. If the callee changes the caller's list through another path
+  (a `*Stuff` that contains it, or a global), it sees the new length and
+  storage, as in Python. A copied header would read the old ones.
+- Parameters can't be assigned, and methods can't be called on them
+  ([D22](D22-methods.md)), so the callee can't change the list through the
+  parameter. Taking `&param` to store it elsewhere is an error.
+- Methods that only read (`xs.contains(v)`) can't be called on a parameter
+  under D22's rule, so D22's possible relaxation (read-only methods on
+  parameters and constants) becomes important.
+- The cost is about the same as a copy. A 24-byte header is passed in
+  memory on SysV (more than 16 bytes), and by a pointer to a caller-made
+  copy on Win64 (more than 8 bytes) and AAPCS64 (more than 16 bytes). The
+  hidden reference drops the caller's copy and adds a load for each field
+  read in the callee.
+- Foreign functions are unchanged and get what C expects.
+- Open: whether all aggregate parameters should be passed this way, which
+  would make the rule by type unnecessary, but would mean a struct
+  parameter can change during the call when it's changed through another
+  path.
+
+This is the only kind of borrow. A function that changes the caller's list
+takes `*List{T}` and is called with `&xs`, which already exist. `.`
+auto-dereferences, and `len()`, `for` and indexing on a `*List{T}` would
+too, because `out[i]` would otherwise index the pointer. `*out`
+([D37](D37-dereference.md)) is the header. Multiple return values would
+make out-parameters less common, though they'd still be needed in other
+places.
+
+**Loop variables can't be assigned.** `for row in rows: row.append(0)`
+would append to a copy. As with a parameter, it's an error to call a
+method on a loop variable. The workarounds are
+`for i, row in enumerate(rows): rows[i].append(0)`, or explicit syntax for
+a pointer to each element, `for *prow in rows: prow.append(0)`. The `*`
+shows that `prow` points into `rows`, so its going stale when `rows` grows
+is the visible pointer rule (the same as `&xs[i]`) rather than a hidden
+alias. Whether the loop variable over a list is itself a hidden reference
+to the element, rather than a copy, is the same question as for
+parameters.
+
+**Moves.** A type that contains a `List` or `Dict`, directly or through a
+struct, array or instance field, is marked as owning (a flag on the type).
+Values of an owning type are moved, not copied. In two steps:
+
+- 3a. A value of an owning type can't be copied from an lvalue. It can be
+  initialized from an rvalue (a literal, a comprehension, a struct literal,
+  a call's result), and `return local` is allowed, because nothing can use
+  the local after it. Every other transfer is written out:
+  `move(x)` copies `x` and then zeroes it, leaving an empty list, and
+  `x.copy()` copies the elements. There's no flow analysis, only a check
+  at each place a value is copied, so it fits single pass. It's the
+  minimum that makes copies impossible to get wrong, including the shared
+  capacity case that C mode's debug checks can't see.
+- 3b. A move out of a local is implicit, and marks the local as moved.
+  Using it again before it's assigned is an error ("'row' was moved on line
+  N"). This is single pass if it's conservative: a move on either branch of
+  an `if` counts after it, and a local declared outside a loop that's moved
+  in the body and not reassigned before the end of the body is an error, as
+  Rust's "moved in previous iteration of loop". Moves out of fields and
+  elements (`row = grid[i]`, `t.xs = s.xs`, `return self.xs`) stay
+  errors unless written `move(...)`, because they can't be tracked and
+  would leave a hole. `take` parameters (below) also belong here.
+
+Until 3b, the cost of 3a is writing `move()` wherever Python would just
+pass the variable: `grid.append(move(row))`, `make(move(xs))`.
+
+**Owned parameters.** A parameter is a hidden reference, so storing it
+anywhere is a move out of something the callee doesn't own, and it's an
+error. Container code has to store its arguments (`append` stores `x`), so
+it needs a parameter that takes ownership: `def append(self, take T x)`.
+Passing an argument to a `take` parameter moves it, explicitly under 3a and
+implicitly from a local under 3b. Generic methods are re-parsed for each
+instance, so this is checked per element type, and for `List{int}` a
+`take` is a plain copy.
+
+**Examples.** With 3b, hidden reference parameters, and loop variables that
+can't be assigned.
+
+Building and returning, which reads like Python:
+
+```
+def List{int} squares(int n):
+    return [i * i for i in range(n)]        # an rvalue, nothing to check
+
+def List{str} nonempty(List{str} words):    # words is a hidden reference
+    List{str} out                           # empty, nothing allocated
+    for w in words:
+        if len(w) > 0:
+            out.append(w)                   # str is a value, so this copies
+    return out                              # return local is a move
+```
+
+Consuming:
+
+```
+total = sum(squares(10))                    # the temporary is passed by reference
+for x in xs:                                # borrows xs
+    ...
+evens = [x for x in xs if x % 2 == 0]       # a new list, xs is unchanged
+```
+
+Nested lists:
+
+```
+List{List{int}} grid
+for y in range(h):
+    row = [0 for x in range(w)]
+    grid.append(row)          # moves row, so a later use is an error until it's assigned
+grid[2].append(5)             # in place
+row = grid[2]                 # error: can't move out of an element
+row = grid[2].copy()          # independent
+for *r in grid:
+    r.append(0)
+```
+
+A dict of lists. If indexing a missing key inserts the zero value (a
+separate decision), the zero value makes `groups[k].append(v)` behave like
+Python's `defaultdict(list)` with nothing extra:
+
+```
+Dict{str, List{str}} groups
+for w in words:
+    groups[w[0:1]].append(w)
+```
+
+Collecting through a parameter:
+
+```
+def collect(Node n, *List{int} out):
+    out.append(n.value)
+    for c in n.children:
+        collect(c, out)
+
+List{int} vals
+collect(root, &vals)
+```
+
+Taking a buffer out of a struct, leaving it empty:
+
+```
+batch = move(self.pending)
+process(batch)
+```
+
+Where it's furthest from Python:
+
+1. Storing a parameter. `def __init__(self, items): self.items = items`
+   becomes either `Stuff(.items=items.copy())` or
+   `def Stuff make(take List{int} items)`, and then the caller's
+   `make(xs)` moves `xs`. This is where `take` reaches users, and it's
+   probably the biggest source of friction.
+2. Getters. `return self.names` is a move out of a field, so it's
+   `return self.names.copy()` or `return &self.names`.
+3. Copying a struct that contains lists. `t = s` moves `s`. A deep copy
+   needs a `copy()` that the compiler generates for every owning type.
+4. `ys = xs` and then using `xs` is an error. That's rare in Python, and
+   usually a bug there too.
+
+The common patterns (comprehensions, building and returning, loops,
+`grid[i].append`, `groups[k].append`) read naturally. The friction is in
+storing parameters, getters, and copying structs.
+
+**Dicts.** For an open-addressing table with a `{slots, count, tombstones,
+mask}` header, after `d2 = d` the two headers share `slots`:
+
+- An insert through `d2` writes a shared slot and only increments
+  `d2.count`. `d` now finds a key that was never inserted through it, and
+  its count is low.
+- `d`'s resize check uses its stale count, so it doesn't grow when it
+  should. If both copies keep inserting, the table can fill completely,
+  and a lookup of a missing key with linear probing never finds an empty
+  slot, so it never ends.
+- A delete through `d2` leaves tombstones `d` doesn't count. If either copy
+  removes tombstones by rehashing in place, keys disappear from the other's
+  probe sequences.
+- With a compact layout (an index table and an entries array, as Python's
+  dict has), each copy appends entries at its own stale `n`, so they
+  overwrite each other's entries while the index still points at them, and
+  lookups compare against the wrong keys.
+
+A list's invariants are all in its header (`len <= cap`, and `data` is
+valid), so a copied header gives wrong values but each copy is still a
+consistent list. A dict's invariants span the header and the shared slots
+(the count matches the occupied slots, tombstones are counted, every probe
+ends), so changing one copy breaks the other's invariants. The result is
+loops that don't end and missing keys, not just stale values.
+
+So a value `Dict{K, V}` needs every way of getting two usable copies to be
+closed, and that's 3a with hidden reference parameters. 3a is enough for
+dicts, and it's what lists need to avoid the shared capacity case too. So
+lists and dicts can be values together from 3a on. Before 3a, dicts would
+have to be `*Dict{K, V}`.
+
+**Lobster** ([memory management](https://aardappel.github.io/lobster/memory_management.html))
+was looked at for a model like this. Its vectors and classes are mutable
+reference types, shared as in Python, and structs are immutable inline
+values. Memory is reference counted, and its ownership analysis exists to
+remove refcount operations, not to restrict copies. The analysis picks a
+single owner for each allocation (usually the first variable, field or
+element it's stored in), and every other use borrows. An owning use of a
+borrowed value (`let a = b`) falls back to a runtime increment, and the
+author reports about 95% of refcount operations removed. It's inferred per
+AST node with no annotations, while type checking, and functions are
+specialized for each call site on ownership as well as types, which needs
+the whole program. The main error is "cannot modify x while y borrows it",
+but when the borrow is a call argument the caller keeps the value alive,
+so it mostly fires on cases like `f(v[0], v.pop())`. Cycles leak, and are
+reported at exit.
+
+So Lobster is Java mode made memory safe by reference counting, rather than
+move-only values. Arenas don't free per object, so its refcounts would have
+little to do in luvr, and its analysis depends on specializing functions per
+call site, which doesn't fit single pass. What carries over is inferring
+"an lvalue read borrows, a new value is owned" without annotations, and its
+experience that borrow errors are rare once a call keeps its arguments
+alive, which is what hidden reference parameters do.
+
+**Order, if this is chosen.**
+
+1. Drop `[]T` and `{K}V`, rename `_List` back to `List`, and change the
+   prelude's `join(self, []str parts)`.
+2. Literals, `len()`, indexing and `for`, with loop variables that can't be
+   assigned.
+3. Hidden reference parameters and 3a (the owning flag, `move()`,
+   `.copy()`), then dicts as values.
+4. 3b and `take`.
+5. Debug generation checks or ASan poisoning, with the arenas and debug
+   tooling.
+
+What this revises: "Passing a list to a function passes the list itself"
+(under "everything is a list") becomes passing a hidden read-only
+reference, with `*List{T}` for functions that change it. The values and
+references table moves lists and dicts to the values row. The synonyms in
+"What's agreed so far" are dropped.
+
+**Decided (2026-12-01), for now: E1, value lists with `own` fields.** The
+hidden read-only reference parameters above are dropped. A reference that
+only exists for `List` and `Dict` is a special case, and a general one
+(every parameter is a reference, as in Mojo and Hylo) leads to the mixture
+of pointers and references that C++ has. In E1, passing something that
+looks like a C struct by value passes a C struct by value.
+
+Values stay bytes in memory. There are no constructors, destructors, or
+copy or move constructors. `own` is a small amount of compiler help to avoid
+duplicating a container's storage pointer by accident, and it's added in a
+second phase on top of plain value lists (see "Steps").
+
+**What ownership protects against.** Arenas make sharing a single object
+harmless. Two structs that point to the same `Node` from `new(...)` both see
+the same node, and nothing is freed one object at a time, so nothing is
+freed twice. What goes wrong when a value is duplicated is bookkeeping that
+describes storage which can be replaced: `_len` and `_cap` next to `_data`,
+or a dict's count and tombstones next to its slots. Growing or rehashing
+through one copy leaves the other copy's bookkeeping wrong. Only types that
+resize or replace their own storage have that, which means containers.
+
+**`own` fields.** Ownership is a qualifier on a container's storage
+pointer, and it only appears on struct fields:
+
+```
+struct List{T}:
+    own *T _data
+    int _len
+    int _cap
+```
+
+- It isn't a new kind of pointer. Inside the container's methods the field
+  is a plain `*T`, so `self._data = _alloc_resize(self._data, ...)` needs no
+  special rules, and `new` still returns `*T`. The container's author is
+  trusted with its internals, as Rust's `Vec` uses `unsafe` inside.
+- It's rare (the prelude's containers and an occasional user `MyList`), so
+  it's a word rather than a sigil. An old luv had `^T` for the same idea,
+  which would also suggest owning locals and parameters, and those aren't
+  needed.
+- A type is owning if it has an `own` field, or contains an owning type
+  through a struct field, array element or instance argument. That's a flag
+  computed with the layout. `List{int}`, `Dict{str, int}`, a struct with a
+  `List` field, and `[100]Stuff` of such a struct are all owning.
+  `MyList{T}` written with `own` gets the same rules as `List`.
+- Types that aren't owning are unaffected, and copy as they do now.
+- `str` isn't owning. Its bytes never change once it's built, so copies
+  that share them can't go stale, and a struct with a `str` field copies
+  freely. The string builder (step 7) does grow its storage, so its
+  storage pointer is `own`, like `List`'s. Finishing it gives a `str` that
+  uses the builder's bytes, so finishing has to consume the builder
+  (`move(b).finish()`, or `finish` zeroes it). Otherwise more appends after
+  `clear()` would overwrite bytes the `str` still uses.
+
+**What counts as a copy.** A value of an owning type can't be copied from
+an lvalue (a local, parameter, global, field, element or `*p`). The places
+a value is copied:
+
+| copy | example |
+|---|---|
+| assignment or declaration | `ys = xs`, `t.xs = s.xs`, `row = grid[i]` |
+| passing by value | `f(xs)`, `xs.append(row)` |
+| returning anything but a local or parameter | `return self.xs`, `return g` |
+| struct, array and list literal elements | `Stuff(.xs=xs)`, `[row, row]` |
+| `new` of a value | `new(xs)` |
+| loop variables | `for row in grid` copies each element |
+| nested function captures ([D12](D12-nested-functions.md)) | `uses xs` |
+
+What's allowed:
+
+- rvalues, which nothing else can see: call results, literals,
+  comprehensions and struct literals.
+- `return local` and `return param`, because nothing can use them after
+  the return. (Revisit with `defer` ([D38](D38-defer.md)), which can run
+  code after the return value is computed.)
+- `move(x)`, which copies `x` and then zeroes it. A moved-from `List` is an
+  empty list, which is valid.
+- `copy(x)`, below.
+- Reading without copying: `len(xs)`, `xs[i]` for a non-owning element,
+  `print`, interpolation, `==`, `for` over non-owning elements, and passing
+  `&xs`.
+- Overwriting an owning lvalue (`xs = [1, 2]`). The old storage becomes
+  garbage in its arena. Assignment drops the old value as Rust's does, but
+  dropping has no work to do.
+
+`for row in grid` over owning elements is an error. The alternatives are
+`for *row in grid` (a pointer to each element, see above), indexing, or
+consuming the list with `for row in move(grid)`, if that's wanted.
+
+**Moves are relocation.** C++ needs move constructors because some types
+can't be moved by copying their bytes, such as a string whose data pointer
+points into its own small buffer. luvr has none, so every type is
+trivially relocatable, and moving any value is a memcpy. The only question
+the rules ask is whether bytes are being moved or duplicated.
+
+- `move(x)` needs an assignable lvalue or a parameter. Moving out of a
+  parameter is allowed, although parameters can't be assigned
+  ([D22](D22-methods.md)), because every ABI gives the callee its own copy of
+  a by-value aggregate. The order is read, zero, then use, so
+  `xs = move(xs)` leaves `xs` unchanged, and in `f(move(xs), &xs)` the
+  second argument points at an empty list. For a type that isn't owning,
+  `move` is a plain copy with nothing zeroed, so generic code can use it
+  for any `T`.
+- Zeroing the source is what makes a missed move safe: the source is an
+  empty list, never a second owner. The whole value is zeroed, not only its
+  owning pointers, because a `List` with a length and a null `_data` isn't
+  valid. This is the one cost E1 adds to code that doesn't ask for copies,
+  and it could be reduced to zeroing the owning parts if it shows up.
+- `return local`, rvalues and `_alloc_resize`'s copy of the elements don't
+  zero anything, because nothing can see the source afterwards.
+- Shifting elements (`memcpy(&ps[n], &ps[n + 1], ...)` to remove `ps[n]`)
+  is a move of each element. The removed element's storage becomes garbage,
+  which is all removing it needs. The vacated last slot still has the bytes
+  of the element that moved out of it, so it duplicates that element's
+  owner. In C-style code with a count, that slot is dead and harmless. It's
+  only a bug if the slot is used again without being reinitialized, which is
+  the same bug as a C struct that holds a `malloc` pointer.
+- Builtins for checked code: `swap(*T, *T)` (two moves without zeroing a
+  temporary, for sorting) and `_relocate(*T dst, *T src, int n)` (a memmove
+  that then zeroes the slots that were vacated, so nothing is duplicated).
+  `List`'s `pop(i)` and `insert(i, x)` use them, so list users don't write
+  the memmove.
+- Raw memory operations stay unchecked: `memcpy`, foreign functions, and
+  `cast`. Code that works with raw memory gets C's semantics.
+
+**Owned parameters.** A by-value parameter of an owning type is owned by
+the callee, as with Hylo's `sink` and Mojo's `var`. There's no keyword for
+it. The caller moves its argument in, and the callee can keep it:
+
+```
+def Stuff make(List{int} items):
+    return Stuff(.items=move(items))     # Implicit with implicit moves.
+
+s = make(move(xs))                       # xs is now empty
+```
+
+If `make` does nothing with `items`, nothing happens. The caller's `xs` was
+emptied by the move, and `items` stops existing when `make` returns. Its
+storage is garbage in its arena until the arena is reset, as for anything
+that's no longer used. There's no error and no destructor. An unused
+parameter warning isn't needed, because accepting a value and dropping it
+is a legitimate thing for a function to do.
+
+A function that only reads, or that changes the caller's list, takes a
+`*List{T}` and is called with `&xs`:
+
+```
+def int total(*List{int} xs): ...
+total(&xs)
+total(&squares(10))      # needs & of an rvalue (below)
+```
+
+`&` only takes the address of an lvalue (the `new` decision). For this to
+read well, `&` of an rvalue is allowed as a call argument, and the
+temporary lives until the end of the statement. That's C's compound
+literal rule (`&(struct S){...}`) for one case. `.`, `len()`, `for` and
+indexing auto-dereference a `*List{T}`, because `out[i]` would otherwise
+index the pointer. `*out` ([D37](D37-dereference.md)) is the list.
+
+**Copies.** `copy(x)` is a builtin, because generic code has to copy any
+`T`. For a type that isn't owning it's a plain copy. For an owning type it
+calls `__copy__`, and it's an error if the type doesn't define one:
+
+```
+on List{T} def List{T} __copy__(self):
+    List{T} out
+    out._data = _alloc_uninit(T, self._len)
+    out._cap = self._len
+    for i in range(self._len):
+        out._data[i] = copy(self._data[i])
+    out._len = self._len
+    return out
+
+struct Stuff:
+    str name
+    List{int} xs
+
+on Stuff def Stuff __copy__(self):
+    return Stuff(.name=self.name, .xs=copy(self.xs))
+```
+
+- A type is copyable if it isn't owning, or it defines `__copy__`. That's
+  the only requirement on user types.
+- The compiler doesn't generate `__copy__`. A struct with a list field
+  can't be copied until its author writes one, which is Hylo's default.
+  Generating it field by field, when every field is copyable, is a possible
+  later convenience.
+- Generic methods are instantiated on use, so `List{Node}` is usable even
+  if `Node` has no `__copy__`. Only `copy()` of a `List{Node}` is an
+  error, and only where it's called.
+- Open: whether `copy()` of a `[N]T` with an owning `T` copies each
+  element, or is an error.
+- `xs.copy()` can be a prelude method that calls `copy(self)`, for Python's
+  spelling.
+
+**Errors.** In the terse style of [D16](D16-errors.md). The wording is
+only a sketch.
+
+| case | error |
+|---|---|
+| `ys = xs`, `f(xs)`, `Stuff(.xs=xs)` | "List{int} owns memory, so 'xs' can't be copied." |
+| `return self.xs` | the same, for the field |
+| `for row in grid` | "Loop variable would copy List{int}, which owns memory." |
+| capture of an owning local | "Can't capture 'xs', because List{int} owns memory." |
+| `move(f())`, `move(1)` | "move() needs an assignable value." |
+| `copy(x)` with no `__copy__` | "Stuff can't be copied, because it has no __copy__." |
+| `own` on a field that isn't a pointer | "Only a pointer field can be own." |
+| `__copy__` with the wrong signature | as for other dunders |
+
+There's no error for an owning value that's dropped, overwritten, or never
+used, and none for an owning parameter that's ignored.
+
+Not checked, as with other pointers: a `*List` that outlives the list, an
+element pointer (`&xs[i]`, `for *r in xs`) used after the list grows, raw
+memory operations, and assignments to an `own` field inside a container's
+methods.
+
+**Not an object model.** Next to C++'s special members:
+
+| C++ | E1 |
+|---|---|
+| default constructor | zero bytes, which are a valid empty value |
+| copy constructor | `copy()` and `__copy__`, only when it's called |
+| move constructor | a memcpy, plus zeroing the source if it's still reachable |
+| destructor | none. The arena is reset in bulk |
+| assignment operator | overwrite the bytes. The old value is garbage |
+
+Everything the compiler and the runtime do in bulk stays a memcpy or a
+memset, because each of those is a move or a zero-init:
+
+- `_alloc_resize` growing a `List{List{int}}` copies elements to the new
+  block, and the old block is dead.
+- `[1000]Particle` global, where `Particle` has a `List` field, is zero in
+  .bss, and every element is an empty list. Nothing runs at startup.
+- `ZERO` of a local, `new(T)` and `_alloc_zeroed` give empty lists.
+- Field defaults are constant images ([D34](D34-constant-data.md)), and a
+  list literal isn't a constant expression, so an owning field's default is
+  always its zero value, which is empty.
+
+**Effects on code that doesn't use containers.** Types with no `own` field
+inside them are unchanged. The edges:
+
+1. Owning spreads. Adding a `List` field to `Particle` makes `Particle`,
+   `[1000]Particle` and anything that contains them owning, and every
+   existing `t = s` of those types becomes a compile error. It's loud
+   rather than silent, but a one-line change to a struct can break code far
+   from it. This is the one that most matters.
+2. Generic code instantiated with an owning `T` has to use `move()` and
+   `copy()` correctly. In practice that's the prelude's containers, which
+   are written once. An error inside `List{Particle}.insert` needs a note
+   saying where the instance came from.
+3. Raw memory operations on owning types are where a duplicated header can
+   still happen. It's the bug C has, but in C nobody expects the compiler to
+   catch it.
+
+**Examples, with explicit moves.** The noise is `move()`, which implicit
+moves remove for locals and parameters.
+
+```
+List{List{int}} grid
+for y in range(h):
+    row = [0 for x in range(w)]
+    grid.append(move(row))            # implicit: grid.append(row)
+grid[2].append(5)                     # in place, no copy
+r = copy(grid[2])                     # independent
+for *r in grid:
+    r.append(0)
+
+def List{str} nonempty(*List{str} words):
+    List{str} out
+    for w in words:                   # str isn't owning
+        if len(w) > 0:
+            out.append(w)
+    return out
+
+Dict{str, List{str}} groups
+for w in words:
+    groups[w[0:1]].append(w)          # if indexing inserts the zero value
+
+def collect(*Node n, *List{int} out):  # Node owns its children
+    out.append(n.value)
+    for *c in n.children:
+        collect(c, out)
+
+batch = move(self.pending)            # leaves self.pending empty
+```
+
+**Implicit moves, later.** Moves out of locals and parameters become
+implicit, and the local is marked as moved. Using it before it's assigned
+again is an error ("'row' was moved on line N"). This is single pass if
+it's conservative: a move on either branch of an `if` counts after it, and
+a local declared outside a loop that's moved in the body and not reassigned
+before the end of the body is an error, as Rust's "moved in previous
+iteration of loop". Moves out of fields, elements and globals stay
+explicit, because they can't be tracked and would leave a hole.
+
+*Other places that could have special treatment.* `append` (and `extend`,
+`insert`) as builtins rather than methods, as in Hare, would let the
+compiler handle null and growth in one place without option 2's general
+rule. A different spelling for "make a list here" (`xs = []` required
+before use) is option 1 with the work moved to the user.
 
 **To decide during codegen:** whether calls whose result isn't kept run in a
 per-statement scratch arena (statement temporaries, from option A). Keep it
@@ -557,18 +1330,57 @@ emits the inline bump and calls the runtime only on the slow path.
    generic struct, with `append` and growth written in luv. Tested as
    `_List{int}` and `*_List{int}`, with no new syntax. Growth doubles,
    starting at 16. This is [D21](D21-generics.md)
-   step 8's first half.
-3. `[]T` as a synonym for `*_List{T}` in `type()`, with diagnostics printing
-   the short form. Needs the zero value of `[]int xs` decided first, because
-   a declaration without an initializer has to emit something.
-4. List literals. The length is known, so the storage is allocated once and
-   the elements stored directly. A literal assigned to a declared `[N]T`
-   still fills the array.
-5. `len()`, indexing and `for x in xs` ([D33](D33-iteration.md) step 8).
-   Needs whether indexing is a dunder or built in, and what bounds checks
-   look like ([D26](D26-il.md), "What's likely to change" 4).
+   step 8's first half. Done 2026-11-30.
+
+Revised (2026-12-01) for E1. Steps 3 to 6 are phase 1: plain value lists,
+which alias their storage when copied, as a C struct would. Phase 2 adds
+`own` on top. Nothing in phase 1 depends on `own`, and phase 2 changes no
+syntax from phase 1 apart from requiring `move()` and `copy()` where a copy
+would duplicate storage. So phase 2 can wait, and the arena and string
+steps can come before it or between its pieces.
+
+Phase 1, value lists:
+
+3. `List{T}` without shorthand.
+   - 3a. Rename `_List` back to `List`. `list_shadowed.luv` goes back to a
+     root `struct List`, which is now an ordinary prelude name being
+     shadowed.
+   - 3b. Remove `[]T` and `{K}V` from `type()`. `[` in a type is always
+     followed by a size. `{` after a type name is only for type arguments.
+     The prelude's `join(self, []str parts)` becomes
+     `join(self, *List{str} parts)`. Tests that use the shorthand are
+     rewritten or deleted: the disabled `list_*.luv` tests, the syntax
+     tests for `{K}V`, and `generics.luv`'s `{K}List{V}`. The grammar
+     sketch, [D7](D07-keywords.md) and [D21](D21-generics.md) are updated.
+4. List literals.
+   - 4a. `[1, 2, 3]` is a `List{int}`. The length is known, so the storage
+     is allocated once and the elements stored directly through the
+     allocation helper. A literal assigned to a declared `[N]T` still fills
+     the array, as now.
+   - 4b. `[]`, and a literal whose elements don't give a type, takes its
+     type from what it's assigned to (a declared local, a field, a
+     parameter, `Stuff(.xs=[])`). Without one, it's an error.
+5. Reading and writing lists. Indexing is either a dunder or built in,
+   because the compiler knows `List`'s layout. That's decided first, along
+   with what bounds checks look like ([D26](D26-il.md), "What's likely to
+   change" 4).
+   - 5a. `len(xs)`, which reads `_len`.
+   - 5b. `xs[i]` and `xs[i] = v`, with a bounds check against `_len`.
+   - 5c. `for x in xs` ([D33](D33-iteration.md) step 8). The loop variable
+     is a copy of each element, as `for` over an array is.
+   - 5d. The same through a `*List{T}`: `len(p)`, `p[i]` and `for x in p`
+     auto-dereference, so `out[i]` doesn't index the pointer.
+   - 5e. `&` of an rvalue as a call argument, with the temporary living
+     until the end of the statement, so `total(&squares(10))` works.
+   - 5f. `for *x in xs`, a pointer to each element. Optional in this
+     phase, and needed in phase 2.
 6. Comprehensions that produce lists ([D21](D21-generics.md) step 9), and
-   the `compr_*` tests.
+   the `compr_*` tests. The prelude's `List` methods that Python programs
+   expect (`pop`, `insert`, `extend`, `clear`, `copy`) come here or
+   alongside. In this phase `copy` copies the elements' bytes.
+
+Arenas and strings, which don't depend on phase 2:
+
 7. Allocating strings: a builder, `str + str`, and interpolation outside
    `print`. This is the first place a real arena matters. The check for
    growing in place at the top of the arena is what makes a string-building
@@ -577,15 +1389,52 @@ emits the inline bump and calls the runtime only on the slow path.
 8. Real arenas. The arena and context block in the runtime, with their
    layouts known to the compiler, a `CTX` IL operation (a fixed address in
    interp.py), and the allocation helper emitting the bump from the
-   context's arena. Then `with Arena()` and `into a:`, which wait
-   on [D38](D38-defer.md).
-9. A design note on compiler and runtime memory, for when the compiler and
-   a luv program share a process (JIT). The compiler's arenas
-   ([D16](D16-errors.md)) and the runtime's could share an implementation.
-   Not needed until the JIT is closer.
+   context's arena. Growth finds the arena that holds a list's storage by
+   address, so a collection stays in the arena it first allocated in. Then
+   `with Arena()` and `into a:`, which wait on [D38](D38-defer.md).
 
-Steps 1 and 2 need no decisions. Step 3 needs the zero value of lists, and
-step 5 needs indexing and bounds checks.
+Phase 2, `own`:
+
+9. Owning types and the copy check.
+   - 9a. `own` on pointer fields, and the owning flag on struct, array and
+     instance types, computed with the layout. `List._data` becomes
+     `own *T`. No checks yet, so nothing changes visibly. Unit tests or an
+     error for `own` on a field that isn't a pointer.
+   - 9b. `move(x)`: the builtin, emitted as a copy and a `ZERO` of the
+     source for owning types, and a plain copy for others. "move() needs an
+     assignable value."
+   - 9c. The copy check at each place in "What counts as a copy", one kind
+     of place per piece if that's easier to review (assignment and
+     declaration, arguments, returns, literal elements, `new`). Rvalues,
+     `return local` and `return param` are allowed. Phase 1 tests and the
+     prelude are changed to use `move()` in the same pieces.
+   - 9d. `copy(x)` and `__copy__`, with `List.__copy__` in the prelude
+     replacing the byte copy from step 6. "X can't be copied, because it
+     has no __copy__."
+   - 9e. Loop variables over owning elements are an error, so `for *x in
+     xs` (5f) is needed by here. Captures of owning locals are an error.
+   - 9f. `swap` and `_relocate`, and `List.pop(i)` and `insert(i, x)`
+     rewritten to use them.
+   - 9g. A note on errors inside a generic instance saying where the
+     instance came from, if 9c's errors in prelude code are hard to follow
+     without one.
+10. `Dict{K, V}` in the prelude as a value, with literals, indexing, `in`
+    and iteration. It comes after 9c, because a copied dict header corrupts
+    the table rather than only going stale (see "Dicts" in "Value lists
+    and dicts"). If dicts are wanted sooner, they can come in phase 1 with
+    that accepted, and the check added in 9c covers them like lists.
+11. Implicit moves out of locals and parameters, with the moved-local
+    error. Optional, and only if `move()` turns out to be too noisy.
+12. Debug checks: poisoning the old block on growth (ASan's manual
+    poisoning, as interp.py's fill does), or generation numbers in debug
+    builds. These go with the arenas and the debug tooling.
+13. A design note on compiler and runtime memory, for when the compiler and
+    a luv program share a process (JIT). The compiler's arenas
+    ([D16](D16-errors.md)) and the runtime's could share an implementation.
+    Not needed until the JIT is closer.
+
+Step 5 needs the decision on indexing and bounds checks. Step 4b needs
+expected types for literals, which comprehensions in step 6 can share.
 
 ### Things the leaking version could hide
 

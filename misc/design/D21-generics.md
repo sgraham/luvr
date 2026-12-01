@@ -429,12 +429,11 @@ After that, roughly in order:
    nearly the same, and could share a helper or a macro.
 7. The allocation builtins, and the runtime's allocator in interp.py
    ([D23](D23-arrays-lists.md) step 1).
-8. `_List{T}` in the prelude (`{_data, _len, _cap}`), with `append` and
-   growth as luv code, then `[]T` as `*_List{T}` in `type()`, which is only
-   a synonym once `_List{T}` exists. Then literals, `len()`, indexing and
-   `for x in xs`, which the compiler knows about ([D23](D23-arrays-lists.md)). Indexing is
-   either a dunder or built in because the compiler knows `List`'s layout.
-   That's open.
+8. `List{T}` in the prelude (`{_data, _len, _cap}`), with `append` and
+   growth as luv code. Then literals, `len()`, indexing and `for x in xs`,
+   which the compiler knows about. Lists are values, and there's no `[]T`
+   shorthand (2026-12-01). The steps are in [D23](D23-arrays-lists.md)'s
+   implementation section.
 9. Comprehensions that produce lists, and the `compr_*` tests.
 
 Open:
@@ -620,6 +619,8 @@ replace both `[]T` and `{K}V` with more verbose generic synonyms (e.g.
 (2026-11-12): `[]T` and `{K}V` are kept as synonyms for `*List{T}` and
 `*Dict{K, V}`, pointers to ordinary prelude structs, so user code rarely
 needs to nest them inside `{}`. See [D23](D23-arrays-lists.md).
+Superseded again (2026-12-01): D23 dropped `[]T` and `{K}V`, so the overlap
+is gone. See "Revisited: `[]` for type arguments" below.
 
 Options explored:
 
@@ -678,3 +679,58 @@ Options explored:
   alphabetical order, so no lists are needed at all. Rejected as too subtle.
   `{K, V}` only works by accident of the alphabet, and something like
   `{V, K}` couldn't be written.
+
+## Revisited: `[]` for type arguments (2026-12-01)
+
+[D23](D23-arrays-lists.md) dropped the `[]T` and `{K}V` shorthands (E1,
+2026-12-01). Lists and dicts are now written `List{T}` and `Dict{K, V}`.
+That removes most of the reasons `[]` lost to `{}`:
+
+- The "rejected for looks" example `List[[]int]` can't be written any
+  more. `Dict[str, [4]u8]` is still possible, but only when an array is a
+  type argument.
+- The wart of braces meaning both generics and dicts (`List{{str}int}`) is
+  gone with either syntax.
+- Explicit call-site arguments were never a problem for `[]`, only for
+  `<>`. If free generic functions come back, `max[int](a, b)` is decided
+  inside the brackets by the first token, using the same type-or-value rule
+  as `sizeof`. It's a type name, so it's a type argument, not an index.
+
+With `[]`, the examples would be:
+
+```
+struct Pair[A, B]:
+    A first
+    B second
+
+on List[T] def append(self, T x):
+    ...
+
+List[List[int]] grid
+Dict[str, List[int]] index
+Dict[str, [4]u8] colors
+[4]List[int] buckets
+p = Pair[int, str](1, "x")
+```
+
+It's still LL(1). After `SH_TYPE`, `[` is otherwise an error, and indexing
+only follows values. Newlines inside `[...]` are ignored, the same as
+inside `{...}`. `{` would then only mean dict and set literals, and never
+appear in types. In types, `[` would mean both an array size (`[4]int`) and
+type arguments (`List[int]`), so `List[[4]int]` is possible.
+
+It matches Python's annotations (`list[int]`, `dict[str, list[int]]`),
+Python 3.12's `class Pair[A, B]`, and Mojo's `List[Int]`.
+
+The change itself is mechanical but broad. It touches the ~19 places the
+parser expects `TK_LBRACE` for type arguments, the error messages that
+mention `{`, ~72 tests (~280 lines), the prelude, `doc/`, and the examples in
+this note and [D18](D18-future-syntax.md). A script can do most of it, but it
+has to skip dict literals and `\(...)` interpolation.
+
+Not done for now (user, 2026-12-01). `{}` stays, and the decision is to
+write more code with it first and see how it goes. Familiarity with
+`list[int]` isn't much of a draw (Python 2 and `std::vector<>` are the
+background), and generic functions might come back. If it's revisited, it's
+cheapest to do before lists, comprehensions and dicts spread `List{...}`
+through more tests and docs.
