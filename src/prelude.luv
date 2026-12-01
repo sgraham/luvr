@@ -58,3 +58,26 @@ on RangeIter def bool __next__(self, *int out):
     self._cur += self._step
     self._left -= 1
     return true
+
+
+struct List{T}:
+    *T _data
+    int _len
+    int _cap
+
+
+on List{T} def _grow(self, int need):
+    cap = self._cap * 2
+    if cap < 16:
+        cap = 16
+    if cap < need:
+        cap = need
+    self._data = _alloc_resize(self._data, self._cap, cap)
+    self._cap = cap
+
+
+on List{T} def append(self, T x):
+    if self._len == self._cap:
+        self._grow(self._len + 1)
+    self._data[self._len] = x
+    self._len += 1
