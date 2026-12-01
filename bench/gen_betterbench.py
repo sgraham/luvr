@@ -18,7 +18,7 @@
 # Most constants are small, most operands are names, and most expressions are
 # shallow, as in real code. The rarer paths (large constants, typed literals,
 # shifts, division) are present but uncommon.
-import random, re, sys
+import os, random, re, sys
 
 nfuncs = int(sys.argv[1])
 rnd = random.Random(int(sys.argv[2]) if len(sys.argv) > 2 else 1)
@@ -65,6 +65,14 @@ VERBS = ("parse compute update check find build make get set read write load sto
 NOUNS = ("header block token node entry record buffer table item value range frame "
          "packet chunk segment field row column cell page index score state config "
          "layout shape path name key slot queue stack tree graph edge").split()
+
+# Keywords are read from the lexer's token list so that a new keyword can't
+# make the output invalid. "own" is planned but not a keyword yet.
+with open(os.path.join(os.path.dirname(__file__), "..", "src", "luvr.h"), encoding="utf-8") as f:
+    KEYWORDS = set(re.findall(r'(?:KW|TY)\([A-Z_0-9]+, "([a-z_0-9]+)"\)', f.read())) | {"own"}
+WORDS = [w for w in WORDS if w not in KEYWORDS]
+VERBS = [w for w in VERBS if w not in KEYWORDS]
+NOUNS = [w for w in NOUNS if w not in KEYWORDS]
 
 
 def pick_weighted(choices):
