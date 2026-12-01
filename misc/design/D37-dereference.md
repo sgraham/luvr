@@ -154,3 +154,10 @@ departure from both. `&` and `|` wouldn't change.
 ## Open questions
 
 - Whether to make unary `^` the complement, freeing `~`.
+- Indexing through a pointer to an array (2026-11-30, from `new([5]int)`).
+  `xs[0][4]` works but reads as pointer arithmetic, and `(*xs)[4]` works
+  in an expression but can't start a statement. Go's rule would fit: indexing
+  a `*[N]T` indexes the array, as `.` auto-dereferences for fields. Pointer
+  indexing would then only apply to pointers to non-arrays, so `p[i]`'s
+  meaning would depend on the pointee's type. Probably not worth doing
+  unless it comes up often, since lists cover most uses.

@@ -585,7 +585,7 @@ static TypeId type(Parser* p);
 static u32 array_size(Parser* p);
 static IlType il_mem_type_of(Parser* p, TypeId t);
 #if EMIT
-static Ref emit_alloc_one(Parser* p, TypeId t, SrcLoc at);
+static Ref emit_alloc_one(Parser* p, RuntimeSym sym, TypeId t, SrcLoc at);
 static DataId emit_str_data(Parser* p, const u8* s, u32 len);
 static DataId emit_global_data(Parser* p, TypeId t, const ExpDesc* v, u32 data_mark, SrcLoc at);
 static AggId type_agg(Parser* p, TypeId t);
@@ -3368,7 +3368,7 @@ static void emit_struct_literal_begin(Parser* p,
     lit->image = image_begin(p, type_size(p, st));
     image_add_field(p, st, lit->image);
   } else if (in_new) {
-    lit->temp = emit_alloc_one(p, st, at);
+    lit->temp = emit_alloc_one(p, SYM_luv_alloc_uninit, st, at);
     emit_agg_init(p, lit->temp, st);
   } else {
     AggId agg = type_info(p, st)->agg;
@@ -3555,36 +3555,43 @@ static void dict_literal(Parser* p) {
   check_match(p, TK_RBRACE, TK_LBRACE, at);
 }
 
-// The operand of sizeof or alignof is either a type or an expression.
+// The operand of sizeof, alignof or new is either a type or an expression.
 // Builtin types, 'typeof', '[' and '{' always start a type, so sizeof([2]int)
 // is a type, and an expression needs extra parentheses, as in
 // sizeof(([1, 2])). A name or TypeName is parsed as a postfix chain, which is
 // a type if it's TypeName or module.TypeName, and is otherwise continued as an
 // expression. Leading '*'s are decided after their operand, so sizeof(*int)
-// is a pointer's size and sizeof(*p) is the pointee's. Returns the type, or
-// the expression's type.
-static TypeId sizeof_operand(Parser* p) {
+// is a pointer's size and sizeof(*p) is the pointee's. Returns true for a
+// type, which is then e->type, and otherwise e is the expression.
+static bool type_or_expr(Parser* p, ExpDesc* e) {
   TokenKind k = T(p);
   if (is_builtin_type(k) || k == TK_LSQUARE || k == TK_LBRACE || k == TK_TYPEOF) {
-    return type(p);
+    e->type = type(p);
+    return true;
   }
-  ExpDesc e;
   SrcLoc start = p->ls.pos.t.loc;
   if (k == TK_STAR) {
     TypeId t;
-    if (star_operand(p, &e, &t)) {
-      return t;
+    if (star_operand(p, e, &t)) {
+      e->type = t;
+      return true;
     }
-    binop_rest(p, -1, &e, start);
+    binop_rest(p, -1, e, start);
   } else if (k == TK_NAME || k == TK_TYPENAME || k == TK_TYPEPARAM) {
-    primary(p, &e);
-    if (e.shape == SH_TYPE) {
-      return e.type;
+    primary(p, e);
+    if (e->shape == SH_TYPE) {
+      return true;
     }
-    binop_rest(p, -1, &e, start);
+    binop_rest(p, -1, e, start);
   } else {
-    subexpr(p, -1, &e);
+    subexpr(p, -1, e);
   }
+  return false;
+}
+
+static TypeId sizeof_operand(Parser* p) {
+  ExpDesc e;
+  type_or_expr(p, &e);
   return e.type;
 }
 
@@ -4705,18 +4712,18 @@ static void alloc_count_arg(Parser* p, ExpDesc* count, u32 num) {
 }
 
 #if EMIT
-// Allocates uninitialized space for one t, and returns its address.
-static Ref emit_alloc_one(Parser* p, TypeId t, SrcLoc at) {
+// Allocates space for one t with sym, and returns its address.
+static Ref emit_alloc_one(Parser* p, RuntimeSym sym, TypeId t, SrcLoc at) {
   ExpDesc one = {.type = ty_i64, .kind = EK_CONST, .cv.i = 1};
   ExpDesc ptr;
-  emit_alloc(p, &ptr, SYM_luv_alloc_uninit, t, &one, at);
+  emit_alloc(p, &ptr, sym, t, &one, at);
   return ptr.ref;
 }
 #endif
 
 // Makes e a pointer to a new copy of e, which is t. A struct literal that's
 // the whole operand was built in its allocation, so it's already there.
-static void emit_new(Parser* p, ExpDesc* e, TypeId t, SrcLoc at) {
+static void emit_new_given_value(Parser* p, ExpDesc* e, TypeId t, SrcLoc at) {
 #if EMIT
   if (e->shape == SH_STRUCT_LITERAL && e->kind == EK_ADDR) {
     e->ref = emit_addr(p, e);
@@ -4727,7 +4734,7 @@ static void emit_new(Parser* p, ExpDesc* e, TypeId t, SrcLoc at) {
     exp_mark_unsupported(e);
     return;
   }
-  Ref ptr = emit_alloc_one(p, t, at);
+  Ref ptr = emit_alloc_one(p, SYM_luv_alloc_uninit, t, at);
   ExpDesc dst = {.type = t, .kind = EK_ADDR, .base = ptr, .offset = 0};
   emit_assign_to_addr(p, &dst, e, at);
   e->ref = ptr;
@@ -4737,22 +4744,51 @@ static void emit_new(Parser* p, ExpDesc* e, TypeId t, SrcLoc at) {
 #endif
 }
 
-// new_expr -> 'new' '(' expr ')'
+// Makes e a pointer to a new t, which has the value that a variable of type t
+// declared without a value has.
+static void emit_new_given_type(Parser* p, ExpDesc* e, TypeId t, SrcLoc at) {
+#if EMIT
+  if (!type_has_layout(p, t)) {
+    exp_mark_unsupported(e);
+    return;
+  }
+  DataId image = type_is_aggregate(p, t) ? type_info(p, t)->image : (DataId){DATA_NONE};
+  if (image.u == DATA_NONE) {
+    e->ref = emit_alloc_one(p, SYM_luv_alloc_zeroed, t, at);
+  } else {
+    e->ref = emit_alloc_one(p, SYM_luv_alloc_uninit, t, at);
+    il_copy(&p->il, e->ref, il_const_data(&p->il, image), type_agg(p, t));
+  }
+  e->kind = EK_REF;
+#else
+  exp_mark_non_const(e);
+#endif
+}
+
+// new_expr -> 'new' '(' (type | expr) ')'
 static void new_expr(Parser* p, ExpDesc* e) {
   next(p);  // 'new'
   SrcLoc at = p->ls.pos.t.loc;
   check(p, TK_LPAREN);
   SrcLoc operand_at = p->ls.pos.t.loc;
   p->new_operand = true;
-  subexpr(p, -1, e);
+  bool is_type = type_or_expr(p, e);
+  // Some types are parsed without postfix(), which would have cleared it.
+  p->new_operand = false;
   check_match(p, TK_RPAREN, TK_LPAREN, at);
-  check_not_void(p, e, operand_at);
-  if (e->type.u == TY_NULL) {
-    error_at(p, operand_at, "Can't infer a type from null.");
+  TypeId t;
+  if (is_type) {
+    t = e->type;
+    emit_new_given_type(p, e, t, operand_at);
+  } else {
+    check_not_void(p, e, operand_at);
+    if (e->type.u == TY_NULL) {
+      error_at(p, operand_at, "Can't infer a type from null.");
+    }
+    t = type_concrete(e->type);
+    check_const_conversion(p, t, e, operand_at);
+    emit_new_given_value(p, e, t, operand_at);
   }
-  TypeId t = type_concrete(e->type);
-  check_const_conversion(p, t, e, operand_at);
-  emit_new(p, e, t, operand_at);
   e->shape = SH_VALUE;
   e->type = type_pointer_to(p, t);
 }

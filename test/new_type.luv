@@ -1,0 +1,34 @@
+# OUT: 0
+# OUT: 0
+# OUT: 0
+# OUT: 5
+# OUT: true
+# OUT: 0
+# OUT: 5
+# OUT: 0
+struct Stuff:
+    int a
+    int b = 5
+
+
+struct Pair{A, B}:
+    A first
+    B second
+
+
+def int main():
+    n = new(int)
+    print n[0]
+    f = new(f64)
+    print cast int(f[0])
+    xs = new([5]int)
+    print xs[0][4]
+    s = new(Stuff)
+    print s.b
+    pp = new(*int)
+    print pp[0] == null
+    pair = new(Pair{int, Stuff})
+    print pair.first
+    print pair.second.b
+    print pair.second.a
+    return 0
