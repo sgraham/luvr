@@ -11,7 +11,7 @@ on Stuff def int get(self):
 on Stuff def Stuff plus(self, int b):
     return Stuff(self.a + b)
 
-on Stuff def Stuff new(int a):
+on Stuff def Stuff make(int a):
     return Stuff(a)
 
 def Stuff make(int a):
@@ -20,6 +20,6 @@ def Stuff make(int a):
 def int main():
     print make(3).get()
     print Stuff(4).get()
-    print Stuff.new(5).get()
-    print Stuff.new(5).plus(2).get()
+    print Stuff.make(5).get()
+    print Stuff.make(5).plus(2).get()
     return 0

@@ -13,6 +13,7 @@ costs nothing at runtime. The question is which ones need **special syntax**:
 | `sizeof`, `alignof` | take a type **or** an expression | keyword. First token decides: builtin type or `*` → type. Literal, `(`, `-`, `not`, `&` → expression. `NAME`/`TYPENAME` → [D5](D05-decl-vs-expr.md) postfix chain, then `VTYPE` → type, otherwise expression (`Stuff(1)` has the same size as `Stuff` anyway). `[`/`{` → **always type** (fixed rule, still LL(1)). `sizeof(([1,2]))` forces an expression. No `sizeof_expr` keyword needed |
 | `typeof` | takes an expression, **produces a type** | keyword, and a type-starting token: `typeof(x) y = ...`, `sizeof(typeof(e))` |
 | `offsetof` | `(type, field)` | keyword, type only |
+| `new` | `(type)` or `(expr)`, like `sizeof` | keyword (2026-11-30, [D23](D23-arrays-lists.md)). Static constructors are called `make` instead |
 | `check`, `pass`, `global`, `with`, `on`, `foreign`, `struct`, `import`, `elif` | statement introducers | keyword |
 | `len`, `range` | no, ordinary call syntax | **not keywords**. Resolve as builtin symbols in the global scope (compile-time intrinsics). (`fmt` is dropped in favour of `\(expr)` interpolation, [D13](D13-literals.md)) |
 | `true false null` | literals | keyword |

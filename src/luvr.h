@@ -424,6 +424,7 @@ static inline u32* namemap_find(const NameMap* m, NameId name) {
   KW(IF, "if")                      \
   KW(IMPORT, "import")              \
   KW(IN, "in")                      \
+  KW(NEW, "new")                    \
   KW(NOT, "not")                    \
   KW(NULL, "null")                  \
   KW(OFFSETOF, "offsetof")          \

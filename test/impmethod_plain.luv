@@ -5,5 +5,5 @@ struct Thing:
 on Thing def int get(self, int a):
     return self.x + a
 
-on Thing def Thing new(int x):
+on Thing def Thing make(int x):
     return Thing(x)

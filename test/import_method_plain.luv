@@ -4,7 +4,7 @@ import "impmethod_plain" as imp
 
 def int main():
     t = imp.Thing(40)
-    u = imp.Thing.new(1)
+    u = imp.Thing.make(1)
     *imp.Thing p = &u
     print t.get(2)
     print p.get(3)

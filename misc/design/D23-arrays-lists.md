@@ -413,13 +413,45 @@ copy.**
   but only for someone who chose the value form.
 - `.` auto-dereferences ([D22](D22-methods.md)), so `xs.append(4)` works on a `[]int`, and
   methods are defined `on List{T}`.
-- A single object is allocated with `&Stuff(.a=1)`: the value goes into the
+- A single object is allocated with `new(...)`: the value goes into the
   current arena, and the result is a pointer to it. A list literal
-  `[1, 2, 3]` is the same thing for `&List{int}(...)`, with its elements in
-  the current arena, so the literal isn't special. The parser accepts `&` of
-  a struct literal (`address_of_struct_literal.luv`) but not of other
-  values such as `&5` or `&f()`. `new(...)` is the alternative if
-  `&Stuff(...)` turns out to be too subtle.
+  `[1, 2, 3]` is the same thing for `new(List{int}(...))`, with its
+  elements in the current arena, so the literal isn't special.
+
+**Decided (2026-11-30): `new`.** `new` is a keyword, and its operand is a
+type or a value, as `sizeof`'s is. `new(X)` is a pointer to a new variable
+in the current arena, initialized as declaring it with `X` would:
+
+| declaration | new |
+|---|---|
+| `Stuff s` (defaults) | `new(Stuff)` |
+| `s = Stuff(.a=1)` | `new(Stuff(.a=1))` |
+| `t = s` | `new(s)` |
+| `[5]int a` (zeros) | `new([5]int)` |
+
+- A struct literal operand is built directly in the allocation, and any
+  other value is copied into it. `new(T)` copies T's image, or uses
+  zeroed memory when the image is all zeros.
+- `&` only takes the address of an lvalue. `&Stuff(...)` was accepted
+  before this, but without a garbage collector or escape analysis it looks
+  like the address of a temporary in the frame, while the result lives in
+  the arena. `new` makes the allocation, and its different lifetime,
+  visible.
+- An operand that starts with `[` is a type, so `new([1, 2, 3])` isn't a
+  list or an array. An explicit array literal that starts with its type,
+  like a struct literal (`[3]int(1, 2, 3)`), would make `new` of an array
+  value work, and would mean `[1, 2, 3]` is always a list. Open.
+- Static constructors that were called `new` (`List{int}.new(4)`) are
+  called `make`, because a keyword can't be a method name, and
+  `List{int}.new()` doing something unrelated to `new(List{int})` would be
+  confusing.
+- Other languages: Go has `&Stuff{...}` and `new(T)` with escape analysis,
+  Hare has `alloc(value)`, Odin has `new(T)` and `new_clone(value)` with a
+  context allocator, Zig has `allocator.create(T)`, and C++ and Java have a
+  `new` keyword before a constructor call.
+- `new` and the `_alloc_*` builtins overlap only in how they're emitted.
+  `new` is one object, always initialized, for users. `_alloc_*` take a
+  count at run time and are for containers in the prelude.
 - Open: zero values in general, and in particular what `[]int xs` with no
   initializer holds. Allocating an empty list is cheap (a bump) and matches
   Python, which has no null lists. Treating null as the same as an empty
@@ -469,7 +501,7 @@ self.data = _alloc_resize(self.data, old_n, new_n) # T comes from the pointer
 
 They're internal, which is what the `_` means (as in `_range` and
 `str._data`), and it also keeps them from colliding with user names. Users
-allocate with `&Stuff(...)`, list literals and the containers' methods, so
+allocate with `new(...)`, list literals and the containers' methods, so
 calling these directly is for the prelude and tests (2026-11-30). That's
 also why `_alloc_resize` taking the old count is acceptable. A bump allocator
 doesn't record block sizes, so something has to pass it (as with Zig's
@@ -499,8 +531,7 @@ emits the inline bump and calls the runtime only on the slow path.
 ### Steps
 
 1. The allocation builtins, with interp.py providing the memory, and
-   `&Stuff(...)` under EMIT. Tests that take the address of a struct
-   literal run under `luv il`.
+   `new(...)` under EMIT.
    - 1a. A heap region in interp.py separate from frames, which are freed
      on return. Runtime `luv_alloc_uninit(count, size, align)`, which fills
      new blocks with a pattern. The `_alloc_uninit(T, n)` builtin.
@@ -508,8 +539,14 @@ emits the inline bump and calls the runtime only on the slow path.
      and `luv_alloc_resize`. Growing fills the old block with a second
      pattern, and shrinking fills the dropped tail with it.
    - 1c. `&Stuff(...)` through the allocation helper and a `COPY` from the
-     literal's temporary. Building the literal directly in the allocation
-     can wait until the copy is shown to matter.
+     literal's temporary. Replaced by `new` in 1d.
+   - 1d. `new` (see "Decided: `new`" above), in pieces:
+     1. The `new` keyword, and the existing uses of `new` as a name
+        (static constructors, locals) renamed to `make`.
+     2. `new(expr)`. A struct literal operand is built directly in the
+        allocation, other values are copied. `&` of a struct literal is an
+        error again.
+     3. `new(T)`, with T's image or zeroed memory.
 2. `List{T}` in the prelude (`{data, len, cap}`) as an ordinary generic
    struct, with `append` and growth written in luv. Tested as `List{int}`
    and `*List{int}`, with no new syntax. This is [D21](D21-generics.md)
@@ -575,9 +612,10 @@ choosing interfaces now that don't rule out arenas later.
   does little with it.
 - **Allocation in the runtime.** Foreign runtime functions that return new
   memory (`on str foreign str join` in the prelude) have to allocate in the
-  caller's current arena, not with `malloc`. They call `luv_alloc_uninit` or `luv_alloc_zeroed`, which
-  takes, or will take, the context, from the start.
-- **Allocation sites in the compiler.** `&Stuff(...)`, list literals and
+  caller's current arena, not with `malloc`. They call `luv_alloc_uninit`
+  or `luv_alloc_zeroed`, which take, or will take, the context, from the
+  start.
+- **Allocation sites in the compiler.** `new(...)`, list literals and
   comprehensions emit their allocation through one helper. Turning
   allocation into an inline bump from `CTX`, and the lifetime rule's roots
   for allocated values, then both change in one place.

@@ -15,7 +15,7 @@ struct Opt{T}:
 struct Thing{T}:
     T x
 
-on Map{K, V} def Map{K, V} new():
+on Map{K, V} def Map{K, V} make():
     return Map{K, V}(.keys=null, .vals=null, .len=0)
 
 on Thing{T} def Thing{T} create():

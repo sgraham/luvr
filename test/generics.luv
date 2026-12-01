@@ -20,7 +20,7 @@ on Pair{A, B} def A get_first(self):
 
 on List{T} foreign i64 raw_len(self)
 
-on List{E} def List{E} new(int cap):
+on List{E} def List{E} make(int cap):
     return List{E}(.data=null, .len=0)
 
 # A nested function sees its method's receiver type parameters.
@@ -43,13 +43,13 @@ on List{T} def mod.Box{T} boxed(self, mod.Box{T} b, mod.Opt{List{T}} o):
     return b
 
 def main():
-    List{int} xs = List{int}.new(0)
+    List{int} xs = List{int}.make(0)
     *List{int} q = null
     x = 1
     y = 2
-    List{List{int}} xss = List{List{int}}.new(4)
+    List{List{int}} xss = List{List{int}}.make(4)
     Pair{int, str} p = Pair{int, str}(.first=1, .second="x")
-    mod.Map{str, int} m = mod.Map{str, int}.new()
+    mod.Map{str, int} m = mod.Map{str, int}.make()
     n = max(1, 2)
     k = max(n, 3) + max(1, 2) * 4
     big = n < k and k > n
@@ -60,7 +60,7 @@ def main():
     d = {1: List{int}(.len=0)}
     e = [Pair{int, int}(.first=1, .second=2), Pair{int, int}(.first=3, .second=4)]
     t = mod.Thing{int}.create()
-    l = List{int}.new(4)
+    l = List{int}.make(4)
     print Pair{
         int,
         str}(.first=1, .second="x").first

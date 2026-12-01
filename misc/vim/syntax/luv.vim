@@ -22,6 +22,7 @@ syn keyword     luvKeyword       global
 syn keyword     luvKeyword       if
 syn keyword     luvKeyword       import
 syn keyword     luvKeyword       in
+syn keyword     luvKeyword       new
 syn keyword     luvKeyword       not
 syn keyword     luvKeyword       offsetof
 syn keyword     luvKeyword       on

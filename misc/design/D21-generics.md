@@ -186,7 +186,7 @@ are separate units ([D36](D36-compilation-units.md)), which unit owns each insta
 open. Substitution means an instance's layout depends only on the generic
 and its arguments, as D36 needs for identical copies.
 
-**Allocation before arenas.** Everything that allocates (`&Stuff(...)`,
+**Allocation before arenas.** Everything that allocates (`new(...)`,
 list storage and growth, list literals) goes through allocation builtins
 (`_alloc_uninit(T, n)`, `_alloc_zeroed`, `_alloc_resize`) that call the runtime, which
 never frees for now. When arenas exist, what the compiler emits for them
@@ -549,7 +549,7 @@ arguments come from.
 - So type arguments are never inferred from function arguments. In
   `xs.append(1)`, `T` is read off the declared type of `xs` (`List{int}`,
   or `*List{int}` for `[]int`), which is a one-sided structural match. In
-  `List{int}.new(5)` they're written on the type. This removes inference
+  `List{int}.make(5)` they're written on the type. This removes inference
   across arguments, literals taking their type from the other arguments
   (`max(x, 1)`), and the error for mismatched concrete types.
 - Type arguments only follow a type: `{` after a name or a value in
@@ -563,7 +563,7 @@ arguments come from.
   used generic methods are in the prelude (`[]T` is `*List{T}`).
 - Lost: functions with no natural receiver. `max`/`min` can be builtins,
   or methods on the builtin types in the prelude (`a.min(b)`, [D22a](D22-methods.md)).
-  `sort(xs)` becomes `xs.sort()`, `make{T}(n)` becomes `List{T}.new(n)`,
+  `sort(xs)` becomes `xs.sort()`, `make{T}(n)` becomes `List{T}.make(n)`,
   and comprehensions cover most of `map`/`filter`. `swap{T}(*T, *T)` and
   helpers that span two generic types (`zip` over `List{A}` and `List{B}`)
   have no good form, and need concrete versions.

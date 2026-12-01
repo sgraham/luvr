@@ -34,8 +34,8 @@ Decided (2026-11-08):
   module scope, so a free `free` and a method `Stuff.free` coexist
   (`memfn_shadow_foreign_name.luv`).
 - **Static methods**: a method whose first parameter isn't a bare name has no
-  `self`. `on List{T} def List{T} new(int cap)` is called as
-  `List{int}.new(4)`. This is how a function that would have been a free
+  `self`. `on List{T} def List{T} make(int cap)` is called as
+  `List{int}.make(4)`. This is how a function that would have been a free
   generic function is written ([D21](D21-generics.md), 2026-11-13).
 - **Operators** on structs map to dunder methods (`<` to `__lt__`) through
   the same lookup. That's a spelling for `<` on that type, not overloading.

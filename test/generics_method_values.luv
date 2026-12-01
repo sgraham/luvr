@@ -14,11 +14,11 @@ struct Pair{A, B}:
     A first
     B second
 
-on Pair{A, B} def Pair{A, B} new(A a, B b):
+on Pair{A, B} def Pair{A, B} make(A a, B b):
     return Pair{A, B}(.first=a, .second=b)
 
 on Pair{A, B} def Pair{B, A} swap(self):
-    return Pair{B, A}.new(self.second, self.first)
+    return Pair{B, A}.make(self.second, self.first)
 
 on Pair{A, B} def A get_first(self):
     return self.first
@@ -35,15 +35,15 @@ on Pair{A, B} def int fact(self, int n):
     return n * self.fact(n - 1)
 
 def int main():
-    p = Pair{int, str}.new(3, "x")
+    p = Pair{int, str}.make(3, "x")
     print p.get_first()
     print p.second
     q = p.swap()
     q.set_first("y")
     print q.get_first()
     print q.second
-    b = Pair{bool, int}.new(true, 7)
+    b = Pair{bool, int}.make(true, 7)
     print b.get_first()
     print b.second_of_swap()
     print b.fact(5)
-    return 40 + Pair{int, int}.new(2, 0).get_first()
+    return 40 + Pair{int, int}.make(2, 0).get_first()
