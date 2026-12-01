@@ -9,7 +9,7 @@
 # OUT: 7
 def int main():
     # The zero value is an empty list, and the first append allocates.
-    List{int} xs
+    _List{int} xs
     print xs._len
     for i in range(20):
         xs.append(i)
@@ -17,7 +17,7 @@ def int main():
     print xs._data[0]
     print xs._data[19]
 
-    p = new(List{int})
+    p = new(_List{int})
     p.append(10)
     p.append(20)
     p.append(30)
@@ -25,7 +25,7 @@ def int main():
     print p._data[2]
 
     # A pointer to a local appends to the local.
-    List{int} ys
+    _List{int} ys
     q = &ys
     q.append(7)
     ys.append(8)

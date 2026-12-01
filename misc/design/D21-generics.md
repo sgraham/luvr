@@ -429,9 +429,9 @@ After that, roughly in order:
    nearly the same, and could share a helper or a macro.
 7. The allocation builtins, and the runtime's allocator in interp.py
    ([D23](D23-arrays-lists.md) step 1).
-8. `List{T}` in the prelude (`{data, len, cap}`), with `new`, `append` and
-   growth as luv code, then `[]T` as `*List{T}` in `type()`, which is only
-   a synonym once `List{T}` exists. Then literals, `len()`, indexing and
+8. `_List{T}` in the prelude (`{_data, _len, _cap}`), with `append` and
+   growth as luv code, then `[]T` as `*_List{T}` in `type()`, which is only
+   a synonym once `_List{T}` exists. Then literals, `len()`, indexing and
    `for x in xs`, which the compiler knows about ([D23](D23-arrays-lists.md)). Indexing is
    either a dunder or built in because the compiler knows `List`'s layout.
    That's open.

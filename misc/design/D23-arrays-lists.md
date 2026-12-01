@@ -27,14 +27,14 @@ The questions:
 
 What's agreed so far:
 
-- The compiler is closely tied to the implementations of `List` and `Dict`,
-  because of literals and comprehensions. It knows `List{T}`'s layout and
+- The compiler is closely tied to the implementations of `_List` and `Dict`,
+  because of literals and comprehensions. It knows `_List{T}`'s layout and
   builds literals and comprehensions directly, and preallocates when the
   length is known. The methods (`append`, growth, dunders) are luv code in
   the prelude ([D22a](D22-methods.md)). `Dict` literals probably call a prelude insert
   function rather than the compiler knowing the hash table.
-- `[]T` and `{K}V` are transparent synonyms for `*List{T}` and
-  `*Dict{K, V}`, where `List` and `Dict` are ordinary prelude structs (see
+- `[]T` and `{K}V` are transparent synonyms for `*_List{T}` and
+  `*Dict{K, V}`, where `_List` and `Dict` are ordinary prelude structs (see
   "Values and references" below). The compiler knows about them only to
   make code less noisy. Diagnostics print the short form. This replaces the
   inclination in [D21](D21-generics.md) to replace them with verbose synonyms.
@@ -399,23 +399,29 @@ copy.**
 |---|---|---|
 | numbers, `bool`, structs, `[N]T` | values, copied on assignment | inline |
 | `str` | a value (immutable, so sharing is invisible) | `{ptr, len}` |
-| `[]T`, `{K}V` | references, like Python's list and dict | `*List{T}`, `*Dict{K, V}` |
+| `[]T`, `{K}V` | references, like Python's list and dict | `*_List{T}`, `*Dict{K, V}` |
 | `*T` | an explicit pointer | a pointer |
 
 - `s = Stuff(...)` is a value in the frame, or inline in whatever contains
   it, like C's `Stuff s = {...}`. This follows from compound literals ([D7](D07-keywords.md),
   [D9](D09-calls.md)) and from luv having `*T` and `&`.
-- `List{T}` is an ordinary value struct in the prelude (`{data, len, cap}`),
-  written the way a user would write `MyList{T}`. The reference behavior
-  comes from the synonym, so `*MyList{int}` behaves exactly like `[]int`,
-  and a plain `List{int}` value behaves exactly like a plain `MyList{int}`.
-  Copying a plain `List{int}` value aliases its storage, as Go slices do,
-  but only for someone who chose the value form.
+- `_List{T}` is an ordinary value struct in the prelude
+  (`{_data, _len, _cap}`), written the way a user would write `MyList{T}`.
+  The reference behavior comes from the synonym, so `*MyList{int}` behaves
+  exactly like `[]int`, and a plain `_List{int}` value behaves exactly like
+  a plain `MyList{int}`. Copying a plain `_List{int}` value aliases its
+  storage, as Go slices do. Unlike Go, appending to either copy isn't safe,
+  because growing moves the storage and the old block is garbage.
+- The name starts with `_` (2026-11-30) because the value form is part of
+  the representation, and users are expected to write `[]T`. It also
+  means a module's own `List` doesn't hide it. `[]T` is bound to the
+  prelude's `_List` directly rather than by name, so a module's own `_List`
+  doesn't change it either.
 - `.` auto-dereferences ([D22](D22-methods.md)), so `xs.append(4)` works on a `[]int`, and
-  methods are defined `on List{T}`.
+  methods are defined `on _List{T}`.
 - A single object is allocated with `new(...)`: the value goes into the
   current arena, and the result is a pointer to it. A list literal
-  `[1, 2, 3]` is the same thing for `new(List{int}(...))`, with its
+  `[1, 2, 3]` is the same thing for `new(_List{int}(...))`, with its
   elements in the current arena, so the literal isn't special.
 
 **Decided (2026-11-30): `new`.** `new` is a keyword, and its operand is a
@@ -491,7 +497,7 @@ allocation has three parts, and none of them is naturally luv code:
   restore the context's arena field around calls into the runtime.
 
 So `_alloc_uninit`, `_alloc_zeroed` and `_alloc_resize` are `GK_BUILTIN`s,
-like `len` and `range`, which the prelude's `List` code can call:
+like `len` and `range`, which the prelude's `_List` code can call:
 
 ```
 *T data = _alloc_uninit(T, n)                    # n * sizeof(T), aligned for T
@@ -505,7 +511,7 @@ allocate with `new(...)`, list literals and the containers' methods, so
 calling these directly is for the prelude and tests (2026-11-30). That's
 also why `_alloc_resize` taking the old count is acceptable. A bump allocator
 doesn't record block sizes, so something has to pass it (as with Zig's
-`realloc` and Odin's `resize`), and `List` and a string builder already
+`realloc` and Odin's `resize`), and `_List` and a string builder already
 have it as their capacity. There's no plain `_alloc`, so each use chooses
 between uninitialized and zeroed memory.
 
@@ -517,7 +523,7 @@ The details of these builtins are expected to change once real arenas
 exist. Container code will probably want to work with the arena more
 directly, for example moving its top, or one allocation with explicit
 alignments that holds all of a dict's parts. They only need to be good
-enough for `List` and the builder until then.
+enough for `_List` and the builder until then.
 
 A builtin can take a type argument, which a prelude function can't, since
 there are no free generic functions ([D21](D21-generics.md)), so none of
@@ -547,11 +553,12 @@ emits the inline bump and calls the runtime only on the slow path.
         allocation, other values are copied. `&` of a struct literal is an
         error again.
      3. `new(T)`, with T's image or zeroed memory.
-2. `List{T}` in the prelude (`{data, len, cap}`) as an ordinary generic
-   struct, with `append` and growth written in luv. Tested as `List{int}`
-   and `*List{int}`, with no new syntax. This is [D21](D21-generics.md)
+2. `_List{T}` in the prelude (`{_data, _len, _cap}`) as an ordinary
+   generic struct, with `append` and growth written in luv. Tested as
+   `_List{int}` and `*_List{int}`, with no new syntax. Growth doubles,
+   starting at 16. This is [D21](D21-generics.md)
    step 8's first half.
-3. `[]T` as a synonym for `*List{T}` in `type()`, with diagnostics printing
+3. `[]T` as a synonym for `*_List{T}` in `type()`, with diagnostics printing
    the short form. Needs the zero value of `[]int xs` decided first, because
    a declaration without an initializer has to emit something.
 4. List literals. The length is known, so the storage is allocated once and
@@ -585,7 +592,7 @@ step 5 needs indexing and bounds checks.
 None of these make the leaking version harder to write. They're about
 choosing interfaces now that don't rule out arenas later.
 
-- **Growth.** If `List.append` used `realloc`, or allocated, copied and
+- **Growth.** If `_List.append` used `realloc`, or allocated, copied and
   freed, it would need rewriting for arenas. Growth instead goes through
   its own builtin, `_alloc_resize`. For now growing allocates and copies,
   and shrinking returns the same block. With arenas it first checks whether

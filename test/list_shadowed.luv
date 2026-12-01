@@ -1,0 +1,18 @@
+# OUT: 1
+# OUT: 4
+# A module's own _List hides the prelude's.
+struct _List:
+    int count
+
+
+on _List def append(self, int n):
+    self.count += n
+
+
+def int main():
+    _List xs
+    xs.append(1)
+    print xs.count
+    xs.append(3)
+    print xs.count
+    return 0

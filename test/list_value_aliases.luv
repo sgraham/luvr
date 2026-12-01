@@ -1,0 +1,35 @@
+# OUT: 99
+# OUT: 2
+# OUT: 3
+# OUT: 2
+# OUT: 3
+struct Holder:
+    int tag
+    _List{int} items
+
+
+def add_two(*_List{int} xs):
+    xs.append(2)
+    xs.append(3)
+
+
+def int main():
+    # A plain _List{int} is a value, and a copy shares its storage. Appending
+    # to either copy isn't safe, because growing leaves the other copy with
+    # the old block.
+    _List{int} xs
+    xs.append(1)
+    ys = xs
+    ys._data[0] = 99
+    print xs._data[0]
+
+    Holder h
+    h.items.append(1)
+    add_two(&h.items)
+    print h.items._data[1]
+    print h.items._len
+    p = &h
+    p.items.append(4)
+    print p.items._len - 2
+    print h.items._data[3] - 1
+    return 0
