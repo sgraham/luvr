@@ -1,6 +1,6 @@
 # OUT: {3: 1000, 1: 10, 2: 100}
 def int main():
-    {int}int nums
+    Dict{int, int} nums
 
     nums[1] = 10
     nums[2] = 100

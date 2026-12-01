@@ -1027,7 +1027,7 @@ static bool is_builtin_type(TokenKind kind) {
 // postfix chain first.
 static bool is_type_start(TokenKind kind) {
   return is_builtin_type(kind) || kind == TK_TYPENAME || kind == TK_TYPEPARAM || kind == TK_STAR ||
-         kind == TK_LSQUARE || kind == TK_LBRACE || kind == TK_TYPEOF;
+         kind == TK_LSQUARE || kind == TK_TYPEOF;
 }
 
 // A simple statement ends at a NEWLINE, which it consumes, or at a DEDENT or
@@ -1047,8 +1047,7 @@ static void end_of_stat(Parser* p) {
 // Types
 //
 //   type -> '*' type
-//         | '[' [expr] ']' type        ([]T list, [N]T array)
-//         | '{' type '}' type          ({K}V dict)
+//         | '[' expr ']' type
 //         | builtin
 //         | TypeName [type_args] | name '.' TypeName [type_args]
 //         | 'typeof' '(' expr ')'
@@ -1559,21 +1558,10 @@ static TypeId type(Parser* p) {
       return type_pointer_to(p, type(p));
     case TK_LSQUARE: {
       next(p);
-      if (T(p) == TK_RSQUARE) {  // []T isn't typed yet
-        next(p);
-        type(p);
-        return ty_unknown;
-      }
       u32 count = array_size(p);
       check_match(p, TK_RSQUARE, TK_LSQUARE, at);
       return type_array_of(p, type(p), count, at);
     }
-    case TK_LBRACE:
-      next(p);
-      type(p);
-      check_match(p, TK_RBRACE, TK_LBRACE, at);
-      type(p);
-      return ty_unknown;
     case TK_TYPEPARAM: {
       TypeId t = check_type_param(p);
       next(p);
@@ -3565,7 +3553,7 @@ static void dict_literal(Parser* p) {
 // type, which is then e->type, and otherwise e is the expression.
 static bool type_or_expr(Parser* p, ExpDesc* e) {
   TokenKind k = T(p);
-  if (is_builtin_type(k) || k == TK_LSQUARE || k == TK_LBRACE || k == TK_TYPEOF) {
+  if (is_builtin_type(k) || k == TK_LSQUARE || k == TK_TYPEOF) {
     e->type = type(p);
     return true;
   }
@@ -3602,7 +3590,7 @@ static const AggInfo* struct_agg(Parser* p, TypeId st) {
 // Whether a type's size and alignment are known. They're not for a struct
 // until the end of its definition, or for a struct with a field whose layout
 // isn't known, as with an instance whose type argument is unknown
-// (List{[]int}). An array has a layout if its element type does. Dependent
+// (List{typeof(x)}). An array has a layout if its element type does. Dependent
 // types don't have layouts, not even pointers, because generic definitions
 // are never laid out or emitted.
 static bool type_has_layout(Parser* p, TypeId t) {
@@ -6619,19 +6607,7 @@ static TypeId receiver(Parser* p, TypeId* self_struct) {
       return t;
     }
     case TK_LSQUARE:
-      next(p);
-      if (T(p) != TK_RSQUARE) {
-        error_at(p, at, "Methods can't be defined on fixed-size arrays.");
-      }
-      next(p);
-      receiver_param(p, 0);
-      return ty_unknown;
-    case TK_LBRACE:
-      next(p);
-      receiver_param(p, 0);
-      check_match(p, TK_RBRACE, TK_LBRACE, at);
-      receiver_param(p, 1);
-      return ty_unknown;
+      error_at(p, at, "Methods can't be defined on arrays.");
     case TK_STAR:
       error_at(p, at, "Methods can't be defined on pointer types.");
     case TK_NAME:

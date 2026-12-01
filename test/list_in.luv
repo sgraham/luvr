@@ -14,7 +14,7 @@
 # OUT: false
 # OUT: true
 def int main():
-    []i64 nums
+    List{i64} nums
 
     nums.append(1)
     nums.append(2)

@@ -10,8 +10,7 @@ struct List{T}:
 
 struct Nested{K, V}:
     List{Pair{K, V}} items
-    mod.Map{K, []V} index
-    {K}List{V} by_key
+    mod.Map{K, List{V}} index
 
 List{int} global_list
 
@@ -28,13 +27,6 @@ on List{T} def int count_nested(self):
     def int g(T x, List{T} xs):
         return xs.len
     return g(self.data[0], self)
-
-# Builtin receivers are only valid in the module that defines builtin types.
-on []T def T first(self):
-    return self[0]
-
-on {K}V def int count(self):
-    return len(self)
 
 on str def int byte_len(self):
     return len(self)

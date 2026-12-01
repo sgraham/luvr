@@ -2,7 +2,7 @@
 # OUT: KEY 1 -> VALUE blah
 # OUT: done
 def int main():
-    {int}str things = {1: "blah", 100: "bloop", 500: "zippy" }
+    Dict{int, str} things = {1: "blah", 100: "bloop", 500: "zippy" }
     for k,v in things:
         print "KEY \(k) -> VALUE \(v)"
         if k == 1:

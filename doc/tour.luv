@@ -63,11 +63,11 @@ def int main():
 # Call functions like you'd expect:
 #
 #     mymap = {"zip": "zap", "flim": "flam", "oink": "zoink"}
-#     []str res
+#     List{str} res
 #     for a, b in mymap:
 #         res.append("key: \(a) -> value: \(b)")
 #     res.sort()
-#     print "\n".join(res)
+#     print "\n".join(&res)
 #
 # will print:
 #

@@ -1,0 +1,11 @@
+# CRET: 1
+# CERR: {self}:9:26:    print "stuff".weewaa(nums)
+# CERR: {ssss}                               ^ error: Argument 1 is List{int}, but the parameter is List{str}.
+
+on str foreign str weewaa(self, List{str} strings)
+
+def int main():
+    List{int} nums
+    print "stuff".weewaa(nums)
+
+    return 0

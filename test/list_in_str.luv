@@ -3,7 +3,7 @@
 # OUT: false
 # OUT: false
 def int main():
-    []str some_strs = ["abcd", "efg", "hijkl", "mn", "opqrstuv"]
+    List{str} some_strs = ["abcd", "efg", "hijkl", "mn", "opqrstuv"]
     print "abcd" in some_strs
     print "mno" not in some_strs
     print "abcd" not in some_strs

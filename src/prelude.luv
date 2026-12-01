@@ -11,10 +11,6 @@ struct str:
     int _len
 
 
-#- Not implemented yet. Calls are checked, but can't be emitted.
-on str foreign str join(self, []str parts)
-
-
 struct Range:
     int start
     int stop
@@ -81,3 +77,7 @@ on List{T} def append(self, T x):
         self._grow(self._len + 1)
     self._data[self._len] = x
     self._len += 1
+
+
+#- Not implemented yet. Calls are checked, but can't be emitted.
+on str foreign str join(self, *List{str} parts)

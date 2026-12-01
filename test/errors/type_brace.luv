@@ -1,0 +1,5 @@
+# CRET: 1
+# CERR: {self}:4:7:def f({str}int m):
+# CERR: {ssss}           ^ error: Expected type, found '{'.
+def f({str}int m):
+    pass

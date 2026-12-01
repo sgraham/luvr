@@ -53,7 +53,7 @@ luvr:
    token, `next/check/check_match/optional`, a `stat()` switch, a
    `subexpr()` priority table, and an `expdesc` whose emission is deferred.
 3. The language should still read like current luv: indentation, `def int
-   main():`, `[]str res`, `Stuff s`, `x = 1`, `on T def ...`.
+   main():`, `List{str} res`, `Stuff s`, `x = 1`, `on T def ...`.
 
 ---
 

@@ -45,8 +45,7 @@ decl_or_expr_stat
 end           -> NEWLINE | <peek DEDENT> | <peek EOS>
 
 type          -> '*' type
-               | '[' [ expr ] ']' type          # []T list, [N]T array
-               | '{' type '}' type              # {K}V dict
+               | '[' expr ']' type              # [N]T array
                | BUILTIN_TYPE
                | TYPENAME [ type_args ] | NAME '.' TYPENAME [ type_args ]
                | TYPEOF '(' expr ')'

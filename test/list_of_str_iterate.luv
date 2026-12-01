@@ -4,7 +4,7 @@
 # OUT: fot
 # OUT: pik
 def int main():
-    []str things
+    List{str} things
     print len(things)
     things.append("zoq")
     things.append("fot")

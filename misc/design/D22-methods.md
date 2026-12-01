@@ -10,9 +10,7 @@ Decided (2026-11-08):
 - **Key.** A method on a generic type is keyed on the generic type itself:
   `on List{T} def len` is stored under (`List`, `len`). `xs.len()` with `xs`
   a `List{int}` probes (`List`, `len`) and instantiates it with `T = int`.
-  Builtin compound types key the same way (`[]T` under slice, `{K}V` under
-  dict).
-- **No specialization.** `on List{int}`, `on []u8` etc. are errors. The type
+- **No specialization.** `on List{int}`, `on Pair{u8, B}` etc. are errors. The type
   arguments of a receiver are always new type parameters, so it doesn't
   matter whether their names match the struct definition, and the question
   of whether `T` refers to an existing type doesn't come up. Specialization
@@ -61,15 +59,15 @@ Options considered for where methods can be defined:
 
 D22a (open): what (c) means for builtin types. The "module that defines
 builtin types" is a prelude module that's implicitly imported everywhere.
-Builtin receivers (`on int`, `on str`, `on []T`, `on {K}V`) are accepted by
+Builtin receivers (`on int`, `on str`) are accepted by
 the parser but are a semantic error outside the prelude. The prelude is
 ordinary luv code. What's special is only that it's the home module of the
 builtin types, plus whatever intrinsics or `foreign` declarations it needs
 for primitive operations. Other library modules can't add methods to `str`
-either, and provide free functions instead. If `[]T` and `{K}V` are later
-replaced by generic structs (`List{T}`, `Dict{K, V}`, see [D21](D21-generics.md)), those become
-ordinary structs defined in the prelude, and only true primitives (`int`,
-`str`, ...) are left needing the special case.
+either, and provide free functions instead. Lists and dicts are ordinary
+generic structs in the prelude (`List{T}`, `Dict{K, V}`, see
+[D23](D23-arrays-lists.md)), so only true primitives (`int`, `str`, ...) need the special
+case.
 
 Methods on primitives are one definition per type, because `on T` isn't a
 receiver: `on int def int min(self, int b)`, `on u64 def u64 min(...)` and

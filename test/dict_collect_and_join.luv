@@ -3,8 +3,8 @@
 # OUT: key: oink -> value: zoink
 # OUT: key: zip -> value: zap
 def int main():
-    {str}str mymap = {"zip": "zap", "flim": "flam", "oink": "zoink"}
-    []str res
+    Dict{str, str} mymap = {"zip": "zap", "flim": "flam", "oink": "zoink"}
+    List{str} res
     for a, b in mymap:
         res.append("key: \(a) -> value: \(b)")
     res.sort()

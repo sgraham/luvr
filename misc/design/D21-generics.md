@@ -107,8 +107,8 @@ parser.c now) also has to pass for dependent types. The top bit of
 `type_is_unchecked()`. If the masking turns out to be noisy, a flag in
 `TypeInfo` is the alternative.
 
-`TY_UNKNOWN` itself is a placeholder for what isn't typed yet (`[]T`,
-`{K}V`, `typeof`, list and dict iteration), and is removed once the whole
+`TY_UNKNOWN` itself is a placeholder for what isn't typed yet (`typeof`,
+list literals, and dict literals and iteration), and is removed once the whole
 language is typed.
 
 Superseded (2026-11-28): method bodies are skipped at the definition (see
@@ -484,7 +484,7 @@ struct Pair{A, B}:
     A first
     B second
 
-List{[]int} xs = ...
+List{List{int}} xs = ...
 p = Pair{int, str}(.first=1, .second="x")
 on Pair{A, B} def A first(self): ...
 ```
@@ -493,8 +493,8 @@ Generic functions (`def T max{T}(...)`, `max{u64}(a, b)`, `f = max{int}`)
 were in the original decision, and were removed on 2026-11-13.
 
 Why it's LL(1): a `{` can't otherwise follow a name, a field or a type,
-because dict literals and the `{K}V` dict type only appear at the start of an
-expression or type. So `{` after `TYPENAME`, `name.TypeName`, a NAME or an
+because dict literals only appear at the start of an expression, and `{` can't
+start a type. So `{` after `TYPENAME`, `name.TypeName`, a NAME or an
 lvalue always opens type arguments. That holds in type position (`type()`)
 and in expression position (`postfix()`, where `SH_TYPE`, `SH_NAME` and
 `SH_LVALUE` can be followed by type arguments). Explicit call-site type

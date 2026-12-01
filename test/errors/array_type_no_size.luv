@@ -1,0 +1,5 @@
+# CRET: 1
+# CERR: {self}:5:6:    []int xs
+# CERR: {ssss}          ^ error: Expected expression, found ']'.
+def main():
+    []int xs

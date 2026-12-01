@@ -4,7 +4,7 @@
 # OUT: 20
 # OUT: 30
 def int main():
-    []int nums
+    List{int} nums
 
     print len(nums)
     nums.append(10)

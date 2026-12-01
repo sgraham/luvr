@@ -1,5 +1,5 @@
 # OUT: 0
 def int main():
-    []str strings
+    List{str} strings
     print len(strings)
     return 0

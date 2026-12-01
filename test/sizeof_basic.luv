@@ -48,6 +48,6 @@ def int main():
     print sizeof(str)
     print "---"
     print sizeof([10]int)
-    print sizeof([]int)
+    print sizeof(List{int})
     print sizeof(Stuff)
     return 0

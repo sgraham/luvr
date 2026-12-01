@@ -6,7 +6,7 @@
 # OUT: done
 
 def int main():
-    []int arr = [3, 44, 555, 6666, 77777]
+    List{int} arr = [3, 44, 555, 6666, 77777]
     for x in arr:
         print x
     print "done"

@@ -7,7 +7,7 @@
 # OUT: [1, 2, 3]
 # OUT: [1, 2, 3, 4]
 def int main():
-    []int nums = [1, 2, 3, 4, 5]
+    List{int} nums = [1, 2, 3, 4, 5]
     print nums[2:]
     print nums[2:999]
     print nums[2:0]
