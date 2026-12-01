@@ -14,20 +14,20 @@ struct Stuff:
 
 def int main():
     # Struct elements keep their fields, including the ones from defaults.
-    _List{Stuff} ss
+    List{Stuff} ss
     ss.append(Stuff(.a=3))
     ss.append(Stuff(.a=7, .b=8))
     print ss._data[0].a
     print ss._data[0].b
     print ss._data[1].a
 
-    _List{str} words
+    List{str} words
     words.append("hi")
     words.append("there")
     print "\(words._data[0]) \(words._data[1])"
 
     [4]int quad = [1, 2, 3, 4]
-    _List{[4]int} quads
+    List{[4]int} quads
     quads.append(quad)
     quad[3] = 33
     quads.append(quad)
@@ -36,9 +36,9 @@ def int main():
 
     # Appending to an inner list through the outer one's storage changes the
     # element in place.
-    _List{_List{int}} nested
+    List{List{int}} nested
     for i in range(3):
-        _List{int} row
+        List{int} row
         nested.append(row)
     for i in range(20):
         nested._data[1].append(i)

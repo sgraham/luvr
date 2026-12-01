@@ -5,19 +5,19 @@
 # OUT: 3
 struct Holder:
     int tag
-    _List{int} items
+    List{int} items
 
 
-def add_two(*_List{int} xs):
+def add_two(*List{int} xs):
     xs.append(2)
     xs.append(3)
 
 
 def int main():
-    # A plain _List{int} is a value, and a copy shares its storage. Appending
+    # A plain List{int} is a value, and a copy shares its storage. Appending
     # to either copy isn't safe, because growing leaves the other copy with
     # the old block.
-    _List{int} xs
+    List{int} xs
     xs.append(1)
     ys = xs
     ys._data[0] = 99

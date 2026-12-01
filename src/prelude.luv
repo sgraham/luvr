@@ -60,13 +60,13 @@ on RangeIter def bool __next__(self, *int out):
     return true
 
 
-struct _List{T}:
+struct List{T}:
     *T _data
     int _len
     int _cap
 
 
-on _List{T} def _grow(self, int need):
+on List{T} def _grow(self, int need):
     cap = self._cap * 2
     if cap < 16:
         cap = 16
@@ -76,7 +76,7 @@ on _List{T} def _grow(self, int need):
     self._cap = cap
 
 
-on _List{T} def append(self, T x):
+on List{T} def append(self, T x):
     if self._len == self._cap:
         self._grow(self._len + 1)
     self._data[self._len] = x
