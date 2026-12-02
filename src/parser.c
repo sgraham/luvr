@@ -4690,6 +4690,19 @@ static void emit_self_arg(Parser* p,
 #endif
 }
 
+// A receiver that's modified in place, through a self that's a pointer or by
+// __next__, has to be somewhere that can be modified. Call results and struct
+// literals are already in temporaries of their own. verb is what's being done
+// to it, for the error.
+static void check_modified_in_place(Parser* p, const ExpDesc* e, const char* verb, SrcLoc at) {
+  if (exp_is_const(e)) {
+    error_at(p, at, "Can't %s a constant.", verb);
+  }
+  if (exp_part_shape(e) != SH_LVALUE && e->shape != SH_CALL && e->shape != SH_STRUCT_LITERAL) {
+    error_at(p, at, "Can't %s a non-lvalue.", verb);
+  }
+}
+
 // Makes e, the receiver, the result of calling method on it.
 static void method_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc name_at) {
   if (!method->has_self) {
@@ -4697,16 +4710,9 @@ static void method_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc name
     error_at(p, name_at, "Static method '%.*s' can't be called on a value.", (int)n->len,
              (const char*)n->str);
   }
-  // When self is a pointer, the method could modify the receiver through it.
-  // Call results and struct literals are already in temporaries of their own.
   TypeId self_type = p->param_types.items[type_info(p, method->type)->Func.first_param];
   if (type_is_pointer(p, self_type) && !type_is_pointer(p, e->type)) {
-    if (exp_is_const(e)) {
-      error_at(p, name_at, "Can't call a method on a constant.");
-    }
-    if (exp_part_shape(e) != SH_LVALUE && e->shape != SH_CALL && e->shape != SH_STRUCT_LITERAL) {
-      error_at(p, name_at, "Can't call a method on a non-lvalue.");
-    }
+    check_modified_in_place(p, e, "call a method on", name_at);
   }
   TypeId ret = type_info(p, method->type)->Func.ret;
   CallEmit call;
@@ -6349,17 +6355,6 @@ static void funcdef(Parser* p, bool is_method) {
   p->loop = outer_loop;
 }
 
-// An iterator is advanced in place, so it has to be somewhere that can be
-// modified, as for the receiver of a method whose self is a pointer.
-static void check_iterated_in_place(Parser* p, const ExpDesc* e, SrcLoc at) {
-  if (exp_is_const(e)) {
-    error_at(p, at, "Can't iterate over a constant.");
-  }
-  if (exp_part_shape(e) != SH_LVALUE && e->shape != SH_CALL && e->shape != SH_STRUCT_LITERAL) {
-    error_at(p, at, "Can't iterate over a non-lvalue.");
-  }
-}
-
 // iterable is the iterator, which is __iter__'s result temporary, or the
 // iterable itself if it has __next__, so that it's advanced in place. Each
 // pass calls __next__ with the addresses of hidden out slots, and then loads
@@ -6427,7 +6422,7 @@ static void for_header(Parser* p, Loop* loop) {
       ForIter it;
       for_iter_find(p, iterable.type, t.num_targets, &it, iterable_at);
       if (it.has_next && !it.has_make) {
-        check_iterated_in_place(p, &iterable, iterable_at);
+        check_modified_in_place(p, &iterable, "iterate over", iterable_at);
       }
       if (EMIT && !it.has_next) {
         error_at(p, at, "Iterating isn't supported yet.");
