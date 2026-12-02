@@ -1,0 +1,29 @@
+# OUT: 3
+# OUT: 2
+# OUT: 1
+# OUT: 5
+# OUT: 11
+# OUT: 4
+# OUT: 2
+# OUT: 3
+struct Holder:
+    List{int} xs
+
+
+def int count(Slice{int} s):
+    return len(s)
+
+
+def int main():
+    List{int} xs = [1, 2, 3]
+    print len(xs)
+    print len(xs[1:])
+    print len(&xs[2:])
+    print len("hello")
+    str s = "hello world"
+    print len(s)
+    print len(s[7:])
+    Holder h = Holder(.xs=[4, 5])
+    print len(h.xs)
+    print count(xs[:])
+    return 0

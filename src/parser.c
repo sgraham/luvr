@@ -4861,7 +4861,9 @@ static TypeId literal_type(Parser* p) {
 // The length is an int. A fixed-size array's length is a constant, but its
 // operand is still evaluated. len is a builtin rather than a call of
 // __len__ because fixed-size arrays can't have methods, and their length
-// has to be a constant so that it can be used as an array size.
+// has to be a constant so that it can be used as an array size. The length
+// of a List, Slice, MutSlice or str is loaded from its _len field, so that
+// there's no call while there's no inliner.
 static void len_call(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '('
@@ -4875,14 +4877,17 @@ static void len_call(Parser* p, ExpDesc* e) {
       type_is_pointer(p, t)) {
     error_at(p, arg_at, "len expects an array, str, or list, not %s.", type_str(p, t));
   }
-  e->shape = SH_VALUE;
-  e->type = ty_i64;
   if (type_is_array(p, t)) {
     e->kind = EK_CONST;
     e->cv.i = type_info(p, t)->Arr.count;
+  } else if (type_is_list_or_slice(p, t) || t.u == TY_STR) {
+    *e = arg;
+    emit_field(p, e, struct_field(p, t, p->ls.ctx->name__len), arg_at);
   } else {
     emit_unsupported(e);
   }
+  e->shape = SH_VALUE;
+  e->type = ty_i64;
 }
 
 // Parses one of range's arguments, which are ints.
