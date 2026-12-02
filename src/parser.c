@@ -3487,15 +3487,15 @@ static void emit_list_literal_begin(Parser* p, LiteralEmit* lit, TypeId elem, Sr
 }
 
 #if EMIT
-static void emit_list_field_store(Parser* p,
-                                  Ref list,
-                                  TypeId t,
-                                  const char* name,
-                                  const ExpDesc* v,
-                                  SrcLoc at) {
+static void emit_named_field_store(Parser* p,
+                                   Ref agg,
+                                   TypeId t,
+                                   const char* name,
+                                   const ExpDesc* v,
+                                   SrcLoc at) {
   const Field* f = struct_field(p, t, lex_intern_safe(p->ls.ctx, name));
   ASSERT(f);
-  ExpDesc dst = {.type = f->type, .kind = EK_ADDR, .base = list, .offset = f->offset};
+  ExpDesc dst = {.type = f->type, .kind = EK_ADDR, .base = agg, .offset = f->offset};
   emit_assign_to_addr(p, &dst, v, at);
 }
 #endif
@@ -3526,9 +3526,9 @@ static void emit_list_literal_end(Parser* p,
   TypeId data_type = type_pointer_to(p, type_list_elem(p, t));
   ExpDesc data = {.type = data_type, .kind = EK_REF, .ref = lit->temp};
   ExpDesc num = {.type = ty_i64, .kind = EK_CONST, .cv.i = count};
-  emit_list_field_store(p, list, t, "_data", &data, at);
-  emit_list_field_store(p, list, t, "_len", &num, at);
-  emit_list_field_store(p, list, t, "_cap", &num, at);
+  emit_named_field_store(p, list, t, "_data", &data, at);
+  emit_named_field_store(p, list, t, "_len", &num, at);
+  emit_named_field_store(p, list, t, "_cap", &num, at);
 #else
   exp_mark_non_const(e);
 #endif
@@ -4480,6 +4480,52 @@ static TypeId slice_type(Parser* p, TypeId t, SrcLoc at) {
   return type_instance(p, p->slice_generic, &elem, at);
 }
 
+// Makes e a temporary of its type, which is a Slice of the array of type t at
+// base + offset, from emit_index_base(). A start or end that's left out is
+// NULL.
+static void emit_slice(Parser* p,
+                       ExpDesc* e,
+                       TypeId t,
+                       Ref base,
+                       u32 offset,
+                       const ExpDesc* start,
+                       const ExpDesc* end,
+                       SrcLoc at) {
+#if EMIT
+  if (base == 0) {
+    exp_mark_unsupported(e);
+    return;
+  }
+  const TypeInfo* info = type_info(p, t);
+  ExpDesc zero = {.type = ty_i64, .kind = EK_CONST, .cv.i = 0};
+  ExpDesc count = {.type = ty_i64, .kind = EK_CONST, .cv.i = info->Arr.count};
+  start = start ? start : &zero;
+  end = end ? end : &count;
+  ExpDesc first = {.type = info->Arr.elem};
+  emit_index(p, &first, base, offset, start, at);
+  ExpDesc data = {.type = type_pointer_to(p, info->Arr.elem), .kind = EK_REF};
+  data.ref = emit_addr(p, &first);
+  ExpDesc len = {.type = ty_i64, .kind = EK_CONST};
+  if (start->kind == EK_CONST && end->kind == EK_CONST) {
+    len.cv.i = end->cv.i - start->cv.i;
+  } else {
+    Ref from = emit_extend_if_necessary(p, emit_to_ref(p, start, start->type, at), start->type);
+    Ref to = emit_extend_if_necessary(p, emit_to_ref(p, end, end->type, at), end->type);
+    len.kind = EK_REF;
+    len.ref = il_emit(&p->il, OP_SUB, IT_I64, to, from);
+  }
+  AggId agg = type_agg(p, e->type);
+  Ref slice = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+  emit_named_field_store(p, slice, e->type, "_data", &data, at);
+  emit_named_field_store(p, slice, e->type, "_len", &len, at);
+  e->kind = EK_ADDR;
+  e->base = slice;
+  e->offset = 0;
+#else
+  exp_mark_non_const(e);
+#endif
+}
+
 // '[' expr ']' (index) or '[' [expr] ':' [expr] ']' (slice). e is the
 // expression being indexed, and is replaced by the result. Only indexing a
 // pointer or a fixed-size array is typed so far. A constant index into an
@@ -4509,6 +4555,7 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
     if (has_first) {
       check_index_type(p, &first, first_at);
       check_slice_bound(p, e->type, &first, first_at);
+      emit_infix(p, &first, first_at);
     }
     // The end, which can also be left out.
     ExpDesc end;
@@ -4525,9 +4572,10 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
                int_str(p, end.cv.i));
     }
     check_match(p, TK_RSQUARE, TK_LSQUARE, at);
+    TypeId sliced = e->type;
     e->shape = SH_VALUE;
-    e->type = slice_type(p, e->type, at);
-    emit_unsupported(e);
+    e->type = slice_type(p, sliced, at);
+    emit_slice(p, e, sliced, base, offset, has_first ? &first : NULL, has_end ? &end : NULL, at);
     return;
   }
   check_match(p, TK_RSQUARE, TK_LSQUARE, at);
