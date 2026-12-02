@@ -1704,6 +1704,22 @@ Phase 1, value lists:
      for anything else, so that `len` has no unchecked path left. `len`
      auto-dereferences pointers, as `.` does.
    - 5b. `xs[i]` and `xs[i] = v`, with a bounds check against `_len`.
+     Decided (2026-12-02):
+     - `s[i]` on a `str` is its `i`th byte, a `u8`, as in Go and Odin.
+       Rust and Swift don't allow integer indexing of strings, so that a
+       character can't be cut or treated as ASCII by accident. That could
+       be reconsidered later.
+     - A parameter's own bytes are immutable, but memory it points to
+       isn't, the same as for a `*T` parameter. So the elements of a
+       by-value `List{T}` or `MutSlice{T}` parameter can be assigned,
+       because they're behind `_data`, but `append` on a by-value
+       `List{T}` parameter is an error, because it changes the header.
+       `Slice{T}` is read-only because of its type. A function that
+       appends to the caller's list takes a `*List{T}`.
+     - Fixed arrays indexed by a non-constant get the same runtime check,
+       so the only unchecked indexing is through a pointer, such as
+       `xs._data[i]` in the prelude. A build flag or a local way to skip
+       the checks may come with a fast backend.
    - 5c. `for x in xs` ([D33](D33-iteration.md) step 8). The loop variable
      is a copy of each element, as `for` over an array is.
    - 5d. The same through a `*List{T}`: `p[i]` and `for x in p`

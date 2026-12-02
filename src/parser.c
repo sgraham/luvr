@@ -4576,9 +4576,8 @@ static void emit_slice(Parser* p,
 }
 
 // '[' expr ']' (index) or '[' [expr] ':' [expr] ']' (slice). e is the
-// expression being indexed, and is replaced by the result. Only indexing a
-// pointer or a fixed-size array is typed so far. A constant index into an
-// array is checked against its size.
+// expression being indexed, and is replaced by the result. A constant index
+// into an array is checked against its size.
 static void index_or_slice(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
   bool is_pointer = type_is_pointer(p, e->type);
@@ -4638,17 +4637,37 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
     return;
   }
   check_match(p, TK_RSQUARE, TK_LSQUARE, at);
-  TypeId result = ty_unknown;
-  if (is_pointer || is_array) {
-    check_index_type(p, &first, first_at);
+  bool is_list_or_slice = type_is_list_or_slice(p, e->type);
+  if (!is_pointer && !is_array && !is_list_or_slice && e->type.u != TY_STR) {
+    error_at(p, at, "Can't index %s.", type_str(p, e->type));
+  }
+  check_index_type(p, &first, first_at);
+  // The elements of a List or MutSlice are written through its _data, so
+  // they can be assigned even if the List or MutSlice itself can't be, as
+  // through a pointer.
+  TypeId result;
+  Shape shape = SH_VALUE;
+  if (is_pointer) {
+    result = type_info(p, e->type)->Ptr.pointee;
+    shape = SH_LVALUE;
+  } else if (is_array) {
     const TypeInfo* info = type_info(p, e->type);
-    if (is_array && first.kind == EK_CONST && (first.cv.i < 0 || first.cv.i >= info->Arr.count)) {
+    if (first.kind == EK_CONST && (first.cv.i < 0 || first.cv.i >= info->Arr.count)) {
       error_at(p, first_at, "Index %s is out of range for %s.", int_str(p, first.cv.i),
                type_str(p, e->type));
     }
-    result = is_pointer ? info->Ptr.pointee : info->Arr.elem;
+    result = info->Arr.elem;
+    shape = exp_part_shape(e);
+  } else if (is_list_or_slice) {
+    result = p->instance_args.items[type_info(p, e->type)->Inst.first_arg];
+    if (!type_is_instance_of(p, e->type, p->slice_generic)) {
+      shape = SH_LVALUE;
+    }
+  } else {
+    // A str's elements are its bytes, as for its slices.
+    result = ty_u8;
   }
-  e->shape = is_array ? exp_part_shape(e) : SH_LVALUE;
+  e->shape = shape;
   e->type = result;
   if (is_pointer || is_array) {
     emit_index(p, e, base, offset, &first, first_at);
