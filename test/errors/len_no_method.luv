@@ -1,0 +1,10 @@
+# CRET: 1
+# CERR: {self}:9:15:    print len(s)
+# CERR: {ssss}                    ^ error: Can't take the len of Stack.
+struct Stack:
+    List{int} items
+
+def int main():
+    Stack s
+    print len(s)
+    return 0

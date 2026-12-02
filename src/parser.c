@@ -4887,10 +4887,6 @@ static void len_call(Parser* p, ExpDesc* e) {
   check_match(p, TK_RPAREN, TK_LPAREN, at);
   TypeId t = arg.type;
   Method method;
-  if (type_is_integer(t) || type_is_float(t) || t.u == TY_BOOL || t.u == TY_NULL ||
-      type_is_pointer(p, t)) {
-    error_at(p, arg_at, "len expects an array, str, or list, not %s.", type_str(p, t));
-  }
   if (type_is_array(p, t)) {
     e->kind = EK_CONST;
     e->cv.i = type_info(p, t)->Arr.count;
@@ -4901,7 +4897,7 @@ static void len_call(Parser* p, ExpDesc* e) {
     *e = arg;
     protocol_call(p, e, &method, arg_at);
   } else {
-    emit_unsupported(e);
+    error_at(p, arg_at, "Can't take the len of %s.", type_str(p, t));
   }
   e->shape = SH_VALUE;
   e->type = ty_i64;
