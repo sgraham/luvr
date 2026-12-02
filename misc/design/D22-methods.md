@@ -139,3 +139,22 @@ then be called on parameters and constants. The cost is that changing a
 method's body to modify self would break its callers without any change to
 its signature. It's left until the restriction is shown to be a problem
 (getters on parameters, like `r.width()` in `def int area(Rect r)`).
+
+Open (2026-12-02): a read-only pointer type, such as `*const T` or a
+different sigil, to consider later. Places it would help:
+
+- `&s[i]` on a `str`, and `&s[i]` on a `Slice{T}`, are errors because `&`
+  always gives a writable pointer. They could give a read-only one. Now the
+  unchecked way in is `&s._data[i]`, which is writable.
+- `self` could be read-only for methods that don't write it, which makes
+  the relaxation above part of the method's type rather than inferred from
+  its body. Those methods, and protocols like `__len__` and `__iter__`,
+  could then be called on parameters and constants.
+- A large struct parameter could be passed as a read-only pointer to the
+  caller's value, without the ABI's copy, because the callee can't write
+  through it.
+
+It costs a second pointer type in signatures, conversions from `*T` to
+the read-only pointer (implicit) and back (not allowed, or explicit), and
+deciding whether a read-only pointer to a struct makes its pointer fields
+read-only too.

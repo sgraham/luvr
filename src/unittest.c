@@ -216,6 +216,17 @@ static void test_il_dump(void) {
   ctx_free(&ctx);
 }
 
+static void test_il_trap(void) {
+  Ctx ctx;
+  CHECK(ctx_init(&ctx));
+  IlFunc f;
+  il_init_test(&f, &ctx, IT_VOID);
+  il_emit(&f, OP_TRAP, IT_VOID, 0, 0);
+  expect_il_dump(&f, "", "func @f\n  TRAP\n", "test_il_trap");
+  il_free(&f);
+  ctx_free(&ctx);
+}
+
 static void test_il_blocks(void) {
   Ctx ctx;
   CHECK(ctx_init(&ctx));
@@ -485,6 +496,7 @@ int main(void) {
   test_il_const_int();
   test_il_dump();
   test_il_blocks();
+  test_il_trap();
   test_il_slots();
   test_il_call();
   test_il_data();

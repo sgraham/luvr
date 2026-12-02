@@ -978,6 +978,7 @@ typedef enum IlOperand {
   X(JMP, BLOCK, NONE, false)   \
   X(BR, REF, BLOCK, false)     \
   X(RET, REF, NONE, false)     \
+  X(TRAP, NONE, NONE, false)   \
   X(PARAM, NUM, NONE, true)    \
   X(PARAMAGG, NUM, AGG, true)  \
   X(ARGAGG, REF, AGG, true)    \

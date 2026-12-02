@@ -29,6 +29,11 @@ class Error(Exception):
     pass
 
 
+# A TRAP was run, which stops the program, as a failed bounds check does.
+class Trap(Exception):
+    pass
+
+
 @dataclass
 class Operand:
     kind: str  # "int", "float", or a value of OPERAND_KINDS
@@ -678,6 +683,8 @@ def run(prog, f, args, result_dst):
         if ins.op == "RET":
             mem.top = frame_base
             return value_of(values, prog, ins.operands[0]) if ins.operands else None
+        if ins.op == "TRAP":
+            raise Trap(f"{f.name}: trapped")
         raise Error(f"{f.name}: {ins.op} isn't supported yet")
     raise Error(f"{f.name}: ran off the end")
 
@@ -689,7 +696,7 @@ def main():
         if "main" not in prog.funcs:
             raise Error("no main")
         ret = run(prog, prog.funcs["main"], [], None)
-    except Error as e:
+    except (Error, Trap) as e:
         sys.exit(f"interp: {e}")
     sys.exit((ret or 0) & 0xFF)
 
