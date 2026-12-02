@@ -6,7 +6,7 @@ struct Counter:
     int n
 
 on Counter def Counter __iter__(self):
-    return *self
+    return self
 
 on Counter def bool __next__(*self, *int out):
     return false

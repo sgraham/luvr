@@ -469,11 +469,10 @@ struct Parser {
   // entries before num_instantiated have had their bodies instantiated, and
   // the rest are waiting for the end of the current top-level item.
   u32 num_instantiated;
-  // The current method's receiver, and the type of its self. Both are
+  // The current method's receiver, and the type of a bare self. Both are
   // ty_unknown for builtin receivers other than str, which aren't recorded
-  // yet. self is usually a pointer to the receiver, but receivers that can't
-  // be modified in place, like str, get self by value. method_mark is where
-  // the method's definition starts.
+  // yet. A bare self is a value, and *self is a pointer to it. method_mark is
+  // where the method's definition starts.
   TypeId receiver;
   TypeId self_type;
   LexPos method_mark;
@@ -4762,27 +4761,18 @@ static void emit_method_use(Parser* p, ExpDesc* e, const Method* method, SrcLoc 
 // call. A receiver that's reached through pointers is already in memory, and
 // so are assignable structs and the temporaries for call results and struct
 // literals.
-static void emit_self_arg(Parser* p,
-                          CallEmit* call,
-                          ExpDesc* e,
-                          const Method* method,
-                          TypeId self_type,
-                          SrcLoc at) {
+static void emit_self_arg(Parser* p, CallEmit* call, ExpDesc* e, const Method* method, SrcLoc at) {
 #if EMIT
   bool through_pointer = type_is_pointer(p, e->type);
-  if (!type_is_pointer(p, self_type)) {
-    error_at(p, at, "This method call isn't supported yet.");
-  }
   Ref self = through_pointer ? emit_through_pointers(p, e, at) : emit_agg_addr(p, e, at);
   call->args[call->first] = self;
   emit_method_use(p, e, method, at);
 #endif
 }
 
-// A receiver that's modified in place, through a self that's a pointer or by
-// __next__, has to be somewhere that can be modified. Call results and struct
-// literals are already in temporaries of their own. verb is what's being done
-// to it, for the error.
+// A receiver that's modified in place, through *self or by __next__, has to be
+// somewhere that can be modified. Call results and struct literals are already
+// in temporaries of their own. verb is what's being done to it, for the error.
 static void check_modified_in_place(Parser* p, const ExpDesc* e, const char* verb, SrcLoc at) {
   if (exp_is_const(e)) {
     error_at(p, at, "Can't %s a constant.", verb);
@@ -4806,7 +4796,7 @@ static void method_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc name
   TypeId ret = type_info(p, method->type)->Func.ret;
   CallEmit call;
   emit_call_begin(p, &call, ret);
-  emit_self_arg(p, &call, e, method, self_type, name_at);
+  emit_self_arg(p, &call, e, method, name_at);
   u32 num_args = call_args(p, method->type, /*skip=*/1, &call);
   e->shape = SH_CALL;
   e->type = ret;
@@ -4828,7 +4818,7 @@ static void protocol_call(Parser* p,
   }
   CallEmit call;
   emit_call_begin(p, &call, info->Func.ret);
-  emit_self_arg(p, &call, e, method, self_type, at);
+  emit_self_arg(p, &call, e, method, at);
   e->shape = SH_CALL;
   e->type = info->Func.ret;
   emit_call_end(p, &call, e, 1, at);
@@ -6207,7 +6197,7 @@ static NOINLINE void captures(Parser* p) {
 }
 
 // funcsig -> [type] name '(' [param {',' param}] ')' [captures]
-// param   -> type name | name    (bare name: a method's first parameter)
+// param   -> type name | ['*'] name    (bare name: a method's first parameter)
 //
 // The return type is optional, so after `def` a NAME is either the function
 // name or the start of a module.Type return type. A following '.' means it's
@@ -6216,8 +6206,9 @@ static NOINLINE void captures(Parser* p) {
 //
 // A top-level function's name is a global, and a nested function's name is a
 // local of the enclosing function. The new function's scope is opened after
-// the name, and the return value is for func_close().
-static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at) {
+// the name, and the return value is for func_close(). *has_self is whether
+// it's a method whose first parameter is self.
+static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at, bool* has_self) {
   NameId name = p->ls.pos.t.v.name;
   SrcLoc at = p->ls.pos.t.loc;
   TypeId ret = ty_void;
@@ -6268,7 +6259,7 @@ static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at
 
   SrcLoc lparen = p->ls.pos.t.loc;
   check(p, TK_LPAREN);
-  bool has_self = false;
+  *has_self = false;
   if (T(p) != TK_RPAREN) {
     bool first = true;
     for (;;) {
@@ -6283,7 +6274,7 @@ static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at
           name = expect_name(p, "parameter name", &at);
         } else if (is_method && first) {
           t = p->self_type;
-          has_self = true;
+          *has_self = true;
         } else {
           error_at(p, p->ls.pos.t.loc, "Parameter needs a type.");
         }
@@ -6291,9 +6282,9 @@ static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at
         t = type(p);
         name = expect_name(p, "parameter name", &at);
       }
-      // The first * of a method's first parameter was consumed above in case
-      // it was *self.
-      if (star && !has_self) {
+      // The first * of a method's first parameter was consumed above, for
+      // *self.
+      if (star) {
         t = type_pointer_to(p, t);
       }
       declare_local(p, name, at, LK_PARAM)->type = t;
@@ -6317,7 +6308,7 @@ static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at
   // this point to define a generic's method which was already declared when it
   // was first encountered, so don't declare it again.
   if (is_method && p->receiver.u != TY_UNKNOWN && !p->instantiating_method) {
-    declare_method(p, p->receiver, *func_name, *name_at, ft, has_self);
+    declare_method(p, p->receiver, *func_name, *name_at, ft, *has_self);
   }
   return outer;
 }
@@ -6327,7 +6318,8 @@ static void foreign_decl(Parser* p, bool is_method) {
   p->in_foreign = true;
   NameId name;
   SrcLoc name_at;
-  func_close(p, funcsig(p, is_method, &name, &name_at));
+  bool has_self;
+  func_close(p, funcsig(p, is_method, &name, &name_at, &has_self));
   p->in_foreign = false;
   end_of_stat(p);
 }
@@ -6347,7 +6339,7 @@ static void emit_swap_il(Parser* p) {
 // Starts the function, after its signature, with its parameters and captures
 // as its only locals. Returns the enclosing function's capture block, to pass
 // to emit_func_end().
-static Ref emit_func_begin(Parser* p, NameId name, bool is_method, SrcLoc name_at) {
+static Ref emit_func_begin(Parser* p, NameId name, bool is_method, bool has_self, SrcLoc name_at) {
 #if EMIT
   if (is_method && p->receiver.u == TY_UNKNOWN) {
     error_at(p, name_at, "Methods of builtin types aren't supported yet.");
@@ -6399,7 +6391,12 @@ static Ref emit_func_begin(Parser* p, NameId name, bool is_method, SrcLoc name_a
   for (u32 i = 0; i < num_params; ++i) {
     Local* l = &p->locals[p->func_base + i];
     u32 index = first_index + i;
-    if (type_is_aggregate(p, l->type) && type_has_layout(p, l->type)) {
+    // self is passed as a pointer to the receiver, even when it's a value,
+    // and the receiver isn't copied. It's immutable, so the method can't tell
+    // the difference.
+    if (has_self && i == 0) {
+      l->ref = il_emit(&p->il, OP_PARAM, IT_I64, index, 0);
+    } else if (type_is_aggregate(p, l->type) && type_has_layout(p, l->type)) {
       l->ref = il_emit(&p->il, OP_PARAMAGG, IT_I64, index, type_agg(p, l->type).u);
     } else {
       l->ref = il_emit(&p->il, OP_PARAM, il_type_of(p, l->type, name_at), index, 0);
@@ -6436,7 +6433,8 @@ static void funcdef(Parser* p, bool is_method) {
   p->loop = NULL;
   NameId name;
   SrcLoc name_at;
-  u32 outer = funcsig(p, is_method, &name, &name_at);
+  bool has_self;
+  u32 outer = funcsig(p, is_method, &name, &name_at, &has_self);
   // If it's a generic method, we skip over the body at the first definition
   // because we don't want to try to write code out for the "T" version. When we
   // rewind and know the real types to instantiate with (instantiating_method
@@ -6448,7 +6446,7 @@ static void funcdef(Parser* p, bool is_method) {
     check(p, TK_COLON);
     skip_suite(p);
   } else {
-    Ref outer_capture_block = emit_func_begin(p, name, is_method, name_at);
+    Ref outer_capture_block = emit_func_begin(p, name, is_method, has_self, name_at);
     check(p, TK_COLON);
     Flow flow = suite(p);
     if (flow == FLOW_FALLS_THROUGH && p->ret_type.u != TY_VOID) {
@@ -6974,19 +6972,19 @@ static TypeId receiver_param(Parser* p, u32 position) {
 }
 
 // Returns the type that the method is recorded under, or ty_unknown for
-// builtin receivers other than str, which aren't recorded yet. self_struct is
-// set to the struct that self points to, which for a generic receiver is the
-// instance with the receiver's own type parameters as its arguments.
-static TypeId receiver(Parser* p, TypeId* self_struct) {
+// builtin receivers other than str, which aren't recorded yet. self_type is
+// set to the type of self, which for a generic receiver is the instance with
+// the receiver's own type parameters as its arguments.
+static TypeId receiver(Parser* p, TypeId* self_type) {
   SrcLoc at = p->ls.pos.t.loc;
-  *self_struct = ty_unknown;
+  *self_type = ty_unknown;
   switch (T(p)) {
     case TK_TYPENAME: {
       TypeId t = check_type_name(p);
       next(p);
       if (T(p) != TK_LBRACE) {
         check_type_args_follow(p, t, at);
-        *self_struct = t;
+        *self_type = t;
         return t;
       }
       SrcLoc brace = p->ls.pos.t.loc;
@@ -7002,7 +7000,7 @@ static TypeId receiver(Parser* p, TypeId* self_struct) {
       }
       check_match(p, TK_RBRACE, TK_LBRACE, brace);
       check_type_arg_count(p, t, num_params, brace);
-      *self_struct = type_instance(p, t, args, at);
+      *self_type = type_instance(p, t, args, at);
       return t;
     }
     case TK_LSQUARE:
@@ -7013,6 +7011,7 @@ static TypeId receiver(Parser* p, TypeId* self_struct) {
       error_at(p, at, "Methods can only be defined in the type's own module.");
     case TK_STR:
       next(p);
+      *self_type = ty_str;
       return ty_str;
     default:
       if (!is_builtin_type(T(p))) {
@@ -7027,16 +7026,7 @@ static TypeId receiver(Parser* p, TypeId* self_struct) {
 static void method_def(Parser* p) {
   lex_mark(&p->ls, &p->method_mark);
   next(p);  // 'on'
-  TypeId self_struct;
-  p->receiver = receiver(p, &self_struct);
-  // A method on a struct gets a pointer to it, since xyz.f(5) is
-  // Xyz.f(&xyz, 5). A str can't be modified in place, so a pointer would
-  // only add a store and loads.
-  if (p->receiver.u == TY_STR) {
-    p->self_type = ty_str;
-  } else {
-    p->self_type = type_pointer_to(p, self_struct);
-  }
+  p->receiver = receiver(p, &p->self_type);
   if (optional(p, TK_FOREIGN)) {
     foreign_decl(p, /*is_method=*/true);
   } else {

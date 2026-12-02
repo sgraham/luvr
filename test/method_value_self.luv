@@ -1,0 +1,34 @@
+# OUT: 3
+# OUT: 4
+# OUT: 5
+# OUT: 6
+# OUT: 7
+# OUT: 3
+struct Point:
+    int x
+    int y
+
+on Point def int sum(self):
+    return self.x + self.y
+
+on Point def int sum_plus(self, int n):
+    return self.sum() + n
+
+on Point def Point make(int x, int y):
+    return Point(x, y)
+
+ORIGIN = Point(1, 2)
+
+def int on_param(Point p):
+    return p.sum() + 1
+
+def int main():
+    print ORIGIN.sum()
+    print on_param(ORIGIN)
+    print Point.make(2, 3).sum()
+    print Point(3, 3).sum()
+    print ORIGIN.sum_plus(4)
+    q = Point(1, 2)
+    *Point p = &q
+    print p.sum()
+    return 0

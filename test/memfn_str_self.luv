@@ -1,0 +1,10 @@
+# OUT: 3
+# OUT: 5
+on str def int byte_len(self):
+    return len(self)
+
+def int main():
+    print "abc".byte_len()
+    s = "hello"
+    print s.byte_len()
+    return 0

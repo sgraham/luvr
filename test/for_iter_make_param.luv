@@ -1,6 +1,6 @@
-# CRET: 1
-# CERR: {self}:11:14:    for x in r:
-# CERR: {ssss}                    ^ error: Can't iterate over a non-lvalue.
+# OUT: 0
+# OUT: 1
+# OUT: 2
 struct Thing:
     int n
 
@@ -10,3 +10,7 @@ on Thing def RangeIter __iter__(self):
 def f(Thing r):
     for x in r:
         print x
+
+def int main():
+    f(Thing(3))
+    return 0

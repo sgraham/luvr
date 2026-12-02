@@ -1,0 +1,14 @@
+# CRET: 1
+# CERR: {self}:11:13:    return &self
+# CERR: {ssss}                   ^ error: Can't take the address of non-lvalue.
+struct Point:
+    int x
+
+on Point def set(*self, int v):
+    self.x = v
+
+on Point def *Point get(self):
+    return &self
+
+def int main():
+    return 0

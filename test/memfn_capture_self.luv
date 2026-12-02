@@ -1,0 +1,20 @@
+# OUT: 6
+# OUT: 7
+struct Pt:
+    int x
+
+on Pt def int f(self):
+    def int g() uses self:
+        return self.x + 1
+    return g()
+
+on Pt def int h(*self):
+    def int g() uses self:
+        return self.x + 2
+    return g()
+
+def int main():
+    q = Pt(5)
+    print q.f()
+    print q.h()
+    return 0
