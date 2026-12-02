@@ -1,0 +1,11 @@
+# CRET: 1
+# CERR: {self}:11:16:    return len(s)
+# CERR: {ssss}                      ^ error: Can't take the len of a non-lvalue.
+struct Stack:
+    List{int} items
+
+on Stack def int __len__(self):
+    return len(self.items)
+
+def int count(Stack s):
+    return len(s)

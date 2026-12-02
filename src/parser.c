@@ -4726,9 +4726,17 @@ static void method_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc name
 
 // Makes e, the receiver, the result of calling method on it, for a protocol
 // method that the compiler calls and that has no parameters other than self.
-static void protocol_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc at) {
+// verb is what the protocol does to the receiver, for errors.
+static void protocol_call(Parser* p,
+                          ExpDesc* e,
+                          const Method* method,
+                          const char* verb,
+                          SrcLoc at) {
   const TypeInfo* info = type_info(p, method->type);
   TypeId self_type = p->param_types.items[info->Func.first_param];
+  if (type_is_pointer(p, self_type) && !type_is_pointer(p, e->type)) {
+    check_modified_in_place(p, e, verb, at);
+  }
   CallEmit call;
   emit_call_begin(p, &call, info->Func.ret);
   emit_self_arg(p, &call, e, method, self_type, at);
@@ -4905,7 +4913,7 @@ static void len_call(Parser* p, ExpDesc* e) {
     emit_field(p, e, struct_field(p, t, p->ls.ctx->name__len), arg_at);
   } else if (method_lookup(p, t, p->ls.ctx->name___len__, arg_at, &method)) {
     *e = arg;
-    protocol_call(p, e, &method, arg_at);
+    protocol_call(p, e, &method, "take the len of", arg_at);
   } else {
     error_at(p, arg_at, "Can't take the len of %s.", type_str(p, arg.type));
   }
@@ -6441,7 +6449,7 @@ static void for_header(Parser* p, Loop* loop) {
         }
       }
       if (it.has_make) {
-        protocol_call(p, &iterable, &it.make, iterable_at);
+        protocol_call(p, &iterable, &it.make, "iterate over", iterable_at);
       }
       emit_iterate(p, loop, &iterable, &it, vars, t.num_targets, iterable_at);
       return;
