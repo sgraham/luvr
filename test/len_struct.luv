@@ -1,0 +1,24 @@
+# OUT: 2
+# OUT: 3
+struct Stack:
+    List{int} items
+
+
+on Stack def int __len__(self):
+    return len(self.items)
+
+
+on Stack def Stack make(int n):
+    Stack s
+    for i in range(n):
+        s.items.append(i)
+    return s
+
+
+def int main():
+    Stack s
+    s.items.append(10)
+    s.items.append(20)
+    print len(s)
+    print len(Stack.make(3))
+    return 0

@@ -172,6 +172,7 @@ bool lex_intern_init(Ctx* ctx) {
   ctx->name__alloc_resize = lex_intern_safe(ctx, "_alloc_resize");
   ctx->name___iter__ = lex_intern_safe(ctx, "__iter__");
   ctx->name___next__ = lex_intern_safe(ctx, "__next__");
+  ctx->name___len__ = lex_intern_safe(ctx, "__len__");
   ctx->name__data = lex_intern_safe(ctx, "_data");
   ctx->name__len = lex_intern_safe(ctx, "_len");
   ctx->name__cap = lex_intern_safe(ctx, "_cap");

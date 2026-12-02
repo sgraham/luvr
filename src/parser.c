@@ -4876,7 +4876,8 @@ static TypeId literal_type(Parser* p) {
 // __len__ because fixed-size arrays can't have methods, and their length
 // has to be a constant so that it can be used as an array size. The length
 // of a List, Slice, MutSlice or str is loaded from its _len field, so that
-// there's no call while there's no inliner.
+// there's no call while there's no inliner. Other structs give their length
+// with __len__.
 static void len_call(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '('
@@ -4885,7 +4886,7 @@ static void len_call(Parser* p, ExpDesc* e) {
   subexpr(p, -1, &arg);
   check_match(p, TK_RPAREN, TK_LPAREN, at);
   TypeId t = arg.type;
-  // A struct can have a __len__ method, but methods aren't typed yet.
+  Method method;
   if (type_is_integer(t) || type_is_float(t) || t.u == TY_BOOL || t.u == TY_NULL ||
       type_is_pointer(p, t)) {
     error_at(p, arg_at, "len expects an array, str, or list, not %s.", type_str(p, t));
@@ -4896,6 +4897,9 @@ static void len_call(Parser* p, ExpDesc* e) {
   } else if (type_is_list_or_slice(p, t) || t.u == TY_STR) {
     *e = arg;
     emit_field(p, e, struct_field(p, t, p->ls.ctx->name__len), arg_at);
+  } else if (method_lookup(p, t, p->ls.ctx->name___len__, arg_at, &method)) {
+    *e = arg;
+    protocol_call(p, e, &method, arg_at);
   } else {
     emit_unsupported(e);
   }

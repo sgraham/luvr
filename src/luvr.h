@@ -531,6 +531,7 @@ struct Ctx {
   NameId name__alloc_resize;
   NameId name___iter__;
   NameId name___next__;
+  NameId name___len__;
   NameId name__data;
   NameId name__len;
   NameId name__cap;
