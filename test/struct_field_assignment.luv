@@ -5,7 +5,7 @@
 struct Stuff:
     int x
 
-on Stuff def do_thing(self):
+on Stuff def do_thing(*self):
     self.x = self.x + 1
 
 def int main():

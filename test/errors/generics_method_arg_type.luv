@@ -4,7 +4,7 @@
 struct Box{T}:
     T value
 
-on Box{T} def set(self, T v):
+on Box{T} def set(*self, T v):
     self.value = v
 
 def main():

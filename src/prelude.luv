@@ -47,7 +47,7 @@ on Range def RangeIter __iter__(self):
     return RangeIter(start, step, left)
 
 
-on RangeIter def bool __next__(self, *int out):
+on RangeIter def bool __next__(*self, *int out):
     if self._left == 0:
         return false
     out[0] = cast int(self._cur)
@@ -62,7 +62,7 @@ struct List{T}:
     int _cap
 
 
-on List{T} def _grow(self, int need):
+on List{T} def _grow(*self, int need):
     cap = self._cap * 2
     if cap < 16:
         cap = 16
@@ -72,7 +72,7 @@ on List{T} def _grow(self, int need):
     self._cap = cap
 
 
-on List{T} def append(self, T x):
+on List{T} def append(*self, T x):
     if self._len == self._cap:
         self._grow(self._len + 1)
     self._data[self._len] = x

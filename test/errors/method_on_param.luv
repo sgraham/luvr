@@ -4,7 +4,7 @@
 struct Stuff:
     int a
 
-on Stuff def set(self, int v):
+on Stuff def set(*self, int v):
     self.a = v
 
 def f(Stuff s):

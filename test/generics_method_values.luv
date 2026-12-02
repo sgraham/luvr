@@ -23,7 +23,7 @@ on Pair{A, B} def Pair{B, A} swap(self):
 on Pair{A, B} def A get_first(self):
     return self.first
 
-on Pair{A, B} def set_first(self, A a):
+on Pair{A, B} def set_first(*self, A a):
     self.first = a
 
 on Pair{A, B} def B second_of_swap(self):

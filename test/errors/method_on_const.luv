@@ -5,7 +5,7 @@ struct Point:
     int x
     int y
 
-on Point def set(self, int v):
+on Point def set(*self, int v):
     self.x = v
 
 ORIGIN = Point(0, 0)

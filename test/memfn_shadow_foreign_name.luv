@@ -7,10 +7,10 @@ foreign free(*u8 ptr)
 struct Stuff:
     *int data
 
-on Stuff def init(self):
+on Stuff def init(*self):
     self.data = cast *int(realloc(cast *u8(self.data), sizeof(int) * 100))
 
-on Stuff def free(self):
+on Stuff def free(*self):
     free(cast *u8(self.data))
     self.data = null
 

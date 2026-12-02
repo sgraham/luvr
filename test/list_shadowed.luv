@@ -5,7 +5,7 @@ struct List:
     int count
 
 
-on List def append(self, int n):
+on List def append(*self, int n):
     self.count += n
 
 

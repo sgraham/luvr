@@ -9,7 +9,7 @@ struct ListData_int:
     int length
     int capacity
 
-on ListData_int def ensure_capacity(self, int cap):
+on ListData_int def ensure_capacity(*self, int cap):
     if self.capacity >= cap:
         return
     # TODO: handle {null,0,0}, grow by at least 16 or double or something
@@ -21,7 +21,7 @@ on ListData_int def ensure_capacity(self, int cap):
     #self.data = new
     #self.capacity = cap
 
-on ListData_int def append(self, int item):
+on ListData_int def append(*self, int item):
     self.ensure_capacity(self.length + 1)
     self.data[self.length] = item
     self.length = self.length + 1
