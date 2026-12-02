@@ -250,8 +250,8 @@ def pointer_arg(t, sc, depth):
     locals_ = [n for n, vt in sc.vars if vt == s and n not in sc.ro]
     if locals_:
         return "&" + rnd.choice(locals_)
-    # The address of a parameter can't be taken, but a struct literal's can.
-    return f"&{s}()"
+    # The address of a parameter can't be taken, so a new one is allocated.
+    return f"new({s}())"
 
 
 def call_args(params, sc, depth):
@@ -532,7 +532,8 @@ def gen_stat(b, ind, depth, in_loop, last):
     choices = [("decl", 10), ("infer", 6), ("assign", 4), ("aug", 6), ("call", 4)]
     if depth < 3:
         choices += [("if", 5), ("for", 3)]
-        if any(vt.startswith("[]") for _, vt in sc.vars):
+        # Lists can't be iterated until for-in over List is checked.
+        if False and any(vt.startswith("[]") for _, vt in sc.vars):
             choices.append(("forlist", 2))
         if any(vt.startswith("{") for _, vt in sc.vars):
             choices.append(("fordict", 1))
@@ -646,14 +647,14 @@ def gen_stat(b, ind, depth, in_loop, last):
         t = rnd.choice(("int", "int", "f64", "str"))
         name = sc.fresh("items")
         elems = ", ".join(expr(t, sc, 1).text for _ in range(rnd.randint(0, 6)))
-        b.line(f"[]{t} {name} = [{elems}]", ind)
+        b.line(f"List{{{t}}} {name} = [{elems}]", ind)
         sc.vars.append((name, "[]" + t))
     elif kind == "dict":
         vt = rnd.choice(("int", "str", "f64"))
         name = sc.fresh("table")
         elems = ", ".join(f'"{rnd.choice(WORDS)}{i}": {expr(vt, sc, 1).text}'
                           for i in range(rnd.randint(1, 4)))
-        b.line(f"{{str}}{vt} {name} = {{{elems}}}", ind)
+        b.line(f"{name} = {{{elems}}}", ind)
         sc.vars.append((name, "{str}" + vt))
     elif kind == "compr":
         lists = sc.of_type("[]int")

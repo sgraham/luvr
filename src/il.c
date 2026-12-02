@@ -176,6 +176,17 @@ Ref il_call(IlFunc* f, IlType ty, Ref callee, const Ref* args, u32 n) {
   return call;
 }
 
+void il_call_set_arg(IlFunc* f, Ref call, u32 i, Ref arg) {
+  u32 index = call & ~REF_INS;
+  ASSERT(ins_op(f->ins.items[index]) == OP_CALL && i < ins_b(f->ins.items[index]));
+  Ins* ext = &f->ins.items[index + 1 + i / 2];
+  if (i % 2) {
+    *ext = ins_make(OP_EXT, IT_VOID, ins_a(*ext), arg);
+  } else {
+    *ext = ins_make(OP_EXT, IT_VOID, arg, ins_b(*ext));
+  }
+}
+
 void il_copy(IlFunc* f, Ref dst, Ref src, AggId agg) {
   il_emit(f, OP_COPY, IT_VOID, dst, src);
   il_emit(f, OP_EXT, IT_VOID, agg.u, 0);

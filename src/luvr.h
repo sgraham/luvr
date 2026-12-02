@@ -1186,6 +1186,10 @@ DataId il_data_add_zero(Ctx* ctx, u32 len, u32 align, bool writable);
 // if the call has no result.
 Ref il_call(IlFunc* f, IlType ty, Ref callee, const Ref* args, u32 n);
 
+// Replaces argument i of a call from il_call(), for an argument whose value
+// isn't known until after the call is emitted.
+void il_call_set_arg(IlFunc* f, Ref call, u32 i, Ref arg);
+
 // Emits a COPY of the aggregate at src to dst, followed by an EXT with agg.
 void il_copy(IlFunc* f, Ref dst, Ref src, AggId agg);
 

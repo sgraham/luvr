@@ -1678,7 +1678,12 @@ Phase 1, value lists:
      3. bench/gen_betterbench.py writes the syntax that 3b left (no `[]T`
         or `{K}V`), so that betterbench parses again. Then the parse
         profile before and after 2's skim, which lexes every list and array
-        literal twice.
+        literal twice. Measured (2026-12-02): +199M instructions (+2.47%)
+        on betterbench, where about 5% of the bytes are in list literals,
+        and flat on dumbbench. So the skim stops at the first ',' again,
+        as before 2, and the allocation's count argument is set at the
+        ']' instead (`il_call_set_arg`). That's back to the instructions
+        from before 2.
    - 4b. `[]`, and a literal whose elements don't give a type, takes its
      type from what it's assigned to (a declared local, a field, a
      parameter, `Stuff(.xs=[])`). Without one, it's an error.
