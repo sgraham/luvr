@@ -1,0 +1,19 @@
+# OUT: 1
+# OUT: 3
+struct Counter:
+    int n
+
+on Counter def bump(*self, int by):
+    self.n += by
+
+on Counter def Counter make(*Counter other):
+    return Counter(other.n)
+
+def int main():
+    Counter c
+    c.bump(1)
+    print c.n
+    *Counter p = &c
+    p.bump(2)
+    print Counter.make(p).n
+    return 0

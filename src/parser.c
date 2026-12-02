@@ -6272,6 +6272,7 @@ static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at
   if (T(p) != TK_RPAREN) {
     bool first = true;
     for (;;) {
+      bool star = is_method && first && optional(p, TK_STAR);
       name = p->ls.pos.t.v.name;
       at = p->ls.pos.t.loc;
       TypeId t = ty_unknown;
@@ -6289,6 +6290,11 @@ static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at
       } else {
         t = type(p);
         name = expect_name(p, "parameter name", &at);
+      }
+      // The first * of a method's first parameter was consumed above in case
+      // it was *self.
+      if (star && !has_self) {
+        t = type_pointer_to(p, t);
       }
       declare_local(p, name, at, LK_PARAM)->type = t;
       *vec_push(p->ls.ctx, &p->param_types) = t;
