@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:14:    xs = [1, "a"]
+# CERR: {ssss}                   ^ error: Can't assign str to int.
+def int main():
+    xs = [1, "a"]
+    return 0

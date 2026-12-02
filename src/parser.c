@@ -505,6 +505,8 @@ struct Parser {
   u32 str_len_offset;
   // The prelude's _range, which range() calls, in global_funcs.
   u32 range_func;
+  // The prelude's List, which list literals are instances of.
+  TypeId list_generic;
 #if EMIT
   IlFunc il;  // of the current function
 #endif
@@ -3443,25 +3445,42 @@ static void emit_literal_end(Parser* p, const LiteralEmit* lit, ExpDesc* e, Type
 #endif
 }
 
-// An element of a list or array literal, checked against `elem` if it's known.
-static void list_element(Parser* p, TypeId elem, const LiteralEmit* lit, u32 index) {
-  SrcLoc at = p->ls.pos.t.loc;
-  ExpDesc v;
-  expr_expect(p, elem, &v);
-  if (!type_is_unchecked(elem)) {
-    check_assign(p, elem, &v, at);
+// Returns T if t is List{T}, and otherwise ty_unknown.
+static TypeId type_list_elem(Parser* p, TypeId t) {
+  if (!type_is_instance(p, t) || type_info(p, t)->Inst.generic.u != p->list_generic.u) {
+    return ty_unknown;
   }
-  if (p->const_context && !exp_is_const(&v)) {
+  return p->instance_args.items[type_info(p, t)->Inst.first_arg];
+}
+
+// An element of a list or array literal, checked against `elem` if it's known.
+static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at) {
+  expr_expect(p, elem, v);
+  if (!type_is_unchecked(elem)) {
+    check_assign(p, elem, v, at);
+  }
+  if (p->const_context && !exp_is_const(v)) {
     error_at(p, at, "Expected a constant expression.");
   }
-  emit_element_store(p, lit, elem, &v, index, at);
+}
+
+// Returns the element type of a list whose type is given by its first element.
+static TypeId list_elem_type_from_first(Parser* p, const ExpDesc* first, SrcLoc at) {
+  check_not_void(p, first, at);
+  if (first->type.u == TY_NULL) {
+    error_at(p, at, "Can't infer a type from null.");
+  }
+  TypeId t = type_concrete(first->type);
+  check_const_conversion(p, t, first, at);
+  return t;
 }
 
 // '[' ']' | '[' expr comprehension ']' | '[' expr {',' expr} [','] ']'
 //
 // The literal is an array if Parser.literal_expected is an array type, and
-// otherwise its type isn't known yet. It's cleared so that it doesn't apply
-// to later literals.
+// otherwise it's a List. A List's element type is the expected List's, or
+// else the first element's. Parser.literal_expected is cleared so that it
+// doesn't apply to later literals.
 static void list_literal(Parser* p, ExpDesc* e) {
   TypeId expected = p->literal_expected;
   p->literal_expected = ty_unknown;
@@ -3471,7 +3490,8 @@ static void list_literal(Parser* p, ExpDesc* e) {
   e->type = ty_unknown;
   next(p);
   bool is_array = type_is_array(p, expected);
-  TypeId elem_type = is_array ? type_info(p, expected)->Arr.elem : ty_unknown;
+  TypeId elem_type = is_array ? type_info(p, expected)->Arr.elem : type_list_elem(p, expected);
+  bool elem_type_from_first = !is_array && type_is_unchecked(elem_type);
   if (p->const_context && !is_array) {
     error_at(p, at, "A list can't be a constant yet.");
   }
@@ -3492,13 +3512,21 @@ static void list_literal(Parser* p, ExpDesc* e) {
     emit_array_literal_begin(p, &lit, expected, at);
   }
   if (T(p) != TK_RSQUARE) {
-    list_element(p, elem_type, &lit, 0);
+    SrcLoc elem_at = p->ls.pos.t.loc;
+    ExpDesc v;
+    list_element(p, elem_type, &v, elem_at);
+    if (elem_type_from_first) {
+      elem_type = list_elem_type_from_first(p, &v, elem_at);
+    }
+    emit_element_store(p, &lit, elem_type, &v, 0, elem_at);
     count = 1;
     while (optional(p, TK_COMMA)) {
       if (T(p) == TK_RSQUARE) {
         break;  // trailing comma
       }
-      list_element(p, elem_type, &lit, count);
+      elem_at = p->ls.pos.t.loc;
+      list_element(p, elem_type, &v, elem_at);
+      emit_element_store(p, &lit, elem_type, &v, count, elem_at);
       ++count;
     }
   }
@@ -3509,6 +3537,8 @@ static void list_literal(Parser* p, ExpDesc* e) {
       error_at(p, at, "Expected %u element%s, not %u.", want, want == 1 ? "" : "s", count);
     }
     e->type = expected;
+  } else if (!type_is_unchecked(elem_type)) {
+    e->type = type_instance(p, p->list_generic, &elem_type, at);
   }
   if (is_array && p->const_context) {
     e->kind = EK_CONST_DATA;
@@ -6993,6 +7023,9 @@ static void prelude_load(Ctx* ctx, Parser* p) {
   GlobalInfo range_info = module_global_info(m, lex_intern_safe(ctx, "_range"));
   ASSERT((GlobalKind)(range_info & GLOBAL_KIND_MASK) == GK_FUNC);
   p->range_func = range_info >> GLOBAL_KIND_BITS;
+  GlobalInfo list_info = module_global_info(m, lex_intern_safe(ctx, "List"));
+  ASSERT((GlobalKind)(list_info & GLOBAL_KIND_MASK) == GK_TYPE);
+  p->list_generic = global_type(list_info);
   for (u32 i = 0; i < COUNTOF(builtins); ++i) {
     ASSERT(p->prelude_globals[builtin_names[i].u] == GK_NONE);
     p->prelude_globals[builtin_names[i].u] = GK_BUILTIN;

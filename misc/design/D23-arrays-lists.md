@@ -1664,7 +1664,17 @@ Phase 1, value lists:
      allocation helper. A literal assigned to a declared `[N]T` still fills
      the array, as now. The way an array literal gets its type from what
      it's assigned to (`Parser.literal_expected`) is generalized for 4b,
-     rather than added again for lists.
+     rather than added again for lists. In pieces (2026-12-01):
+     1. Checking only. A literal that isn't an array is `List{T}`. T is the
+        expected type's argument if a `List` instance is expected, so
+        `List{u8} b = [1, 2]` works, and otherwise the first element's
+        storage type (`[1u8, 2]` for an explicit one). The other elements
+        are checked against T. `[]` with nothing expected stays untyped
+        until 4b.
+     2. Emission. The skim for a comprehension also counts the elements.
+        After the first element gives T, the storage for all of them is
+        allocated, and the elements are stored into it. The value is a
+        temporary `List{T}` with `_len` and `_cap` both the count.
    - 4b. `[]`, and a literal whose elements don't give a type, takes its
      type from what it's assigned to (a declared local, a field, a
      parameter, `Stuff(.xs=[])`). Without one, it's an error.

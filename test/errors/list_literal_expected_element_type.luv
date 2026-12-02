@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:28:    List{bool} xs = [true, 1]
+# CERR: {ssss}                                 ^ error: Can't assign an integer constant to bool.
+def int main():
+    List{bool} xs = [true, 1]
+    return 0
