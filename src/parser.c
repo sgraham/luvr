@@ -4534,6 +4534,29 @@ static Ref emit_load_data(Parser* p, TypeId t, Ref base, u32 offset, SrcLoc at) 
 #endif
 }
 
+// Traps unless idx is less than the _len of the List, Slice, MutSlice or str
+// of type t at base + offset. A negative idx is a large unsigned one, so one
+// unsigned compare checks both ends. A non-constant idx is replaced by its
+// i64 value, so that it isn't extended again when it's used.
+static void emit_index_check(Parser* p, TypeId t, Ref base, u32 offset, ExpDesc* idx, SrcLoc at) {
+#if EMIT
+  if (base == 0) {
+    return;
+  }
+  Ref i = emit_bound_to_i64(p, idx, at);
+  const Field* f = struct_field(p, t, p->ls.ctx->name__len);
+  ExpDesc len = {.type = ty_i64, .kind = EK_ADDR, .base = base};
+  len.offset = offset + f->offset;
+  Ref ok = il_emit(&p->il, OP_ULT, IT_I64, i, emit_to_ref(p, &len, ty_i64, at));
+  il_check(&p->il, ok);
+  if (idx->kind != EK_CONST) {
+    idx->type = ty_i64;
+    idx->kind = EK_REF;
+    idx->ref = i;
+  }
+#endif
+}
+
 // Makes e a temporary of its type, which is a Slice of the array, list or
 // slice of type t at base + offset, from emit_index_base(), or a str if t is
 // a str. A start or end that's left out is NULL.
@@ -4688,6 +4711,7 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
     result = ty_u8;
   }
   if (!is_pointer && !is_array) {
+    emit_index_check(p, e->type, base, offset, &first, first_at);
     base = emit_load_data(p, e->type, base, offset, at);
     offset = 0;
   }
@@ -6361,6 +6385,7 @@ static void emit_func_end(Parser* p, Flow flow, Ref outer_capture_block) {
   if (flow == FLOW_FALLS_THROUGH) {
     il_emit(&p->il, OP_RET, IT_VOID, 0, 0);
   }
+  il_end_checks(&p->il);
   Ctx* ctx = p->ls.ctx;
   if (ctx->on_func) {
     ctx->on_func(ctx, &p->il, p->mod->src.buf);

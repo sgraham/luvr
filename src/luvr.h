@@ -1096,6 +1096,10 @@ struct IlFunc {
   VEC(IlSlot) slots;
   // An entry for each statement, in the order they start.
   VEC(IlSourcePos) source_pos;
+  // The block that every failed check goes to, which only traps. It's
+  // declared by the first il_check(), and started by il_end_checks(). It's 0
+  // until then, which is never the trap block, because block 0 is the entry.
+  BlockId trap_block;
 };
 
 #define IL_BLOCK_UNSTARTED UINT32_MAX
@@ -1209,6 +1213,14 @@ void il_jump(IlFunc* f, BlockId b);
 // Goes to block b if cond is 0, and otherwise continues into a new block,
 // because a branch is always the last instruction of its block.
 void il_branch(IlFunc* f, Ref cond, BlockId b);
+
+// Traps if ok is 0, and otherwise continues into a new block.
+void il_check(IlFunc* f, Ref ok);
+
+// Starts the block that failed checks trap in, if there were any. It's after
+// the function's last instruction, so that it's out of the way of the code
+// that runs.
+void il_end_checks(IlFunc* f);
 
 // Returns a new slot holding a value of type ty. il_slot_addr() gives its
 // address, which LOAD and STORE use.

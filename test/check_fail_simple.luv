@@ -1,5 +1,4 @@
-# ERR: check failed!
-# RET: 127
+# TRAP
 def int main():
     x = 1
     y = 2

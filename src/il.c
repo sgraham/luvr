@@ -63,6 +63,7 @@ void il_reset(IlFunc* f, SymId sym, IlType ret) {
   f->block_starts.num = 0;
   f->slots.num = 0;
   f->source_pos.num = 0;
+  f->trap_block = (BlockId){0};
 }
 
 static NORETURN void il_error_too_large(IlFunc* f) {
@@ -214,6 +215,21 @@ void il_jump(IlFunc* f, BlockId b) {
 void il_branch(IlFunc* f, Ref cond, BlockId b) {
   il_emit(f, OP_BR, IT_VOID, cond, b.u);
   il_block_start(f, il_block_declare(f));
+}
+
+void il_check(IlFunc* f, Ref ok) {
+  if (f->trap_block.u == 0) {
+    ASSERT(f->block_starts.num > 0 && "should already have a block");
+    f->trap_block = il_block_declare(f);
+  }
+  il_branch(f, ok, f->trap_block);
+}
+
+void il_end_checks(IlFunc* f) {
+  if (f->trap_block.u != 0) {
+    il_block_start(f, f->trap_block);
+    il_emit(f, OP_TRAP, IT_VOID, 0, 0);
+  }
 }
 
 SlotId il_slot_add(IlFunc* f, IlType ty, NameId name) {

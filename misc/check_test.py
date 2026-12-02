@@ -63,6 +63,12 @@ def check_parse(luv, path, text):
     return None
 
 
+# What interpret() returns as the exit status when the program stops at a
+# TRAP. A trap's exit status depends on the target, so tests say "# TRAP"
+# instead of giving one.
+TRAPPED = "trap"
+
+
 # Runs the dump with misc/interp.py in this process, since starting another
 # Python for each test would be most of the time a test takes. Returns the
 # function's result as an exit status, the output, and an error message, or
@@ -78,6 +84,8 @@ def interpret(dump, name="main"):
             raise interp.Error(f"no {name}")
         ret = interp.run(prog, prog.funcs[name], [], None)
         error = None
+    except interp.Trap:
+        ret, error = TRAPPED, None
     except interp.Error as e:
         ret, error = 1, f"interp: {e}"
     except Exception:
@@ -85,12 +93,14 @@ def interpret(dump, name="main"):
     finally:
         sys.stdout = saved
     out.flush()
-    return (ret or 0) & 0xFF, buf.getvalue().decode("utf-8", "replace"), error
+    if ret != TRAPPED:
+        ret = (ret or 0) & 0xFF
+    return ret, buf.getvalue().decode("utf-8", "replace"), error
 
 
 # Tests in test/ whose functions all emit are also run by interpreting the
 # output of `luv il`. main's return value and the output are checked against
-# the RET and OUT headers, which default to 0 and nothing. Returns whether the
+# the RET (or TRAP) and OUT headers, which default to 0 and nothing. Returns whether the
 # test emitted, the failure if there was one, and what happened for -v.
 def check_il(luv, path, text):
     r = subprocess.run([luv, "il", path], capture_output=True, text=True)
@@ -101,6 +111,8 @@ def check_il(luv, path, text):
     got_ret, output, error = interpret(r.stdout)
     ret = re.search(r"^# RET: (\d+)$", text, re.M)
     want_ret = int(ret.group(1)) if ret else 0
+    if re.search(r"^# TRAP$", text, re.M):
+        want_ret = TRAPPED
     want = "\n".join(l.rstrip() for l in re.findall(r"^# OUT: ?(.*)$", text, re.M))
     got = "\n".join(l.rstrip() for l in output.splitlines())
     if error:
