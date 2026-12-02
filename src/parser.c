@@ -529,9 +529,12 @@ typedef enum Shape {
   // array or List. & of it is a MutSlice.
   SH_MUTABLE_SLICE,
   SH_READ_ONLY_SLICE,  // a slice of a Slice or a str
-  SH_CALL,             // a function or method call: valid as a statement
-  SH_TYPE,             // TypeName or module.TypeName
-  SH_STRUCT_LITERAL,   // Stuff(...)
+  // An element of a Slice or a str, or a part of one. Like SH_PARAM, it
+  // isn't assignable, and its address can't be taken.
+  SH_READ_ONLY_ELEMENT,
+  SH_CALL,            // a function or method call: valid as a statement
+  SH_TYPE,            // TypeName or module.TypeName
+  SH_STRUCT_LITERAL,  // Stuff(...)
 } Shape;
 
 // How control leaves a statement or block. A block's flow is its last
@@ -949,8 +952,8 @@ static bool exp_is_const(const ExpDesc* e) {
 // assignable if e is, so a part of a call's result, a literal, or a constant
 // isn't.
 static Shape exp_part_shape(const ExpDesc* e) {
-  if (e->shape == SH_PARAM) {
-    return SH_PARAM;
+  if (e->shape == SH_PARAM || e->shape == SH_READ_ONLY_ELEMENT) {
+    return e->shape;
   }
   if ((e->shape == SH_NAME || e->shape == SH_LVALUE) && e->kind != EK_CONST_DATA) {
     return SH_LVALUE;
@@ -2982,6 +2985,9 @@ static void subexpr(Parser* p, int limit, ExpDesc* e) {
       if (e->shape == SH_READ_ONLY_SLICE) {
         error_at(p, at, "Can't make a MutSlice from %s.", type_str(p, e->type));
       }
+      if (e->shape == SH_READ_ONLY_ELEMENT) {
+        error_at(p, at, "Can't take the address of an element of a Slice or str.");
+      }
       const Local* l = e->shape == SH_NAME ? lookup(p, name) : NULL;
       if ((e->shape != SH_NAME && e->shape != SH_LVALUE) ||
           (l && (l->kind == LK_PARAM || l->kind == LK_CAPTURE_VALUE))) {
@@ -4660,7 +4666,7 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
   // they can be assigned even if the List or MutSlice itself can't be, as
   // through a pointer.
   TypeId result;
-  Shape shape = SH_VALUE;
+  Shape shape = SH_READ_ONLY_ELEMENT;
   if (is_pointer) {
     result = type_info(p, e->type)->Ptr.pointee;
     shape = SH_LVALUE;
@@ -5610,6 +5616,9 @@ static void decl_or_expr_stat(Parser* p, bool toplevel) {
     if (T(p) == TK_EQ || is_augassign(T(p))) {
       if (exp.shape == SH_PARAM) {
         immutable_error(p, lookup(p, name), p->ls.pos.t.loc);
+      }
+      if (exp.shape == SH_READ_ONLY_ELEMENT) {
+        error_at(p, at, "Can't assign to an element of a Slice or str.");
       }
       if (exp.shape != SH_NAME && exp.shape != SH_LVALUE) {
         error_at(p, at, "Can't assign to this expression.");

@@ -1,0 +1,5 @@
+# CRET: 1
+# CERR: {self}:5:10:    p = &s[0]
+# CERR: {ssss}               ^ error: Can't take the address of an element of a Slice or str.
+def f(str s):
+    p = &s[0]
