@@ -1,0 +1,13 @@
+# Slicing gives a Slice of the elements, whatever was sliced, and a str's
+# slice is a str.
+def int main():
+    [4]int a = [1, 2, 3, 4]
+    List{int} xs = [1, 2, 3]
+    Slice{int} s = a[1:3]
+    s = a[:]
+    s = xs[1:]
+    s = s[:1]
+    MutSlice{int} m
+    s = m[0:0]
+    str t = "hello"[1:3]
+    return 0

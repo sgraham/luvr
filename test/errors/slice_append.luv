@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:7:8:    sl.append(6)
+# CERR: {ssss}            ^ error: 'append' isn't a method of Slice{int}.
+def int main():
+    List{int} nums = [1, 2, 3, 4, 5]
+    sl = nums[2:]
+    sl.append(6)
+    return 0

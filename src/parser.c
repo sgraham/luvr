@@ -505,8 +505,11 @@ struct Parser {
   u32 str_len_offset;
   // The prelude's _range, which range() calls, in global_funcs.
   u32 range_func;
-  // The prelude's List, which list literals are instances of.
+  // The prelude's List.
   TypeId list_generic;
+  // The prelude's Slice and MutSlice.
+  TypeId slice_generic;
+  TypeId mutslice_generic;
 #if EMIT
   IlFunc il;  // of the current function
 #endif
@@ -659,6 +662,10 @@ static bool type_is_struct(Parser* p, TypeId t) {
 
 static bool type_is_instance(Parser* p, TypeId t) {
   return type_is_created(t) && type_info(p, t)->kind == TYPE_INSTANCE;
+}
+
+static bool type_is_instance_of(Parser* p, TypeId t, TypeId generic) {
+  return type_is_instance(p, t) && type_info(p, t)->Inst.generic.u == generic.u;
 }
 
 static bool type_is_generic(Parser* p, TypeId t) {
@@ -4434,6 +4441,32 @@ static void emit_index(Parser* p,
 #endif
 }
 
+static void check_index_type(Parser* p, ExpDesc* idx, SrcLoc at) {
+  if (!type_is_unchecked(idx->type) && !type_is_integer(idx->type)) {
+    error_at(p, at, "Index must be an integer, not %s.", type_str(p, idx->type));
+  }
+  check_const_conversion(p, ty_i64, idx, at);
+}
+
+// Returns the type of a slice of a t. A str's slice is a str, and anything
+// else that can be sliced gives a Slice of its elements.
+static TypeId slice_type(Parser* p, TypeId t, SrcLoc at) {
+  if (type_is_unchecked(t) || t.u == TY_STR) {
+    return t;
+  }
+  TypeId elem;
+  if (type_is_array(p, t)) {
+    elem = type_info(p, t)->Arr.elem;
+  } else if (type_is_instance_of(p, t, p->list_generic) ||
+             type_is_instance_of(p, t, p->slice_generic) ||
+             type_is_instance_of(p, t, p->mutslice_generic)) {
+    elem = p->instance_args.items[type_info(p, t)->Inst.first_arg];
+  } else {
+    error_at(p, at, "Can't slice %s.", type_str(p, t));
+  }
+  return type_instance(p, p->slice_generic, &elem, at);
+}
+
 // '[' expr ']' (index) or '[' [expr] ':' [expr] ']' (slice). e is the
 // expression being indexed, and is replaced by the result. Only indexing a
 // pointer or a fixed-size array is typed so far. A constant index into an
@@ -4454,20 +4487,32 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
   // The index, or the slice's start, which can be left out.
   ExpDesc first;
   SrcLoc first_at = p->ls.pos.t.loc;
-  if (T(p) != TK_COLON) {
+  bool has_first = T(p) != TK_COLON;
+  if (has_first) {
     subexpr(p, -1, &first);
   }
   bool is_slice = optional(p, TK_COLON);
-  if (is_slice && T(p) != TK_RSQUARE) {
-    expr(p);
+  if (is_slice) {
+    if (has_first) {
+      check_index_type(p, &first, first_at);
+    }
+    // The end, which can also be left out.
+    if (T(p) != TK_RSQUARE) {
+      ExpDesc end;
+      SrcLoc end_at = p->ls.pos.t.loc;
+      subexpr(p, -1, &end);
+      check_index_type(p, &end, end_at);
+    }
+    check_match(p, TK_RSQUARE, TK_LSQUARE, at);
+    e->shape = SH_VALUE;
+    e->type = slice_type(p, e->type, at);
+    emit_unsupported(e);
+    return;
   }
   check_match(p, TK_RSQUARE, TK_LSQUARE, at);
   TypeId result = ty_unknown;
-  if (!is_slice && (is_pointer || is_array)) {
-    if (!type_is_unchecked(first.type) && !type_is_integer(first.type)) {
-      error_at(p, first_at, "Index must be an integer, not %s.", type_str(p, first.type));
-    }
-    check_const_conversion(p, ty_i64, &first, first_at);
+  if (is_pointer || is_array) {
+    check_index_type(p, &first, first_at);
     const TypeInfo* info = type_info(p, e->type);
     if (is_array && first.kind == EK_CONST && (first.cv.i < 0 || first.cv.i >= info->Arr.count)) {
       error_at(p, first_at, "Index %s is out of range for %s.", int_str(p, first.cv.i),
@@ -4475,19 +4520,9 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
     }
     result = is_pointer ? info->Ptr.pointee : info->Arr.elem;
   }
-  if (is_slice) {
-    e->shape = SH_VALUE;
-  } else if (is_array) {
-    e->shape = exp_part_shape(e);
-  } else {
-    e->shape = SH_LVALUE;
-  }
+  e->shape = is_array ? exp_part_shape(e) : SH_LVALUE;
   e->type = result;
-  if (is_slice) {
-    emit_unsupported(e);
-  } else {
-    emit_index(p, e, base, offset, &first, first_at);
-  }
+  emit_index(p, e, base, offset, &first, first_at);
 }
 
 // Makes e the method to call. Foreign methods don't have symbols yet.
@@ -7066,6 +7101,15 @@ static void parse_module(Parser* p) {
 // with the NameId instead of hashing. Names that the compiler interns before
 // it, such as keywords, are also below prelude_name_end, but they're never
 // globals, so their entries are GK_NONE.
+// Returns the index (in global_funcs, or the TypeId) of a global defined in
+// the prelude that the compiler uses directly.
+static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKind kind) {
+  GlobalInfo info = module_global_info(m, lex_intern_safe(ctx, name));
+  ASSERT((GlobalKind)(info & GLOBAL_KIND_MASK) == kind);
+  (void)kind;
+  return info >> GLOBAL_KIND_BITS;
+}
+
 static void prelude_load(Ctx* ctx, Parser* p) {
   ASSERT(ctx->modules.num == MODULE_PRELUDE);
   static const char* const builtins[] = {"len",           "max",           "range",
@@ -7099,12 +7143,10 @@ static void prelude_load(Ctx* ctx, Parser* p) {
   for (u32 i = 0; i < end; ++i) {
     p->prelude_globals[i] = module_global_info(m, (NameId){i});
   }
-  GlobalInfo range_info = module_global_info(m, lex_intern_safe(ctx, "_range"));
-  ASSERT((GlobalKind)(range_info & GLOBAL_KIND_MASK) == GK_FUNC);
-  p->range_func = range_info >> GLOBAL_KIND_BITS;
-  GlobalInfo list_info = module_global_info(m, lex_intern_safe(ctx, "List"));
-  ASSERT((GlobalKind)(list_info & GLOBAL_KIND_MASK) == GK_TYPE);
-  p->list_generic = global_type(list_info);
+  p->range_func = prelude_global(ctx, m, "_range", GK_FUNC);
+  p->list_generic = (TypeId){prelude_global(ctx, m, "List", GK_TYPE)};
+  p->slice_generic = (TypeId){prelude_global(ctx, m, "Slice", GK_TYPE)};
+  p->mutslice_generic = (TypeId){prelude_global(ctx, m, "MutSlice", GK_TYPE)};
   for (u32 i = 0; i < COUNTOF(builtins); ++i) {
     ASSERT(p->prelude_globals[builtin_names[i].u] == GK_NONE);
     p->prelude_globals[builtin_names[i].u] = GK_BUILTIN;
