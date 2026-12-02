@@ -3609,6 +3609,8 @@ static void list_literal(Parser* p, ExpDesc* e) {
       error_at(p, at, "Expected %u element%s, not %u.", want, want == 1 ? "" : "s", count);
     }
     e->type = expected;
+  } else if (count == 0 && type_is_unchecked(elem_type)) {
+    error_at(p, at, "Can't infer a type from an empty list.");
   } else if (!type_is_unchecked(elem_type)) {
     e->type = type_instance(p, p->list_generic, &elem_type, at);
   }
