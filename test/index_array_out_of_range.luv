@@ -1,0 +1,9 @@
+# OUT: 3
+# TRAP
+def int main():
+    [3]int a = [1, 2, 3]
+    int i = 2
+    print a[i]
+    i = -1
+    print a[i]
+    return 0

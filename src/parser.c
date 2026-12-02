@@ -4534,21 +4534,43 @@ static Ref emit_load_data(Parser* p, TypeId t, Ref base, u32 offset, SrcLoc at) 
 #endif
 }
 
-// Traps unless idx is less than the _len of the List, Slice, MutSlice, or str
-// of type t at base + offset. A negative idx is a large unsigned one, so one
-// unsigned compare checks both ends. A non-constant idx is replaced by its
-// i64 value, so that it isn't extended again when it's used.
+#if EMIT
+// The number of elements of the array, List, Slice, MutSlice, or str of type
+// t at base + offset. An array's is a constant, and the others' is their _len.
+static ExpDesc exp_element_count(Parser* p, TypeId t, Ref base, u32 offset) {
+  ExpDesc count = {.type = ty_i64, .kind = EK_CONST};
+  if (type_is_array(p, t)) {
+    count.cv.i = type_info(p, t)->Arr.count;
+  } else {
+    const Field* f = struct_field(p, t, p->ls.ctx->name__len);
+    count.kind = EK_ADDR;
+    count.base = base;
+    count.offset = offset + f->offset;
+  }
+  return count;
+}
+
+// Traps unless a cmp b, where cmp is an unsigned compare, so that a negative
+// a fails too. Two constants were already checked when compiling.
+static void emit_check(Parser* p, IlOp cmp, Ref a, Ref b) {
+  if (il_ref_is_const(a) && il_ref_is_const(b)) {
+    return;
+  }
+  il_check(&p->il, il_emit(&p->il, cmp, IT_I64, a, b));
+}
+#endif
+
+// Traps unless idx is less than the number of elements of the array, List,
+// Slice, MutSlice, or str of type t at base + offset. A non-constant idx is
+// replaced by its i64 value, so that it isn't extended again when it's used.
 static void emit_index_check(Parser* p, TypeId t, Ref base, u32 offset, ExpDesc* idx, SrcLoc at) {
 #if EMIT
   if (base == 0) {
     return;
   }
+  ExpDesc count = exp_element_count(p, t, base, offset);
   Ref i = emit_bound_to_i64(p, idx, at);
-  const Field* f = struct_field(p, t, p->ls.ctx->name__len);
-  ExpDesc len = {.type = ty_i64, .kind = EK_ADDR, .base = base};
-  len.offset = offset + f->offset;
-  Ref ok = il_emit(&p->il, OP_ULT, IT_I64, i, emit_to_ref(p, &len, ty_i64, at));
-  il_check(&p->il, ok);
+  emit_check(p, OP_ULT, i, emit_bound_to_i64(p, &count, at));
   if (idx->kind != EK_CONST) {
     idx->type = ty_i64;
     idx->kind = EK_REF;
@@ -4556,17 +4578,6 @@ static void emit_index_check(Parser* p, TypeId t, Ref base, u32 offset, ExpDesc*
   }
 #endif
 }
-
-#if EMIT
-// Traps unless a <= b. The compare is unsigned, so that a negative a fails
-// too. Two constants were already checked when compiling.
-static void emit_bound_check(Parser* p, Ref a, Ref b) {
-  if (il_ref_is_const(a) && il_ref_is_const(b)) {
-    return;
-  }
-  il_check(&p->il, il_emit(&p->il, OP_ULE, IT_I64, a, b));
-}
-#endif
 
 // Makes e a temporary of its type, which is a Slice of the array, list, or
 // slice of type t at base + offset, from emit_index_base(), or a str if t is
@@ -4587,19 +4598,13 @@ static void emit_slice(Parser* p,
   TypeId elem =
       t.u == TY_STR ? ty_u8 : p->instance_args.items[type_info(p, e->type)->Inst.first_arg];
   // The elements are at elems + elems_offset, and there are count of them.
-  // The _len of a list, slice or str is only loaded if it's needed.
+  // The _len of a list, slice, or str is only loaded if it's needed.
   Ref elems = base;
   u32 elems_offset = offset;
-  ExpDesc count = {.type = ty_i64, .kind = EK_CONST};
-  if (type_is_array(p, t)) {
-    count.cv.i = type_info(p, t)->Arr.count;
-  } else {
-    const Field* len_field = struct_field(p, t, p->ls.ctx->name__len);
+  ExpDesc count = exp_element_count(p, t, base, offset);
+  if (!type_is_array(p, t)) {
     elems = emit_load_data(p, t, base, offset, at);
     elems_offset = 0;
-    count.kind = EK_ADDR;
-    count.base = base;
-    count.offset = offset + len_field->offset;
   }
   ExpDesc zero = {.type = ty_i64, .kind = EK_CONST, .cv.i = 0};
   const ExpDesc* lo = start ? start : &zero;
@@ -4609,10 +4614,10 @@ static void emit_slice(Parser* p,
   Ref from = emit_bound_to_i64(p, lo, at);
   Ref to = emit_bound_to_i64(p, hi, at);
   if (end) {
-    emit_bound_check(p, to, emit_bound_to_i64(p, &count, at));
+    emit_check(p, OP_ULE, to, emit_bound_to_i64(p, &count, at));
   }
   if (start) {
-    emit_bound_check(p, from, to);
+    emit_check(p, OP_ULE, from, to);
   }
   ExpDesc first = {.type = elem};
   emit_index(p, &first, elems, elems_offset, lo, at);
@@ -4729,8 +4734,10 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
     // A str's elements are its bytes, as for its slices.
     result = ty_u8;
   }
-  if (!is_pointer && !is_array) {
+  if (!is_pointer) {
     emit_index_check(p, e->type, base, offset, &first, first_at);
+  }
+  if (!is_pointer && !is_array) {
     base = emit_load_data(p, e->type, base, offset, at);
     offset = 0;
   }
