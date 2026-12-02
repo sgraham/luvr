@@ -4718,6 +4718,19 @@ static void method_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc name
   emit_call_end(p, &call, e, num_args + 1, name_at);
 }
 
+// Makes e, the receiver, the result of calling method on it, for a protocol
+// method that the compiler calls and that has no parameters other than self.
+static void protocol_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc at) {
+  const TypeInfo* info = type_info(p, method->type);
+  TypeId self_type = p->param_types.items[info->Func.first_param];
+  CallEmit call;
+  emit_call_begin(p, &call, info->Func.ret);
+  emit_self_arg(p, &call, e, method, self_type, at);
+  e->shape = SH_CALL;
+  e->type = info->Func.ret;
+  emit_call_end(p, &call, e, 1, at);
+}
+
 // static_call -> TypeName '.' name '(' args ')'
 //
 // e is the struct type, and becomes the result of calling its static method.
@@ -6339,11 +6352,12 @@ static void check_iterated_in_place(Parser* p, const ExpDesc* e, SrcLoc at) {
   }
 }
 
-// The iterator is __iter__'s result temporary, or the iterable itself if it has
-// __next__, so that it's advanced in place. Each pass calls __next__ with the
-// addresses of hidden out slots, and then loads them into the loop variables,
-// so that the loop variables aren't address-taken. The head block is moved to
-// the call of __next__, so that the setup before it only runs once.
+// iterable is the iterator, which is __iter__'s result temporary, or the
+// iterable itself if it has __next__, so that it's advanced in place. Each
+// pass calls __next__ with the addresses of hidden out slots, and then loads
+// them into the loop variables, so that the loop variables aren't
+// address-taken. The head block is moved to the call of __next__, so that the
+// setup before it only runs once.
 static void emit_iterate(Parser* p,
                          Loop* loop,
                          ExpDesc* iterable,
@@ -6352,15 +6366,6 @@ static void emit_iterate(Parser* p,
                          u32 num_vars,
                          SrcLoc at) {
 #if EMIT
-  if (it->has_make) {
-    const TypeInfo* make_info = type_info(p, it->make.type);
-    TypeId self_type = p->param_types.items[make_info->Func.first_param];
-    CallEmit make;
-    emit_call_begin(p, &make, make_info->Func.ret);
-    emit_self_arg(p, &make, iterable, &it->make, self_type, at);
-    iterable->type = make_info->Func.ret;
-    emit_call_end(p, &make, iterable, 1, at);
-  }
   Ref iter = emit_agg_addr(p, iterable, at);
   SlotId outs[MAX_TARGETS];
   for (u32 i = 0; i < num_vars; ++i) {
@@ -6431,6 +6436,9 @@ static void for_header(Parser* p, Loop* loop) {
         } else if (!assignable(p, it.types[i], vars[i]->type)) {
           assign_type_error(p, it.types[i], vars[i]->type, t.at[i]);
         }
+      }
+      if (it.has_make) {
+        protocol_call(p, &iterable, &it.make, iterable_at);
       }
       emit_iterate(p, loop, &iterable, &it, vars, t.num_targets, iterable_at);
       return;
