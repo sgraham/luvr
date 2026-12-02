@@ -1278,9 +1278,9 @@ prelude structs.
   `compr_simple_array` are rewritten or deleted when comprehensions are
   typed (step 6).
 
-**Proposed (2026-12-01): `Slice{T}` and `MutSlice{T}`, prelude structs.** Not
-decided yet. The user is inclined to start as explicit as possible, and add
-shorthands once there's code using them.
+**Decided (2026-12-02): `Slice{T}` and `MutSlice{T}`, prelude structs.**
+Adopted to see how they work in practice. They're explicit to start with,
+and shorthands can be added once there's code using them.
 
 ```
 struct Slice{T}:        # elements can't be written through it
@@ -1763,12 +1763,29 @@ Phase 2, `own`:
 Step 5 needs the decision on indexing and bounds checks. Step 4b needs
 expected types for literals, which comprehensions in step 6 can share.
 
-If `Slice{T}` and `MutSlice{T}` are adopted (see "Views and fixed arrays"),
-steps 5 and 6 change, without renumbering the rest:
+Slices were adopted (2026-12-02), so a step comes before 5, and steps 5
+and 6 change, without renumbering the rest.
 
-- A step before 5: `Slice{T}` and `MutSlice{T}` in the prelude, slicing
-  (`a[i:j]` and `&a[i:j]`), and explicit conversions. `join` takes
-  `Slice{str}`.
+- S. Slices, in pieces:
+  1. `Slice{T}` and `MutSlice{T}` in the prelude, used through their fields
+     only.
+  2. Checking `a[i:j]`: on a fixed array, a `List{T}`, a `Slice{T}` or a
+     `MutSlice{T}` it's a `Slice{T}`. The bounds must be integers.
+  3. Constant bounds on fixed arrays are checked at compile time.
+  4. Emission: a temporary `Slice{T}` of `_data + i` and `j - i`, with a
+     left out end being the length. Runtime checks come with 5b's bounds
+     checks.
+  5. `&a[i:j]` is a `MutSlice{T}`, with the errors in "Making slices".
+     The layouts are the same, so it only changes the type.
+  6. `join` takes `Slice{str}`.
+
+  The bounds follow Go (2026-12-02): `0 <= i <= j <= len`, and anything
+  else is an error. There are no negative indexes and no clamping.
+  Python's slices accept a superset, so they could be added later without
+  changing what valid slices mean. Negative constant bounds, probably with
+  a marker that the negative is intended like D's `$`, are the likeliest
+  extension, for dropping the last element. `list_slicing.luv` is
+  rewritten for Go's bounds.
 - 5a to 5c are built for slices first. `List{T}` and fixed arrays get them
   through conversion, or through one-line forwarding methods. `for` over a
   fixed array, which works now, may move onto the same path.
