@@ -1658,7 +1658,7 @@ Phase 1, value lists:
      rewritten or deleted: the disabled `list_*.luv` tests, the syntax
      tests for `{K}V`, and `generics.luv`'s `{K}List{V}`. The grammar
      sketch, [D7](D07-keywords.md) and [D21](D21-generics.md) are updated.
-4. List literals.
+4. List literals. Done 2026-12-02.
    - 4a. `[1, 2, 3]` is a `List{int}`. The length is known, so the storage
      is allocated once and the elements stored directly through the
      allocation helper. A literal assigned to a declared `[N]T` still fills
