@@ -4804,18 +4804,10 @@ static void method_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc name
 }
 
 // Makes e, the receiver, the result of calling method on it, for a protocol
-// method that the compiler calls and that has no parameters other than self.
-// verb is what the protocol does to the receiver, for errors.
-static void protocol_call(Parser* p,
-                          ExpDesc* e,
-                          const Method* method,
-                          const char* verb,
-                          SrcLoc at) {
+// method that the compiler calls and that has no parameters other than a value
+// self, so the receiver can be anything.
+static void protocol_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc at) {
   const TypeInfo* info = type_info(p, method->type);
-  TypeId self_type = p->param_types.items[info->Func.first_param];
-  if (type_is_pointer(p, self_type) && !type_is_pointer(p, e->type)) {
-    check_modified_in_place(p, e, verb, at);
-  }
   CallEmit call;
   emit_call_begin(p, &call, info->Func.ret);
   emit_self_arg(p, &call, e, method, at);
@@ -4992,7 +4984,7 @@ static void len_call(Parser* p, ExpDesc* e) {
     emit_field(p, e, struct_field(p, t, p->ls.ctx->name__len), arg_at);
   } else if (method_lookup(p, t, p->ls.ctx->name___len__, arg_at, &method)) {
     *e = arg;
-    protocol_call(p, e, &method, "take the len of", arg_at);
+    protocol_call(p, e, &method, arg_at);
   } else {
     error_at(p, arg_at, "Can't take the len of %s.", type_str(p, arg.type));
   }
@@ -5997,24 +5989,27 @@ static void check_for_special_methods(Parser* p,
   // A type is either something to iterate over, or the iterator.
   bool is_iter = name.u == ctx->name___iter__.u;
   bool is_next = name.u == ctx->name___next__.u;
+  // Only __next__ modifies its receiver, so it's the only one that takes *self.
+  bool star_self = has_self && type_is_pointer(p, p->param_types.items[info->Func.first_param]);
+  bool value_self = has_self && !star_self;
   if ((is_iter && method_find(p, receiver, ctx->name___next__)) ||
       (is_next && method_find(p, receiver, ctx->name___iter__))) {
     error_at(p, at, "%s can't have both __iter__ and __next__.", type_str(p, receiver));
   }
-  if (is_iter && (!has_self || info->Func.num_params != 1)) {
+  if (is_iter && (!value_self || info->Func.num_params != 1)) {
     error_at(p, at, "__iter__ must take only self.");
   }
   if (is_next) {
-    bool valid = has_self && info->Func.ret.u == TY_BOOL;
+    bool valid = star_self && info->Func.ret.u == TY_BOOL;
     for (u32 i = 1; i < info->Func.num_params; ++i) {
       valid &= type_is_pointer(p, p->param_types.items[info->Func.first_param + i]);
     }
     if (!valid) {
-      error_at(p, at, "__next__ must take self and pointers, and return bool.");
+      error_at(p, at, "__next__ must take *self and pointers, and return bool.");
     }
   }
   if (name.u == ctx->name___len__.u &&
-      (!has_self || info->Func.num_params != 1 || info->Func.ret.u != TY_I64)) {
+      (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_I64)) {
     error_at(p, at, "__len__ must take only self, and return int.");
   }
 }
@@ -6546,7 +6541,7 @@ static void for_header(Parser* p, Loop* loop) {
         }
       }
       if (it.has_make) {
-        protocol_call(p, &iterable, &it.make, "iterate over", iterable_at);
+        protocol_call(p, &iterable, &it.make, iterable_at);
       }
       emit_iterate(p, loop, &iterable, &it, vars, t.num_targets, iterable_at);
       return;

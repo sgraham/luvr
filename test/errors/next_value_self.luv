@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:7:19:on Thing def bool __next__(self, *int out):
+# CERR: {ssss}                        ^ error: __next__ must take *self and pointers, and return bool.
+struct Thing:
+    int n
+
+on Thing def bool __next__(self, *int out):
+    return false

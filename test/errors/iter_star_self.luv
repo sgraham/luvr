@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:7:24:on Thing def RangeIter __iter__(*self):
+# CERR: {ssss}                             ^ error: __iter__ must take only self.
+struct Thing:
+    int n
+
+on Thing def RangeIter __iter__(*self):
+    return range(self.n).__iter__()
