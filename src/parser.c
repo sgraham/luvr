@@ -4557,6 +4557,17 @@ static void emit_index_check(Parser* p, TypeId t, Ref base, u32 offset, ExpDesc*
 #endif
 }
 
+#if EMIT
+// Traps unless a <= b. The compare is unsigned, so that a negative a fails
+// too. Two constants were already checked when compiling.
+static void emit_bound_check(Parser* p, Ref a, Ref b) {
+  if (il_ref_is_const(a) && il_ref_is_const(b)) {
+    return;
+  }
+  il_check(&p->il, il_emit(&p->il, OP_ULE, IT_I64, a, b));
+}
+#endif
+
 // Makes e a temporary of its type, which is a Slice of the array, list, or
 // slice of type t at base + offset, from emit_index_base(), or a str if t is
 // a str. A start or end that's left out is NULL.
@@ -4591,18 +4602,26 @@ static void emit_slice(Parser* p,
     count.offset = offset + len_field->offset;
   }
   ExpDesc zero = {.type = ty_i64, .kind = EK_CONST, .cv.i = 0};
-  start = start ? start : &zero;
-  end = end ? end : &count;
+  const ExpDesc* lo = start ? start : &zero;
+  const ExpDesc* hi = end ? end : &count;
+  // The bounds have to be 0 <= start <= end <= count. A bound that's left
+  // out is in range already.
+  Ref from = emit_bound_to_i64(p, lo, at);
+  Ref to = emit_bound_to_i64(p, hi, at);
+  if (end) {
+    emit_bound_check(p, to, emit_bound_to_i64(p, &count, at));
+  }
+  if (start) {
+    emit_bound_check(p, from, to);
+  }
   ExpDesc first = {.type = elem};
-  emit_index(p, &first, elems, elems_offset, start, at);
+  emit_index(p, &first, elems, elems_offset, lo, at);
   ExpDesc data = {.type = type_pointer_to(p, elem), .kind = EK_REF};
   data.ref = emit_addr(p, &first);
   ExpDesc len = {.type = ty_i64, .kind = EK_CONST};
-  if (start->kind == EK_CONST && end->kind == EK_CONST) {
-    len.cv.i = end->cv.i - start->cv.i;
+  if (lo->kind == EK_CONST && hi->kind == EK_CONST) {
+    len.cv.i = hi->cv.i - lo->cv.i;
   } else {
-    Ref from = emit_bound_to_i64(p, start, at);
-    Ref to = emit_bound_to_i64(p, end, at);
     len.kind = EK_REF;
     len.ref = il_emit(&p->il, OP_SUB, IT_I64, to, from);
   }

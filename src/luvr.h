@@ -874,6 +874,10 @@ typedef u64 Ins;
 typedef u32 Ref;
 #define REF_INS (1u << 23)
 
+static inline bool il_ref_is_const(Ref r) {
+  return r != 0 && !(r & REF_INS);
+}
+
 // What an instruction's a or b field holds. A Ref of 0 is no operand, so a
 // REF operand can be left out, as in RET with no value.
 typedef enum IlOperand {

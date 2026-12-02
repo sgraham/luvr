@@ -1,0 +1,9 @@
+# OUT: 2
+# TRAP
+def int main():
+    List{int} xs = [10, 20, 30]
+    int i = 1
+    print len(xs[i:])
+    i = 4
+    print len(xs[i:])
+    return 0
