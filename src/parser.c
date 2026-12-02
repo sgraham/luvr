@@ -675,7 +675,7 @@ static bool type_is_instance_of(Parser* p, TypeId t, TypeId generic) {
   return type_is_instance(p, t) && type_info(p, t)->Inst.generic.u == generic.u;
 }
 
-// Whether t is an instance of List, Slice or MutSlice, which are all a
+// Whether t is an instance of List, Slice, or MutSlice, which are all a
 // pointer to their elements and a length.
 static bool type_is_list_or_slice(Parser* p, TypeId t) {
   return type_is_instance_of(p, t, p->list_generic) ||
@@ -4517,7 +4517,7 @@ static Ref emit_bound_to_i64(Parser* p, const ExpDesc* bound, SrcLoc at) {
 }
 #endif
 
-// Returns the _data of the List, Slice, MutSlice or str of type t at base +
+// Returns the _data of the List, Slice, MutSlice, or str of type t at base +
 // offset, from emit_index_base(), which is the address of its elements.
 // Returns 0 if base is 0.
 static Ref emit_load_data(Parser* p, TypeId t, Ref base, u32 offset, SrcLoc at) {
@@ -4534,7 +4534,7 @@ static Ref emit_load_data(Parser* p, TypeId t, Ref base, u32 offset, SrcLoc at) 
 #endif
 }
 
-// Traps unless idx is less than the _len of the List, Slice, MutSlice or str
+// Traps unless idx is less than the _len of the List, Slice, MutSlice, or str
 // of type t at base + offset. A negative idx is a large unsigned one, so one
 // unsigned compare checks both ends. A non-constant idx is replaced by its
 // i64 value, so that it isn't extended again when it's used.
@@ -4557,7 +4557,7 @@ static void emit_index_check(Parser* p, TypeId t, Ref base, u32 offset, ExpDesc*
 #endif
 }
 
-// Makes e a temporary of its type, which is a Slice of the array, list or
+// Makes e a temporary of its type, which is a Slice of the array, list, or
 // slice of type t at base + offset, from emit_index_base(), or a str if t is
 // a str. A start or end that's left out is NULL.
 static void emit_slice(Parser* p,
@@ -4952,7 +4952,7 @@ static TypeId literal_type(Parser* p) {
 // operand is still evaluated. len is a builtin rather than a call of
 // __len__ because fixed-size arrays can't have methods, and their length
 // has to be a constant so that it can be used as an array size. The length
-// of a List, Slice, MutSlice or str is loaded from its _len field, so that
+// of a List, Slice, MutSlice, or str is loaded from its _len field, so that
 // there's no call while there's no inliner. Other structs give their length
 // with __len__.
 static void len_call(Parser* p, ExpDesc* e) {
