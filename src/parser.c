@@ -668,6 +668,14 @@ static bool type_is_instance_of(Parser* p, TypeId t, TypeId generic) {
   return type_is_instance(p, t) && type_info(p, t)->Inst.generic.u == generic.u;
 }
 
+// Whether t is an instance of List, Slice or MutSlice, which are all a
+// pointer to their elements and a length.
+static bool type_is_list_or_slice(Parser* p, TypeId t) {
+  return type_is_instance_of(p, t, p->list_generic) ||
+         type_is_instance_of(p, t, p->slice_generic) ||
+         type_is_instance_of(p, t, p->mutslice_generic);
+}
+
 static bool type_is_generic(Parser* p, TypeId t) {
   return type_is_created(t) && type_info(p, t)->kind == TYPE_GENERIC;
 }
@@ -3490,10 +3498,10 @@ static void emit_list_literal_begin(Parser* p, LiteralEmit* lit, TypeId elem, Sr
 static void emit_named_field_store(Parser* p,
                                    Ref agg,
                                    TypeId t,
-                                   const char* name,
+                                   NameId name,
                                    const ExpDesc* v,
                                    SrcLoc at) {
-  const Field* f = struct_field(p, t, lex_intern_safe(p->ls.ctx, name));
+  const Field* f = struct_field(p, t, name);
   ASSERT(f);
   ExpDesc dst = {.type = f->type, .kind = EK_ADDR, .base = agg, .offset = f->offset};
   emit_assign_to_addr(p, &dst, v, at);
@@ -3526,9 +3534,9 @@ static void emit_list_literal_end(Parser* p,
   TypeId data_type = type_pointer_to(p, type_list_elem(p, t));
   ExpDesc data = {.type = data_type, .kind = EK_REF, .ref = lit->temp};
   ExpDesc num = {.type = ty_i64, .kind = EK_CONST, .cv.i = count};
-  emit_named_field_store(p, list, t, "_data", &data, at);
-  emit_named_field_store(p, list, t, "_len", &num, at);
-  emit_named_field_store(p, list, t, "_cap", &num, at);
+  emit_named_field_store(p, list, t, p->ls.ctx->name__data, &data, at);
+  emit_named_field_store(p, list, t, p->ls.ctx->name__len, &num, at);
+  emit_named_field_store(p, list, t, p->ls.ctx->name__cap, &num, at);
 #else
   exp_mark_non_const(e);
 #endif
@@ -4029,8 +4037,8 @@ static const Field* struct_field(Parser* p, TypeId st, NameId name) {
 }
 
 // Returns the offset of a field of the prelude's str, which has to be 8 bytes.
-static u32 str_field_offset(Parser* p, const char* name) {
-  const Field* f = struct_field(p, ty_str, lex_intern_safe(p->ls.ctx, name));
+static u32 str_field_offset(Parser* p, NameId name) {
+  const Field* f = struct_field(p, ty_str, name);
   ASSERT(f && type_size(p, f->type) == 8);
   return f->offset;
 }
@@ -4373,15 +4381,15 @@ static void emit_field(Parser* p, ExpDesc* e, const Field* f, SrcLoc at) {
 #endif
 }
 
-// Returns the address of the pointer or array e that's indexed, with a
-// constant offset from it in *offset. Returns 0 if it isn't emitted.
+// Returns the address of the pointer, array, list or slice e that's indexed,
+// with a constant offset from it in *offset. Returns 0 if it isn't emitted.
 static Ref emit_index_base(Parser* p, ExpDesc* e, u32* offset, SrcLoc at) {
   *offset = 0;
 #if EMIT
   if (type_is_pointer(p, e->type)) {
     return emit_to_ref(p, e, e->type, at);
   }
-  if (!type_is_array(p, e->type)) {
+  if (!type_is_array(p, e->type) && !type_is_list_or_slice(p, e->type)) {
     return 0;
   }
   if (e->kind == EK_LOCAL) {
@@ -4470,9 +4478,7 @@ static TypeId slice_type(Parser* p, TypeId t, SrcLoc at) {
   TypeId elem;
   if (type_is_array(p, t)) {
     elem = type_info(p, t)->Arr.elem;
-  } else if (type_is_instance_of(p, t, p->list_generic) ||
-             type_is_instance_of(p, t, p->slice_generic) ||
-             type_is_instance_of(p, t, p->mutslice_generic)) {
+  } else if (type_is_list_or_slice(p, t)) {
     elem = p->instance_args.items[type_info(p, t)->Inst.first_arg];
   } else {
     error_at(p, at, "Can't slice %s.", type_str(p, t));
@@ -4480,9 +4486,18 @@ static TypeId slice_type(Parser* p, TypeId t, SrcLoc at) {
   return type_instance(p, p->slice_generic, &elem, at);
 }
 
-// Makes e a temporary of its type, which is a Slice of the array of type t at
-// base + offset, from emit_index_base(). A start or end that's left out is
-// NULL.
+#if EMIT
+static Ref emit_bound_to_i64(Parser* p, const ExpDesc* bound, SrcLoc at) {
+  if (bound->kind == EK_CONST) {
+    return il_const_int(&p->il, IT_I64, (u64)bound->cv.i);
+  }
+  return emit_extend_if_necessary(p, emit_to_ref(p, bound, bound->type, at), bound->type);
+}
+#endif
+
+// Makes e a temporary of its type, which is a Slice of the array, list or
+// slice of type t at base + offset, from emit_index_base(). A start or end
+// that's left out is NULL.
 static void emit_slice(Parser* p,
                        ExpDesc* e,
                        TypeId t,
@@ -4496,28 +4511,45 @@ static void emit_slice(Parser* p,
     exp_mark_unsupported(e);
     return;
   }
-  const TypeInfo* info = type_info(p, t);
+  TypeId elem = p->instance_args.items[type_info(p, e->type)->Inst.first_arg];
+  // The elements are at elems + elems_offset, and there are count of them.
+  // A list or slice's _len is only loaded if it's needed.
+  Ref elems = base;
+  u32 elems_offset = offset;
+  ExpDesc count = {.type = ty_i64, .kind = EK_CONST};
+  if (type_is_array(p, t)) {
+    count.cv.i = type_info(p, t)->Arr.count;
+  } else {
+    const Field* data_field = struct_field(p, t, p->ls.ctx->name__data);
+    const Field* len_field = struct_field(p, t, p->ls.ctx->name__len);
+    ExpDesc data = {.type = data_field->type, .kind = EK_ADDR, .base = base};
+    data.offset = offset + data_field->offset;
+    elems = emit_to_ref(p, &data, data.type, at);
+    elems_offset = 0;
+    count.kind = EK_ADDR;
+    count.base = base;
+    count.offset = offset + len_field->offset;
+  }
   ExpDesc zero = {.type = ty_i64, .kind = EK_CONST, .cv.i = 0};
-  ExpDesc count = {.type = ty_i64, .kind = EK_CONST, .cv.i = info->Arr.count};
   start = start ? start : &zero;
   end = end ? end : &count;
-  ExpDesc first = {.type = info->Arr.elem};
-  emit_index(p, &first, base, offset, start, at);
-  ExpDesc data = {.type = type_pointer_to(p, info->Arr.elem), .kind = EK_REF};
+  ExpDesc first = {.type = elem};
+  emit_index(p, &first, elems, elems_offset, start, at);
+  ExpDesc data = {.type = type_pointer_to(p, elem), .kind = EK_REF};
   data.ref = emit_addr(p, &first);
   ExpDesc len = {.type = ty_i64, .kind = EK_CONST};
   if (start->kind == EK_CONST && end->kind == EK_CONST) {
     len.cv.i = end->cv.i - start->cv.i;
   } else {
-    Ref from = emit_extend_if_necessary(p, emit_to_ref(p, start, start->type, at), start->type);
-    Ref to = emit_extend_if_necessary(p, emit_to_ref(p, end, end->type, at), end->type);
+    Ref from = emit_bound_to_i64(p, start, at);
+    Ref to = emit_bound_to_i64(p, end, at);
     len.kind = EK_REF;
     len.ref = il_emit(&p->il, OP_SUB, IT_I64, to, from);
   }
   AggId agg = type_agg(p, e->type);
   Ref slice = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
-  emit_named_field_store(p, slice, e->type, "_data", &data, at);
-  emit_named_field_store(p, slice, e->type, "_len", &len, at);
+  emit_named_field_store(p, slice, e->type, p->ls.ctx->name__data, &data, at);
+  emit_named_field_store(p, slice, e->type, p->ls.ctx->name__len, &len, at);
   e->kind = EK_ADDR;
   e->base = slice;
   e->offset = 0;
@@ -4591,7 +4623,11 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
   }
   e->shape = is_array ? exp_part_shape(e) : SH_LVALUE;
   e->type = result;
-  emit_index(p, e, base, offset, &first, first_at);
+  if (is_pointer || is_array) {
+    emit_index(p, e, base, offset, &first, first_at);
+  } else {
+    emit_unsupported(e);
+  }
 }
 
 // Makes e the method to call. Foreign methods don't have symbols yet.
@@ -6956,8 +6992,8 @@ static void toplevel_stat(Parser* p) {
       struct_body(p, st);
       p->type_params = 0;
       if (is_str) {
-        p->str_data_offset = str_field_offset(p, "_data");
-        p->str_len_offset = str_field_offset(p, "_len");
+        p->str_data_offset = str_field_offset(p, p->ls.ctx->name__data);
+        p->str_len_offset = str_field_offset(p, p->ls.ctx->name__len);
       }
       return;
     }

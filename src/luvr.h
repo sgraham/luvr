@@ -522,8 +522,8 @@ struct Ctx {
   char err_scratch[1024];
   u32 err_scratch_used;
 
-  // The builtins that the parser types itself, and the methods that 'for'
-  // calls.
+  // The builtins that the parser types itself, the methods that 'for' calls,
+  // and the fields of prelude types that the compiler reads and writes.
   NameId name_len;
   NameId name_range;
   NameId name__alloc_uninit;
@@ -531,6 +531,9 @@ struct Ctx {
   NameId name__alloc_resize;
   NameId name___iter__;
   NameId name___next__;
+  NameId name__data;
+  NameId name__len;
+  NameId name__cap;
 
   // Intern table. A slot's tag is from the hash of the name, and its val is
   // the index in names.

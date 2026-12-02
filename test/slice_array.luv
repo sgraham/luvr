@@ -7,6 +7,8 @@
 # OUT: 40
 # OUT: 1
 # OUT: 30
+# OUT: 3
+# OUT: 20
 def int main():
     [4]int a = [10, 20, 30, 40]
     s = a[1:3]
@@ -26,6 +28,9 @@ def int main():
     print s._len
     print s._data[2]
     s = a[j - 2:j - 1]
+    print s._len
+    print s._data[0]
+    s = a[1:j]
     print s._len
     print s._data[0]
     return 0
