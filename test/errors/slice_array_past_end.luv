@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:6:13:    s = a[2:5]
+# CERR: {ssss}                  ^ error: Slice bound 5 is out of range for [4]int.
+def int main():
+    [4]int a
+    s = a[2:5]
+    return 0

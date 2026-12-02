@@ -4448,6 +4448,19 @@ static void check_index_type(Parser* p, ExpDesc* idx, SrcLoc at) {
   check_const_conversion(p, ty_i64, idx, at);
 }
 
+// Checks a constant slice bound, which can be from 0 to the length. Only a
+// fixed array's length is known when compiling.
+static void check_slice_bound(Parser* p, TypeId t, const ExpDesc* bound, SrcLoc at) {
+  if (bound->kind != EK_CONST) {
+    return;
+  }
+  bool past_end = type_is_array(p, t) && bound->cv.i > type_info(p, t)->Arr.count;
+  if (bound->cv.i < 0 || past_end) {
+    error_at(p, at, "Slice bound %s is out of range for %s.", int_str(p, bound->cv.i),
+             type_str(p, t));
+  }
+}
+
 // Returns the type of a slice of a t. A str's slice is a str, and anything
 // else that can be sliced gives a Slice of its elements.
 static TypeId slice_type(Parser* p, TypeId t, SrcLoc at) {
@@ -4495,13 +4508,21 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
   if (is_slice) {
     if (has_first) {
       check_index_type(p, &first, first_at);
+      check_slice_bound(p, e->type, &first, first_at);
     }
     // The end, which can also be left out.
-    if (T(p) != TK_RSQUARE) {
-      ExpDesc end;
-      SrcLoc end_at = p->ls.pos.t.loc;
+    ExpDesc end;
+    SrcLoc end_at = p->ls.pos.t.loc;
+    bool has_end = T(p) != TK_RSQUARE;
+    if (has_end) {
       subexpr(p, -1, &end);
       check_index_type(p, &end, end_at);
+      check_slice_bound(p, e->type, &end, end_at);
+    }
+    if (has_first && has_end && first.kind == EK_CONST && end.kind == EK_CONST &&
+        first.cv.i > end.cv.i) {
+      error_at(p, first_at, "Slice start %s is greater than its end %s.", int_str(p, first.cv.i),
+               int_str(p, end.cv.i));
     }
     check_match(p, TK_RSQUARE, TK_LSQUARE, at);
     e->shape = SH_VALUE;

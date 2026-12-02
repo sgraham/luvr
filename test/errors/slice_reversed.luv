@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:6:12:    s = xs[2:1]
+# CERR: {ssss}                 ^ error: Slice start 2 is greater than its end 1.
+def int main():
+    List{int} xs = [1, 2, 3]
+    s = xs[2:1]
+    return 0

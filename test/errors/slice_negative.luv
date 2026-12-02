@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:6:12:    s = xs[-1:]
+# CERR: {ssss}                 ^ error: Slice bound -1 is out of range for List{int}.
+def int main():
+    List{int} xs = [1, 2, 3]
+    s = xs[-1:]
+    return 0
