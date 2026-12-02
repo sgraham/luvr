@@ -1701,12 +1701,14 @@ Phase 1, value lists:
    needs too.
    - 5a. `len(xs)`, which reads `_len`. In pieces: 5a1 for `List`, `Slice`,
      `MutSlice` and `str`; 5a2 a struct's `int __len__(self)`, and an error
-     for anything else, so that `len` has no unchecked path left.
+     for anything else, so that `len` has no unchecked path left. `len`
+     auto-dereferences pointers, as `.` does.
    - 5b. `xs[i]` and `xs[i] = v`, with a bounds check against `_len`.
    - 5c. `for x in xs` ([D33](D33-iteration.md) step 8). The loop variable
      is a copy of each element, as `for` over an array is.
-   - 5d. The same through a `*List{T}`: `len(p)`, `p[i]` and `for x in p`
-     auto-dereference, so `out[i]` doesn't index the pointer.
+   - 5d. The same through a `*List{T}`: `p[i]` and `for x in p`
+     auto-dereference, so `out[i]` doesn't index the pointer. `len(p)`
+     already does from 5a.
    - 5e. `&` of an rvalue as a call argument, with the temporary living
      until the end of the statement, so `total(&squares(10))` works.
    - 5f. `for *x in xs`, a pointer to each element. Optional in this

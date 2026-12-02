@@ -4885,7 +4885,11 @@ static void len_call(Parser* p, ExpDesc* e) {
   ExpDesc arg;
   subexpr(p, -1, &arg);
   check_match(p, TK_RPAREN, TK_LPAREN, at);
+  // len auto-dereferences any number of pointers, as '.' does.
   TypeId t = arg.type;
+  while (type_is_pointer(p, t)) {
+    t = type_info(p, t)->Ptr.pointee;
+  }
   Method method;
   if (type_is_array(p, t)) {
     e->kind = EK_CONST;
@@ -4897,7 +4901,7 @@ static void len_call(Parser* p, ExpDesc* e) {
     *e = arg;
     protocol_call(p, e, &method, arg_at);
   } else {
-    error_at(p, arg_at, "Can't take the len of %s.", type_str(p, t));
+    error_at(p, arg_at, "Can't take the len of %s.", type_str(p, arg.type));
   }
   e->shape = SH_VALUE;
   e->type = ty_i64;

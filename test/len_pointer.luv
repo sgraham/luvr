@@ -1,0 +1,32 @@
+# OUT: 3
+# OUT: 3
+# OUT: 5
+# OUT: 2
+# OUT: 4
+struct Stack:
+    List{int} items
+
+
+on Stack def int __len__(self):
+    return len(self.items)
+
+
+def int count(*Stack s):
+    return len(s)
+
+
+def int main():
+    List{int} xs = [1, 2, 3]
+    p = &xs
+    print len(p)
+    pp = &p
+    print len(pp)
+    str s = "hello"
+    print len(&s)
+    Stack st
+    st.items.append(1)
+    st.items.append(2)
+    print count(&st)
+    [4]int a
+    print len(&a)
+    return 0
