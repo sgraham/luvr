@@ -273,11 +273,9 @@ def leaf(t, sc, depth):
               for f, ft, _ in s.fields if ft == t]
     if fields:
         options.append(("field", 3))
-    # Methods take self by pointer, so they can't be called on a parameter or
-    # other read-only struct, only on a pointer or an assignable local.
-    meths = [(n, s, m) for n, vt in sc.vars for s in structs
-             if (vt == s.name and n not in sc.ro) or vt == "*" + s.name for m in s.methods
-             if m.ret == t]
+    # Methods only read self, so they can be called on any struct.
+    meths = [(n, s, m) for n, vt in sc.vars for s in structs if vt in (s.name, "*" + s.name)
+             for m in s.methods if m.ret == t]
     if meths and depth < 3:
         options.append(("method", 1))
     if t == "int" and depth < 3:
@@ -768,7 +766,7 @@ def gen_struct(idx):
         mname = f"{rnd.choice(VERBS)}_{rnd.choice(WORDS)}"
         while any(m.name == mname for m in s.methods):
             mname += "2"
-        sc.vars = [(n, t) for n, t in params] + [("self", "*" + name)]
+        sc.vars = [(n, t) for n, t in params] + [("self", name)]
         sc.ro = set(n for n, _ in sc.vars)
         out += gen_func(mname, params, ret, sc, f"on {name} ", receiver="self")
         s.methods.append(Func(mname, params, ret))

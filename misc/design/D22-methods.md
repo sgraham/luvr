@@ -82,28 +82,16 @@ parameter is immutable when the parameter is a known struct, but `self`
 has no type until methods are typed, so a field of a parameter whose type
 isn't known is still assignable (`self.length = self.length + 1` in
 `manual_list_int.luv` and three other method tests). This is the
-`through_pointer` case in postfix field access. Since `xyz.f(5)` is
-`Xyz.f(&xyz, 5)`, `self` will be a `*T`, so its fields are assignable
-through the pointer, and the unknown-type case can be removed.
+`through_pointer` case in postfix field access. `self` is now typed (a
+`T`, or a `*T` for `*self`, see "Which methods can modify self"), so the
+unknown-type case can be removed.
 
 ## The type of self
 
-Decided 2026-11-26. `self` is a pointer for receivers that can be modified
-in place, and a value for those that can't:
-
-- Structs (and List, Dict, and other containers): `*T`, since `xyz.f(5)` is
-  `Xyz.f(&xyz, 5)`. Methods can assign to fields, and large structs aren't
-  copied for each call.
-- Numbers, `bool`, and `str`: `T`. A pointer can't be used to modify them, so
-  it would only add a store and loads. A value receiver also means that
-  rvalues like `(a + b).min(c)` and `"\n".join(parts)` don't need a
-  temporary.
-
-The rule is by type, so there's no syntax for choosing a value receiver.
-Since methods on builtin types are only defined in the prelude, user code
-only ever sees `*T`. The case that loses something is a small read-only user
-struct (such as a `Vec2`), which would be slightly cheaper by value. That's
-left to optimization (or builtin SIMD types) rather than a language choice.
+Decided 2026-11-26, and replaced on 2026-12-02 by "Which methods can modify
+self". It made `self` a `*T` for structs, and a value for numbers, `bool`,
+and `str`, chosen by the receiver's type with no syntax. Now the method
+chooses: a bare `self` is a `T` and `*self` is a `*T`, for every receiver.
 
 ## Fields and methods share names
 
@@ -117,28 +105,13 @@ uncallable as `s.f()`, and it's confusing to read.
 
 ## Receivers that can't be modified
 
-Decided 2026-11-26. A method can only be called on an assignable value
-or through a pointer. Calling one on a parameter or a constant is an error,
-in the same way that assigning to them is, because `self` is a pointer and
-the method could modify them through it. The workaround is an explicit copy
-(`copy = stuff`, then `copy.f()`), or taking a `*T` parameter.
-
-For a parameter this is only a language rule, because parameters are
-immutable. Every target ABI gives the callee its own copy of a by-value
-aggregate (a pointer to a caller-made copy on Win64 and AAPCS64, stack memory
-on SysV, or the callee's slot for one passed in registers), so passing its
-address as self would be safe. For constant data it would be unsound.
-Copying into a temporary for each call would hide the cost. Whether
-parameters should be mutable like locals, which would remove the parameter
-case, is an open question.
-
-Possible relaxation: methods are defined before use, so whether a method
-modifies self (assigns through it, takes `&self`, passes it as a `*T`, or
-calls a method that does) is known at every call. Read-only methods could
-then be called on parameters and constants. The cost is that changing a
-method's body to modify self would break its callers without any change to
-its signature. It's left until the restriction is shown to be a problem
-(getters on parameters, like `r.width()` in `def int area(Rect r)`).
+Decided 2026-11-26, and narrowed on 2026-12-02 to `*self` methods. A `*self`
+method can only be called on an assignable value or through a pointer.
+Calling one on a parameter or a constant is an error, in the same way that
+assigning to them is, because the method could modify them through `self`.
+The workaround is an explicit copy (`copy = stuff`, then `copy.f()`), or
+taking a `*T` parameter. Methods with a bare `self` can be called on
+anything.
 
 Open (2026-12-02): a read-only pointer type, such as `*const T` or a
 different sigil, to consider later. Places it would help:
@@ -146,10 +119,6 @@ different sigil, to consider later. Places it would help:
 - `&s[i]` on a `str`, and `&s[i]` on a `Slice{T}`, are errors because `&`
   always gives a writable pointer. They could give a read-only one. Now the
   unchecked way in is `&s._data[i]`, which is writable.
-- `self` could be read-only for methods that don't write it, which makes
-  the relaxation above part of the method's type rather than inferred from
-  its body. Those methods, and protocols like `__len__` and `__iter__`,
-  could then be called on parameters and constants.
 - A large struct parameter could be passed as a read-only pointer to the
   caller's value, without the ABI's copy, because the callee can't write
   through it.
@@ -161,15 +130,14 @@ read-only too.
 
 ## Which methods can modify self
 
-Open (2026-12-02). Work on [D23](D23-arrays-lists.md) step 5c is paused
-until this is decided.
+Decided and implemented 2026-12-02.
 
 ### The problem
 
-"The type of self" makes `self` a `*T` for every struct, and "Receivers
-that can't be modified" then requires the receiver to be assignable. D23
+"The type of self" made `self` a `*T` for every struct, and "Receivers
+that can't be modified" then required the receiver to be assignable. D23
 5a2b5b applied the same rule to protocols that the compiler calls, for
-`len` and `for`. Together they rule out things that should obviously work:
+`len` and `for`. Together they ruled out things that should obviously work:
 
 ```
 def int total(Slice{int} s):
@@ -193,7 +161,7 @@ same way.
 The fix is to know which methods modify `self`. The options below differ
 in how that's known.
 
-### Proposal: `self` is a value, `*self` is a pointer
+### `self` is a value, `*self` is a pointer
 
 The spelling of `self` follows ordinary parameters:
 
@@ -210,30 +178,31 @@ on Stack def push(*self, int x):      # like `*Stack s`: can modify it
   method on `self` are errors, with the same errors as for a parameter.
   Writing through a pointer field is allowed (`self._data[i] = v`), as it
   is for a parameter ([D23](D23-arrays-lists.md) step 5b, decision B).
-- `*self` means the method gets a pointer to the receiver, which is what
-  every struct method gets now. The receiver has to be assignable, or be
-  reached through a pointer, as "Receivers that can't be modified" says.
+- `*self` means the method gets a pointer to the receiver. The receiver
+  has to be assignable, or be reached through a pointer, as "Receivers
+  that can't be modified" says.
 - A `self` method can be called on anything: a parameter, a constant, a
   call's result, or a literal.
-- Builtin receivers already take `self` by value ("The type of self"), so
-  `on int def int min(self, int b)` keeps its meaning. `*self` on a
-  builtin receiver is an error, because there's nothing in a number or a
-  `str` that a method could modify. It becomes one rule for every receiver
-  type, instead of one by type.
+- It's one rule for every receiver type. `on int def int min(self, int b)`
+  and `str`'s methods take `self` like a struct's. `*self` on a builtin
+  receiver isn't an error, but only the prelude defines methods on
+  builtin types, and it has no reason to write one.
 
 This answers "why is a read-only pointer only available on self?": it
 isn't a read-only pointer. `self` is a by-value parameter, and the language
 only promises value semantics. How it's passed is up to the compiler, the
 same as for any other parameter.
 
-**Passing a value self.** Decided (2026-12-02): a value `self` is passed
-as a pointer to the receiver, not a copy. Parameters are immutable, so the
+**Passing a value self.** A value `self` is passed as a pointer to the
+receiver, not a copy, including for `str` and for foreign methods. Parameters are immutable, so the
 callee can't write through it. If the callee writes to the caller's object
 some other way, such as through a global or a pointer argument, whether
 `self` sees the change is unspecified, as Ada does for by-reference types,
 and it isn't worth worrying about. It's close to a C++ `const&`, but luv's
 pointers already read like references because `.` auto-dereferences them.
-Other large by-value parameters could later be passed the same way.
+Other large by-value parameters could later be passed the same way. For
+methods that aren't foreign, an ABI step could also pass a small value
+`self` like a `str` in registers, since the difference can't be observed.
 
 **Protocols.** Each protocol fixes which form it takes, and
 `check_for_special_methods` checks it at the definition:
@@ -245,18 +214,17 @@ Other large by-value parameters could later be passed the same way.
 
 `__next__` advances the iterator, which is the loop's own temporary or an
 assignable iterator, so `*self` costs nothing there. With `__iter__` taking
-a value, `for x in s` works on a parameter, and D23 5c can go back to
-D33's plan: `SliceIter{T}` in the prelude, with `__iter__` on `Slice`,
+a value, `for x in s` works on a parameter, and D23 5c goes back to D33's
+plan: `SliceIter{T}` in the prelude, with `__iter__` on `Slice`,
 `MutSlice`, and `List`. A loop built into the compiler for these types is
 then only a speed question, to be measured when there's a backend.
 
-**The prelude.** The methods that write `self` become `*self`:
+**The prelude.** The methods that write `self` are `*self`:
 `List._grow`, `List.append`, `RangeIter.__next__`, and later `pop`,
 `insert`, `clear`, and the `Dict` writers. `Range.__iter__` stays `self`.
 
-**Errors in a `self` method**, worded like the parameter errors:
-- `self.n = 1` and `self.n += 1`: the existing parameter error, naming
-  `self`.
+**Errors in a `self` method** are the parameter errors:
+- `self.n = 1` and `self.n += 1`: "Function parameters are immutable."
 - `self.push(1)`, where `push` takes `*self`: "Can't call a method on a
   non-lvalue.", from `check_modified_in_place`.
 - `&self`: "Can't take the address of non-lvalue."
@@ -264,15 +232,10 @@ then only a speed question, to be measured when there's a backend.
 These need no new mechanism, because a value `self` gets `SH_PARAM`, the
 same shape as any parameter.
 
-**What changes for existing code.** Every method in the tests and the
-prelude that writes `self` needs `*self`. That's mechanical, and the errors
-above point at each one. D23 5a2b5b's checks stay, but only apply to
-`*self` protocols, which leaves `__next__`, and there the receiver is
-already the loop's temporary or an assignable iterator.
 
 ### Alternatives
 
-- **`mut self`.** The same as the proposal with a keyword instead of `*`.
+- **`mut self`.** The same with a keyword instead of `*`.
   It's less consistent with parameters, and adds a word that means nothing
   anywhere else.
 - **Inferring it from the body.** "Receivers that can't be modified"
@@ -292,17 +255,15 @@ already the loop's temporary or an assignable iterator.
 - **`self` is the default** (decided 2026-12-02). It's more to change now,
   but read-only is the better default, and it makes a method that modifies
   its receiver say so with `*self`.
-- **The lifetime of an rvalue receiver.** This was listed as open, but it
-  doesn't need a rule. A `self` method called on a call's result or a
+- **The lifetime of an rvalue receiver** doesn't need a rule. A `self` method called on a call's result or a
   literal, such as `len(Stack.make(3))`, gets a pointer to a temporary
   slot, and slots live as long as the function, which is longer than the
   call. The method can't keep a pointer into its own `self` past the call
   either, because `&self` and `&self.x` are errors, as for any parameter.
   A pointer *field* of `self`, such as a `Slice`'s `_data`, points into
   storage that `self` doesn't own, so the temporary going away doesn't
-  matter. `len(&Stack.make(3))` is an error now ("Can't take the address
-  of non-lvalue."), and there's no reason to write it once `self` is a
-  value. If [D23](D23-arrays-lists.md) step 5e allows `&` of an rvalue as
+  matter. `len(&Stack.make(3))` is an error ("Can't take the address
+  of non-lvalue."), and there's no reason to write it. If [D23](D23-arrays-lists.md) step 5e allows `&` of an rvalue as
   an argument, its temporary is a slot too, so the same reasoning holds.
 - **`*self` methods can't be called on a value `self` or a by-value
   parameter** (decided 2026-12-02), with no copy made to allow it. The cost
@@ -339,68 +300,30 @@ already the loop's temporary or an assignable iterator.
   type that needed both would have two methods, which doesn't come up for
   anything planned.
 
-### Implementation steps (proposed 2026-12-02)
+### Implementation
 
-How `self` works now: `funcsig` gives a bare first parameter of a method
-the type `p->self_type`, which is `*T` for a struct and `str` for `str`
-(`Method.has_self`). `method_call` and `protocol_call` check the receiver
-whenever the first parameter's type is a pointer, and `emit_self_arg`
-passes the receiver's address.
+Done 2026-12-02 in five pieces:
 
-The plan is for a value `self` to be typed as `T` with the shape of a
-by-value parameter (`SH_PARAM`), but emitted from a pointer parameter, as
-an `EK_ADDR` with offset 0. Field reads, `&self` errors, assignment errors
-(`immutable_error`), and the receiver check on calls inside the method then
-come from the existing parameter rules, with nothing new for each of them.
+1. `funcsig` parses `*self`. For a method's first parameter, a leading `*`
+   is consumed, and put back with `type_pointer_to` once the rest of the
+   parameter is parsed, so `*self` and `*Counter other` share one path.
+2. The prelude's and tests' methods that write `self` became `*self` (22
+   methods in 17 files), with no change in meaning yet.
+3. A bare `self` is typed as the receiver, for every receiver including
+   `str`, so `str` is no longer a special case. `emit_func_begin` emits it
+   as `PARAM i64`, the receiver's address, instead of `PARAMAGG`, which is
+   a copy. `emit_local_use` already treats an aggregate parameter as an
+   `EK_ADDR`, so nothing else changed for reading it. `method_call` only
+   checked the receiver when `self`'s type was a pointer, so that check
+   applied only to `*self` with no change.
+4. `check_for_special_methods` requires `*self` for `__next__`, and a bare
+   `self` for `__len__` and `__iter__`. `protocol_call` is only used for
+   those two, so its receiver check was removed.
+5. `bench/gen_betterbench.py` calls methods on parameters, and its methods
+   take a value `self`.
 
-1. **Parse `*self`**, with the same meaning as bare `self` now. Nothing
-   else changes. A few lines in `funcsig`, and a test that uses it.
-2. **Convert the writers to `*self`**, still with no change in meaning.
-   That's the prelude (`List._grow`, `List.append`, `RangeIter.__next__`)
-   and the tests that write through `self` or call a mutator on one of its
-   fields. About 14 files assign through `self` directly (found by grep),
-   plus the ones that call `self.items.append(...)` and the like. They can
-   be found exactly by building step 3 in scratch and listing its errors.
-   Test and prelude changes only.
-3. **Bare `self` becomes a value.** `Method` records which form it has. A
-   value `self` is typed `T` and gets `SH_PARAM`. Its IL parameter is a
-   pointer (`PARAM i64`), and a use of it is `EK_ADDR` at that pointer. The
-   function type's first parameter is `T`, so `emit_self_arg` checks the
-   method's form, not whether the parameter's type is a pointer. `str`
-   and the numeric receivers are unchanged. Probably 30 to 50 lines in
-   `funcsig`, the local for `self`, and `emit_self_arg`. Tests: one error
-   test for assigning a field of a value `self`, and one for calling a
-   `*self` method on it. Both should be the existing parameter errors.
-4. **Only `*self` methods check the receiver.** `method_call` checks the
-   receiver only for `*self`. `method_on_param.luv` and
-   `method_on_const.luv` keep their errors, since their methods write and
-   become `*self` in step 2. A new test calls a getter on a parameter and
-   on a constant.
-5. **Protocols.** `protocol_call` checks the receiver only for a `*self`
-   method, which leaves no check for `__len__` and `__iter__`.
-   `check_for_special_methods` requires `*self` for `__next__` and `self`
-   for `__len__` and `__iter__`, with one error test each (or one message
-   shared by all). `errors/len_param.luv` and `errors/for_iter_make_param.luv`
-   become passing tests (`len(s)` and `for x in s` on a by-value
-   parameter). `errors/for_iter_param.luv` stays an error, because
-   `__next__` advances its receiver in place.
-6. **D23 notes.** What was decided for D23 5a and 5b mostly stays:
-   - `len`, indexing, and bounds checks of `List`, `Slice`, `MutSlice`, and
-     `str` stay built in. The reason was speed without an inliner, and
-     that hasn't changed.
-   - `len` through pointers (5a2b4) stays, because it's consistent with `.`.
-   - Decision B (a parameter's own bytes are immutable, but what it points
-     to isn't) stays, and a value `self` follows it.
-   - 5a2b5b's receiver check becomes `*self`-only (step 5).
-   - D23 5c goes back to [D33](D33-iteration.md)'s plan: `SliceIter{T}` in
-     the prelude, `__iter__(self)` on `Slice`, `MutSlice`, and `List`, and
-     `__next__(*self, *T out)`. Fixed arrays have no methods, so `for`
-     over an array iterates `a[:]`. A loop built into the compiler for
-     these types is a later speed question.
-
-Cost: steps 1, 4, and 5 are small. Step 2 is mechanical but touches the
-most files. Step 3 is the only one with real code, mostly around how
-`self` is declared and emitted, plus making sure generic methods
-(instantiated later through `p->self_type`) and nested functions that
-capture `self` go through the same path. Compile speed shouldn't change:
-there's one more flag test per method call.
+D23's built-in `len`, indexing, and bounds checks of `List`, `Slice`,
+`MutSlice`, and `str` stay. They're there for speed without an inliner,
+not because of `self`. Decision B ([D23](D23-arrays-lists.md) step 5b, a
+parameter's own bytes are immutable but what it points to isn't) also
+applies to a value `self`.

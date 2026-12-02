@@ -715,12 +715,12 @@ like C++'s `const T&`, rather than as a copy of the header.
   snapshot. If the callee changes the caller's list through another path
   (a `*Stuff` that contains it, or a global), it sees the new length and
   storage, as in Python. A copied header would read the old ones.
-- Parameters can't be assigned, and methods can't be called on them
-  ([D22](D22-methods.md)), so the callee can't change the list through the
-  parameter. Taking `&param` to store it elsewhere is an error.
-- Methods that only read (`xs.contains(v)`) can't be called on a parameter
-  under D22's rule, so D22's possible relaxation (read-only methods on
-  parameters and constants) becomes important.
+- Parameters can't be assigned, and `*self` methods can't be called on
+  them ([D22](D22-methods.md)), so the callee can't change the list through
+  the parameter. Taking `&param` to store it elsewhere is an error.
+- Methods that only read (`xs.contains(v)`) take a bare `self`, so they can
+  be called on a parameter (D22, "Which methods can modify self",
+  2026-12-02).
 - The cost is about the same as a copy. A 24-byte header is passed in
   memory on SysV (more than 16 bytes), and by a pointer to a caller-made
   copy on Win64 (more than 8 bytes) and AAPCS64 (more than 16 bytes). The
@@ -1043,7 +1043,9 @@ the rules ask is whether bytes are being moved or duplicated.
 - `move(x)` needs an assignable lvalue or a parameter. Moving out of a
   parameter is allowed, although parameters can't be assigned
   ([D22](D22-methods.md)), because every ABI gives the callee its own copy of
-  a by-value aggregate. The order is read, zero, then use, so
+  a by-value aggregate. A value `self` is the exception: it's a pointer to
+  the caller's receiver (D22), so moving out of it has to be an error. The
+  order is read, zero, then use, so
   `xs = move(xs)` leaves `xs` unchanged, and in `f(move(xs), &xs)` the
   second argument points at an empty list. For a type that isn't owning,
   `move` is a plain copy with nothing zeroed, so generic code can use it
@@ -1722,6 +1724,13 @@ Phase 1, value lists:
        the checks may come with a fast backend.
    - 5c. `for x in xs` ([D33](D33-iteration.md) step 8). The loop variable
      is a copy of each element, as `for` over an array is.
+     Decided (2026-12-02): through D33's protocol, with `SliceIter{T}` in
+     the prelude, `__iter__(self)` on `Slice`, `MutSlice`, and `List`, and
+     `__next__(*self, *T out)`. This waited for D22's "Which methods can
+     modify self". While every `self` was a pointer, a prelude `__iter__`
+     couldn't be called on a by-value parameter, which is how slices are
+     mostly used. A loop built into the compiler for these types is a later
+     speed question, for when there's a backend to measure it on.
    - 5d. The same through a `*List{T}`: `p[i]` and `for x in p`
      auto-dereference, so `out[i]` doesn't index the pointer. `len(p)`
      already does from 5a.
