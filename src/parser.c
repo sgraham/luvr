@@ -3544,11 +3544,11 @@ static void dict_literal(Parser* p) {
 }
 
 // The operand of sizeof, alignof or new is either a type or an expression.
-// Builtin types, 'typeof', '[' and '{' always start a type, so sizeof([2]int)
-// is a type, and an expression needs extra parentheses, as in
-// sizeof(([1, 2])). A name or TypeName is parsed as a postfix chain, which is
-// a type if it's TypeName or module.TypeName, and is otherwise continued as an
-// expression. Leading '*'s are decided after their operand, so sizeof(*int)
+// Builtin types, 'typeof' and '[' always start a type, so sizeof([2]int) is
+// a type, and an expression needs extra parentheses, as in sizeof(([1, 2])).
+// A name or TypeName is parsed as a postfix chain, which is a type if it's
+// TypeName or module.TypeName, and is otherwise continued as an expression.
+// Leading '*'s are decided after their operand, so sizeof(*int)
 // is a pointer's size and sizeof(*p) is the pointee's. Returns true for a
 // type, which is then e->type, and otherwise e is the expression.
 static bool type_or_expr(Parser* p, ExpDesc* e) {

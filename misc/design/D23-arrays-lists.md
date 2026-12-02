@@ -96,7 +96,8 @@ change, only relaxing the rule that the size is a constant. All of these
 should convert implicitly to the view type, so that functions that only read
 take a view and don't care which kind they were given. That makes the
 spelling of the view type more pressing, because it's the type that would
-appear most often in function signatures.
+appear most often in function signatures. Revised (2026-12-01): `[:N]T` and
+runtime `[n]T` are dropped. See "Views and fixed arrays" below.
 
 **The current pool.** Allocations whose lifetime isn't a local's go into the
 current pool. That includes objects behind pointers, strings and lists
@@ -313,7 +314,8 @@ Follow-ups agreed for option B (2026-11-12):
   main job would be noticing a bad peak.
 - Storage annotations: the user's real interest is assigning large blocks of
   memory to a subsystem. That isn't clear enough yet and is too early to
-  design. `[:N]T` and `[n]T` remain as recorded above.
+  design. `[:N]T` and `[n]T` remain as recorded above. Revised
+  (2026-12-01): both are dropped. See "Views and fixed arrays" below.
 
 **Decided under option B (2026-11-12): everything is a list, and slices
 copy.**
@@ -325,10 +327,13 @@ copy.**
   describes an error and changes when type checking arrives.
 - `a[i:j]` makes a new list in the current arena, as in Python. Slicing
   never creates a view into a list's storage, so growing a list can't
-  invalidate a slice.
+  invalidate a slice. Proposed (2026-12-01): slicing gives a `Slice{T}`. See
+  "Views and fixed arrays" below.
 - A comprehension produces a new list in the current arena. Into a declared
   array type (`[4]int all = [...]`) it fills the array and checks the size,
-  which is what the `compr_array_*` error tests describe.
+  which is what the `compr_array_*` error tests describe. Revised
+  (2026-12-01): a comprehension always produces a list, and there are no
+  comprehensions into fixed arrays.
 - Revised (2026-12-01): passing a `List{T}` by value passes the value, and
   a function that changes the caller's list takes `*List{T}` (E1 below).
   The original decision was:
@@ -339,7 +344,8 @@ copy.**
   list grows. That's the same rule as `std::vector`, and it's left to the
   debug tooling, or to a list with its own region.
 - Views are deferred. If they're wanted later, they'll be a separate type
-  (`View{T}` or `Slice{T}`). Whether that needs syntax, and how views
+  (`View{T}` or `Slice{T}`). Proposed (2026-12-01) as `Slice{T}` and
+  `MutSlice{T}`, see "Views and fixed arrays" below. Whether that needs syntax, and how views
   interact with arrays, lists and strings, is open. Views are safe for
   storage that can't move (fixed and bounded arrays, and strings if they're
   immutable once built), which is a likely place to start.
@@ -1245,6 +1251,305 @@ before use) is option 1 with the work moved to the user.
 per-statement scratch arena (statement temporaries, from option A). Keep it
 if the compiler can elide temporaries cheaply.
 
+## Views and fixed arrays (2026-12-01)
+
+Dropping `[]T` and `{K}V` (E1) removed very little code, because neither was
+typed yet. What it changed is the rules: braces in a type only mean type
+arguments, `[]T` no longer hides a pointer, and there are no builtin compound
+receivers. This section is what else follows from lists being ordinary
+prelude structs.
+
+**Decided (2026-12-01):**
+
+- Fixed-size arrays stay. They're the most complete of the three already
+  (layout, constant images, literals, constant bounds checks, `for`, `in`,
+  print), and they're the case E1 doesn't need to touch. They never
+  allocate, they own nothing so they copy freely, they match C struct layout
+  (`char name[16]`), and they cover matrices, constant tables and
+  `[1000]Particle`. Without them every small buffer would be a `List`, with
+  an arena and ownership.
+- Bounded arrays (`[:N]T`) and runtime-sized arrays (`[n]T`) are dropped.
+  They came from option A's table, where a list owned a region. E1 lists
+  and arenas cover what they were for, and `[:N]T` would really want
+  integer generic parameters.
+- A comprehension always produces a `List`. Filling a fixed array is a
+  loop. The `compr_array_*` error tests (`compr_array_from_non_array`,
+  `compr_filter_array`, `compr_array_from_diff_sized_array`) and
+  `compr_simple_array` are rewritten or deleted when comprehensions are
+  typed (step 6).
+
+**Proposed (2026-12-01): `Slice{T}` and `MutSlice{T}`, prelude structs.** Not
+decided yet. The user is inclined to start as explicit as possible, and add
+shorthands once there's code using them.
+
+```
+struct Slice{T}:        # elements can't be written through it
+    *T _data
+    int _len
+
+struct MutSlice{T}:     # elements can be written through it
+    *T _data
+    int _len
+```
+
+A slice is a pointer and a length into storage it doesn't own. Neither type
+needs new syntax, and whether `[]T` (or anything else) becomes a shorthand
+is left until they've been used, like the generic syntax question in
+[D21](D21-generics.md).
+
+| | `List{T}` | `MutSlice{T}` | `Slice{T}` |
+|---|---|---|---|
+| owns its storage | yes (`own` in phase 2) | no | no |
+| can grow (`append`, `insert`) | yes | no | no |
+| elements can be written | yes | yes | no |
+| copying | E1's rules | always free | always free |
+
+Which one a function uses:
+
+- Only reads elements: takes `Slice{T}`. `sum`, `index`, `contains`,
+  `join`, printing.
+- Changes elements in place: takes `MutSlice{T}`. `sort`, `reverse`,
+  `fill`.
+- Appends or removes: takes `*List{T}`.
+- Keeps the data, for example in a struct: takes `List{T}` by value, which
+  is a move under E1.
+- Returns new data: returns `List{T}`. Returns part of an argument: returns
+  a slice.
+
+Other languages with the same split:
+
+| | read-only | writable | called |
+|---|---|---|---|
+| Rust | `&[T]` | `&mut [T]` | slices |
+| Zig | `[]const T` | `[]T` | slices |
+| D | `const(T)[]` | `T[]` | slices (`string` is `immutable(char)[]`) |
+| C++20 | `std::span<const T>` | `std::span<T>` | spans (and `std::string_view`) |
+| C# | `ReadOnlySpan<T>` | `Span<T>` | spans |
+| Swift 6.2 | `Span<T>` | `MutableSpan<T>` | spans |
+| Nim | `openArray[T]` | `var openArray[T]` | open arrays, parameters only |
+
+Go, Odin and Hare have only a writable `[]T`. "Slice" almost always means a
+contiguous pointer and length, and "span" means the same. "View" is less
+consistent: C++'s range views are lazy adaptors that needn't be contiguous,
+numpy's views can be strided, and a database view is a virtual table. So
+the types are named for slices. The shorter name is the read-only one, as
+in Rust and Swift (C# is the other way around), so that the safe choice is
+the default in signatures.
+
+**Making slices.** Without `&`, a slice is read-only. With `&`, it's
+writable.
+
+- `a[i:j]` (and `a[:]`) on a `List{T}`, a fixed array, a `Slice{T}` or a
+  `MutSlice{T}` gives a `Slice{T}` of the same storage, as Go's slices do.
+  `index_or_slice` already parses it.
+- `&a[i:j]` (and `&a[:]`) gives a `MutSlice{T}`. It's an error on a
+  `Slice{T}` and on storage that can't be assigned, the same as `&a[i]`.
+  Whatever 5b decides for `&xs[i]` on a by-value `List` parameter decides
+  it for `&xs[i:j]` too. For a `MutSlice{T}` parameter, the elements can be
+  written even though the parameter can't be, so `&ms[i]` and `&ms[i:j]`
+  are allowed.
+- Slicing a `str` stays a `str`, which is already a view of immutable
+  bytes.
+
+`&` of a slicing expression is the one place `&` doesn't give a pointer.
+Everywhere else, `&` of an rvalue gives a pointer to a temporary, which
+would make it a `*Slice{T}`. It's chosen anyway, because it's the range
+version of `&xs[i]`: `&xs[i]` is write access to one element (`*T`), and
+`&xs[i:j]` is write access to a range (`MutSlice{T}`). `&` is already
+decided by the syntactic shape of its operand (`&(x)` and `&mk().x` are
+errors), and a slicing expression is one more shape. It also needs no
+method, so fixed arrays get writable slices (`&a[:]`) without a builtin or
+methods on arrays ([D22](D22-methods.md)). A pointer to a temporary slice
+isn't useful, and a pointer to a slice variable is still `&s`.
+
+Alternatives considered (2026-12-01):
+
+- `xs.mut()[i:j]`, a method that returns a `MutSlice` of the whole list,
+  with slicing keeping mutability so that one method is enough (there are
+  no default parameters). Too wordy, and fixed arrays can't have methods.
+- `mut xs[i:j]`. Clear and LL(1) as a prefix operator, but it's a new
+  keyword (`new` broke betterbench's generator), and luv has no `mut` or
+  `const` qualifiers anywhere else.
+- `xs![i:j]`. LL(1), since a lone `!` is an error and `![` can't lex as
+  `!=`. But `!` means "not" to C and Python readers, and "force" or
+  "macro" in Swift and Rust.
+- `~xs[i:j]` already means bitwise not.
+- `xs[i:j]&` and `xs&[i:j]` are ambiguous with bitwise and
+  (`xs[i:j] & mask`, `xs & [1, 2]`).
+- A marker inside the brackets (`xs[&i:j]`, `xs[mut i:j]`) is parseable,
+  but it's on the index rather than the slice.
+
+**Pointers to slices.** A function that consumes from the front of its
+input takes a pointer to the caller's slice and moves it forward:
+
+```
+# Returns the decimal number at the front of input, and moves input past it.
+def int parse_int(*Slice{u8} input):
+    s = *input              # copying a slice is free
+    n = 0
+    for len(s) > 0 and s[0] >= 48 and s[0] <= 57:
+        n = n * 10 + cast int(s[0] - 48)
+        s = s[1:]
+    *input = s
+    return n
+
+
+def skip_spaces(*Slice{u8} input):
+    for len(*input) > 0 and input[0] == 32:
+        *input = (*input)[1:]
+
+
+def int main():
+    str text = "12 34 567"
+    Slice{u8} rest = text.bytes()
+    total = 0
+    for len(rest) > 0:
+        total += parse_int(&rest)
+        skip_spaces(&rest)
+    print total
+    return 0
+```
+
+This shows the costs of `&xs[i:j]`:
+
+- `&rest` and `&rest[:]` look alike and mean different things. `&rest` is
+  a `*Slice{u8}`: the callee can change which bytes the caller's slice
+  covers. `&rest[1:]` asks for a `MutSlice{u8}`, and is an error, because
+  `rest` is a `Slice`. Someone changing `parse_int(&rest)` to skip the
+  first byte would naturally write `parse_int(&rest[1:])`, and get an error
+  about mutability rather than what they meant, which is to slice first
+  and then pass a pointer (`rest = rest[1:]` before the call). With lists
+  it's the same pair: `&xs` is a `*List{T}`, which can append, and
+  `&xs[:]` is a `MutSlice{T}`, which can write elements but not grow.
+  Passing the wrong one is always a type error, because the parameter
+  types differ, so it's subtle to read rather than a silent bug. Rust has
+  the same pair (`&mut v` and `&mut v[..]`). Whether it's too subtle, or
+  uncommon enough to accept, is open.
+- Indexing through a pointer to a slice. Pointers can be indexed (the
+  prelude's `__next__` writes `out[0]`), so `input[0]` on a `*Slice{u8}`
+  would index the pointer and give the whole slice. 5d's rule that `p[i]`
+  and `len(p)` look through a `*List{T}` has to cover pointers to slices
+  too. Then `input[0]` is the first byte, and whole-slice operations need
+  `*input`, as in `skip_spaces`. Copying into a local first, as
+  `parse_int` does, reads better. This is 5d's question, but slices make
+  pointers to containers common where lists mostly didn't.
+- Multiple return values would remove the pointer:
+  `def int, Slice{u8} parse_int(Slice{u8} input)` and
+  `n, rest = parse_int(rest)`, as Go and Rust's nom write it, with the
+  caller visibly reassigning `rest`.
+
+**Shorthand candidates (2026-12-01).** Explicit names come first. These
+are for later, once `Slice{T}` and `MutSlice{T}` have been used, if
+slices are adopted at all. `[]T` would be a shorthand for `Slice{T}`,
+resolved to the prelude type by TypeId as `[]T` once was for `*List{T}`.
+That re-adds the `[]` branch to `type()` that step 3b removed. For
+`MutSlice{T}`:
+
+- `[*]T`. The pointer analogy: an expression says `&` where a type says
+  `*`, so `&x` is a `*T` and `&xs[i:j]` is a `[*]T`. The catch is that `*`
+  is already busy in signatures (`def int parse_int(*[]u8 input)`), and
+  Zig's `[*]T` means a pointer to an unknown number of items, with no
+  length.
+- `[!]T`. Less analogy, but `!` says that something changes. Ruby
+  (`sort!`), Scheme (`set!`) and Julia (`sort!`) mark mutation with it.
+  It's less busy next to `*` in signatures. It needs `!` as a token, since
+  a lone `!` is a lexer error now.
+- `[&]T`. Matches the expression spelling, but it would be the only `&` in
+  a type, and `&` in a type is C++'s reference syntax.
+
+All three are LL(1). After `[` in a type, an array size is expected, which
+must be a constant integer. `*expr`, `&expr` and `!` can never be one, so
+`[*`, `[&` and `[!` can be defined to be followed by `]`. `[*p]int` and
+`[&x]int` are errors already ("not a constant"), and would become
+"Expected ']'". `[` always starts a type at the start of a statement and
+in `sizeof` and `new`, so declarations need no new rule.
+
+Rejected: `&[]T` (`&` would start a type, and `sizeof(&[]int)` and
+`sizeof(&[1])` agree for two tokens, so it isn't LL(1)), `[]&T` (`[]*T`
+is a slice of pointers, so this reads as a slice of `&T`) and `*[]T`
+(already a pointer to a slice).
+
+How they read:
+
+```
+def int sum([]int xs)
+def sort([*]int xs)                 # or [!]int
+def int parse_int(*[]u8 input)
+def str join(self, []str parts)
+
+[][]int rows
+[4][*]f32 columns                   # or [4][!]f32
+```
+
+**Conversions.** Explicit to start with. A `List{T}` passed to a
+`Slice{T}` parameter is written `sum(xs[:])`, and to a `MutSlice{T}`
+parameter `sort(&xs[:])`.
+
+- `MutSlice{T}` to `Slice{T}` is the safe direction. Explicitly, it's
+  `ms[:]`. It's the one candidate for being implicit early, because
+  otherwise every read method on `Slice` needs a forwarder on `MutSlice`
+  too, or callers write `ms[:].index(x)`.
+- If conversions become implicit later, it should be for call arguments
+  only, as Nim's `openArray` is. A slice passed as an argument only lives
+  for the call, so it can only go stale if the callee keeps it or grows the
+  same list through another path. A slice assigned to a local, stored in a
+  field or returned can outlive its storage, so those stay explicit, and
+  `return local_array[:]` can be an error, since it's visible in the
+  syntax.
+- Conversion could be a dunder (`__slice__`, like `__iter__`), with `List`
+  defining it in the prelude rather than the compiler knowing `List`'s
+  layout, and user types getting it by defining it. Fixed arrays would be
+  the only builtin case.
+- `Dict.keys()` can't return a slice, because keys aren't contiguous in an
+  open-addressing table, or in a dense entries array of (hash, key, value).
+  It returns an iterator, or a copied `List`.
+
+What it fixes:
+
+- Read-only parameters. Under E1 a function that only reads a list takes
+  `*List{T}` or is passed `move()`. A slice is never owning, so it's passed
+  freely, and the callee can't change the caller's elements. The prelude's
+  `join` becomes `join(self, Slice{str} parts)`, and `str_join.luv`'s
+  `&names` becomes `names[:]`.
+- One implementation of the sequence operations. `len`, indexing with
+  bounds checks, `for`, `in`, print and comprehension sources are built for
+  slices. Lists and fixed arrays get them by converting, or through
+  forwarding methods. `List{T}` starts with the same `_data, _len` fields.
+- Methods without builtin receivers. `index` and `contains` are ordinary
+  `on Slice{T}` methods, and `sort` and `reverse` are on `MutSlice{T}`.
+  Each `List{T}` method forwards to exactly one of them
+  (`on List{T} def sort(self): (&self[:]).sort()`), so two types don't
+  double the forwarders on `List`. Without conversion in method lookup,
+  fixed arrays get none of these, and are sliced first: `a[:].index(x)`,
+  `(&a[:]).sort()`.
+
+**`str`.** `str` is close to `Slice{u8}`, but it promises more. Read-only
+means nothing writes through this slice, though something else might.
+`str` means nothing ever writes the bytes, and that they're valid UTF-8.
+That's what lets it have its own `==`, hashing, interpolation and UTF-8
+methods, and be shared freely. So `str` stays a separate type, with no
+conversion to `MutSlice{u8}`. An explicit `s.bytes()` giving a `Slice{u8}`
+is safe. The other direction goes through the string builder's `finish` or
+a UTF-8 check. D gets the same distinction with its `immutable` qualifier.
+
+**Drawbacks.**
+
+- A slice into a list that then grows points at the old block. That's the
+  same as `&xs[i]` before the list grows, and is left to debug tooling
+  (step 12: poisoning, or generation counters in debug builds). Slices of
+  fixed arrays and strings can't go stale that way, because their storage
+  doesn't move. A slice kept past the life of the array it points into is
+  the same hazard as a pointer to it.
+- Indexing a fixed array through a slice loses the compile-time bounds
+  check on constant indexes.
+- Error messages mention `Slice{...}` where the user wrote a list.
+- `==` on slices (contents or identity) needs deciding, as it does for
+  arrays.
+- A slice of owning elements (`Slice{List{int}}`) follows E1 unchanged:
+  `s[i]` is an lvalue, so copying an element out is checked, and `for *x`
+  is needed, as for `List`. The zero value `{null, 0}` is a valid empty
+  slice.
+
 ## Implementation (proposed 2026-11-30)
 
 The language side (lists, literals, comprehensions, allocating strings) can
@@ -1342,6 +1647,7 @@ steps can come before it or between its pieces.
 Phase 1, value lists:
 
 3. `List{T}` without shorthand.
+   Done 2026-12-01.
    - 3a. Rename `_List` back to `List`. `list_shadowed.luv` goes back to a
      root `struct List`, which is now an ordinary prelude name being
      shadowed.
@@ -1356,7 +1662,9 @@ Phase 1, value lists:
    - 4a. `[1, 2, 3]` is a `List{int}`. The length is known, so the storage
      is allocated once and the elements stored directly through the
      allocation helper. A literal assigned to a declared `[N]T` still fills
-     the array, as now.
+     the array, as now. The way an array literal gets its type from what
+     it's assigned to (`Parser.literal_expected`) is generalized for 4b,
+     rather than added again for lists.
    - 4b. `[]`, and a literal whose elements don't give a type, takes its
      type from what it's assigned to (a declared local, a field, a
      parameter, `Stuff(.xs=[])`). Without one, it's an error.
@@ -1435,6 +1743,28 @@ Phase 2, `own`:
 
 Step 5 needs the decision on indexing and bounds checks. Step 4b needs
 expected types for literals, which comprehensions in step 6 can share.
+
+If `Slice{T}` and `MutSlice{T}` are adopted (see "Views and fixed arrays"),
+steps 5 and 6 change, without renumbering the rest:
+
+- A step before 5: `Slice{T}` and `MutSlice{T}` in the prelude, slicing
+  (`a[i:j]` and `&a[i:j]`), and explicit conversions. `join` takes
+  `Slice{str}`.
+- 5a to 5c are built for slices first. `List{T}` and fixed arrays get them
+  through conversion, or through one-line forwarding methods. `for` over a
+  fixed array, which works now, may move onto the same path.
+- 5e (`&` of an rvalue) is needed less, because read-only callers take a
+  slice. 5d (auto-dereference) covers `*Slice{T}` and `*MutSlice{T}` as
+  well as `*List{T}`, which slices make more common (see "Pointers to
+  slices").
+- Implicit conversion for call arguments, if wanted, comes after 5, once
+  the explicit form has been used.
+- Step 6's comprehensions take any slice as their source, and always
+  produce a `List`. The `compr_array_*` tests are rewritten or deleted.
+- `to_list()` on a slice (or a `List{T}` constructor from one) joins the
+  prelude methods in step 6. `copy()` of a slice is another slice of the
+  same storage (E1's `copy` returns the same type), so a new list needs
+  the named operation.
 
 ### Things the leaking version could hide
 
