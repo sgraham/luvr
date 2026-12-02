@@ -1774,7 +1774,10 @@ and 6 change, without renumbering the rest.
   3. Constant bounds on fixed arrays are checked at compile time.
   4. Emission: a temporary `Slice{T}` of `_data + i` and `j - i`, with a
      left out end being the length. Runtime checks come with 5b's bounds
-     checks.
+     checks. In pieces: 4a fixed arrays, 4b `List`, `Slice` and
+     `MutSlice`, 4c `str`. A `str` slice's bounds are byte offsets, and can
+     cut a UTF-8 sequence, as in Go (2026-12-02). Walking code points is
+     left to iteration.
   5. `&a[i:j]` is a `MutSlice{T}`, with the errors in "Making slices".
      The layouts are the same, so it only changes the type.
   6. `join` takes `Slice{str}`.

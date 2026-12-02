@@ -4381,15 +4381,16 @@ static void emit_field(Parser* p, ExpDesc* e, const Field* f, SrcLoc at) {
 #endif
 }
 
-// Returns the address of the pointer, array, list or slice e that's indexed,
-// with a constant offset from it in *offset. Returns 0 if it isn't emitted.
+// Returns the address of the pointer, array, list, slice or str e that's
+// indexed, with a constant offset from it in *offset. Returns 0 if it isn't
+// emitted.
 static Ref emit_index_base(Parser* p, ExpDesc* e, u32* offset, SrcLoc at) {
   *offset = 0;
 #if EMIT
   if (type_is_pointer(p, e->type)) {
     return emit_to_ref(p, e, e->type, at);
   }
-  if (!type_is_array(p, e->type) && !type_is_list_or_slice(p, e->type)) {
+  if (!type_is_array(p, e->type) && !type_is_list_or_slice(p, e->type) && e->type.u != TY_STR) {
     return 0;
   }
   if (e->kind == EK_LOCAL) {
@@ -4496,8 +4497,8 @@ static Ref emit_bound_to_i64(Parser* p, const ExpDesc* bound, SrcLoc at) {
 #endif
 
 // Makes e a temporary of its type, which is a Slice of the array, list or
-// slice of type t at base + offset, from emit_index_base(). A start or end
-// that's left out is NULL.
+// slice of type t at base + offset, from emit_index_base(), or a str if t is
+// a str. A start or end that's left out is NULL.
 static void emit_slice(Parser* p,
                        ExpDesc* e,
                        TypeId t,
@@ -4511,9 +4512,10 @@ static void emit_slice(Parser* p,
     exp_mark_unsupported(e);
     return;
   }
-  TypeId elem = p->instance_args.items[type_info(p, e->type)->Inst.first_arg];
+  TypeId elem =
+      t.u == TY_STR ? ty_u8 : p->instance_args.items[type_info(p, e->type)->Inst.first_arg];
   // The elements are at elems + elems_offset, and there are count of them.
-  // A list or slice's _len is only loaded if it's needed.
+  // The _len of a list, slice or str is only loaded if it's needed.
   Ref elems = base;
   u32 elems_offset = offset;
   ExpDesc count = {.type = ty_i64, .kind = EK_CONST};

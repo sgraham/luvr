@@ -1,0 +1,19 @@
+# OUT: ell
+# OUT: hello
+# OUT: lo
+# OUT: wor
+# OUT: o
+# OUT: 0
+# OUT: 5
+def int main():
+    print "hello"[1:4]
+    str s = "hello world"
+    print s[:5]
+    print s[3:5]
+    int i = 6
+    t = s[i:]
+    print t[:3]
+    print t[1:2]
+    print s[2:2]._len
+    print t._len
+    return 0
