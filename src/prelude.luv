@@ -95,4 +95,4 @@ struct MutSlice{T}:
 
 
 #- Not implemented yet. Calls are checked, but can't be emitted.
-on str foreign str join(self, *List{str} parts)
+on str foreign str join(self, Slice{str} parts)

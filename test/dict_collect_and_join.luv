@@ -8,5 +8,5 @@ def int main():
     for a, b in mymap:
         res.append("key: \(a) -> value: \(b)")
     res.sort()
-    print "\n".join(res)
+    print "\n".join(res[:])
     return 0

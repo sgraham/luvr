@@ -9,9 +9,9 @@ def int main():
     names.append("curly")
     names.append("moe")
     str tmp = ", "
-    str res = tmp.join(&names)
+    str res = tmp.join(names[:])
     print res
 
-    print "--".join(&names)
+    print "--".join(names[:])
 
     return 0
