@@ -1,0 +1,9 @@
+# CRET: 1
+# CERR: {self}:5:10:    m = &a[1:]
+# CERR: {ssss}               ^ error: Can't take the address of non-lvalue.
+def f([4]int a):
+    m = &a[1:]
+
+
+def int main():
+    return 0

@@ -525,9 +525,13 @@ typedef enum Shape {
   // a struct or array. Parameters are immutable, so this isn't assignable,
   // and its address can't be taken.
   SH_PARAM,
-  SH_CALL,            // a function or method call: valid as a statement
-  SH_TYPE,            // TypeName or module.TypeName
-  SH_STRUCT_LITERAL,  // Stuff(...)
+  // A slice whose elements can be written, of a MutSlice or of an assignable
+  // array or List. & of it is a MutSlice.
+  SH_MUTABLE_SLICE,
+  SH_READ_ONLY_SLICE,  // a slice of a Slice or a str
+  SH_CALL,             // a function or method call: valid as a statement
+  SH_TYPE,             // TypeName or module.TypeName
+  SH_STRUCT_LITERAL,   // Stuff(...)
 } Shape;
 
 // How control leaves a statement or block. A block's flow is its last
@@ -2967,6 +2971,17 @@ static void subexpr(Parser* p, int limit, ExpDesc* e) {
       // Only valid if the operand turns out to be a bare name.
       NameId name = p->ls.pos.t.v.name;
       subexpr(p, PRIORITY_UNARY, e);
+      // & of a slice is write access to its elements, so it's a MutSlice of
+      // them, not a pointer. The layouts are the same.
+      if (e->shape == SH_MUTABLE_SLICE) {
+        TypeId elem = p->instance_args.items[type_info(p, e->type)->Inst.first_arg];
+        e->type = type_instance(p, p->mutslice_generic, &elem, at);
+        e->shape = SH_VALUE;
+        break;
+      }
+      if (e->shape == SH_READ_ONLY_SLICE) {
+        error_at(p, at, "Can't make a MutSlice from %s.", type_str(p, e->type));
+      }
       const Local* l = e->shape == SH_NAME ? lookup(p, name) : NULL;
       if ((e->shape != SH_NAME && e->shape != SH_LVALUE) ||
           (l && (l->kind == LK_PARAM || l->kind == LK_CAPTURE_VALUE))) {
@@ -4607,7 +4622,17 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
     }
     check_match(p, TK_RSQUARE, TK_LSQUARE, at);
     TypeId sliced = e->type;
-    e->shape = SH_VALUE;
+    // The elements of a MutSlice can be written even if the MutSlice itself
+    // can't be assigned, such as a parameter.
+    if (type_is_instance_of(p, sliced, p->mutslice_generic) ||
+        ((is_array || type_is_instance_of(p, sliced, p->list_generic)) &&
+         exp_part_shape(e) == SH_LVALUE)) {
+      e->shape = SH_MUTABLE_SLICE;
+    } else if (type_is_instance_of(p, sliced, p->slice_generic) || sliced.u == TY_STR) {
+      e->shape = SH_READ_ONLY_SLICE;
+    } else {
+      e->shape = SH_VALUE;
+    }
     e->type = slice_type(p, sliced, at);
     emit_slice(p, e, sliced, base, offset, has_first ? &first : NULL, has_end ? &end : NULL, at);
     return;
