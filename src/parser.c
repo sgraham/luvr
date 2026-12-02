@@ -587,7 +587,14 @@ static TypeId type(Parser* p);
 static u32 array_size(Parser* p);
 static IlType il_mem_type_of(Parser* p, TypeId t);
 #if EMIT
+static void emit_alloc(Parser* p,
+                       ExpDesc* e,
+                       RuntimeSym sym,
+                       TypeId t,
+                       const ExpDesc* count,
+                       SrcLoc at);
 static Ref emit_alloc_one(Parser* p, RuntimeSym sym, TypeId t, SrcLoc at);
+static const Field* struct_field(Parser* p, TypeId st, NameId name);
 static DataId emit_str_data(Parser* p, const u8* s, u32 len);
 static DataId emit_global_data(Parser* p, TypeId t, const ExpDesc* v, u32 data_mark, SrcLoc at);
 static AggId type_agg(Parser* p, TypeId t);
@@ -3269,20 +3276,27 @@ static void for_targets(Parser* p, Targets* t, NameId first, SrcLoc first_at) {
   }
 }
 
-// Lexes past the first element of a list literal, without parsing it. Stops at
-// a 'for' or ',' in the list itself, or at its ']'. Returns whether it stopped
-// at a 'for'.
-static bool skim_to_for(Parser* p, u32 depth) {
+// Lexes from the first element of a list literal to its ']', without parsing
+// it. Returns the number of elements, or 0 for a comprehension, which has a
+// 'for' in the list itself before any ','.
+static u32 skim_list_literal(Parser* p, u32 depth) {
+  u32 num = 1;
   for (;;) {
     TokenKind k = T(p);
     if (p->ls.pos.bracket_depth < depth || k == TK_EOS) {
-      return false;
+      break;
     }
-    if (p->ls.pos.bracket_depth == depth && (k == TK_FOR || k == TK_COMMA)) {
-      return k == TK_FOR;
+    if (p->ls.pos.bracket_depth == depth && k == TK_FOR && num == 1) {
+      return 0;
     }
+    bool is_comma = k == TK_COMMA && p->ls.pos.bracket_depth == depth;
     next(p);
+    // A comma that's followed by the ']' is a trailing comma.
+    if (is_comma && T(p) != TK_RSQUARE && T(p) != TK_EOS) {
+      ++num;
+    }
   }
+  return num;
 }
 
 // comprehension -> 'for' for_targets 'in' expr { 'for' ... | 'if' expr }
@@ -3453,6 +3467,68 @@ static TypeId type_list_elem(Parser* p, TypeId t) {
   return p->instance_args.items[type_info(p, t)->Inst.first_arg];
 }
 
+// The count is known from the skim, so the storage is allocated once, with no
+// spare capacity, and each element is stored directly into it. lit->temp is the
+// storage rather than the literal, which is only built at the end.
+static void emit_list_literal_begin(Parser* p,
+                                    LiteralEmit* lit,
+                                    TypeId elem,
+                                    u32 count,
+                                    SrcLoc at) {
+#if EMIT
+  if (!type_has_layout(p, elem)) {
+    return;
+  }
+  ExpDesc num = {.type = ty_i64, .kind = EK_CONST, .cv.i = count};
+  ExpDesc data;
+  emit_alloc(p, &data, SYM_luv_alloc_uninit, elem, &num, at);
+  lit->temp = data.ref;
+  lit->elem_size = type_size(p, elem);
+#endif
+}
+
+#if EMIT
+static void emit_list_field_store(Parser* p,
+                                  Ref list,
+                                  TypeId t,
+                                  const char* name,
+                                  const ExpDesc* v,
+                                  SrcLoc at) {
+  const Field* f = struct_field(p, t, lex_intern_safe(p->ls.ctx, name));
+  ASSERT(f);
+  ExpDesc dst = {.type = f->type, .kind = EK_ADDR, .base = list, .offset = f->offset};
+  emit_assign_to_addr(p, &dst, v, at);
+}
+#endif
+
+// Makes e a temporary of the List type t that holds the stored elements.
+static void emit_list_literal_end(Parser* p,
+                                  const LiteralEmit* lit,
+                                  ExpDesc* e,
+                                  TypeId t,
+                                  u32 count,
+                                  SrcLoc at) {
+#if EMIT
+  if (!lit->temp) {
+    exp_mark_unsupported(e);
+    return;
+  }
+  Ref list =
+      il_slot_addr(&p->il, il_slot_add_agg(&p->il, type_agg(p, t), (NameId){IL_SLOT_UNNAMED}));
+  TypeId data_type = type_pointer_to(p, type_list_elem(p, t));
+  ExpDesc data = {.type = data_type, .kind = EK_REF, .ref = lit->temp};
+  ExpDesc num = {.type = ty_i64, .kind = EK_CONST, .cv.i = count};
+  emit_list_field_store(p, list, t, "_data", &data, at);
+  emit_list_field_store(p, list, t, "_len", &num, at);
+  emit_list_field_store(p, list, t, "_cap", &num, at);
+  e->kind = EK_ADDR;
+  e->base = list;
+  e->offset = 0;
+#else
+  exp_mark_non_const(e);
+#endif
+}
+
 // An element of a list or array literal, checked against `elem` if it's known.
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at) {
   expr_expect(p, elem, v);
@@ -3496,10 +3572,12 @@ static void list_literal(Parser* p, ExpDesc* e) {
     error_at(p, at, "A list can't be a constant yet.");
   }
   u32 count = 0;
+  u32 skim_count = 0;
   if (T(p) != TK_RSQUARE) {
     LexPos elem;
     lex_mark(&p->ls, &elem);
-    if (skim_to_for(p, depth)) {
+    skim_count = skim_list_literal(p, depth);
+    if (skim_count == 0) {
       comprehension(p, &elem, at);
       emit_unsupported(e);
       return;
@@ -3517,6 +3595,9 @@ static void list_literal(Parser* p, ExpDesc* e) {
     list_element(p, elem_type, &v, elem_at);
     if (elem_type_from_first) {
       elem_type = list_elem_type_from_first(p, &v, elem_at);
+    }
+    if (!is_array) {
+      emit_list_literal_begin(p, &lit, elem_type, skim_count, at);
     }
     emit_element_store(p, &lit, elem_type, &v, 0, elem_at);
     count = 1;
@@ -3546,7 +3627,8 @@ static void list_literal(Parser* p, ExpDesc* e) {
   if (is_array) {
     emit_literal_end(p, &lit, e, expected);
   } else {
-    emit_unsupported(e);
+    ASSERT(count == skim_count);
+    emit_list_literal_end(p, &lit, e, e->type, count, at);
   }
 }
 

@@ -1675,6 +1675,10 @@ Phase 1, value lists:
         After the first element gives T, the storage for all of them is
         allocated, and the elements are stored into it. The value is a
         temporary `List{T}` with `_len` and `_cap` both the count.
+     3. bench/gen_betterbench.py writes the syntax that 3b left (no `[]T`
+        or `{K}V`), so that betterbench parses again. Then the parse
+        profile before and after 2's skim, which lexes every list and array
+        literal twice.
    - 4b. `[]`, and a literal whose elements don't give a type, takes its
      type from what it's assigned to (a declared local, a field, a
      parameter, `Stuff(.xs=[])`). Without one, it's an error.
