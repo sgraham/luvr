@@ -1,0 +1,9 @@
+# CRET: 1
+# CERR: {self}:8:18:on Stack def u64 __len__(self):
+# CERR: {ssss}                       ^ error: __len__ must take only self, and return int.
+
+struct Stack:
+    List{int} items
+
+on Stack def u64 __len__(self):
+    return 0

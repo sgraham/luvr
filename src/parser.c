@@ -5917,6 +5917,10 @@ static void check_for_special_methods(Parser* p,
       error_at(p, at, "__next__ must take self and pointers, and return bool.");
     }
   }
+  if (name.u == ctx->name___len__.u &&
+      (!has_self || info->Func.num_params != 1 || info->Func.ret.u != TY_I64)) {
+    error_at(p, at, "__len__ must take only self, and return int.");
+  }
 }
 
 static void declare_method(Parser* p,
