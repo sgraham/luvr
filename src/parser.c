@@ -3501,22 +3501,27 @@ static void emit_list_literal_end(Parser* p,
                                   u32 count,
                                   SrcLoc at) {
 #if EMIT
-  if (!lit->temp) {
+  if (count != 0 && !lit->temp) {
     exp_mark_unsupported(e);
     return;
   }
+  AggId agg = type_agg(p, t);
+  Ref list = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+  e->kind = EK_ADDR;
+  e->base = list;
+  e->offset = 0;
+  // An empty literal is the zero value, which has no storage until an append.
+  if (count == 0) {
+    il_emit(&p->il, OP_ZERO, IT_VOID, list, agg.u);
+    return;
+  }
   il_call_set_arg(&p->il, lit->temp, 0, il_const_int(&p->il, IT_I64, count));
-  Ref list =
-      il_slot_addr(&p->il, il_slot_add_agg(&p->il, type_agg(p, t), (NameId){IL_SLOT_UNNAMED}));
   TypeId data_type = type_pointer_to(p, type_list_elem(p, t));
   ExpDesc data = {.type = data_type, .kind = EK_REF, .ref = lit->temp};
   ExpDesc num = {.type = ty_i64, .kind = EK_CONST, .cv.i = count};
   emit_list_field_store(p, list, t, "_data", &data, at);
   emit_list_field_store(p, list, t, "_len", &num, at);
   emit_list_field_store(p, list, t, "_cap", &num, at);
-  e->kind = EK_ADDR;
-  e->base = list;
-  e->offset = 0;
 #else
   exp_mark_non_const(e);
 #endif

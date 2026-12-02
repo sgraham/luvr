@@ -1,0 +1,44 @@
+# OUT: 0
+# OUT: 0
+# OUT: 0
+# OUT: 0
+# OUT: 0
+# OUT: 0
+# OUT: 1
+# OUT: 16
+struct Stuff:
+    List{int} xs
+
+
+def int count(List{int} xs):
+    return xs._len
+
+
+def List{int} none():
+    return []
+
+
+def int main():
+    # An empty literal is the zero value, which has no storage.
+    List{int} a = []
+    print a._len
+    print a._cap
+
+    List{int} b = [1, 2]
+    b = []
+    print b._len
+
+    print count([])
+
+    s = Stuff(.xs=[])
+    print s.xs._len
+
+    c = none()
+    print c._len
+
+    # The first append allocates, as it does for a list declared without a
+    # value.
+    a.append(5)
+    print a._len
+    print a._cap
+    return 0
