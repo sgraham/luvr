@@ -1691,7 +1691,17 @@ Phase 1, value lists:
    because the compiler knows `List`'s layout. That's decided first, along
    with what bounds checks look like ([D26](D26-il.md), "What's likely to
    change" 4).
-   - 5a. `len(xs)`, which reads `_len`.
+   Decided (2026-12-02): `len`, indexing and the bounds checks of
+   `List`, `Slice`, `MutSlice` and `str` are built in, because the compiler
+   already knows their layouts, and a built-in load avoids a call per
+   `len` while there's no inliner. A failed bounds check gives no
+   information for now: it stops the program with a trap (`ud2` or the
+   target's equivalent) so that memory isn't corrupted. Messages and
+   source locations wait for a broader debugging design, which `check`
+   needs too.
+   - 5a. `len(xs)`, which reads `_len`. In pieces: 5a1 for `List`, `Slice`,
+     `MutSlice` and `str`; 5a2 a struct's `int __len__(self)`, and an error
+     for anything else, so that `len` has no unchecked path left.
    - 5b. `xs[i]` and `xs[i] = v`, with a bounds check against `_len`.
    - 5c. `for x in xs` ([D33](D33-iteration.md) step 8). The loop variable
      is a copy of each element, as `for` over an array is.
