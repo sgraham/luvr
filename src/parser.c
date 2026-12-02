@@ -4511,6 +4511,23 @@ static Ref emit_bound_to_i64(Parser* p, const ExpDesc* bound, SrcLoc at) {
 }
 #endif
 
+// Returns the _data of the List, Slice, MutSlice or str of type t at base +
+// offset, from emit_index_base(), which is the address of its elements.
+// Returns 0 if base is 0.
+static Ref emit_load_data(Parser* p, TypeId t, Ref base, u32 offset, SrcLoc at) {
+#if EMIT
+  if (base == 0) {
+    return 0;
+  }
+  const Field* f = struct_field(p, t, p->ls.ctx->name__data);
+  ExpDesc data = {.type = f->type, .kind = EK_ADDR, .base = base};
+  data.offset = offset + f->offset;
+  return emit_to_ref(p, &data, data.type, at);
+#else
+  return 0;
+#endif
+}
+
 // Makes e a temporary of its type, which is a Slice of the array, list or
 // slice of type t at base + offset, from emit_index_base(), or a str if t is
 // a str. A start or end that's left out is NULL.
@@ -4537,11 +4554,8 @@ static void emit_slice(Parser* p,
   if (type_is_array(p, t)) {
     count.cv.i = type_info(p, t)->Arr.count;
   } else {
-    const Field* data_field = struct_field(p, t, p->ls.ctx->name__data);
     const Field* len_field = struct_field(p, t, p->ls.ctx->name__len);
-    ExpDesc data = {.type = data_field->type, .kind = EK_ADDR, .base = base};
-    data.offset = offset + data_field->offset;
-    elems = emit_to_ref(p, &data, data.type, at);
+    elems = emit_load_data(p, t, base, offset, at);
     elems_offset = 0;
     count.kind = EK_ADDR;
     count.base = base;
@@ -4667,13 +4681,13 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
     // A str's elements are its bytes, as for its slices.
     result = ty_u8;
   }
+  if (!is_pointer && !is_array) {
+    base = emit_load_data(p, e->type, base, offset, at);
+    offset = 0;
+  }
   e->shape = shape;
   e->type = result;
-  if (is_pointer || is_array) {
-    emit_index(p, e, base, offset, &first, first_at);
-  } else {
-    emit_unsupported(e);
-  }
+  emit_index(p, e, base, offset, &first, first_at);
 }
 
 // Makes e the method to call. Foreign methods don't have symbols yet.
