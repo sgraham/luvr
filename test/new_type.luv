@@ -22,7 +22,7 @@ def int main():
     f = new(f64)
     print cast int(*f)
     xs = new([5]int)
-    print (*xs)[4]
+    print xs[4]
     s = new(Stuff)
     print s.b
     pp = new(*int)

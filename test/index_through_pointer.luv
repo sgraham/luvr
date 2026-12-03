@@ -1,0 +1,71 @@
+# OUT: 2
+# OUT: 20
+# OUT: 30
+# OUT: 99
+# OUT: 2
+# OUT: 7
+# OUT: 101
+# OUT: 4
+# OUT: 3
+# OUT: 12
+# OUT: 34
+# OUT: 5
+
+def set_first(*List{int} xs, int v):
+    xs[0] = v
+
+
+def int second(*Slice{int} s):
+    return s[1]
+
+
+def set_last(*MutSlice{int} s, int v):
+    s[len(s) - 1] = v
+
+
+# Returns the decimal number at the front of input, and moves input past it.
+def int parse_int(*Slice{u8} input):
+    n = 0
+    for len(input) > 0 and input[0] >= 48 and input[0] <= 57:
+        n = n * 10 + cast int(input[0] - 48)
+        *input = input[1:]
+    return n
+
+
+def skip_spaces(*Slice{u8} input):
+    for len(input) > 0 and input[0] == 32:
+        *input = input[1:]
+
+
+def int main():
+    List{int} xs = [1, 2, 3]
+    p = &xs
+    print p[1]
+    p[1] = 20
+    print xs[1]
+    pp = &p
+    pp[2] = 30
+    print xs[2]
+    set_first(&xs, 99)
+    print xs[0]
+    s = xs[1:]
+    print len(s)
+    ms = &p[:]
+    set_last(&ms, 7)
+    print xs[2]
+    str word = "hello"
+    pw = &word
+    print pw[1]
+    *[5]int a = new([5]int)
+    a[4] = 4
+    print a[4]
+    # p[1:] is a slice of the list that p points to.
+    tail = p[1:]
+    print second(&tail) - 4
+    [5]u8 text = [49, 50, 32, 51, 52]
+    rest = text[:]
+    print parse_int(&rest)
+    skip_spaces(&rest)
+    print parse_int(&rest)
+    print len(&text)
+    return 0

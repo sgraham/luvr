@@ -1,0 +1,5 @@
+# CRET: 1
+# CERR: {self}:5:5:    s[0] = 104
+# CERR: {ssss}         ^ error: Can't assign to an element of a Slice or str.
+def clear(*str s):
+    s[0] = 104

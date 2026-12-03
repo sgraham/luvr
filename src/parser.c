@@ -4655,11 +4655,29 @@ static void slice_whole_array(Parser* p, ExpDesc* e, SrcLoc at) {
   emit_slice(p, e, array, base, offset, NULL, NULL, at);
 }
 
+static bool type_is_indexable(Parser* p, TypeId t) {
+  return type_is_array(p, t) || type_is_list_or_slice(p, t) || t.u == TY_STR;
+}
+
 // '[' expr ']' (index) or '[' [expr] ':' [expr] ']' (slice). e is the
 // expression being indexed, and is replaced by the result. A constant index
 // into an array is checked against its size.
 static void index_or_slice(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
+  // Indexing auto-dereferences any number of pointers, as '.' does. Indexing
+  // the pointer itself is '@['. A pointer to something that can't be indexed
+  // is left as it is for the errors below.
+  if (type_is_pointer(p, e->type)) {
+    TypeId t = e->type;
+    while (type_is_pointer(p, t)) {
+      t = type_info(p, t)->Ptr.pointee;
+    }
+    if (type_is_unchecked(t) || type_is_indexable(p, t)) {
+      while (type_is_pointer(p, e->type)) {
+        deref(p, e, at);
+      }
+    }
+  }
   bool is_array = type_is_array(p, e->type);
   // The address of what's indexed is found before the index is evaluated,
   // like the left operand of a binary operator.
@@ -4713,7 +4731,7 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
   }
   check_match(p, TK_RSQUARE, TK_LSQUARE, at);
   bool is_list_or_slice = type_is_list_or_slice(p, e->type);
-  if (!is_array && !is_list_or_slice && e->type.u != TY_STR) {
+  if (!type_is_indexable(p, e->type)) {
     error_at(p, at, "Can't index %s.", type_str(p, e->type));
   }
   check_index_type(p, &first, first_at);
