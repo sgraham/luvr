@@ -542,6 +542,12 @@ def resolve(headings, ref, loc):
     ]
     if not found:
         raise DocError(f"{loc}: unknown ref {{{ref}}}")
+    # A ref that matches headings in several files means the one in its own
+    # file, if there's exactly one there.
+    if len(found) > 1:
+        local = [h for h in found if h.loc.path == loc.path]
+        if len(local) == 1:
+            return local[0]
     if len(found) > 1:
         options = ", ".join("{" + "/".join(h.path) + "}" for h in found)
         raise DocError(f"{loc}: ambiguous ref {{{ref}}}, could be {options}")
