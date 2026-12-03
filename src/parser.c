@@ -3361,6 +3361,13 @@ static Ref emit_comprehension_begin(Parser* p) {
 #endif
 }
 
+// A false condition skips the element, and goes on to the next.
+static void emit_comprehension_filter(Parser* p, const Loop* loop, Ref condition) {
+#if EMIT
+  il_branch(&p->il, condition, loop->head);
+#endif
+}
+
 // Makes e the comprehension's list, whose type is already in e.
 static void emit_comprehension_end(ExpDesc* e, Ref list) {
 #if EMIT
@@ -3408,7 +3415,7 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
       for_iterate(p, &loop, &iterable, &it, vars, t.num_targets, iterable_at);
     } else {
       next(p);
-      cond(p);
+      emit_comprehension_filter(p, &loop, cond(p));
     }
   }
   LexPos end;
