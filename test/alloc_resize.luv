@@ -8,18 +8,18 @@ def int main():
     # A null pointer with a count of 0 is resized like any other.
     *int empty = null
     xs = _alloc_resize(empty, 0, 2)
-    xs[0] = 10
-    xs[1] = 20
+    xs@[0] = 10
+    xs@[1] = 20
     *int ys = _alloc_resize(xs, 2, 4)
-    ys[2] = 30
-    print ys[0]
-    print ys[1]
-    print ys[2]
+    ys@[2] = 30
+    print ys@[0]
+    print ys@[1]
+    print ys@[2]
     *i8 bs = _alloc_uninit(i8, 1)
-    bs[0] = 7
+    bs@[0] = 7
     bs = _alloc_resize(bs, 1, 3)
-    print bs[0]
+    print bs@[0]
     *int zs = _alloc_resize(ys, 4, 1)
     print zs == ys
-    print zs[0]
+    print zs@[0]
     return 0

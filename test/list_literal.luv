@@ -20,25 +20,25 @@ def int main():
     xs = [10, 20, 30]
     print xs._len
     print xs._cap
-    print xs._data[2]
+    print xs._data@[2]
 
     words = ["x", "y",]
-    print words._data[1]
+    print words._data@[1]
 
     ss = [Stuff(.a=1), Stuff(.a=2, .b=8)]
-    print ss._data[1].b
+    print ss._data@[1].b
 
     nested = [[1, 2], [3, 4, 5]]
     print nested._len
-    print nested._data[0]._len
-    print nested._data[1]._data[1]
+    print nested._data@[0]._len
+    print nested._data@[1]._data@[1]
 
     List{u8} bytes = [1, 255]
-    print bytes._data[1]
+    print bytes._data@[1]
 
     # Appending past the end grows the literal's storage.
     xs.append(40)
     print xs._len
     print xs._cap
-    print xs._data[3]
+    print xs._data@[3]
     return 0

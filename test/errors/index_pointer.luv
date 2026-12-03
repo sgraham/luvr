@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:6:12:    print p[0]
+# CERR: {ssss}                 ^ error: Can't index *int.
+
+def f(*int p):
+    print p[0]

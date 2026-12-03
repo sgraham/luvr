@@ -10,7 +10,7 @@ def int main():
     nums[3] = 444
 
     *int p = &nums[2]
-    p[0] = 333
+    *p = 333
 
     print nums[0]
     print nums[1]
@@ -20,7 +20,7 @@ def int main():
     int z = 34
     *int q = &z
 
-    print q[0]
+    print *q
 
     return 0
 

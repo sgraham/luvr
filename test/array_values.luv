@@ -47,7 +47,7 @@ def int main():
 
     [4]int nums
     *int third = &nums[2]
-    third[0] = 6
+    *third = 6
     print nums[2]
 
     [2][3]u8 grid2 = grid

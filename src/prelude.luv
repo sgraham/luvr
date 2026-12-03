@@ -75,7 +75,7 @@ on List{T} def _grow(*self, int need):
 on List{T} def append(*self, T x):
     if self._len == self._cap:
         self._grow(self._len + 1)
-    self._data[self._len] = x
+    self._data@[self._len] = x
     self._len += 1
 
 
@@ -118,7 +118,7 @@ on List{T} def SliceIter{T} __iter__(self):
 on SliceIter{T} def bool __next__(*self, *T out):
     if self._i == self._len:
         return false
-    *out = self._data[self._i]
+    *out = self._data@[self._i]
     self._i += 1
     return true
 

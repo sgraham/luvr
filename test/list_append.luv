@@ -14,15 +14,15 @@ def int main():
     for i in range(20):
         xs.append(i)
     print xs._len
-    print xs._data[0]
-    print xs._data[19]
+    print xs._data@[0]
+    print xs._data@[19]
 
     p = new(List{int})
     p.append(10)
     p.append(20)
     p.append(30)
     print p._len
-    print p._data[2]
+    print p._data@[2]
 
     # A pointer to a local appends to the local.
     List{int} ys
@@ -30,6 +30,6 @@ def int main():
     q.append(7)
     ys.append(8)
     print ys._len
-    print q._data[0]
-    print ys._data[0]
+    print q._data@[0]
+    print ys._data@[0]
     return 0

@@ -15,14 +15,14 @@ def Pair make_pair():
 
 def int main():
     *int five = new(5)
-    print five[0]
+    print *five
 
     *u8 seven = new(cast u8(7))
-    print seven[0]
+    print *seven
 
     [3]int xs = [1, 2, 3]
     *int two = new(xs[1])
-    print two[0]
+    print *two
 
     p = Pair(1, 2)
     q = new(p)

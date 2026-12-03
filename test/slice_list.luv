@@ -17,26 +17,26 @@ def int main():
     List{int} xs = [1, 2, 3, 4, 5]
     s = xs[2:]
     print s._len
-    print s._data[0]
-    print s._data[2]
+    print s._data@[0]
+    print s._data@[2]
 
     # A slice of a slice is part of the same storage.
     t = s[1:]
     print t._len
-    print t._data[0]
+    print t._data@[0]
     t = s[1:2]
     print t._len
-    print t._data[0]
+    print t._data@[0]
 
     MutSlice{int} m = MutSlice{int}(xs._data, xs._len)
     t = m[2:4]
     print t._len
-    print t._data[1]
+    print t._data@[1]
 
     # A list in a field.
     Holder h
     h.items.append(7)
     h.items.append(99)
     t = h.items[1:]
-    print t._data[0]
+    print t._data@[0]
     return 0

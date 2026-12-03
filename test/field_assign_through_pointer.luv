@@ -16,6 +16,6 @@ def int main():
     ps[1].x = 7
     print a.x
     *int px = &at(&a).x
-    px[0] = 9
+    *px = 9
     print a.x
     return 0

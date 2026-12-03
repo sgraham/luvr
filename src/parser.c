@@ -4660,14 +4660,9 @@ static void slice_whole_array(Parser* p, ExpDesc* e, SrcLoc at) {
 // into an array is checked against its size.
 static void index_or_slice(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
-  bool is_pointer = type_is_pointer(p, e->type);
   bool is_array = type_is_array(p, e->type);
-  // Pointer constants can only be null.
-  if (is_pointer && e->kind == EK_CONST) {
-    error_at(p, at, "Can't index a null constant.");
-  }
-  // The pointer is loaded, or the array's address found, before the index is
-  // evaluated, like the left operand of a binary operator.
+  // The address of what's indexed is found before the index is evaluated,
+  // like the left operand of a binary operator.
   u32 offset;
   Ref base = emit_index_base(p, e, &offset, at);
   next(p);  // '['
@@ -4718,7 +4713,7 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
   }
   check_match(p, TK_RSQUARE, TK_LSQUARE, at);
   bool is_list_or_slice = type_is_list_or_slice(p, e->type);
-  if (!is_pointer && !is_array && !is_list_or_slice && e->type.u != TY_STR) {
+  if (!is_array && !is_list_or_slice && e->type.u != TY_STR) {
     error_at(p, at, "Can't index %s.", type_str(p, e->type));
   }
   check_index_type(p, &first, first_at);
@@ -4727,10 +4722,7 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
   // through a pointer.
   TypeId result;
   Shape shape = SH_READ_ONLY_ELEMENT;
-  if (is_pointer) {
-    result = type_info(p, e->type)->Ptr.pointee;
-    shape = SH_LVALUE;
-  } else if (is_array) {
+  if (is_array) {
     const TypeInfo* info = type_info(p, e->type);
     if (first.kind == EK_CONST && (first.cv.i < 0 || first.cv.i >= info->Arr.count)) {
       error_at(p, first_at, "Index %s is out of range for %s.", int_str(p, first.cv.i),
@@ -4747,10 +4739,8 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
     // A str's elements are its bytes, as for its slices.
     result = ty_u8;
   }
-  if (!is_pointer) {
-    emit_index_check(p, e->type, base, offset, &first, first_at);
-  }
-  if (!is_pointer && !is_array) {
+  emit_index_check(p, e->type, base, offset, &first, first_at);
+  if (!is_array) {
     base = emit_load_data(p, e->type, base, offset, at);
     offset = 0;
   }

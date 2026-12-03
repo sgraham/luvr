@@ -52,7 +52,7 @@ def int main():
     print count
     global ptr
     ptr = &count
-    ptr[0] = 9
+    *ptr = 9
     print count
     print greeting
     global greeting

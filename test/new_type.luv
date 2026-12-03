@@ -18,15 +18,15 @@ struct Pair{A, B}:
 
 def int main():
     n = new(int)
-    print n[0]
+    print *n
     f = new(f64)
-    print cast int(f[0])
+    print cast int(*f)
     xs = new([5]int)
-    print xs[0][4]
+    print (*xs)[4]
     s = new(Stuff)
     print s.b
     pp = new(*int)
-    print pp[0] == null
+    print *pp == null
     pair = new(Pair{int, Stuff})
     print pair.first
     print pair.second.b

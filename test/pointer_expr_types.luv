@@ -6,9 +6,9 @@ def int main():
     int x = 5
     *int px = &x
     **int ppx = &px
-    print ppx[0][0]
+    print **ppx
     u8 zero = 0
-    px[zero] = 7
+    px@[zero] = 7
     print x
     *int none = null
     print none == null

@@ -17,9 +17,9 @@ on Stuff def free(*self):
 def int main():
     Stuff s
     s.init()
-    s.data[0] = 123
-    s.data[1] = 456
-    print s.data[0]
-    print s.data[1]
+    s.data@[0] = 123
+    s.data@[1] = 456
+    print s.data@[0]
+    print s.data@[1]
     s.free()
     return 0

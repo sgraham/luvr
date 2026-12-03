@@ -23,7 +23,7 @@ on ListData_int def ensure_capacity(*self, int cap):
 
 on ListData_int def append(*self, int item):
     self.ensure_capacity(self.length + 1)
-    self.data[self.length] = item
+    self.data@[self.length] = item
     self.length = self.length + 1
 
 on ListData_int def int __len__(self):
@@ -31,14 +31,14 @@ on ListData_int def int __len__(self):
 
 on ListData_int def int __getitem__(self, int index):
     #check index < self.length
-    return self.data[index]
+    return self.data@[index]
 
 on ListData_int def str __repr__(self):
     # TODO: StringBuilder
     # TODO: arena
     str ret = "["
     for i in range(self.length):
-        ret = ret + self.data[i].__repr__()
+        ret = ret + self.data@[i].__repr__()
         if i < self.length - 1:
             ret = ret + ", "
     ret = ret + "]"

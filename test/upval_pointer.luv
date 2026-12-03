@@ -5,7 +5,7 @@ def int main():
     ps = &something
 
     def func_b() uses ps:
-        ps[0] = 99
+        *ps = 99
 
     print something
     func_b()

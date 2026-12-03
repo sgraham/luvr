@@ -8,16 +8,16 @@ def int main():
     [4]int a = [10, 20, 30, 40]
     Slice{int} s = Slice{int}(&a[1], 2)
     print s._len
-    print s._data[0]
-    print s._data[1]
+    print s._data@[0]
+    print s._data@[1]
 
     List{int} xs = [1, 2, 3]
     MutSlice{int} m = MutSlice{int}(xs._data, xs._len)
-    m._data[0] = 5
-    print xs._data[0]
+    m._data@[0] = 5
+    print xs._data@[0]
 
     # Copying a slice copies the pointer and length, not the elements.
     t = m
     print t._len
-    print t._data[0]
+    print t._data@[0]
     return 0

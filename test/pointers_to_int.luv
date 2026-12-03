@@ -11,11 +11,11 @@ def int main():
     **int ppx = &px
     ***int pppx = &ppx
     print x
-    print px[0]
-    print ppx[0][0]
-    print pppx[0][0][0]
+    print *px
+    print **ppx
+    print ***pppx
     x = 123
-    print px[0]
-    print ppx[0][0]
-    print pppx[0][0][0]
+    print *px
+    print **ppx
+    print ***pppx
     return 0
