@@ -6560,6 +6560,41 @@ static void emit_iterate(Parser* p,
 #endif
 }
 
+// Parses the expression after 'in', and finds how to iterate over it.
+static void for_iterable(Parser* p, ExpDesc* iterable, ForIter* it, u32 num_targets) {
+  SrcLoc iterable_at = p->ls.pos.t.loc;
+  subexpr(p, -1, iterable);
+  // A loop auto-dereferences any number of pointers, as '.' does. An iterator
+  // reached through a pointer is advanced in place.
+  while (type_is_pointer(p, iterable->type)) {
+    deref(p, iterable, iterable_at);
+  }
+  if (type_is_array(p, iterable->type)) {
+    slice_whole_array(p, iterable, iterable_at);
+  }
+  for_iter_find(p, iterable->type, num_targets, it, iterable_at);
+  if (it->has_next && !it->has_make) {
+    check_modified_in_place(p, iterable, "iterate over", iterable_at);
+  }
+  if (EMIT && !it->has_next) {
+    error_at(p, iterable_at, "Iterating isn't supported yet.");
+  }
+}
+
+// Begins the loop over iterable, after the loop variables are declared.
+static void for_iterate(Parser* p,
+                        Loop* loop,
+                        ExpDesc* iterable,
+                        const ForIter* it,
+                        Local* const* vars,
+                        u32 num_vars,
+                        SrcLoc at) {
+  if (it->has_make) {
+    protocol_call(p, iterable, &it->make, at);
+  }
+  emit_iterate(p, loop, iterable, it, vars, num_vars, at);
+}
+
 // for_header -> for_targets 'in' expr | expr
 //
 // A bare name followed by 'in' or ',' is a loop variable. Any other name
@@ -6578,23 +6613,8 @@ static void for_header(Parser* p, Loop* loop) {
       check(p, TK_IN);
       SrcLoc iterable_at = p->ls.pos.t.loc;
       ExpDesc iterable;
-      subexpr(p, -1, &iterable);
-      // A loop auto-dereferences any number of pointers, as '.' does. An
-      // iterator reached through a pointer is advanced in place.
-      while (type_is_pointer(p, iterable.type)) {
-        deref(p, &iterable, iterable_at);
-      }
-      if (type_is_array(p, iterable.type)) {
-        slice_whole_array(p, &iterable, iterable_at);
-      }
       ForIter it;
-      for_iter_find(p, iterable.type, t.num_targets, &it, iterable_at);
-      if (it.has_next && !it.has_make) {
-        check_modified_in_place(p, &iterable, "iterate over", iterable_at);
-      }
-      if (EMIT && !it.has_next) {
-        error_at(p, at, "Iterating isn't supported yet.");
-      }
+      for_iterable(p, &iterable, &it, t.num_targets);
       Local* vars[MAX_TARGETS];
       for (u32 i = 0; i < t.num_targets; ++i) {
         u32 num_locals = p->num_locals;
@@ -6608,10 +6628,7 @@ static void for_header(Parser* p, Loop* loop) {
           assign_type_error(p, it.types[i], vars[i]->type, t.at[i]);
         }
       }
-      if (it.has_make) {
-        protocol_call(p, &iterable, &it.make, iterable_at);
-      }
-      emit_iterate(p, loop, &iterable, &it, vars, t.num_targets, iterable_at);
+      for_iterate(p, loop, &iterable, &it, vars, t.num_targets, iterable_at);
       return;
     }
     binop_rest(p, -1, &e, at);
