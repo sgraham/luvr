@@ -50,7 +50,7 @@ on Range def RangeIter __iter__(self):
 on RangeIter def bool __next__(*self, *int out):
     if self._left == 0:
         return false
-    out[0] = cast int(self._cur)
+    *out = cast int(self._cur)
     self._cur += self._step
     self._left -= 1
     return true
@@ -92,6 +92,27 @@ struct Slice{T}:
 struct MutSlice{T}:
     *T _data
     int _len
+
+
+#- The position of a loop over a Slice. The data pointer and length are
+#- copied when the loop starts, so changing the size of the list that the
+#- Slice came from during the loop leaves the loop reading stale storage.
+struct SliceIter{T}:
+    *T _data
+    int _len
+    int _i
+
+
+on Slice{T} def SliceIter{T} __iter__(self):
+    return SliceIter{T}(self._data, self._len, 0)
+
+
+on SliceIter{T} def bool __next__(*self, *T out):
+    if self._i == self._len:
+        return false
+    *out = self._data[self._i]
+    self._i += 1
+    return true
 
 
 #- Not implemented yet. Calls are checked, but can't be emitted.
