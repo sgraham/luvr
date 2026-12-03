@@ -374,13 +374,18 @@ def measure_commits(args, settings, inputs, log):
         finally:
             shutil.rmtree(work, ignore_errors=True)
         # A commit that's measured again keeps its place, so that the log's diff
-        # only shows the changed numbers.
+        # only shows the changed numbers. Results for inputs that weren't given
+        # are kept, so that one input can be measured again after it's
+        # regenerated.
         entries = log["entries"]
         old = next((k for k, e in enumerate(entries) if e["commit"] == sha), None)
         if old is None:
             entries.append(asdict(entry))
         else:
+            names = {inp.name for inp in inputs}
+            kept = [b for b in entries[old]["benches"] if b["input"] not in names]
             entries[old] = asdict(entry)
+            entries[old]["benches"] = kept + entries[old]["benches"]
         save_log(args.log, log)
 
 
