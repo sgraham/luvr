@@ -3632,6 +3632,9 @@ static void list_literal(Parser* p, ExpDesc* e) {
     LexPos elem;
     lex_mark(&p->ls, &elem);
     if (skim_to_for(p, depth)) {
+      if (is_array) {
+        error_at(p, at, "A comprehension can't fill an array.");
+      }
       comprehension(p, e, elem_type, &elem, at);
       return;
     }

@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:18:    [4]int all = [i for i in range(4)]
+# CERR: {ssss}                       ^ error: A comprehension can't fill an array.
+def int main():
+    [4]int all = [i for i in range(4)]
+    return 0
