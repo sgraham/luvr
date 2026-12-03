@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:6:31:    flat = [x for row in grid for x in row]
+# CERR: {ssss}                                    ^ error: A comprehension can only have one 'for'.
+def int main():
+    grid = [[1, 2], [3]]
+    flat = [x for row in grid for x in row]
+    return 0

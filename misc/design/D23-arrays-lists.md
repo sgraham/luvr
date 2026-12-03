@@ -1789,23 +1789,23 @@ Phase 1, value lists:
      `int _len`, `int _cap`). Every `List{T}` has the same layout, so once
      T is known the same temporary is used as a `List{T}`. Each element is
      appended with `List{T}.append`.
-   - 6e. `if` clauses. A false condition goes to the innermost loop's
-     head.
-   - 6f. More than one `for` clause, as nested loops.
+   - 6e. `if` clauses. A false condition goes to the loop's head.
+   - 6f. More than one `for` clause is an error (2026-12-03, see
+     [D10](D10-comprehensions.md)).
    - 6g. bench/gen_betterbench.py writes some comprehensions without a
      declared type again.
 
-   Tests that print a whole list print each element in a loop instead,
-   with a comment to go back to printing the list when printing lists is
+   Tests that print a whole list print each element in a loop instead, with
+   a comment to go back to printing the list when printing lists is
    supported. Elements are always added with `append`, since a user
-   iterator's length isn't known up front, and nested clauses multiply.
-   Reserving the source's length before the loop when it has a `len()`,
-   with the allocation's size backpatched as a literal's count is, is
-   left until it's measured. It still helps with an `if`, which can only
-   shrink the list. The prelude's `List` methods that
-   Python programs expect (`pop`, `insert`, `extend`, `clear`, `copy`),
-   and `to_list()` on a slice, come after arenas and strings, with the
-   other prelude methods. In phase 1 `copy` copies the elements' bytes.
+   iterator's length isn't known up front. Reserving the source's length
+   before the loop when it has a `len()`, with the allocation's size
+   backpatched as a literal's count is, is left until it's measured. It
+   still helps with an `if`, which can only shrink the list. The prelude's
+   `List` methods that Python programs expect (`pop`, `insert`, `extend`,
+   `clear`, `copy`), `flatten()` for a list of lists, and `to_list()` on a
+   slice, come after arenas and strings, with the other prelude methods. In
+   phase 1 `copy` copies the elements' bytes.
 
 Arenas and strings, which don't depend on phase 2:
 

@@ -87,6 +87,15 @@ local to `[`/`{`.
   The fuzzer does the same check at every `(`, `[` and `{` in its inputs:
   it lexes past the close, rewinds, lexes again and compares.
 
+Decided (2026-12-03): a comprehension has one `for` clause, followed by
+any number of `if` clauses. Python's nested clauses
+(`[x for row in grid for x in row]`) put the outer loop first but the
+element before both, which is hard to read, and the same thing written as
+nested loops is clearer. A second `for` is an error, "A comprehension can
+only have one 'for'." It could be allowed later without changing what any
+valid comprehension means. Flattening, the most common use, can be a
+prelude method instead.
+
 Dict comprehensions (`{k: v for ...}`) would use the same mechanism with
 `{`/`}`.
 

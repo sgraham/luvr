@@ -3379,9 +3379,9 @@ static void emit_comprehension_end(ExpDesc* e, Ref list) {
 #endif
 }
 
-// comprehension -> 'for' for_targets 'in' expr { 'for' ... | 'if' expr }
+// comprehension -> 'for' for_targets 'in' expr {'if' expr}
 //
-// The element comes before the 'for' clauses that bind its names. The clauses
+// The element comes before the 'for' clause that binds its names. The clauses
 // are parsed first, and then the lexer is rewound to parse the element with
 // the loop variables bound. Expressions can't declare new names, so there's
 // no parser state to be saved.
@@ -3393,30 +3393,32 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
   u32 base = p->num_locals;
   Ref list = emit_comprehension_begin(p);
   Loop loop = {0};
-  while (T(p) == TK_FOR || T(p) == TK_IF) {
-    if (optional(p, TK_FOR)) {
-      Targets t;
-      SrcLoc first_at;
-      NameId first = expect_name(p, "loop variable name", &first_at);
-      for_targets(p, &t, first, first_at);
-      check(p, TK_IN);
-      emit_loop_begin(p, &loop);
-      SrcLoc iterable_at = p->ls.pos.t.loc;
-      ExpDesc iterable;
-      ForIter it;
-      for_iterable(p, &iterable, &it, t.num_targets);
-      // Loop variables are always new, so they shadow any outer name.
-      Local* vars[MAX_TARGETS];
-      for (u32 i = 0; i < t.num_targets; ++i) {
-        vars[i] = declare_local(p, t.name[i], t.at[i], LK_VAR);
-        vars[i]->type = it.types[i];
-        emit_local_slot(p, vars[i], t.at[i]);
-      }
-      for_iterate(p, &loop, &iterable, &it, vars, t.num_targets, iterable_at);
-    } else {
-      next(p);
-      emit_comprehension_filter(p, &loop, cond(p));
-    }
+  next(p);  // 'for'
+  Targets t;
+  SrcLoc first_at;
+  NameId first = expect_name(p, "loop variable name", &first_at);
+  for_targets(p, &t, first, first_at);
+  check(p, TK_IN);
+  emit_loop_begin(p, &loop);
+  SrcLoc iterable_at = p->ls.pos.t.loc;
+  ExpDesc iterable;
+  ForIter it;
+  for_iterable(p, &iterable, &it, t.num_targets);
+  // Loop variables are always new, so they shadow any outer name.
+  Local* vars[MAX_TARGETS];
+  for (u32 i = 0; i < t.num_targets; ++i) {
+    vars[i] = declare_local(p, t.name[i], t.at[i], LK_VAR);
+    vars[i]->type = it.types[i];
+    emit_local_slot(p, vars[i], t.at[i]);
+  }
+  for_iterate(p, &loop, &iterable, &it, vars, t.num_targets, iterable_at);
+  while (optional(p, TK_IF)) {
+    emit_comprehension_filter(p, &loop, cond(p));
+  }
+  // Nested 'for' clauses are written as nested loops instead, because the
+  // order of the clauses is hard to read.
+  if (T(p) == TK_FOR) {
+    error_at(p, p->ls.pos.t.loc, "A comprehension can only have one 'for'.");
   }
   LexPos end;
   lex_mark(&p->ls, &end);
