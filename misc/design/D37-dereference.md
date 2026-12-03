@@ -151,13 +151,17 @@ consistent because complement is xor with all ones. Doing the same would
 free `~` for something else later. Python and C use `~`, so it's a small
 departure from both. `&` and `|` wouldn't change.
 
+## Indexing through a pointer to an array
+
+Raised 2026-11-30, from `new([5]int)`. `xs[0][4]` works but reads as
+pointer arithmetic, and `(*xs)[4]` works in an expression but can't start
+a statement.
+
+Decided 2026-12-02 in [D23](D23-arrays-lists.md) step 5d: indexing a
+pointer always dereferences it, through any number of pointers, so `xs[4]`
+on a `*[5]int` indexes the array, as in Go. Indexing the pointer itself is
+`p@[i]`, and a single value is `*p` rather than `p[0]`.
+
 ## Open questions
 
 - Whether to make unary `^` the complement, freeing `~`.
-- Indexing through a pointer to an array (2026-11-30, from `new([5]int)`).
-  `xs[0][4]` works but reads as pointer arithmetic, and `(*xs)[4]` works
-  in an expression but can't start a statement. Go's rule would fit: indexing
-  a `*[N]T` indexes the array, as `.` auto-dereferences for fields. Pointer
-  indexing would then only apply to pointers to non-arrays, so `p[i]`'s
-  meaning would depend on the pointee's type. Probably not worth doing
-  unless it comes up often, since lists cover most uses.

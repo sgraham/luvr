@@ -118,7 +118,7 @@ different sigil, to consider later. Places it would help:
 
 - `&s[i]` on a `str`, and `&s[i]` on a `Slice{T}`, are errors because `&`
   always gives a writable pointer. They could give a read-only one. Now the
-  unchecked way in is `&s._data[i]`, which is writable.
+  unchecked way in is `&s._data@[i]`, which is writable.
 - A large struct parameter could be passed as a read-only pointer to the
   caller's value, without the ABI's copy, because the callee can't write
   through it.
@@ -176,7 +176,7 @@ on Stack def push(*self, int x):      # like `*Stack s`: can modify it
 - `self` means the method gets the receiver as a value. Like a by-value
   parameter, it's immutable. `self.x = 1`, `&self`, and calling a `*self`
   method on `self` are errors, with the same errors as for a parameter.
-  Writing through a pointer field is allowed (`self._data[i] = v`), as it
+  Writing through a pointer field is allowed (`self._data@[i] = v`), as it
   is for a parameter ([D23](D23-arrays-lists.md) step 5b, decision B).
 - `*self` means the method gets a pointer to the receiver. The receiver
   has to be assignable, or be reached through a pointer, as "Receivers

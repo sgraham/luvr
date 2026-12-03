@@ -662,7 +662,7 @@ were raised together, and the leaning is towards values:
 - Full C mode: `List{T}` is a plain struct (`_List` renamed back), and a
   copy aliases its storage. That's what `list_append.luv` and
   `list_elements.luv` already test. The language only adds `xs[i]` for
-  `xs._data[i]`, and debug checks (below) that make aliasing errors as
+  `xs._data@[i]`, and debug checks (below) that make aliasing errors as
   visible as possible.
 - Full Java mode: `[]T` is `*List{T}`, null everywhere until it's set,
   with no special handling. Python's sharing works once a list exists, but
@@ -1116,7 +1116,7 @@ on List{T} def List{T} __copy__(self):
     out._data = _alloc_uninit(T, self._len)
     out._cap = self._len
     for i in range(self._len):
-        out._data[i] = copy(self._data[i])
+        out._data@[i] = copy(self._data@[i])
     out._len = self._len
     return out
 
@@ -1720,7 +1720,7 @@ Phase 1, value lists:
        appends to the caller's list takes a `*List{T}`.
      - Fixed arrays indexed by a non-constant get the same runtime check,
        so the only unchecked indexing is through a pointer, such as
-       `xs._data[i]` in the prelude. A build flag or a local way to skip
+       `xs._data@[i]` in the prelude (5d). A build flag or a local way to skip
        the checks may come with a fast backend.
    - 5c. `for x in xs` ([D33](D33-iteration.md) step 8). The loop variable
      is a copy of each element, as `for` over an array is.
@@ -1731,13 +1731,42 @@ Phase 1, value lists:
      couldn't be called on a by-value parameter, which is how slices are
      mostly used. A loop built into the compiler for these types is a later
      speed question, for when there's a backend to measure it on.
-   - 5d. The same through a `*List{T}`: `p[i]` and `for x in p`
-     auto-dereference, so `out[i]` doesn't index the pointer. `len(p)`
-     already does from 5a.
+   - 5d. The same through pointers: `p[i]`, `p[i] = v`, `p[i:j]`, and
+     `for x in p` auto-dereference any number of pointers, as `.` and
+     `len(p)` do, so `out[i]` doesn't index the pointer.
+     Decided (2026-12-02):
+     - Indexing a pointer always dereferences it, and indexing a pointer
+       to something that can't be indexed is an error. An unchecked index,
+       which steps the pointer itself, is `p@[i]`
+       ([D18](D18-future-syntax.md)). The two can't share `[`, because a
+       generic method's body is parsed again for each instance, with `T`
+       replaced. In `List{str}` or `List{List{int}}`, `_data` is a `*str`
+       or a `*List{int}`, so `append`'s `self._data[self._len] = x` would
+       index the element instead of the storage.
+     - A single value is read and written with `*p`, not `p[0]`.
+     - A pointer to a fixed array indexes the array, as in Go, so `xs[4]`
+       on a `*[5]int` rather than `xs[0][4]`. This settles
+       [D37](D37-dereference.md)'s open question.
+     - `@[` can be used outside the prelude. It's easy to search for, and
+       tests that allocate several elements at once use it.
+     - Other languages either have no pointer indexing at all (Go's
+       `unsafe.Add`, Rust's `*p.add(i)` and `get_unchecked(i)`), or have a
+       separate type for a pointer to many items (Zig's `[*]T`, Odin's
+       `[^]T`, Nim's `ptr UncheckedArray[T]`). A separate type would be a
+       new kind of type, with its own conversions and rules for
+       substitution and mangling, for something that's mostly used in the
+       prelude. If `@[` ends up only in a few places in the prelude, it can
+       be replaced by a prelude-only builtin such as `_at(p, i)`.
+
+     In pieces: 5d1 `for x in p`. 5d2 the `@[` token, an unchecked index
+     alongside `[` on pointers. 5d3 the prelude and tests use `@[` or `*p`,
+     and `[` on a pointer to something that can't be indexed is an error.
+     5d4 `p[i]` and `p[i:j]` auto-dereference.
    - 5e. `&` of an rvalue as a call argument, with the temporary living
      until the end of the statement, so `total(&squares(10))` works.
-   - 5f. `for *x in xs`, a pointer to each element. Optional in this
-     phase, and needed in phase 2.
+     Deferred (2026-12-02) until it's needed.
+   - 5f. `for *x in xs`, a pointer to each element. Deferred (2026-12-02)
+     until it's needed, which is 9e at the latest.
 6. Comprehensions that produce lists ([D21](D21-generics.md) step 9), and
    the `compr_*` tests. The prelude's `List` methods that Python programs
    expect (`pop`, `insert`, `extend`, `clear`, `copy`) come here or

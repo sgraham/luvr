@@ -8,4 +8,5 @@
 | Prefix deref | `*p = 1` vs. `*int p` | decide after the operand ([D5](D05-decl-vs-expr.md), [D37](D37-dereference.md)) |
 | Tuples / parenthesized targets | `(a, b) = ...` | don't add. Use [D5b](D05-decl-vs-expr.md)'s `a, b = ...` |
 | Decorators | `@name` before `def` | `TK_DECORATOR` token, LL(1) prefix |
+| Unchecked index | `p@[i]` ([D23](D23-arrays-lists.md) 5d) also uses `@` | `@[` is one token, and only follows an operand. A decorator's `@name` only starts a statement |
 | Enums | `Color.RED` | `TYPENAME '.' NAME` in expression position, which `VTYPE` handles |
