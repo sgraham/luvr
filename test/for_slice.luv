@@ -1,0 +1,29 @@
+# OUT: 60
+# OUT: zoq
+# OUT: fot
+# OUT: 2
+# OUT: 4
+# OUT: done
+def int total(Slice{int} s):
+    int sum = 0
+    for x in s:
+        sum += x
+    return sum
+
+def show(Slice{str} words):
+    for w in words:
+        print w
+
+def int main():
+    List{int} xs = [10, 20, 30, 5, 2, 4]
+    print total(xs[:3])
+    List{str} words = ["zoq", "fot", "pik"]
+    show(words[:2])
+    for x in xs[3:]:
+        if x == 5:
+            continue
+        print x
+        if x == 4:
+            break
+    print "done"
+    return 0

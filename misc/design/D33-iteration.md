@@ -157,10 +157,11 @@ Needs:
 
 What "everything works" covers is limited by the rest of the compiler:
 
-- Lists are `*List{T}` ([D23](D23-arrays-lists.md)), and a list iterator is
-  `ListIter{T}`. Both need generic instantiation, which isn't implemented
-  ([D21](D21-generics.md)). Until then, lists aren't iterable whichever
-  approach is chosen.
+- Lists, `Slice{T}`, and `MutSlice{T}` are iterated by the prelude's
+  `SliceIter{T}`, through the protocol (2026-12-02, [D23](D23-arrays-lists.md)
+  step 5c). Generic instantiation ([D21](D21-generics.md)) was needed
+  first. The iterator copies the data pointer and length when the loop
+  starts.
 - Fixed arrays (`[4]int`) can't have a prelude iterator that's
   parameterized by their length, since D21 has no value parameters. An
   iterator that holds a pointer and a runtime length (`ArrayIter{T}`)

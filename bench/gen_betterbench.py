@@ -530,8 +530,7 @@ def gen_stat(b, ind, depth, in_loop, last):
     choices = [("decl", 10), ("infer", 6), ("assign", 4), ("aug", 6), ("call", 4)]
     if depth < 3:
         choices += [("if", 5), ("for", 3)]
-        # Lists can't be iterated until for-in over List is checked.
-        if False and any(vt.startswith("[]") for _, vt in sc.vars):
+        if any(vt.startswith("[]") for _, vt in sc.vars):
             choices.append(("forlist", 2))
         if any(vt.startswith("{") for _, vt in sc.vars):
             choices.append(("fordict", 1))

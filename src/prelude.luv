@@ -107,6 +107,14 @@ on Slice{T} def SliceIter{T} __iter__(self):
     return SliceIter{T}(self._data, self._len, 0)
 
 
+on MutSlice{T} def SliceIter{T} __iter__(self):
+    return SliceIter{T}(self._data, self._len, 0)
+
+
+on List{T} def SliceIter{T} __iter__(self):
+    return SliceIter{T}(self._data, self._len, 0)
+
+
 on SliceIter{T} def bool __next__(*self, *T out):
     if self._i == self._len:
         return false
