@@ -5755,6 +5755,112 @@ static const BinOpr augassign_opr[] = {
 static_assert(COUNTOF(augassign_opr) == TK_SHREQ - TK_PLUSEQ + 1,
               "augassign_opr doesn't match tokens");
 
+// assign -> name_or_lvalue ('=' | augop) expr
+//
+// exp is the target, which starts at at. name is its name if it's a bare
+// name.
+static void assign_rest(Parser* p, ExpDesc* exp, NameId name, SrcLoc at, bool toplevel) {
+  if (exp->shape == SH_PARAM) {
+    immutable_error(p, lookup(p, name), p->ls.pos.t.loc);
+  }
+  if (exp->shape == SH_READ_ONLY_ELEMENT) {
+    error_at(p, at, "Can't assign to an element of a Slice or str.");
+  }
+  if (exp->shape != SH_NAME && exp->shape != SH_LVALUE) {
+    error_at(p, at, "Can't assign to this expression.");
+  }
+  if (toplevel && T(p) != TK_EQ) {
+    error_at(p, p->ls.pos.t.loc, "Augmented assignment isn't allowed at top level.");
+  }
+  if (toplevel && exp->shape != SH_NAME) {
+    error_at(p, at, "Only a name can be assigned to at top level.");
+  }
+  // The current function's local that's assigned to, if it already exists.
+  Local* loc = NULL;
+  if (exp->shape == SH_NAME) {
+    if (toplevel) {
+      check_not_global(p, name, p->ls.pos.t.loc);
+    }
+    loc = lookup(p, name);
+    // An enclosing function's variables are hidden unless they're
+    // captured, and its 'global' doesn't apply to this function, so the
+    // assignment declares a new local. Its constants are still constants.
+    if (loc && loc < &p->locals[p->func_base] && loc->kind != LK_CONST) {
+      loc = NULL;
+    }
+    if (loc && (loc->kind == LK_CONST || (loc->kind == LK_GLOBAL && name_of(p, name)->is_const))) {
+      error_at(p, p->ls.pos.t.loc, "Cannot assign a new value to a constant.");
+    }
+  }
+  bool augmented = T(p) != TK_EQ;
+  bool declares = exp->shape == SH_NAME && !augmented;
+  bool stores = exp->kind == EK_LOCAL || exp->kind == EK_ADDR;
+  if (EMIT && !toplevel && !declares && !stores) {
+    error_at(p, at, "This statement isn't supported yet.");
+  }
+  TokenKind op_kind = T(p);
+  BinOpr op = augmented ? augassign_opr[op_kind - TK_PLUSEQ] : OPR_NONE;
+  SrcLoc op_at = p->ls.pos.t.loc;
+  // An augmented assignment loads the target before the value is
+  // evaluated, like the left operand of a binary operator.
+  ExpDesc cur = *exp;
+  if (augmented) {
+    emit_infix(p, &cur, at);
+  }
+  next(p);
+  SrcLoc value_at = p->ls.pos.t.loc;
+  // A new local takes the value's type, even if it shadows a global
+  // function.
+  bool to_existing = !augmented && (!declares || loc);
+  ExpDesc v;
+  p->const_context = toplevel || (declares && name_of(p, name)->is_const);
+  u32 data_mark = p->ls.ctx->data.num;
+  expr_expect(p, to_existing ? exp->type : ty_unknown, &v);
+  p->const_context = false;
+  if (to_existing) {
+    check_assign(p, exp->type, &v, value_at);
+  } else if (augmented) {
+    // The result is always the target's type, so it doesn't need to be
+    // checked again.
+    type_for_arith(p, op, exp->type, v.type, op_at);
+    if (v.kind == EK_CONST) {
+      check_const_operands(p, op, exp->type, exp, at, &v, value_at, op_at);
+    }
+  }
+  // After the expression, so that it can't see the new local.
+  if (declares && name_of(p, name)->is_const) {
+    // A constant keeps the type of its initializer, which can be untyped.
+    declare_const(p, name, at, toplevel, v.type, &v, value_at);
+  } else if (declares) {
+    check_not_void(p, &v, value_at);
+    if (v.type.u == TY_NULL && (toplevel || !loc)) {
+      error_at(p, value_at, "Can't infer a type from null.");
+    }
+    TypeId t = type_concrete(v.type);
+    check_const_conversion(p, t, &v, value_at);
+    if (toplevel && !exp_is_const(&v)) {
+      error_at(p, value_at, "Expected a constant expression.");
+    }
+    if (toplevel) {
+      declare_global_var(p, name, t, &v, data_mark, value_at);
+    } else {
+      if (loc) {
+        emit_assign(p, exp, &v, value_at);
+      } else {
+        loc = declare_local(p, name, at, LK_VAR);
+        loc->type = t;
+        emit_local_slot(p, loc, at);
+        emit_local_init(p, loc, &v, value_at);
+      }
+    }
+  } else if (augmented) {
+    emit_arith(p, op, exp->type, &cur, at, &v, value_at, op_at);
+    emit_assign(p, exp, &cur, value_at);
+  } else {
+    emit_assign(p, exp, &v, value_at);
+  }
+}
+
 // A declaration, assignment, or call. The postfix chain is parsed first, and
 // then its shape and the next token decide which it is. A leading '*' is
 // parsed by star_operand() instead, and is a pointer type, or a dereference to
@@ -5783,106 +5889,7 @@ static void decl_or_expr_stat(Parser* p, bool toplevel) {
       }
     }
     if (T(p) == TK_EQ || is_augassign(T(p))) {
-      if (exp.shape == SH_PARAM) {
-        immutable_error(p, lookup(p, name), p->ls.pos.t.loc);
-      }
-      if (exp.shape == SH_READ_ONLY_ELEMENT) {
-        error_at(p, at, "Can't assign to an element of a Slice or str.");
-      }
-      if (exp.shape != SH_NAME && exp.shape != SH_LVALUE) {
-        error_at(p, at, "Can't assign to this expression.");
-      }
-      if (toplevel && T(p) != TK_EQ) {
-        error_at(p, p->ls.pos.t.loc, "Augmented assignment isn't allowed at top level.");
-      }
-      if (toplevel && exp.shape != SH_NAME) {
-        error_at(p, at, "Only a name can be assigned to at top level.");
-      }
-      // The current function's local that's assigned to, if it already exists.
-      Local* loc = NULL;
-      if (exp.shape == SH_NAME) {
-        if (toplevel) {
-          check_not_global(p, name, p->ls.pos.t.loc);
-        }
-        loc = lookup(p, name);
-        // An enclosing function's variables are hidden unless they're
-        // captured, and its 'global' doesn't apply to this function, so the
-        // assignment declares a new local. Its constants are still constants.
-        if (loc && loc < &p->locals[p->func_base] && loc->kind != LK_CONST) {
-          loc = NULL;
-        }
-        if (loc &&
-            (loc->kind == LK_CONST || (loc->kind == LK_GLOBAL && name_of(p, name)->is_const))) {
-          error_at(p, p->ls.pos.t.loc, "Cannot assign a new value to a constant.");
-        }
-      }
-      bool augmented = T(p) != TK_EQ;
-      bool declares = exp.shape == SH_NAME && !augmented;
-      bool stores = exp.kind == EK_LOCAL || exp.kind == EK_ADDR;
-      if (EMIT && !toplevel && !declares && !stores) {
-        error_at(p, at, "This statement isn't supported yet.");
-      }
-      TokenKind op_kind = T(p);
-      BinOpr op = augmented ? augassign_opr[op_kind - TK_PLUSEQ] : OPR_NONE;
-      SrcLoc op_at = p->ls.pos.t.loc;
-      // An augmented assignment loads the target before the value is
-      // evaluated, like the left operand of a binary operator.
-      ExpDesc cur = exp;
-      if (augmented) {
-        emit_infix(p, &cur, at);
-      }
-      next(p);
-      SrcLoc value_at = p->ls.pos.t.loc;
-      // A new local takes the value's type, even if it shadows a global
-      // function.
-      bool to_existing = !augmented && (!declares || loc);
-      ExpDesc v;
-      p->const_context = toplevel || (declares && name_of(p, name)->is_const);
-      u32 data_mark = p->ls.ctx->data.num;
-      expr_expect(p, to_existing ? exp.type : ty_unknown, &v);
-      p->const_context = false;
-      if (to_existing) {
-        check_assign(p, exp.type, &v, value_at);
-      } else if (augmented) {
-        // The result is always the target's type, so it doesn't need to be
-        // checked again.
-        type_for_arith(p, op, exp.type, v.type, op_at);
-        if (v.kind == EK_CONST) {
-          check_const_operands(p, op, exp.type, &exp, at, &v, value_at, op_at);
-        }
-      }
-      // After the expression, so that it can't see the new local.
-      if (declares && name_of(p, name)->is_const) {
-        // A constant keeps the type of its initializer, which can be untyped.
-        declare_const(p, name, at, toplevel, v.type, &v, value_at);
-      } else if (declares) {
-        check_not_void(p, &v, value_at);
-        if (v.type.u == TY_NULL && (toplevel || !loc)) {
-          error_at(p, value_at, "Can't infer a type from null.");
-        }
-        TypeId t = type_concrete(v.type);
-        check_const_conversion(p, t, &v, value_at);
-        if (toplevel && !exp_is_const(&v)) {
-          error_at(p, value_at, "Expected a constant expression.");
-        }
-        if (toplevel) {
-          declare_global_var(p, name, t, &v, data_mark, value_at);
-        } else {
-          if (loc) {
-            emit_assign(p, &exp, &v, value_at);
-          } else {
-            loc = declare_local(p, name, at, LK_VAR);
-            loc->type = t;
-            emit_local_slot(p, loc, at);
-            emit_local_init(p, loc, &v, value_at);
-          }
-        }
-      } else if (augmented) {
-        emit_arith(p, op, exp.type, &cur, at, &v, value_at, op_at);
-        emit_assign(p, &exp, &cur, value_at);
-      } else {
-        emit_assign(p, &exp, &v, value_at);
-      }
+      assign_rest(p, &exp, name, at, toplevel);
       return;
     }
     if (exp.shape == SH_CALL) {
