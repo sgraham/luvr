@@ -1,0 +1,12 @@
+# OUT: 1
+# OUT: 2
+# OUT: 3
+# OUT: 4
+# OUT: 5
+# OUT: 6
+def int main():
+    [2][3]int g = [[1, 2, 3], [4, 5, 6]]
+    for row in g:
+        for x in row:
+            print x
+    return 0

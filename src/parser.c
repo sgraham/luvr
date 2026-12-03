@@ -4004,13 +4004,12 @@ struct ForIter {
 };
 
 // Finds the methods for a loop over iterable. The type of loop variable i is
-// the pointee of __next__'s out parameter i. Arrays, lists, dicts, and str
-// don't have iterators until there are generics, so their loop variables are
-// untyped.
+// the pointee of __next__'s out parameter i. str doesn't have an iterator yet,
+// so its loop variables are untyped.
 static void for_iter_find(Parser* p, TypeId iterable, u32 num_targets, ForIter* it, SrcLoc at) {
   it->has_make = false;
   it->has_next = false;
-  if (type_is_unchecked(iterable) || iterable.u == TY_STR || type_is_array(p, iterable)) {
+  if (type_is_unchecked(iterable) || iterable.u == TY_STR) {
     for (u32 i = 0; i < num_targets; ++i) {
       it->types[i] = ty_unknown;
     }
@@ -4639,6 +4638,17 @@ static void emit_slice(Parser* p,
 #else
   exp_mark_non_const(e);
 #endif
+}
+
+// Makes e, a fixed array, a Slice of all of its elements, as e[:] does.
+// Arrays can't have methods, so they're iterated through their Slice.
+static void slice_whole_array(Parser* p, ExpDesc* e, SrcLoc at) {
+  u32 offset;
+  Ref base = emit_index_base(p, e, &offset, at);
+  TypeId array = e->type;
+  e->shape = SH_READ_ONLY_SLICE;
+  e->type = slice_type(p, array, at);
+  emit_slice(p, e, array, base, offset, NULL, NULL, at);
 }
 
 // '[' expr ']' (index) or '[' [expr] ':' [expr] ']' (slice). e is the
@@ -6519,6 +6529,9 @@ static void for_header(Parser* p, Loop* loop) {
       SrcLoc iterable_at = p->ls.pos.t.loc;
       ExpDesc iterable;
       subexpr(p, -1, &iterable);
+      if (type_is_array(p, iterable.type)) {
+        slice_whole_array(p, &iterable, iterable_at);
+      }
       ForIter it;
       for_iter_find(p, iterable.type, t.num_targets, &it, iterable_at);
       if (it.has_next && !it.has_make) {

@@ -1,0 +1,23 @@
+# OUT: 6
+# OUT: 15
+# OUT: zoq
+# OUT: fot
+def int sum3([3]int a):
+    int sum = 0
+    for x in a:
+        sum += x
+    return sum
+
+[4]int PRIMES = [2, 3, 5, 7]
+
+def int main():
+    [3]int a = [1, 2, 3]
+    print sum3(a)
+    int total = 0
+    for p in PRIMES:
+        total += p
+    print total - 2
+    [2]str words = ["zoq", "fot"]
+    for w in words:
+        print w
+    return 0
