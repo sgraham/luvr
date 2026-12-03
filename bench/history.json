@@ -4,9 +4,9 @@
   "betterbench": {
    "name": "betterbench",
    "path": "/home/scott/luvr/scratch/inputs/betterbench.luv",
-   "md5": "85f0624e06830cbd0e1a70a845d386a8",
-   "bytes": 195264953,
-   "lines": 3638821
+   "md5": "1e192687e6b0eb1162dbb83cda095fa9",
+   "bytes": 196548908,
+   "lines": 3639639
   },
   "dumbbench": {
    "name": "dumbbench",
@@ -56732,7 +56732,7 @@
    "short": "b917a0d",
    "date": "2026-11-30T19:09:36-07:00",
    "subject": "mem: make new a keyword, unused yet",
-   "measured_at": "2026-12-01T07:52:52+00:00",
+   "measured_at": "2026-12-03T16:46:14+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -56769,32 +56769,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:8335:9:    int new\n                                                               ^ error: Expected field name, found 'new'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -56910,6 +56884,32 @@
       "ipc": 3.3927063473989505,
       "ghz": 3.2685767896075344
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:48:5:    List{int} picked4 = [4096 + x3 for x3 in range(30) if x3 * 0x3e8 >= x3]\n                                                         ^ error: Undefined type 'List'.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -56918,7 +56918,7 @@
    "short": "5cd6990",
    "date": "2026-11-30T19:49:03-07:00",
    "subject": "mem: new(expr)",
-   "measured_at": "2026-12-01T08:00:12+00:00",
+   "measured_at": "2026-12-03T16:46:17+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -56955,32 +56955,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:88:55:        node7 = result3 + (70 + name5 & hash_chunk_4(&Item0(), Item0(.result=NUM_SLOT_0, .old=100, .id=name5)))\n                                                                                                            ^ error: Can't take the address of non-lvalue.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -57096,6 +57070,32 @@
       "ipc": 3.4285923097397024,
       "ghz": 3.268598220332858
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:48:5:    List{int} picked4 = [4096 + x3 for x3 in range(30) if x3 * 0x3e8 >= x3]\n                                                         ^ error: Undefined type 'List'.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -57104,7 +57104,7 @@
    "short": "10c639d",
    "date": "2026-11-30T20:01:28-07:00",
    "subject": "mem: new(T)",
-   "measured_at": "2026-12-01T08:07:30+00:00",
+   "measured_at": "2026-12-03T16:46:19+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -57141,32 +57141,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:88:55:        node7 = result3 + (70 + name5 & hash_chunk_4(&Item0(), Item0(.result=NUM_SLOT_0, .old=100, .id=name5)))\n                                                                                                            ^ error: Can't take the address of non-lvalue.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -57282,6 +57256,32 @@
       "ipc": 3.456306704568308,
       "ghz": 3.268571936597693
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:48:5:    List{int} picked4 = [4096 + x3 for x3 in range(30) if x3 * 0x3e8 >= x3]\n                                                         ^ error: Undefined type 'List'.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -57290,7 +57290,7 @@
    "short": "04fb942",
    "date": "2026-11-30T20:49:57-07:00",
    "subject": "basic implementation of List{T} in prelude!",
-   "measured_at": "2026-12-01T08:14:46+00:00",
+   "measured_at": "2026-12-03T16:46:22+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -57327,32 +57327,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:88:55:        node7 = result3 + (70 + name5 & hash_chunk_4(&Item0(), Item0(.result=NUM_SLOT_0, .old=100, .id=name5)))\n                                                                                                            ^ error: Can't take the address of non-lvalue.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "ab1cc2ef2e7e00584a5c92bacf8eea62",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    tick3 = \"time \\(pad_queue_0) step \\(shift1)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -57468,6 +57442,32 @@
       "ipc": 3.4603661260487804,
       "ghz": 3.2685955695082103
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -57476,7 +57476,7 @@
    "short": "e07fc19",
    "date": "2026-11-30T21:10:03-07:00",
    "subject": "List element types and value semantics, rename to _List{T}",
-   "measured_at": "2026-12-02T06:30:02+00:00",
+   "measured_at": "2026-12-03T16:46:25+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -57513,32 +57513,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:123:61:        picked14 = [clamp_packet_3(tail2 and tail2, fill9, &Item0()) for x13 in range(8) if tail2]\n                                                                                                                   ^ error: Can't take the address of non-lvalue.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -57654,6 +57628,32 @@
       "ipc": 3.4650422751413843,
       "ghz": 3.268601348157874
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:48:5:    List{int} picked4 = [4096 + x3 for x3 in range(30) if x3 * 0x3e8 >= x3]\n                                                         ^ error: Undefined type 'List'.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -57662,7 +57662,7 @@
    "short": "3072a49",
    "date": "2026-12-01T14:31:40-07:00",
    "subject": "bench update",
-   "measured_at": "2026-12-02T06:37:16+00:00",
+   "measured_at": "2026-12-03T16:46:27+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -57699,32 +57699,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:123:61:        picked14 = [clamp_packet_3(tail2 and tail2, fill9, &Item0()) for x13 in range(8) if tail2]\n                                                                                                                   ^ error: Can't take the address of non-lvalue.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -57840,6 +57814,32 @@
       "ipc": 3.4596474501263454,
       "ghz": 3.2686131152818922
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:48:5:    List{int} picked4 = [4096 + x3 for x3 in range(30) if x3 * 0x3e8 >= x3]\n                                                         ^ error: Undefined type 'List'.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -57848,7 +57848,7 @@
    "short": "39447f3",
    "date": "2026-12-01T14:32:04-07:00",
    "subject": "notes: way too much on how the heck to do lists",
-   "measured_at": "2026-12-02T06:44:31+00:00",
+   "measured_at": "2026-12-03T16:46:30+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -57885,32 +57885,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:123:61:        picked14 = [clamp_packet_3(tail2 and tail2, fill9, &Item0()) for x13 in range(8) if tail2]\n                                                                                                                   ^ error: Can't take the address of non-lvalue.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -58026,6 +58000,32 @@
       "ipc": 3.464024425259742,
       "ghz": 3.268600771276217
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:48:5:    List{int} picked4 = [4096 + x3 for x3 in range(30) if x3 * 0x3e8 >= x3]\n                                                         ^ error: Undefined type 'List'.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -58034,7 +58034,7 @@
    "short": "7812c95",
    "date": "2026-12-01T14:35:04-07:00",
    "subject": "avoid 'new' as a variable name",
-   "measured_at": "2026-12-02T06:51:46+00:00",
+   "measured_at": "2026-12-03T16:46:32+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -58071,32 +58071,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:123:61:        picked14 = [clamp_packet_3(tail2 and tail2, fill9, &Item0()) for x13 in range(8) if tail2]\n                                                                                                                   ^ error: Can't take the address of non-lvalue.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -58212,6 +58186,32 @@
       "ipc": 3.449721444326759,
       "ghz": 3.2685991575034077
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:48:5:    List{int} picked4 = [4096 + x3 for x3 in range(30) if x3 * 0x3e8 >= x3]\n                                                         ^ error: Undefined type 'List'.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -58220,7 +58220,7 @@
    "short": "f12deb2",
    "date": "2026-12-01T14:40:31-07:00",
    "subject": "lists: _List -> List in preparation for removing []T",
-   "measured_at": "2026-12-02T06:59:01+00:00",
+   "measured_at": "2026-12-03T16:46:35+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -58257,32 +58257,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:123:61:        picked14 = [clamp_packet_3(tail2 and tail2, fill9, &Item0()) for x13 in range(8) if tail2]\n                                                                                                                   ^ error: Can't take the address of non-lvalue.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -58398,6 +58372,32 @@
       "ipc": 3.4612854820219914,
       "ghz": 3.2685992578395755
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -58406,7 +58406,7 @@
    "short": "d76fabd",
    "date": "2026-12-01T14:52:18-07:00",
    "subject": "list/dict: remove []T and {K}V syntax",
-   "measured_at": "2026-12-02T07:06:16+00:00",
+   "measured_at": "2026-12-03T16:46:38+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -58443,32 +58443,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -58584,6 +58558,32 @@
       "ipc": 3.386677558070502,
       "ghz": 3.268598876206863
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -58592,7 +58592,7 @@
    "short": "d9d41d3",
    "date": "2026-12-01T17:18:51-07:00",
    "subject": "notes (lots more) on slices",
-   "measured_at": "2026-12-02T07:13:37+00:00",
+   "measured_at": "2026-12-03T16:46:40+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -58629,32 +58629,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -58770,6 +58744,32 @@
       "ipc": 3.393315888968456,
       "ghz": 3.2686060154757945
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -58778,7 +58778,7 @@
    "short": "27e528b",
    "date": "2026-12-01T17:46:28-07:00",
    "subject": "typecheck list literals as List{T}",
-   "measured_at": "2026-12-02T07:20:59+00:00",
+   "measured_at": "2026-12-03T16:46:43+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -58815,32 +58815,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -58956,6 +58930,32 @@
       "ipc": 3.453444121819149,
       "ghz": 3.268622747485762
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -58964,7 +58964,7 @@
    "short": "4130743",
    "date": "2026-12-01T17:58:06-07:00",
    "subject": "emit list literals",
-   "measured_at": "2026-12-02T07:28:14+00:00",
+   "measured_at": "2026-12-03T16:46:46+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -59001,32 +59001,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -59142,6 +59116,32 @@
       "ipc": 3.3627149852789318,
       "ghz": 3.268613519589203
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -59150,7 +59150,7 @@
    "short": "8135617",
    "date": "2026-12-01T18:16:16-07:00",
    "subject": "back patch list literal alloc sizes for faster skims",
-   "measured_at": "2026-12-02T07:35:41+00:00",
+   "measured_at": "2026-12-03T16:46:48+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -59187,32 +59187,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -59328,6 +59302,32 @@
       "ipc": 3.3644834570396984,
       "ghz": 3.268594729243064
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -59336,7 +59336,7 @@
    "short": "d8a4798",
    "date": "2026-12-01T19:03:23-07:00",
    "subject": "empty list with no type is an error",
-   "measured_at": "2026-12-02T07:43:06+00:00",
+   "measured_at": "2026-12-03T16:46:51+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -59373,32 +59373,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -59514,6 +59488,32 @@
       "ipc": 3.3081108747548376,
       "ghz": 3.2686011004704514
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -59522,7 +59522,7 @@
    "short": "0075628",
    "date": "2026-12-01T19:35:01-07:00",
    "subject": "[] with an expected List{T} allowed",
-   "measured_at": "2026-12-02T07:50:38+00:00",
+   "measured_at": "2026-12-03T16:46:54+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -59559,32 +59559,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -59700,6 +59674,32 @@
       "ipc": 3.310825054652709,
       "ghz": 3.2686039280114274
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -59708,7 +59708,7 @@
    "short": "6ab1902",
    "date": "2026-12-01T19:36:49-07:00",
    "subject": "notes update",
-   "measured_at": "2026-12-02T07:58:10+00:00",
+   "measured_at": "2026-12-03T16:46:56+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -59745,32 +59745,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -59886,6 +59860,32 @@
       "ipc": 3.297364178498775,
       "ghz": 3.268589835539116
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -59894,7 +59894,7 @@
    "short": "6bd9664",
    "date": "2026-12-01T21:10:43-07:00",
    "subject": "add Slice{T} and MutSlice{T} to prelude",
-   "measured_at": "2026-12-02T08:05:43+00:00",
+   "measured_at": "2026-12-03T16:46:59+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -59931,32 +59931,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -60072,6 +60046,32 @@
       "ipc": 3.3059181444101515,
       "ghz": 3.2686002504917187
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -60080,7 +60080,7 @@
    "short": "3adf2fd",
    "date": "2026-12-01T21:26:16-07:00",
    "subject": "typecheck slicing a[i:j]",
-   "measured_at": "2026-12-02T08:13:16+00:00",
+   "measured_at": "2026-12-03T16:47:01+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -60117,32 +60117,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -60258,6 +60232,32 @@
       "ipc": 3.3847969226235453,
       "ghz": 3.268588624070862
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -60266,7 +60266,7 @@
    "short": "7b4aae8",
    "date": "2026-12-01T21:31:40-07:00",
    "subject": "range check slice bounds if they're constants",
-   "measured_at": "2026-12-02T08:20:39+00:00",
+   "measured_at": "2026-12-03T16:47:04+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -60303,32 +60303,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -60444,6 +60418,32 @@
       "ipc": 3.386571107264435,
       "ghz": 3.2685962586046866
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -60452,7 +60452,7 @@
    "short": "e03d8e4",
    "date": "2026-12-01T21:39:34-07:00",
    "subject": "emit slices of fixed arrays",
-   "measured_at": "2026-12-02T08:28:02+00:00",
+   "measured_at": "2026-12-03T16:47:07+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -60489,32 +60489,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -60630,6 +60604,32 @@
       "ipc": 3.3940405537778298,
       "ghz": 3.2685974865282765
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -60638,7 +60638,7 @@
    "short": "4033665",
    "date": "2026-12-01T21:49:37-07:00",
    "subject": "emit for slicing List, Slice and MutSlice",
-   "measured_at": "2026-12-02T08:35:25+00:00",
+   "measured_at": "2026-12-03T16:47:09+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -60675,32 +60675,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -60816,6 +60790,32 @@
       "ipc": 3.4296319541184017,
       "ghz": 3.26860876382154
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -60824,7 +60824,7 @@
    "short": "4b30931",
    "date": "2026-12-01T21:53:17-07:00",
    "subject": "emit slices of str",
-   "measured_at": "2026-12-02T08:42:43+00:00",
+   "measured_at": "2026-12-03T16:47:12+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -60861,32 +60861,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -61002,6 +60976,32 @@
       "ipc": 3.4453972411111633,
       "ghz": 3.268588009098451
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -61010,7 +61010,7 @@
    "short": "9e1667a",
    "date": "2026-12-01T22:00:25-07:00",
    "subject": "typecheck &a[i:j] is a MutSlice{T}",
-   "measured_at": "2026-12-02T08:50:00+00:00",
+   "measured_at": "2026-12-03T16:47:15+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -61047,32 +61047,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -61188,6 +61162,32 @@
       "ipc": 3.4507508686526966,
       "ghz": 3.2685996316580708
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -61196,7 +61196,7 @@
    "short": "e837c53",
    "date": "2026-12-01T22:02:50-07:00",
    "subject": "join takes Slice{str}",
-   "measured_at": "2026-12-02T08:57:17+00:00",
+   "measured_at": "2026-12-03T16:47:18+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -61233,32 +61233,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -61374,6 +61348,32 @@
       "ipc": 3.4491363056992794,
       "ghz": 3.2685938806610557
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -61382,7 +61382,7 @@
    "short": "92b5d61",
    "date": "2026-12-01T22:06:18-07:00",
    "subject": "notes",
-   "measured_at": "2026-12-02T09:04:33+00:00",
+   "measured_at": "2026-12-03T16:47:20+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -61419,32 +61419,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -61560,6 +61534,32 @@
       "ipc": 3.4485792473828676,
       "ghz": 3.2685980528033496
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -61568,7 +61568,7 @@
    "short": "c4874e7",
    "date": "2026-12-02T11:35:14-07:00",
    "subject": "len() for list, slice, str",
-   "measured_at": "2026-12-03T04:29:02+00:00",
+   "measured_at": "2026-12-03T16:47:23+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -61605,32 +61605,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -61746,6 +61720,32 @@
       "ipc": 3.4545008421597654,
       "ghz": 3.2685769669933595
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -61754,7 +61754,7 @@
    "short": "a4192c8",
    "date": "2026-12-02T11:52:23-07:00",
    "subject": "pull out calling of __iter__ to reuse with __len__ shortly",
-   "measured_at": "2026-12-03T04:36:17+00:00",
+   "measured_at": "2026-12-03T16:47:26+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -61791,32 +61791,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -61932,6 +61906,32 @@
       "ipc": 3.4508024305348974,
       "ghz": 3.268570256688115
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -61940,7 +61940,7 @@
    "short": "b82665f",
    "date": "2026-12-02T12:17:40-07:00",
    "subject": "len() on struct calls its __len__",
-   "measured_at": "2026-12-03T04:43:34+00:00",
+   "measured_at": "2026-12-03T16:47:28+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -61977,32 +61977,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -62118,6 +62092,32 @@
       "ipc": 3.4323474171754906,
       "ghz": 3.2685596435381927
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -62126,7 +62126,7 @@
    "short": "4033a76",
    "date": "2026-12-02T12:18:53-07:00",
    "subject": "make sure __len__ has the correct signature",
-   "measured_at": "2026-12-03T04:50:52+00:00",
+   "measured_at": "2026-12-03T16:47:31+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -62163,32 +62163,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -62304,6 +62278,32 @@
       "ipc": 3.4457485522130655,
       "ghz": 3.2685902025268034
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -62312,7 +62312,7 @@
    "short": "ef8d612",
    "date": "2026-12-02T12:20:54-07:00",
    "subject": "len() on any unrecognized type errors",
-   "measured_at": "2026-12-03T04:58:09+00:00",
+   "measured_at": "2026-12-03T16:47:34+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -62349,32 +62349,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -62490,6 +62464,32 @@
       "ipc": 3.4454139567769606,
       "ghz": 3.2685840892590257
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -62498,7 +62498,7 @@
    "short": "dbcf636",
    "date": "2026-12-02T12:22:55-07:00",
    "subject": "len() looks into pointers like . does for autoderef",
-   "measured_at": "2026-12-03T05:05:26+00:00",
+   "measured_at": "2026-12-03T16:47:37+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -62535,32 +62535,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -62676,6 +62650,32 @@
       "ipc": 3.435028739925122,
       "ghz": 3.268580288544294
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -62684,7 +62684,7 @@
    "short": "f1e7740",
    "date": "2026-12-02T12:28:23-07:00",
    "subject": "check that receivers are lvals when calling",
-   "measured_at": "2026-12-03T05:12:43+00:00",
+   "measured_at": "2026-12-03T16:47:39+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -62721,32 +62721,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -62862,6 +62836,32 @@
       "ipc": 3.4414318159871757,
       "ghz": 3.2685768881727713
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -62870,7 +62870,7 @@
    "short": "ff211ef",
    "date": "2026-12-02T12:40:11-07:00",
    "subject": "disallow protocol calls on param-by-values (immutable)",
-   "measured_at": "2026-12-03T05:20:00+00:00",
+   "measured_at": "2026-12-03T16:47:42+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -62907,32 +62907,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -63048,6 +63022,32 @@
       "ipc": 3.3993931314441794,
       "ghz": 3.2685816988841743
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -63056,7 +63056,7 @@
    "short": "97a6268",
    "date": "2026-12-02T14:37:09-07:00",
    "subject": "typecheck xs[i] on List, Slice, MutSlice and str",
-   "measured_at": "2026-12-03T05:27:22+00:00",
+   "measured_at": "2026-12-03T16:47:45+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -63093,32 +63093,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -63234,6 +63208,32 @@
       "ipc": 3.358784551815156,
       "ghz": 3.2685828062695514
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -63242,7 +63242,7 @@
    "short": "dd5f029",
    "date": "2026-12-02T14:40:49-07:00",
    "subject": "emit reads of List, Slice, MutSlice, and str",
-   "measured_at": "2026-12-03T05:34:50+00:00",
+   "measured_at": "2026-12-03T16:47:48+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -63279,32 +63279,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -63420,6 +63394,32 @@
       "ipc": 3.4212846664882672,
       "ghz": 3.2685931703759037
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -63428,7 +63428,7 @@
    "short": "323d921",
    "date": "2026-12-02T14:47:35-07:00",
    "subject": "Slice and str elements are read-only",
-   "measured_at": "2026-12-03T06:30:02+00:00",
+   "measured_at": "2026-12-03T16:47:50+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -63465,32 +63465,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -63606,6 +63580,32 @@
       "ipc": 3.4033849088441253,
       "ghz": 3.268584070931857
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -63614,7 +63614,7 @@
    "short": "145a517",
    "date": "2026-12-02T14:51:49-07:00",
    "subject": "add a TRAP il op",
-   "measured_at": "2026-12-03T06:37:26+00:00",
+   "measured_at": "2026-12-03T16:47:53+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -63651,32 +63651,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -63792,6 +63766,32 @@
       "ipc": 3.38046693618086,
       "ghz": 3.268574884958547
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -63800,7 +63800,7 @@
    "short": "4cb8117",
    "date": "2026-12-02T15:02:03-07:00",
    "subject": "bounds checks on List, Slice, MutSlice, and str indexing",
-   "measured_at": "2026-12-03T06:44:51+00:00",
+   "measured_at": "2026-12-03T16:47:56+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -63837,32 +63837,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -63978,6 +63952,32 @@
       "ipc": 3.4219925927458235,
       "ghz": 3.268576861013639
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -63986,7 +63986,7 @@
    "short": "0fef895",
    "date": "2026-12-02T15:05:03-07:00",
    "subject": "comment tweaks",
-   "measured_at": "2026-12-03T06:52:12+00:00",
+   "measured_at": "2026-12-03T16:47:59+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -64023,32 +64023,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -64164,6 +64138,32 @@
       "ipc": 3.418607530581156,
       "ghz": 3.2685681102856097
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -64172,7 +64172,7 @@
    "short": "7ab5966",
    "date": "2026-12-02T15:13:56-07:00",
    "subject": "runtime checks on slice bounds",
-   "measured_at": "2026-12-03T06:59:34+00:00",
+   "measured_at": "2026-12-03T16:48:01+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -64209,32 +64209,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -64350,6 +64324,32 @@
       "ipc": 3.4166596733673176,
       "ghz": 3.268562685422219
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -64358,7 +64358,7 @@
    "short": "d801873",
    "date": "2026-12-02T15:16:20-07:00",
    "subject": "range check fixed array indexing too",
-   "measured_at": "2026-12-03T07:06:55+00:00",
+   "measured_at": "2026-12-03T16:48:04+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -64395,32 +64395,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -64536,6 +64510,32 @@
       "ipc": 3.421199017099809,
       "ghz": 3.2686007999255557
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -64544,7 +64544,7 @@
    "short": "62c08ec",
    "date": "2026-12-02T15:57:39-07:00",
    "subject": "notes on figuring out what to do about mutable/immutable self",
-   "measured_at": "2026-12-03T07:14:16+00:00",
+   "measured_at": "2026-12-03T16:48:07+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -64581,32 +64581,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -64722,6 +64696,32 @@
       "ipc": 3.4216186060816436,
       "ghz": 3.268575422129118
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -64730,7 +64730,7 @@
    "short": "9d46fc1",
    "date": "2026-12-02T16:26:32-07:00",
    "subject": "value-self: accept *self as same as self during transition",
-   "measured_at": "2026-12-03T07:21:37+00:00",
+   "measured_at": "2026-12-03T16:48:10+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -64767,32 +64767,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -64908,6 +64882,32 @@
       "ipc": 3.422242217718877,
       "ghz": 3.268589886910349
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -64916,7 +64916,7 @@
    "short": "cee12c9",
    "date": "2026-12-02T16:26:46-07:00",
    "subject": "value-self: methods that write take *self",
-   "measured_at": "2026-12-03T07:28:58+00:00",
+   "measured_at": "2026-12-03T16:48:13+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -64953,32 +64953,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -65094,6 +65068,32 @@
       "ipc": 3.436174786271286,
       "ghz": 3.26857258930689
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -65102,7 +65102,7 @@
    "short": "640b2f6",
    "date": "2026-12-02T16:49:06-07:00",
    "subject": "value-self: bare self is a value, passed as a pointer",
-   "measured_at": "2026-12-03T07:36:17+00:00",
+   "measured_at": "2026-12-03T16:48:15+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -65139,32 +65139,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -65280,6 +65254,32 @@
       "ipc": 3.448106767982646,
       "ghz": 3.268578457678642
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -65288,7 +65288,7 @@
    "short": "82ad2db",
    "date": "2026-12-02T16:53:20-07:00",
    "subject": "value-self: protocols checked for correct self form",
-   "measured_at": "2026-12-03T07:43:34+00:00",
+   "measured_at": "2026-12-03T16:48:18+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -65325,32 +65325,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -65466,6 +65440,32 @@
       "ipc": 3.4096734852634047,
       "ghz": 3.268588843184645
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -65474,7 +65474,7 @@
    "short": "d9fc91b",
    "date": "2026-12-02T16:59:30-07:00",
    "subject": "notes and bench for new value-self style",
-   "measured_at": "2026-12-03T07:50:55+00:00",
+   "measured_at": "2026-12-03T16:48:21+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -65511,32 +65511,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -65652,6 +65626,32 @@
       "ipc": 3.417647537661321,
       "ghz": 3.2685550130339145
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -65660,7 +65660,7 @@
    "short": "95e5060",
    "date": "2026-12-02T17:00:55-07:00",
    "subject": "bench: don't emit negative slicing, not supported now",
-   "measured_at": "2026-12-03T07:58:15+00:00",
+   "measured_at": "2026-12-03T16:48:24+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -65697,32 +65697,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -65838,6 +65812,32 @@
       "ipc": 3.415931941121664,
       "ghz": 3.2685663713019113
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -65846,7 +65846,7 @@
    "short": "06cb4e1",
    "date": "2026-12-02T17:14:55-07:00",
    "subject": "for x in s over a Slice via protocol",
-   "measured_at": "2026-12-03T08:05:36+00:00",
+   "measured_at": "2026-12-03T16:48:26+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -65883,32 +65883,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -66024,6 +65998,32 @@
       "ipc": 3.412169898040522,
       "ghz": 3.2685723084065894
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:312:25:            for it10 in items5:\n                                                                               ^ error: List{str} isn't iterable.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -66032,7 +66032,7 @@
    "short": "63fbd2a",
    "date": "2026-12-02T17:18:26-07:00",
    "subject": "for x in xs over List and MutSlice",
-   "measured_at": "2026-12-03T08:12:57+00:00",
+   "measured_at": "2026-12-03T16:48:29+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -66069,32 +66069,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -66210,6 +66184,77 @@
       "ipc": 3.421571526371616,
       "ghz": 3.2685616272491855
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 215036,
+     "temp_c_before": 38.75,
+     "temp_c_after": 37.75,
+     "perf": {
+      "instructions": {
+       "value": 8678065719.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "cycles": {
+       "value": 5616084734.0,
+       "unit": "",
+       "stddev_pct": 0.12
+      },
+      "branches": {
+       "value": 1686818088.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "branch-misses": {
+       "value": 79757775.0,
+       "unit": "",
+       "stddev_pct": 0.07
+      },
+      "task-clock": {
+       "value": 1718.21,
+       "unit": "msec",
+       "stddev_pct": 0.12
+      },
+      "page-faults": {
+       "value": 57006.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.7191732891499996,
+      "stddev_s": 0.013116338730465919,
+      "median_s": 1.717632136,
+      "min_s": 1.707319868,
+      "max_s": 1.771531906,
+      "user_s": 1.5069981999999997,
+      "system_s": 0.21162964999999997
+     },
+     "derived": {
+      "mb_per_s": 114.32757200245852,
+      "lines_per_s": 2117086.75499462,
+      "ipc": 1.5452163081626324,
+      "ghz": 3.268567133237497
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -66218,7 +66263,7 @@
    "short": "f04fd79",
    "date": "2026-12-02T17:21:44-07:00",
    "subject": "for x in a over a fixed array via Slice",
-   "measured_at": "2026-12-03T08:20:17+00:00",
+   "measured_at": "2026-12-03T16:49:32+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -66255,32 +66300,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -66396,6 +66415,77 @@
       "ipc": 3.4150589298109972,
       "ghz": 3.268587991883813
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214872,
+     "temp_c_before": 38.25,
+     "temp_c_after": 37.625,
+     "perf": {
+      "instructions": {
+       "value": 8676643584.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "cycles": {
+       "value": 5568635127.0,
+       "unit": "",
+       "stddev_pct": 0.1
+      },
+      "branches": {
+       "value": 1685886234.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "branch-misses": {
+       "value": 80188186.0,
+       "unit": "",
+       "stddev_pct": 0.22
+      },
+      "task-clock": {
+       "value": 1703.7,
+       "unit": "msec",
+       "stddev_pct": 0.1
+      },
+      "page-faults": {
+       "value": 57006.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.7041023411,
+      "stddev_s": 0.007659029667519785,
+      "median_s": 1.7028669305,
+      "min_s": 1.6942640240000002,
+      "max_s": 1.7256015740000001,
+      "user_s": 1.4916827000000001,
+      "system_s": 0.21189719999999998
+     },
+     "derived": {
+      "mb_per_s": 115.33867612266026,
+      "lines_per_s": 2135810.1049556737,
+      "ipc": 1.5581275099046366,
+      "ghz": 3.268553810530023
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -66404,7 +66494,7 @@
    "short": "a4ae97b",
    "date": "2026-12-02T17:24:44-07:00",
    "subject": "make for over str error until we figure out codept",
-   "measured_at": "2026-12-03T08:27:37+00:00",
+   "measured_at": "2026-12-03T16:50:34+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -66441,32 +66531,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -66582,6 +66646,77 @@
       "ipc": 3.4357694144968036,
       "ghz": 3.2685790739690304
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 215456,
+     "temp_c_before": 38.0,
+     "temp_c_after": 37.75,
+     "perf": {
+      "instructions": {
+       "value": 8676756779.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "cycles": {
+       "value": 5564524186.0,
+       "unit": "",
+       "stddev_pct": 0.13
+      },
+      "branches": {
+       "value": 1685936364.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "branch-misses": {
+       "value": 80100909.0,
+       "unit": "",
+       "stddev_pct": 0.05
+      },
+      "task-clock": {
+       "value": 1702.43,
+       "unit": "msec",
+       "stddev_pct": 0.13
+      },
+      "page-faults": {
+       "value": 57006.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.7120627862999995,
+      "stddev_s": 0.022552589823924444,
+      "median_s": 1.7045545965000002,
+      "min_s": 1.6934041560000002,
+      "max_s": 1.80094248,
+      "user_s": 1.4996713999999998,
+      "system_s": 0.21186750000000001
+     },
+     "derived": {
+      "mb_per_s": 114.80239484953056,
+      "lines_per_s": 2125879.3948005578,
+      "ipc": 1.5592989605167293,
+      "ghz": 3.268577378218194
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -66590,7 +66725,7 @@
    "short": "3259b45",
    "date": "2026-12-02T17:28:13-07:00",
    "subject": "make DISABLED work and disable some tests for now",
-   "measured_at": "2026-12-03T08:34:56+00:00",
+   "measured_at": "2026-12-03T16:51:37+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -66627,32 +66762,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -66768,6 +66877,77 @@
       "ipc": 3.433151652972834,
       "ghz": 3.268572807280446
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214960,
+     "temp_c_before": 38.0,
+     "temp_c_after": 37.75,
+     "perf": {
+      "instructions": {
+       "value": 8676984621.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5600873320.0,
+       "unit": "",
+       "stddev_pct": 0.4
+      },
+      "branches": {
+       "value": 1685963277.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 79754583.0,
+       "unit": "",
+       "stddev_pct": 0.09
+      },
+      "task-clock": {
+       "value": 1713.57,
+       "unit": "msec",
+       "stddev_pct": 0.4
+      },
+      "page-faults": {
+       "value": 57006.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6985944824,
+      "stddev_s": 0.010917984981982539,
+      "median_s": 1.6959303195,
+      "min_s": 1.6820216270000001,
+      "max_s": 1.72773356,
+      "user_s": 1.48620995,
+      "system_s": 0.21186590000000005
+     },
+     "derived": {
+      "mb_per_s": 115.71267305795648,
+      "lines_per_s": 2142735.6780633326,
+      "ipc": 1.5492199386148586,
+      "ghz": 3.2685407190835507
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -66776,7 +66956,7 @@
    "short": "ff665cd",
    "date": "2026-12-02T19:57:41-07:00",
    "subject": "notes: p[] always autoderefs, add p@[] to index the pointer directly",
-   "measured_at": "2026-12-03T08:42:15+00:00",
+   "measured_at": "2026-12-03T16:52:39+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -66813,32 +66993,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -66954,6 +67108,77 @@
       "ipc": 3.435122542126503,
       "ghz": 3.2685587301265304
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214812,
+     "temp_c_before": 38.0,
+     "temp_c_after": 37.625,
+     "perf": {
+      "instructions": {
+       "value": 8677051197.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5570226360.0,
+       "unit": "",
+       "stddev_pct": 0.09
+      },
+      "branches": {
+       "value": 1685978377.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 80114457.0,
+       "unit": "",
+       "stddev_pct": 0.07
+      },
+      "task-clock": {
+       "value": 1704.19,
+       "unit": "msec",
+       "stddev_pct": 0.09
+      },
+      "page-faults": {
+       "value": 57006.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.7017540091499999,
+      "stddev_s": 0.007450501508852779,
+      "median_s": 1.7010998465,
+      "min_s": 1.689958398,
+      "max_s": 1.720802596,
+      "user_s": 1.48912615,
+      "system_s": 0.21210379999999995
+     },
+     "derived": {
+      "mb_per_s": 115.49783749190236,
+      "lines_per_s": 2138757.411723651,
+      "ipc": 1.5577555805110943,
+      "ghz": 3.268547732353787
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -66962,7 +67187,7 @@
    "short": "be93cb3",
    "date": "2026-12-02T20:00:44-07:00",
    "subject": "for x in p through pointers",
-   "measured_at": "2026-12-03T08:49:33+00:00",
+   "measured_at": "2026-12-03T16:53:41+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -66999,32 +67224,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -67140,6 +67339,77 @@
       "ipc": 3.415924612278086,
       "ghz": 3.2685795684241916
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 215048,
+     "temp_c_before": 37.875,
+     "temp_c_after": 37.875,
+     "perf": {
+      "instructions": {
+       "value": 8676603487.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5571287519.0,
+       "unit": "",
+       "stddev_pct": 0.1
+      },
+      "branches": {
+       "value": 1685984954.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 79971264.0,
+       "unit": "",
+       "stddev_pct": 0.09
+      },
+      "task-clock": {
+       "value": 1704.52,
+       "unit": "msec",
+       "stddev_pct": 0.1
+      },
+      "page-faults": {
+       "value": 57007.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.7025410393000004,
+      "stddev_s": 0.005828710374557471,
+      "median_s": 1.7012138855,
+      "min_s": 1.694194671,
+      "max_s": 1.714616417,
+      "user_s": 1.4922370500000002,
+      "system_s": 0.20979085
+     },
+     "derived": {
+      "mb_per_s": 115.44444654374445,
+      "lines_per_s": 2137768.732726958,
+      "ipc": 1.55737851572187,
+      "ghz": 3.2685374879731537
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -67148,7 +67418,7 @@
    "short": "815e09d",
    "date": "2026-12-02T20:07:55-07:00",
    "subject": "make @[ a token, and do unchecked indexing",
-   "measured_at": "2026-12-03T08:56:54+00:00",
+   "measured_at": "2026-12-03T16:54:44+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -67185,32 +67455,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -67326,6 +67570,77 @@
       "ipc": 3.4353540166597463,
       "ghz": 3.268591331284642
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 215072,
+     "temp_c_before": 37.875,
+     "temp_c_after": 37.625,
+     "perf": {
+      "instructions": {
+       "value": 8676989645.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5617461358.0,
+       "unit": "",
+       "stddev_pct": 0.17
+      },
+      "branches": {
+       "value": 1686704426.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 79306556.0,
+       "unit": "",
+       "stddev_pct": 0.09
+      },
+      "task-clock": {
+       "value": 1718.64,
+       "unit": "msec",
+       "stddev_pct": 0.17
+      },
+      "page-faults": {
+       "value": 57006.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.7013394984999999,
+      "stddev_s": 0.006912361325727681,
+      "median_s": 1.700888773,
+      "min_s": 1.6912425880000002,
+      "max_s": 1.719170598,
+      "user_s": 1.48805425,
+      "system_s": 0.21277190000000004
+     },
+     "derived": {
+      "mb_per_s": 115.52597713348159,
+      "lines_per_s": 2139278.493921359,
+      "ipc": 1.5446460762285141,
+      "ghz": 3.2685503409672765
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -67334,7 +67649,7 @@
    "short": "9437642",
    "date": "2026-12-02T20:14:24-07:00",
    "subject": "raw indexing is only @[] now",
-   "measured_at": "2026-12-03T09:04:12+00:00",
+   "measured_at": "2026-12-03T16:55:46+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -67371,32 +67686,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -67512,6 +67801,77 @@
       "ipc": 3.4406581592826293,
       "ghz": 3.2685610114477854
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214388,
+     "temp_c_before": 37.875,
+     "temp_c_after": 38.0,
+     "perf": {
+      "instructions": {
+       "value": 8676508134.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5574617619.0,
+       "unit": "",
+       "stddev_pct": 0.25
+      },
+      "branches": {
+       "value": 1686297087.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 79753165.0,
+       "unit": "",
+       "stddev_pct": 0.15
+      },
+      "task-clock": {
+       "value": 1705.53,
+       "unit": "msec",
+       "stddev_pct": 0.25
+      },
+      "page-faults": {
+       "value": 57006.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.7009784118000002,
+      "stddev_s": 0.009353763644688333,
+      "median_s": 1.6995543645,
+      "min_s": 1.6912137409999999,
+      "max_s": 1.730220134,
+      "user_s": 1.4872443500000003,
+      "system_s": 0.21322015
+     },
+     "derived": {
+      "mb_per_s": 115.55050119184587,
+      "lines_per_s": 2139732.623736524,
+      "ipc": 1.556431082273304,
+      "ghz": 3.268554419447327
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -67520,7 +67880,7 @@
    "short": "dbe33a7",
    "date": "2026-12-02T20:40:14-07:00",
    "subject": "p[i] and p[i:j] auto-dereference",
-   "measured_at": "2026-12-03T09:11:30+00:00",
+   "measured_at": "2026-12-03T16:56:48+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -67557,32 +67917,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -67698,6 +68032,77 @@
       "ipc": 3.398140129157432,
       "ghz": 3.268586221947259
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214924,
+     "temp_c_before": 37.875,
+     "temp_c_after": 37.5,
+     "perf": {
+      "instructions": {
+       "value": 8678064999.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5605896956.0,
+       "unit": "",
+       "stddev_pct": 0.19
+      },
+      "branches": {
+       "value": 1686594452.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 80155877.0,
+       "unit": "",
+       "stddev_pct": 0.09
+      },
+      "task-clock": {
+       "value": 1715.1,
+       "unit": "msec",
+       "stddev_pct": 0.19
+      },
+      "page-faults": {
+       "value": 57007.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.70561126745,
+      "stddev_s": 0.008464725960046424,
+      "median_s": 1.704667139,
+      "min_s": 1.69367233,
+      "max_s": 1.728047873,
+      "user_s": 1.49269065,
+      "system_s": 0.21241995000000005
+     },
+     "derived": {
+      "mb_per_s": 115.23663788516915,
+      "lines_per_s": 2133920.5887408904,
+      "ipc": 1.5480243513416445,
+      "ghz": 3.26855399451927
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -67706,7 +68111,7 @@
    "short": "c79455f",
    "date": "2026-12-02T21:10:28-07:00",
    "subject": "fix not erroring on . of a non-struct",
-   "measured_at": "2026-12-03T09:18:53+00:00",
+   "measured_at": "2026-12-03T16:57:51+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -67743,32 +68148,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -67884,6 +68263,77 @@
       "ipc": 3.4553560853072893,
       "ghz": 3.2685762184328926
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214728,
+     "temp_c_before": 37.875,
+     "temp_c_after": 37.625,
+     "perf": {
+      "instructions": {
+       "value": 8677847596.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5617865750.0,
+       "unit": "",
+       "stddev_pct": 0.73
+      },
+      "branches": {
+       "value": 1687509316.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 79381651.0,
+       "unit": "",
+       "stddev_pct": 0.17
+      },
+      "task-clock": {
+       "value": 1718.75,
+       "unit": "msec",
+       "stddev_pct": 0.73
+      },
+      "page-faults": {
+       "value": 57006.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6912678693500005,
+      "stddev_s": 0.006852157029712659,
+      "median_s": 1.6922816434999999,
+      "min_s": 1.6781869249999999,
+      "max_s": 1.704685466,
+      "user_s": 1.4790879,
+      "system_s": 0.21167655000000002
+     },
+     "derived": {
+      "mb_per_s": 116.21394313813755,
+      "lines_per_s": 2152018.0605091318,
+      "ipc": 1.5446876059649521,
+      "ghz": 3.2685764363636363
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -67892,7 +68342,7 @@
    "short": "55e2e71",
    "date": "2026-12-02T21:15:28-07:00",
    "subject": "emit check as simple trap",
-   "measured_at": "2026-12-03T09:26:09+00:00",
+   "measured_at": "2026-12-03T16:58:53+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -67929,32 +68379,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -68070,6 +68494,77 @@
       "ipc": 3.44130298696296,
       "ghz": 3.2685868683512695
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 215204,
+     "temp_c_before": 37.875,
+     "temp_c_after": 37.75,
+     "perf": {
+      "instructions": {
+       "value": 8679010105.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5565331932.0,
+       "unit": "",
+       "stddev_pct": 0.17
+      },
+      "branches": {
+       "value": 1687727211.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 78956743.0,
+       "unit": "",
+       "stddev_pct": 0.21
+      },
+      "task-clock": {
+       "value": 1702.71,
+       "unit": "msec",
+       "stddev_pct": 0.17
+      },
+      "page-faults": {
+       "value": 57006.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6954847265999997,
+      "stddev_s": 0.007801798200811655,
+      "median_s": 1.696659017,
+      "min_s": 1.681283915,
+      "max_s": 1.7105027650000002,
+      "user_s": 1.4815821999999996,
+      "system_s": 0.2133756
+     },
+     "derived": {
+      "mb_per_s": 115.92490626214294,
+      "lines_per_s": 2146665.754576666,
+      "ipc": 1.559477531806633,
+      "ghz": 3.2685142696055114
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -68078,7 +68573,7 @@
    "short": "b728829",
    "date": "2026-12-02T21:28:52-07:00",
    "subject": "update notes on progress",
-   "measured_at": "2026-12-03T09:33:26+00:00",
+   "measured_at": "2026-12-03T16:59:55+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -68115,32 +68610,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -68256,6 +68725,77 @@
       "ipc": 3.4385660101557227,
       "ghz": 3.268583407748278
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214708,
+     "temp_c_before": 37.875,
+     "temp_c_after": 37.5,
+     "perf": {
+      "instructions": {
+       "value": 8677021383.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5552982429.0,
+       "unit": "",
+       "stddev_pct": 0.1
+      },
+      "branches": {
+       "value": 1687364909.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 78837731.0,
+       "unit": "",
+       "stddev_pct": 0.18
+      },
+      "task-clock": {
+       "value": 1698.94,
+       "unit": "msec",
+       "stddev_pct": 0.1
+      },
+      "page-faults": {
+       "value": 57006.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6926615692000002,
+      "stddev_s": 0.009136571462089406,
+      "median_s": 1.6919647535000002,
+      "min_s": 1.674750827,
+      "max_s": 1.711409776,
+      "user_s": 1.4806793499999997,
+      "system_s": 0.21149015
+     },
+     "derived": {
+      "mb_per_s": 116.11825516479031,
+      "lines_per_s": 2150246.136751481,
+      "ipc": 1.5625875813481707,
+      "ghz": 3.268498257148575
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -68264,7 +68804,7 @@
    "short": "0034f60",
    "date": "2026-12-02T21:40:30-07:00",
    "subject": "update notes for getting to v1 front end",
-   "measured_at": "2026-12-03T09:40:45+00:00",
+   "measured_at": "2026-12-03T17:00:57+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -68301,32 +68841,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -68442,6 +68956,77 @@
       "ipc": 3.4412769947281663,
       "ghz": 3.2685586073562494
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 215084,
+     "temp_c_before": 38.125,
+     "temp_c_after": 37.5,
+     "perf": {
+      "instructions": {
+       "value": 8677150234.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5574716078.0,
+       "unit": "",
+       "stddev_pct": 0.36
+      },
+      "branches": {
+       "value": 1687381196.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 79033945.0,
+       "unit": "",
+       "stddev_pct": 0.23
+      },
+      "task-clock": {
+       "value": 1705.57,
+       "unit": "msec",
+       "stddev_pct": 0.36
+      },
+      "page-faults": {
+       "value": 57006.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.6881965669999999,
+      "stddev_s": 0.007590865232132503,
+      "median_s": 1.6882285485000001,
+      "min_s": 1.6766105260000002,
+      "max_s": 1.701922915,
+      "user_s": 1.47546915,
+      "system_s": 0.21222419999999995
+     },
+     "derived": {
+      "mb_per_s": 116.42536884746552,
+      "lines_per_s": 2155933.1840532054,
+      "ipc": 1.5565187737979003,
+      "ghz": 3.2685354913606597
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   },
@@ -68450,7 +69035,7 @@
    "short": "aa67281",
    "date": "2026-12-02T22:24:40-07:00",
    "subject": "notes on with/defer",
-   "measured_at": "2026-12-03T09:48:02+00:00",
+   "measured_at": "2026-12-03T17:01:59+00:00",
    "machine": {
     "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
     "logical_cpus": "32",
@@ -68487,32 +69072,6 @@
    "build_error": "",
    "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
    "benches": [
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "parse",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    {str}f64 table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: Expected statement, found '{'.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
-    {
-     "input": "betterbench",
-     "input_md5": "85f0624e06830cbd0e1a70a845d386a8",
-     "mode": "il",
-     "ok": false,
-     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
-     "max_rss_kb": 0,
-     "temp_c_before": 0,
-     "temp_c_after": 0,
-     "perf": {},
-     "times": null,
-     "derived": {}
-    },
     {
      "input": "dumbbench",
      "input_md5": "17840a6d237f958fefcc04449d8e9411",
@@ -68628,6 +69187,77 @@
       "ipc": 3.434726391395843,
       "ghz": 3.2685830467337524
      }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 214380,
+     "temp_c_before": 38.0,
+     "temp_c_after": 38.0,
+     "perf": {
+      "instructions": {
+       "value": 8677833700.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 5569468496.0,
+       "unit": "",
+       "stddev_pct": 0.25
+      },
+      "branches": {
+       "value": 1687511045.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 79161402.0,
+       "unit": "",
+       "stddev_pct": 0.19
+      },
+      "task-clock": {
+       "value": 1703.97,
+       "unit": "msec",
+       "stddev_pct": 0.25
+      },
+      "page-faults": {
+       "value": 57006.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.691824481,
+      "stddev_s": 0.010517475754464689,
+      "median_s": 1.689862736,
+      "min_s": 1.680717722,
+      "max_s": 1.7281783270000002,
+      "user_s": 1.47959385,
+      "system_s": 0.21173490000000003
+     },
+     "derived": {
+      "mb_per_s": 116.17570865496893,
+      "lines_per_s": 2151310.0447918153,
+      "ipc": 1.5581080503880096,
+      "ghz": 3.2685249716837736
+     }
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "1e192687e6b0eb1162dbb83cda095fa9",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:25:13:    size3 = \"lo \\(bits1) total \\(code2)\"\n                                                                  ^ error: This expression isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
     }
    ]
   }
