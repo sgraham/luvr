@@ -6727,9 +6727,33 @@ static void for_header(Parser* p, Loop* loop) {
   emit_loop_cond(p, loop, cond_value(p, &e, at));
 }
 
+// with_header -> name '=' expr | expr
+//
+// A bare name followed by '=' is the manager's variable, which is declared or
+// assigned as by an assignment statement. Any other name starts the manager's
+// expression, which continues from the name.
+static void with_header(Parser* p) {
+  SrcLoc at = p->ls.pos.t.loc;
+  ExpDesc e;
+  if (T(p) == TK_NAME) {
+    NameId name = p->ls.pos.t.v.name;
+    primary(p, &e);
+    if ((e.shape == SH_NAME || e.shape == SH_PARAM) && T(p) == TK_EQ) {
+      if (name_of(p, name)->is_const) {
+        error_at(p, at, "A constant can't be a 'with' variable.");
+      }
+      assign_rest(p, &e, name, at, /*toplevel=*/false);
+      return;
+    }
+    binop_rest(p, -1, &e, at);
+  } else {
+    subexpr(p, -1, &e);
+  }
+}
+
 // stat -> 'if' expr ':' suite {'elif' expr ':' suite} ['else' ':' suite]
 //       | 'for' [for_header] ':' suite
-//       | 'with' expr ['as' name] ':' suite
+//       | 'with' with_header ':' suite
 //       | 'def' funcdef
 //       | simple_stat end
 //
@@ -6780,15 +6804,7 @@ static Flow stat(Parser* p) {
         error_at(p, p->ls.pos.t.loc, "'with' isn't supported yet.");
       }
       next(p);
-      expr(p);
-      if (optional(p, TK_AS)) {
-        SrcLoc at;
-        NameId name = expect_name(p, "variable name", &at);
-        if (name_of(p, name)->is_const) {
-          error_at(p, at, "A constant can't be a 'with' variable.");
-        }
-        declare_if_new(p, name, at, ty_unknown);
-      }
+      with_header(p);
       check(p, TK_COLON);
       return suite(p);
     case TK_DEF:
