@@ -1,6 +1,6 @@
 # CRET: 1
-# CERR: {self}:14:18:    with make_it():
-# CERR: {ssss}                        ^ error: Type Mgr does not define an __enter__ for being used in 'with'.
+# CERR: {self}:14:10:    with make_it():
+# CERR: {ssss}                ^ error: Mgr can't be used in 'with', because it has no __enter__.
 struct Mgr:
     int a
 

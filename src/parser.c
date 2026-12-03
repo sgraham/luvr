@@ -6743,11 +6743,24 @@ static void with_header(Parser* p) {
         error_at(p, at, "A constant can't be a 'with' variable.");
       }
       assign_rest(p, &e, name, at, /*toplevel=*/false);
-      return;
+      // The manager is the variable, whose type comes from the value if it's
+      // new.
+      e.type = lookup(p, name)->type;
+    } else {
+      binop_rest(p, -1, &e, at);
     }
-    binop_rest(p, -1, &e, at);
   } else {
     subexpr(p, -1, &e);
+  }
+  Ctx* ctx = p->ls.ctx;
+  Method enter_method;
+  Method exit_method;
+  if (!method_lookup(p, e.type, ctx->name___enter__, at, &enter_method)) {
+    error_at(p, at, "%s can't be used in 'with', because it has no __enter__.",
+             type_str(p, e.type));
+  }
+  if (!method_lookup(p, e.type, ctx->name___exit__, at, &exit_method)) {
+    error_at(p, at, "%s can't be used in 'with', because it has no __exit__.", type_str(p, e.type));
   }
 }
 

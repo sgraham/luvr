@@ -106,6 +106,12 @@ adding an import to old code could make an unrelated local invalid. To be
 revisited: either keep it, or let an assignment declare a local that shadows
 the import, as a local already shadows any other global.
 
+**Open: the syntax for renaming an import.** (2026-12-03) `import "x" as
+name` is the only use of `as` since `with` dropped it
+([D38](D38-defer.md)), so `as` is a keyword only for this. To be
+investigated later: whether another form (for example `name = import "x"`)
+would let `as` stop being reserved.
+
 **Steps.**
 
 1. Split `Module` out of `Parser`, with `parse_file()` creating it, and
