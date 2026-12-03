@@ -141,7 +141,7 @@ static void fuzz_lex_rewinds(void) {
       }
       // Not at a \(, because lexing past its ')' closes the interpolation,
       // and a mark can't be restored after that.
-      if (kind == TK_LPAREN || kind == TK_LSQUARE || kind == TK_LBRACE) {
+      if (kind == TK_LPAREN || kind == TK_LSQUARE || kind == TK_AT_LSQUARE || kind == TK_LBRACE) {
         fuzz_check_rewind(&ls);
       }
     }

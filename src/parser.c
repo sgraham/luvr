@@ -4759,6 +4759,37 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
   emit_index(p, e, base, offset, &first, first_at);
 }
 
+// '@[' expr ']'
+//
+// The element at index i of the pointer e, with no bounds check, as e + i
+// in C.
+static void unchecked_index(Parser* p, ExpDesc* e) {
+  SrcLoc at = p->ls.pos.t.loc;
+  bool is_unchecked = type_is_unchecked(e->type);
+  if (!is_unchecked && !type_is_pointer(p, e->type)) {
+    error_at(p, at, "'@[' expects a pointer, not %s.", type_str(p, e->type));
+  }
+  // Pointer constants can only be null.
+  if (e->kind == EK_CONST) {
+    error_at(p, at, "Can't index a null constant.");
+  }
+  u32 offset;
+  Ref base = emit_index_base(p, e, &offset, at);
+  next(p);  // '@['
+  SrcLoc idx_at = p->ls.pos.t.loc;
+  ExpDesc idx;
+  subexpr(p, -1, &idx);
+  check_match(p, TK_RSQUARE, TK_AT_LSQUARE, at);
+  check_index_type(p, &idx, idx_at);
+  e->shape = SH_LVALUE;
+  if (is_unchecked) {
+    emit_unsupported(e);
+    return;
+  }
+  e->type = type_info(p, e->type)->Ptr.pointee;
+  emit_index(p, e, base, offset, &idx, idx_at);
+}
+
 // Makes e the method to call. Foreign methods don't have symbols yet.
 static void emit_method_use(Parser* p, ExpDesc* e, const Method* method, SrcLoc at) {
 #if EMIT
@@ -4917,6 +4948,9 @@ static void postfix(Parser* p, ExpDesc* e) {
           error_at(p, p->ls.pos.t.loc, "A type can't be indexed.");
         }
         index_or_slice(p, e);
+        break;
+      case TK_AT_LSQUARE:
+        unchecked_index(p, e);
         break;
       case TK_LPAREN: {
         SrcLoc at = p->ls.pos.t.loc;

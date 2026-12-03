@@ -699,6 +699,13 @@ void lex_next(LexState* ls) {
         OPEN(TK_LBRACE);
       case ']':
         CLOSE(TK_RSQUARE);
+      case '@':
+        // A lone '@' is left for decorators.
+        if (p[1] == '[') {
+          ++ls->pos.bracket_depth;
+          TOK(TK_AT_LSQUARE, 2);
+        }
+        lex_error(ls, p, "Unexpected character '@'.");
       case '}':
         CLOSE(TK_RBRACE);
       case ')':

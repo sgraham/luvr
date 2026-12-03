@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:6:14:    print p@[1.5]
+# CERR: {ssss}                   ^ error: Index must be an integer, not a float constant.
+
+def f(*int p):
+    print p@[1.5]

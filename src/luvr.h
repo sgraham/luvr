@@ -374,6 +374,7 @@ static inline u32* namemap_find(const NameMap* m, NameId name) {
   X(RPAREN, ")")                    \
   X(LSQUARE, "[")                   \
   X(RSQUARE, "]")                   \
+  X(AT_LSQUARE, "@[")               \
   X(LBRACE, "{")                    \
   X(RBRACE, "}")                    \
   X(COMMA, ",")                     \

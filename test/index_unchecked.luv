@@ -1,0 +1,28 @@
+# OUT: 0
+# OUT: 7
+# OUT: 30
+# OUT: 3
+# OUT: 2
+# OUT: 9
+struct Pair:
+    int a
+    i8 b
+
+
+def int main():
+    *int xs = _alloc_zeroed(int, 3)
+    print xs@[2]
+    xs@[1] = 7
+    print xs@[1]
+    i = 2
+    xs@[i] = 30
+    print xs@[i]
+    ps = _alloc_zeroed(Pair, 2)
+    ps@[1].a = 3
+    ps@[1].b = 2
+    print ps@[1].a
+    print ps@[1].b
+    *int p = &xs@[1]
+    *p = 9
+    print xs@[1]
+    return 0
