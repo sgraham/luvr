@@ -504,8 +504,9 @@ struct Parser {
   u32 str_len_offset;
   // The prelude's _range, which range() calls, in global_funcs.
   u32 range_func;
-  // The prelude's List.
+  // The prelude's List, and the layout that every List{T} has.
   TypeId list_generic;
+  TypeId untyped_list;
   // The prelude's Slice and MutSlice.
   TypeId slice_generic;
   TypeId mutslice_generic;
@@ -617,6 +618,14 @@ static void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offs
 static void for_iterable(Parser* p, ExpDesc* iterable, ForIter* it, u32 num_targets);
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at);
 static TypeId list_elem_type_from_first(Parser* p, const ExpDesc* first, SrcLoc at);
+static void emit_list_append(Parser* p, Ref list, TypeId t, const ExpDesc* v, SrcLoc at);
+static void for_iterate(Parser* p,
+                        Loop* loop,
+                        ExpDesc* iterable,
+                        const ForIter* it,
+                        Local* const* vars,
+                        u32 num_vars,
+                        SrcLoc at);
 static Flow stat(Parser* p);
 static Flow suite(Parser* p);
 static void parse_module(Parser* p);
@@ -3339,6 +3348,30 @@ static bool skim_to_for(Parser* p, u32 depth) {
   }
 }
 
+// Returns the address of a comprehension's list, which is zeroed before its
+// loop. The element type isn't known yet, but every List{T} has the same layout.
+static Ref emit_comprehension_begin(Parser* p) {
+#if EMIT
+  AggId agg = type_agg(p, p->untyped_list);
+  Ref list = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+  il_emit(&p->il, OP_ZERO, IT_VOID, list, agg.u);
+  return list;
+#else
+  return 0;
+#endif
+}
+
+// Makes e the comprehension's list, whose type is already in e.
+static void emit_comprehension_end(ExpDesc* e, Ref list) {
+#if EMIT
+  e->kind = EK_ADDR;
+  e->base = list;
+  e->offset = 0;
+#else
+  exp_mark_non_const(e);
+#endif
+}
+
 // comprehension -> 'for' for_targets 'in' expr { 'for' ... | 'if' expr }
 //
 // The element comes before the 'for' clauses that bind its names. The clauses
@@ -3351,6 +3384,8 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
   lex_mark(&p->ls, &at_for);
 #endif
   u32 base = p->num_locals;
+  Ref list = emit_comprehension_begin(p);
+  Loop loop = {0};
   while (T(p) == TK_FOR || T(p) == TK_IF) {
     if (optional(p, TK_FOR)) {
       Targets t;
@@ -3358,15 +3393,19 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
       NameId first = expect_name(p, "loop variable name", &first_at);
       for_targets(p, &t, first, first_at);
       check(p, TK_IN);
+      emit_loop_begin(p, &loop);
+      SrcLoc iterable_at = p->ls.pos.t.loc;
       ExpDesc iterable;
       ForIter it;
       for_iterable(p, &iterable, &it, t.num_targets);
       // Loop variables are always new, so they shadow any outer name.
+      Local* vars[MAX_TARGETS];
       for (u32 i = 0; i < t.num_targets; ++i) {
-        Local* l = declare_local(p, t.name[i], t.at[i], LK_VAR);
-        l->type = it.types[i];
-        emit_local_slot(p, l, t.at[i]);
+        vars[i] = declare_local(p, t.name[i], t.at[i], LK_VAR);
+        vars[i]->type = it.types[i];
+        emit_local_slot(p, vars[i], t.at[i]);
       }
+      for_iterate(p, &loop, &iterable, &it, vars, t.num_targets, iterable_at);
     } else {
       next(p);
       cond(p);
@@ -3381,6 +3420,9 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
   if (type_is_unchecked(elem_type)) {
     elem_type = list_elem_type_from_first(p, &v, elem_at);
   }
+  e->type = type_instance(p, p->list_generic, &elem_type, at);
+  emit_list_append(p, list, e->type, &v, elem_at);
+  emit_loop_end(p, &loop, FLOW_FALLS_THROUGH, /*ends=*/false);
   if (T(p) != TK_FOR) {
     check_match(p, TK_RSQUARE, TK_LSQUARE, at);
   }
@@ -3390,8 +3432,7 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
   lex_rewind(&p->ls, &end);
   pop_locals(p, base);
   check_match(p, TK_RSQUARE, TK_LSQUARE, at);
-  e->type = type_instance(p, p->list_generic, &elem_type, at);
-  emit_unsupported(e);
+  emit_comprehension_end(e, list);
 }
 
 #if EMIT
@@ -4883,6 +4924,22 @@ static void protocol_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc at
   e->shape = SH_CALL;
   e->type = info->Func.ret;
   emit_call_end(p, &call, e, 1, at);
+}
+
+// Calls append on the List{T} t at list, with v.
+static void emit_list_append(Parser* p, Ref list, TypeId t, const ExpDesc* v, SrcLoc at) {
+#if EMIT
+  // The prelude's List{T} always has append.
+  Method append;
+  method_lookup(p, t, p->ls.ctx->name_append, at, &append);
+  CallEmit call;
+  emit_call_begin(p, &call, ty_void);
+  call.args[call.first] = list;
+  emit_arg(p, &call, 1, v, type_list_elem(p, t), at);
+  ExpDesc f = {.type = ty_void};
+  emit_method_use(p, &f, &append, at);
+  emit_call_end(p, &call, &f, 2, at);
+#endif
 }
 
 // static_call -> TypeName '.' name '(' args ')'
@@ -7486,6 +7543,7 @@ static void prelude_load(Ctx* ctx, Parser* p) {
   }
   p->range_func = prelude_global(ctx, m, "_range", GK_FUNC);
   p->list_generic = (TypeId){prelude_global(ctx, m, "List", GK_TYPE)};
+  p->untyped_list = (TypeId){prelude_global(ctx, m, "_UntypedList", GK_TYPE)};
   p->slice_generic = (TypeId){prelude_global(ctx, m, "Slice", GK_TYPE)};
   p->mutslice_generic = (TypeId){prelude_global(ctx, m, "MutSlice", GK_TYPE)};
   for (u32 i = 0; i < COUNTOF(builtins); ++i) {

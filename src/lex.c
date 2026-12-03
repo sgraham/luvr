@@ -176,6 +176,7 @@ bool lex_intern_init(Ctx* ctx) {
   ctx->name__data = lex_intern_safe(ctx, "_data");
   ctx->name__len = lex_intern_safe(ctx, "_len");
   ctx->name__cap = lex_intern_safe(ctx, "_cap");
+  ctx->name_append = lex_intern_safe(ctx, "append");
   return true;
 }
 

@@ -536,6 +536,7 @@ struct Ctx {
   NameId name__data;
   NameId name__len;
   NameId name__cap;
+  NameId name_append;
 
   // Intern table. A slot's tag is from the hash of the name, and its val is
   // the index in names.

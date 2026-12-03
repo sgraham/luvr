@@ -62,6 +62,14 @@ struct List{T}:
     int _cap
 
 
+#- The layout of every List{T}. A comprehension's list is zeroed as one,
+#- because its element type isn't known until after its loop has begun.
+struct _UntypedList:
+    *u8 _data
+    int _len
+    int _cap
+
+
 on List{T} def _grow(*self, int need):
     cap = self._cap * 2
     if cap < 16:
