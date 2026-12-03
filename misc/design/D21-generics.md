@@ -434,7 +434,8 @@ After that, roughly in order:
    which the compiler knows about. Lists are values, and there's no `[]T`
    shorthand (2026-12-01). The steps are in [D23](D23-arrays-lists.md)'s
    implementation section.
-9. Comprehensions that produce lists, and the `compr_*` tests.
+9. Comprehensions that produce lists, and the `compr_*` tests. In pieces in
+   [D23](D23-arrays-lists.md) step 6.
 
 Open:
 

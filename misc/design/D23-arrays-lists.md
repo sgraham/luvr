@@ -1768,9 +1768,40 @@ Phase 1, value lists:
    - 5f. `for *x in xs`, a pointer to each element. Deferred (2026-12-02)
      until it's needed, which is 9e at the latest.
 6. Comprehensions that produce lists ([D21](D21-generics.md) step 9), and
-   the `compr_*` tests. The prelude's `List` methods that Python programs
-   expect (`pop`, `insert`, `extend`, `clear`, `copy`) come here or
-   alongside. In this phase `copy` copies the elements' bytes.
+   the `compr_*` tests. In pieces (2026-12-03):
+   - 6a. The parts of `for_header` that parse the iterable and begin the
+     iteration become helpers, shared with comprehensions. Declaring the
+     loop variables stays in each caller. A `for` statement reuses an
+     existing local, and a comprehension always declares new ones, which
+     shadow outer names, as in Python 3. No change in behaviour.
+   - 6b. Checking, with one `for` clause. The loop variables have the
+     iterator's types, `if` conditions are checked as conditions, and the
+     element is checked against T if a `List{T}` is expected, or else
+     gives T by its storage type, as for literals. The result is a
+     `List{T}`. Emission is still unsupported.
+   - 6c. A comprehension where a fixed array is expected is an error, "A
+     comprehension can't fill an array." The `compr_array_*` error tests
+     are replaced by one, `compr_simple_array` is deleted, and
+     `compr_array_with_capture` produces a `List{int}`.
+   - 6d. Emission, with one `for` and no `if`. The element type isn't
+     known until the element is parsed after the loops, so the temporary
+     is zeroed before the loop as a prelude `_UntypedList` (`*u8 _data`,
+     `int _len`, `int _cap`). Every `List{T}` has the same layout, so once
+     T is known the same temporary is used as a `List{T}`. Each element is
+     appended with `List{T}.append`.
+   - 6e. `if` clauses. A false condition goes to the innermost loop's
+     head.
+   - 6f. More than one `for` clause, as nested loops.
+   - 6g. bench/gen_betterbench.py writes some comprehensions without a
+     declared type again.
+
+   Tests that print a whole list print each element in a loop instead,
+   with a comment to go back to printing the list when printing lists is
+   supported. Preallocating when the source's length is known and there's
+   no `if` is left until it's measured. The prelude's `List` methods that
+   Python programs expect (`pop`, `insert`, `extend`, `clear`, `copy`),
+   and `to_list()` on a slice, come after arenas and strings, with the
+   other prelude methods. In phase 1 `copy` copies the elements' bytes.
 
 Arenas and strings, which don't depend on phase 2:
 
@@ -1867,9 +1898,9 @@ and 6 change, without renumbering the rest.
 - Step 6's comprehensions take any slice as their source, and always
   produce a `List`. The `compr_array_*` tests are rewritten or deleted.
 - `to_list()` on a slice (or a `List{T}` constructor from one) joins the
-  prelude methods in step 6. `copy()` of a slice is another slice of the
-  same storage (E1's `copy` returns the same type), so a new list needs
-  the named operation.
+  other prelude methods after arenas and strings. `copy()` of a slice is
+  another slice of the same storage (E1's `copy` returns the same type), so
+  a new list needs the named operation.
 
 ### Things the leaking version could hide
 
