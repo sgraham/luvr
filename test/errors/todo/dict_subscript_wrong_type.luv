@@ -1,5 +1,6 @@
+# DISABLED: Dict isn't in the prelude yet (D23 step 10).
 # CRET: 1
-# CERR: {self}:6:11:    stuff[12] = 13
+# CERR: {self}:7:11:    stuff[12] = 13
 # CERR: {ssss}                ^ error: Cannot subscript type Dict{str, i32} using type i32.
 def int main():
     Dict{str, int} stuff

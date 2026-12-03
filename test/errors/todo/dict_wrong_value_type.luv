@@ -1,5 +1,6 @@
+# DISABLED: Dict isn't in the prelude yet (D23 step 10).
 # CRET: 1
-# CERR: {self}:6:21:    things["wee"] = 32
+# CERR: {self}:7:21:    things["wee"] = 32
 # CERR: {ssss}                          ^ error: Cannot store type i32 into type Dict{str, str}.
 def int main():
     Dict{str, str} things

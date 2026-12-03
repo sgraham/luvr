@@ -1,3 +1,4 @@
+# DISABLED: Iterating a str needs a code point type.
 # OUT: blorp
 # OUT: b
 # OUT: l

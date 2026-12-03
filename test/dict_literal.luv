@@ -1,3 +1,4 @@
+# DISABLED: Dict isn't in the prelude yet (D23 step 10).
 # OUT: {3: 4, 1: 2, 5: 6}
 # OUT: {wee: waa, woo: zip, blah: bloop}
 def int main():

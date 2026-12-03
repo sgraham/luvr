@@ -129,9 +129,10 @@ def check_il(luv, path, text):
 
 # Files that start with '# IMPORTED' are only imported by other tests, so
 # they're only checked through the tests that import them, and their result
-# is "imported". Otherwise
-# it's "il ok" or "il todo" for the tests that are run with luv il, and empty
-# for the rest.
+# is "imported". Files that start with '# DISABLED: <reason>' need something
+# that isn't implemented yet, so they aren't run, and their result is
+# "disabled". Otherwise it's "il ok" or "il todo" for the tests that are run
+# with luv il, and empty for the rest.
 def run_one(verbose, out, result, path):
     # The result is only ever written under the build directory, so that a
     # mistake in the arguments can't overwrite a test.
@@ -141,9 +142,13 @@ def run_one(verbose, out, result, path):
     luv = os.path.join(out, "luv" + exe)
     text = open(path, encoding="utf-8").read()
     failure = None
-    status = "imported" if text.startswith("# IMPORTED") else ""
-    ran = f"{path}: only imported" if status else f"{path}: not run with luv il"
-    if not status:
+    status = ""
+    ran = f"{path}: not run with luv il"
+    if text.startswith("# IMPORTED"):
+        status, ran = "imported", f"{path}: only imported"
+    elif text.startswith("# DISABLED:"):
+        status, ran = "disabled", f"{path}: {text.splitlines()[0][2:]}"
+    else:
         failure = check_parse(luv, path, text)
         if not failure and os.path.dirname(path) == "test":
             emitted, failure, ran = check_il(luv, path, text)
@@ -161,8 +166,9 @@ def run_one(verbose, out, result, path):
 
 def summary(results):
     statuses = [open(r, encoding="utf-8").read() for r in results]
-    tests = [s for s in statuses if s != "imported"]
-    print(f"{len(tests)}/{len(tests)} tests passed")
+    tests = [s for s in statuses if s not in ("imported", "disabled")]
+    disabled = statuses.count("disabled")
+    print(f"{len(tests)}/{len(tests)} tests passed, {disabled} disabled")
     il = [s for s in tests if s]
     print(f"{il.count('il ok')}/{len(il)} tests run with luv il")
 

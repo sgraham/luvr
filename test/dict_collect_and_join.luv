@@ -1,3 +1,4 @@
+# DISABLED: Dict isn't in the prelude yet (D23 step 10).
 # This exposed a bug in type unique-ing
 # OUT: key: flim -> value: flam
 # OUT: key: oink -> value: zoink

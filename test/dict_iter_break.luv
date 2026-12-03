@@ -1,3 +1,4 @@
+# DISABLED: Dict isn't in the prelude yet (D23 step 10).
 # OUT: KEY 100 -> VALUE bloop
 # OUT: KEY 1 -> VALUE blah
 # OUT: done
