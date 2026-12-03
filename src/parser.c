@@ -6734,12 +6734,38 @@ static void for_header(Parser* p, Loop* loop) {
   emit_loop_cond(p, loop, cond_value(p, &e, at));
 }
 
+// Calls __enter__ or __exit__ on the manager at manager.
+static void emit_with_call(Parser* p, Ref manager, const Method* method, SrcLoc at) {
+#if EMIT
+  CallEmit call;
+  emit_call_begin(p, &call, ty_void);
+  call.args[call.first] = manager;
+  ExpDesc f = {.type = ty_void};
+  emit_method_use(p, &f, method, at);
+  emit_call_end(p, &call, &f, 1, at);
+#endif
+}
+
+// Calls __enter__ on the manager e, and returns its address. The address is
+// only found once, so __exit__ runs on the same manager even if the body
+// changes what e refers to.
+static Ref emit_with_enter(Parser* p, ExpDesc* e, const Method* enter_method, SrcLoc at) {
+#if EMIT
+  Ref manager = emit_agg_addr(p, e, at);
+  emit_with_call(p, manager, enter_method, at);
+  return manager;
+#else
+  return 0;
+#endif
+}
+
 // with_header -> name '=' expr | expr
 //
 // A bare name followed by '=' is the manager's variable, which is declared or
 // assigned as by an assignment statement. Any other name starts the manager's
-// expression, which continues from the name.
-static void with_header(Parser* p) {
+// expression, which continues from the name. Calls __enter__, and returns the
+// manager's address and its __exit__.
+static Ref with_header(Parser* p, Method* exit_method) {
   SrcLoc at = p->ls.pos.t.loc;
   ExpDesc e;
   if (T(p) == TK_NAME) {
@@ -6752,7 +6778,9 @@ static void with_header(Parser* p) {
       assign_rest(p, &e, name, at, /*toplevel=*/false);
       // The manager is the variable, whose type comes from the value if it's
       // new.
-      e.type = lookup(p, name)->type;
+      Local* l = lookup(p, name);
+      e = (ExpDesc){.type = l->type};
+      emit_local_use(p, &e, l, name);
     } else {
       binop_rest(p, -1, &e, at);
     }
@@ -6761,14 +6789,14 @@ static void with_header(Parser* p) {
   }
   Ctx* ctx = p->ls.ctx;
   Method enter_method;
-  Method exit_method;
   if (!method_lookup(p, e.type, ctx->name___enter__, at, &enter_method)) {
     error_at(p, at, "%s can't be used in 'with', because it has no __enter__.",
              type_str(p, e.type));
   }
-  if (!method_lookup(p, e.type, ctx->name___exit__, at, &exit_method)) {
+  if (!method_lookup(p, e.type, ctx->name___exit__, at, exit_method)) {
     error_at(p, at, "%s can't be used in 'with', because it has no __exit__.", type_str(p, e.type));
   }
+  return emit_with_enter(p, &e, &enter_method, at);
 }
 
 // stat -> 'if' expr ':' suite {'elif' expr ':' suite} ['else' ':' suite]
@@ -6819,14 +6847,18 @@ static Flow stat(Parser* p) {
       emit_loop_end(p, &loop, flow, ends);
       return ends ? FLOW_ENDS : FLOW_FALLS_THROUGH;
     }
-    case TK_WITH:
-      if (EMIT) {
-        error_at(p, p->ls.pos.t.loc, "'with' isn't supported yet.");
-      }
+    case TK_WITH: {
+      SrcLoc at = p->ls.pos.t.loc;
       next(p);
-      with_header(p);
+      Method exit_method;
+      Ref manager = with_header(p, &exit_method);
       check(p, TK_COLON);
-      return suite(p);
+      Flow flow = suite(p);
+      if (flow == FLOW_FALLS_THROUGH) {
+        emit_with_call(p, manager, &exit_method, at);
+      }
+      return flow;
+    }
     case TK_DEF:
       next(p);
       funcdef(p, /*is_method=*/false);
