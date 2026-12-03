@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:6:14:    for c in s:
+# CERR: {ssss}                   ^ error: Can't iterate over str yet.
+def int main():
+    s = "abc"
+    for c in s:
+        print c
+    return 0

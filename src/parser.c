@@ -4004,12 +4004,16 @@ struct ForIter {
 };
 
 // Finds the methods for a loop over iterable. The type of loop variable i is
-// the pointee of __next__'s out parameter i. str doesn't have an iterator yet,
-// so its loop variables are untyped.
+// the pointee of __next__'s out parameter i.
 static void for_iter_find(Parser* p, TypeId iterable, u32 num_targets, ForIter* it, SrcLoc at) {
   it->has_make = false;
   it->has_next = false;
-  if (type_is_unchecked(iterable) || iterable.u == TY_STR) {
+  // A str will be iterated by code point, but the type of a code point isn't
+  // decided yet.
+  if (iterable.u == TY_STR) {
+    error_at(p, at, "Can't iterate over str yet.");
+  }
+  if (type_is_unchecked(iterable)) {
     for (u32 i = 0; i < num_targets; ++i) {
       it->types[i] = ty_unknown;
     }
