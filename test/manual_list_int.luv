@@ -38,7 +38,7 @@ on ListData_int def str __repr__(self):
     # TODO: arena
     str ret = "["
     for i in range(self.length):
-        ret = ret + self.data@[i].__repr__()
+        ret = ret + "\(self.data@[i])"
         if i < self.length - 1:
             ret = ret + ", "
     ret = ret + "]"

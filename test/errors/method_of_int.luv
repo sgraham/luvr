@@ -1,0 +1,5 @@
+# CRET: 1
+# CERR: {self}:5:13:    print x.min(3)
+# CERR: {ssss}                  ^ error: 'min' isn't a method of int.
+def f(int x):
+    print x.min(3)

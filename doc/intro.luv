@@ -9,7 +9,7 @@
 # - Low-level feel, not trying to be a lot fancier than plain-old-C. Try to
 #   avoid common problems, but you can stil pointer-bash and corrupt memory if
 #   you really try. It's all just bytes.
-# - Try to feel like Python where possible, ergonmically. Built-in string, list,
+# - Try to feel like Python where possible, ergonomically. Built-in string, list,
 #   dict, and arena allocation built in so you don't have to do tons of
 #   bookkeeping for simple code.
 #

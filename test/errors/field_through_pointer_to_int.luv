@@ -1,0 +1,5 @@
+# CRET: 1
+# CERR: {self}:5:13:    print p.foo
+# CERR: {ssss}                  ^ error: 'foo' isn't a field of int.
+def f(*int p):
+    print p.foo

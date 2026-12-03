@@ -1,5 +1,13 @@
 # CRET: 1
-# CERR: {self}:5:8:    a.b{int}(0)
-# CERR: {ssss}            ^ error: Type arguments can only follow a type name.
-def f(int a):
+# CERR: {self}:13:8:    a.b{int}(0)
+# CERR: {ssss}             ^ error: Type arguments can only follow a type name.
+struct Inner:
+    int x
+
+
+struct Outer:
+    Inner b
+
+
+def f(Outer a):
     a.b{int}(0)

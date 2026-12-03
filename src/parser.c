@@ -4811,9 +4811,9 @@ static void emit_method_use(Parser* p, ExpDesc* e, const Method* method, SrcLoc 
 }
 
 // Passes the address of e, the receiver, as self, and makes e the method to
-// call. A receiver that's reached through pointers is already in memory, and
-// so are assignable structs and the temporaries for call results and struct
-// literals.
+// call. Every receiver is already in memory: one reached through pointers,
+// locals and parameters, constant data, and the temporaries for call results
+// and struct literals.
 static void emit_self_arg(Parser* p, CallEmit* call, ExpDesc* e, const Method* method, SrcLoc at) {
 #if EMIT
   bool through_pointer = type_is_pointer(p, e->type);
@@ -4871,7 +4871,7 @@ static void protocol_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc at
 
 // static_call -> TypeName '.' name '(' args ')'
 //
-// e is the struct type, and becomes the result of calling its static method.
+// e is the type, and becomes the result of calling its static method.
 static void static_call(Parser* p, ExpDesc* e) {
   next(p);  // '.'
   SrcLoc name_at;
@@ -4911,13 +4911,13 @@ static void postfix(Parser* p, ExpDesc* e) {
   for (;;) {
     switch (T(p)) {
       case TK_DOT: {
-        if (e->shape == SH_TYPE && type_is_struct(p, e->type)) {
+        if (e->shape == SH_TYPE) {
           static_call(p, e);
           break;
         }
         // '.' auto-dereferences any number of pointers. That's never ambiguous,
         // because there are no methods on pointers.
-        TypeId base = e->shape == SH_TYPE ? ty_unknown : e->type;
+        TypeId base = e->type;
         while (type_is_pointer(p, base)) {
           base = type_info(p, base)->Ptr.pointee;
         }
@@ -4931,9 +4931,8 @@ static void postfix(Parser* p, ExpDesc* e) {
         NameId name = p->ls.pos.t.v.name;
         SrcLoc name_at = p->ls.pos.t.loc;
         next(p);
-        bool has_fields = type_is_struct(p, base) && !type_is_unchecked(base);
-        const Field* f = has_fields ? struct_field(p, base, name) : NULL;
-        if (has_fields && !f) {
+        const Field* f = type_is_struct(p, base) ? struct_field(p, base, name) : NULL;
+        if (!f && !type_is_unchecked(base)) {
           if (T(p) != TK_LPAREN) {
             field_error(p, base, name, name_at);
           }
