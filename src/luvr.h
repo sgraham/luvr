@@ -495,8 +495,6 @@ typedef void (*AggDoneFn)(Ctx* ctx, AggId agg);
   X(luv_print_bool)     \
   X(luv_print_str)      \
   X(luv_print_end)      \
-  X(luv_alloc_uninit)   \
-  X(luv_alloc_zeroed)   \
   X(luv_alloc_resize)
 
 // clang-format off
@@ -940,6 +938,12 @@ typedef enum IlOperand {
 //
 // TRUNC is the low 32 bits of an i64.
 //
+// ALLOC is the address of space for a count of values from the current arena.
+// The count is a, b is 1 if the space is zeroed, and an EXT holds the size
+// and the alignment of each value as constants. The backend expands it into a
+// bump of the arena and a call to the runtime when the arena needs more
+// committed, or when the count is negative or the size overflows.
+//
 // CTX is the address of the running thread's context, which is in a register
 // that's reserved in all luv code. Its layout is only known to the compiler
 // and the runtime. It's where the current arena is found.
@@ -997,6 +1001,7 @@ typedef enum IlOperand {
   X(RESULTAGG, REF, AGG, true) \
   X(CALL, REF, NUM, true)      \
   X(CTX, NONE, NONE, true)     \
+  X(ALLOC, REF, NUM, true)     \
   X(EXT, REF, REF, false)
 
 // clang-format off
@@ -1208,12 +1213,16 @@ DataId il_data_add_zero(Ctx* ctx, u32 len, u32 align, bool writable);
 // if the call has no result.
 Ref il_call(IlFunc* f, IlType ty, Ref callee, const Ref* args, u32 n);
 
-// Replaces argument i of a call from il_call(), for an argument whose value
-// isn't known until after the call is emitted.
-void il_call_set_arg(IlFunc* f, Ref call, u32 i, Ref arg);
-
 // Emits a COPY of the aggregate at src to dst, followed by an EXT with agg.
 void il_copy(IlFunc* f, Ref dst, Ref src, AggId agg);
+
+// Emits an ALLOC of count values of size and align, followed by an EXT with
+// the size and align.
+Ref il_alloc(IlFunc* f, bool zeroed, Ref count, u64 size, u64 align);
+
+// Replaces the count of an ALLOC from il_alloc(), for a count that isn't known
+// until after the allocation is emitted.
+void il_alloc_set_count(IlFunc* f, Ref alloc, Ref count);
 
 // Returns a new block, which can be jumped to before it's started.
 BlockId il_block_declare(IlFunc* f);

@@ -601,11 +601,11 @@ static IlType il_mem_type_of(Parser* p, TypeId t);
 #if EMIT
 static void emit_alloc(Parser* p,
                        ExpDesc* e,
-                       RuntimeSym sym,
+                       bool zeroed,
                        TypeId t,
                        const ExpDesc* count,
                        SrcLoc at);
-static Ref emit_alloc_one(Parser* p, RuntimeSym sym, TypeId t, SrcLoc at);
+static Ref emit_alloc_one(Parser* p, bool zeroed, TypeId t, SrcLoc at);
 static const Field* struct_field(Parser* p, TypeId st, NameId name);
 static DataId emit_str_data(Parser* p, const u8* s, u32 len);
 static DataId emit_global_data(Parser* p, TypeId t, const ExpDesc* v, u32 data_mark, SrcLoc at);
@@ -3497,7 +3497,7 @@ static void emit_struct_literal_begin(Parser* p,
     lit->image = image_begin(p, type_size(p, st));
     image_add_field(p, st, lit->image);
   } else if (in_new) {
-    lit->temp = emit_alloc_one(p, SYM_luv_alloc_uninit, st, at);
+    lit->temp = emit_alloc_one(p, /*zeroed=*/false, st, at);
     emit_agg_init(p, lit->temp, st);
   } else {
     AggId agg = type_info(p, st)->agg;
@@ -3594,7 +3594,7 @@ static TypeId type_list_elem(Parser* p, TypeId t) {
 
 // The storage is allocated once, with no spare capacity, and each element is
 // stored directly into it. The count isn't known until the ']', so the
-// allocation's count argument is set by emit_list_literal_end(). lit->temp is
+// allocation's count is set by emit_list_literal_end(). lit->temp is
 // the storage rather than the literal, which is only built at the end.
 static void emit_list_literal_begin(Parser* p, LiteralEmit* lit, TypeId elem, SrcLoc at) {
 #if EMIT
@@ -3605,7 +3605,7 @@ static void emit_list_literal_begin(Parser* p, LiteralEmit* lit, TypeId elem, Sr
   // fails at the allocation rather than allowing stores past it.
   ExpDesc num = {.type = ty_i64, .kind = EK_CONST, .cv.i = -1};
   ExpDesc data;
-  emit_alloc(p, &data, SYM_luv_alloc_uninit, elem, &num, at);
+  emit_alloc(p, &data, /*zeroed=*/false, elem, &num, at);
   lit->temp = data.ref;
   lit->elem_size = type_size(p, elem);
 #endif
@@ -3647,7 +3647,7 @@ static void emit_list_literal_end(Parser* p,
     il_emit(&p->il, OP_ZERO, IT_VOID, list, agg.u);
     return;
   }
-  il_call_set_arg(&p->il, lit->temp, 0, il_const_int(&p->il, IT_I64, count));
+  il_alloc_set_count(&p->il, lit->temp, il_const_int(&p->il, IT_I64, count));
   TypeId data_type = type_pointer_to(p, type_list_elem(p, t));
   ExpDesc data = {.type = data_type, .kind = EK_REF, .ref = lit->temp};
   ExpDesc num = {.type = ty_i64, .kind = EK_CONST, .cv.i = count};
@@ -5211,12 +5211,10 @@ static void range_call(Parser* p, ExpDesc* e) {
   emit_call_end(p, &call, e, 3, at);
 }
 
-// Allocates space for count values of type t with sym, which is
-// luv_alloc_uninit or luv_alloc_zeroed. Every allocation is emitted here, so
-// that it's the only place that changes when arenas are bumped inline.
+// Allocates space for count values of type t from the current arena.
 static void emit_alloc(Parser* p,
                        ExpDesc* e,
-                       RuntimeSym sym,
+                       bool zeroed,
                        TypeId t,
                        const ExpDesc* count,
                        SrcLoc at) {
@@ -5225,12 +5223,8 @@ static void emit_alloc(Parser* p,
     exp_mark_unsupported(e);
     return;
   }
-  Ref args[3] = {
-      emit_to_ref(p, count, ty_i64, at),
-      il_const_int(&p->il, IT_I64, type_size(p, t)),
-      il_const_int(&p->il, IT_I64, type_align(p, t)),
-  };
-  e->ref = il_call(&p->il, IT_I64, il_const_sym(&p->il, (SymId){sym}), args, 3);
+  Ref n = emit_to_ref(p, count, ty_i64, at);
+  e->ref = il_alloc(&p->il, zeroed, n, type_size(p, t), type_align(p, t));
   e->kind = EK_REF;
 #else
   exp_mark_non_const(e);
@@ -5248,11 +5242,11 @@ static void alloc_count_arg(Parser* p, ExpDesc* count, u32 num) {
 }
 
 #if EMIT
-// Allocates space for one t with sym, and returns its address.
-static Ref emit_alloc_one(Parser* p, RuntimeSym sym, TypeId t, SrcLoc at) {
+// Allocates space for one t, and returns its address.
+static Ref emit_alloc_one(Parser* p, bool zeroed, TypeId t, SrcLoc at) {
   ExpDesc one = {.type = ty_i64, .kind = EK_CONST, .cv.i = 1};
   ExpDesc ptr;
-  emit_alloc(p, &ptr, sym, t, &one, at);
+  emit_alloc(p, &ptr, zeroed, t, &one, at);
   return ptr.ref;
 }
 #endif
@@ -5270,7 +5264,7 @@ static void emit_new_given_value(Parser* p, ExpDesc* e, TypeId t, SrcLoc at) {
     exp_mark_unsupported(e);
     return;
   }
-  Ref ptr = emit_alloc_one(p, SYM_luv_alloc_uninit, t, at);
+  Ref ptr = emit_alloc_one(p, /*zeroed=*/false, t, at);
   ExpDesc dst = {.type = t, .kind = EK_ADDR, .base = ptr, .offset = 0};
   emit_assign_to_addr(p, &dst, e, at);
   e->ref = ptr;
@@ -5290,9 +5284,9 @@ static void emit_new_given_type(Parser* p, ExpDesc* e, TypeId t, SrcLoc at) {
   }
   DataId image = type_is_aggregate(p, t) ? type_info(p, t)->image : (DataId){DATA_NONE};
   if (image.u == DATA_NONE) {
-    e->ref = emit_alloc_one(p, SYM_luv_alloc_zeroed, t, at);
+    e->ref = emit_alloc_one(p, /*zeroed=*/true, t, at);
   } else {
-    e->ref = emit_alloc_one(p, SYM_luv_alloc_uninit, t, at);
+    e->ref = emit_alloc_one(p, /*zeroed=*/false, t, at);
     il_copy(&p->il, e->ref, il_const_data(&p->il, image), type_agg(p, t));
   }
   e->kind = EK_REF;
@@ -5330,7 +5324,7 @@ static void new_expr(Parser* p, ExpDesc* e) {
 }
 
 // alloc_call -> ('_alloc_uninit' | '_alloc_zeroed') '(' type ',' expr ')'
-static void alloc_call(Parser* p, ExpDesc* e, RuntimeSym sym) {
+static void alloc_call(Parser* p, ExpDesc* e, bool zeroed) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '('
   TypeId t = type(p);
@@ -5341,7 +5335,7 @@ static void alloc_call(Parser* p, ExpDesc* e, RuntimeSym sym) {
   check_match(p, TK_RPAREN, TK_LPAREN, at);
   e->shape = SH_VALUE;
   e->type = type_pointer_to(p, t);
-  emit_alloc(p, e, sym, t, &count, count_at);
+  emit_alloc(p, e, zeroed, t, &count, count_at);
 }
 
 // Returns space for new_count values of t, which starts with the values that
@@ -5528,11 +5522,11 @@ static void primary(Parser* p, ExpDesc* e) {
           break;
         }
         if (name.u == p->ls.ctx->name__alloc_uninit.u) {
-          alloc_call(p, e, SYM_luv_alloc_uninit);
+          alloc_call(p, e, /*zeroed=*/false);
           break;
         }
         if (name.u == p->ls.ctx->name__alloc_zeroed.u) {
-          alloc_call(p, e, SYM_luv_alloc_zeroed);
+          alloc_call(p, e, /*zeroed=*/true);
           break;
         }
         if (name.u == p->ls.ctx->name__alloc_resize.u) {

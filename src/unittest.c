@@ -240,6 +240,27 @@ static void test_il_ctx(void) {
   ctx_free(&ctx);
 }
 
+static void test_il_alloc(void) {
+  Ctx ctx;
+  CHECK(ctx_init(&ctx));
+  IlFunc f;
+  il_init_test(&f, &ctx, IT_I64);
+  Ref count = il_emit(&f, OP_PARAM, IT_I64, 0, 0);
+  il_alloc(&f, /*zeroed=*/true, count, 24, 8);
+  Ref later = il_alloc(&f, /*zeroed=*/false, il_const_int(&f, IT_I64, 0), 1, 16);
+  il_alloc_set_count(&f, later, il_const_int(&f, IT_I64, 5));
+  il_emit(&f, OP_RET, IT_I64, later, 0);
+  expect_il_dump(&f, "",
+                 "func i64 @f\n"
+                 "  %0 = PARAM i64 0\n"
+                 "  %1 = ALLOC %0 24 8 zero\n"
+                 "  %3 = ALLOC 5 1 16\n"
+                 "  RET i64 %3\n",
+                 "test_il_alloc");
+  il_free(&f);
+  ctx_free(&ctx);
+}
+
 static void test_il_blocks(void) {
   Ctx ctx;
   CHECK(ctx_init(&ctx));
@@ -511,6 +532,7 @@ int main(void) {
   test_il_blocks();
   test_il_trap();
   test_il_ctx();
+  test_il_alloc();
   test_il_slots();
   test_il_call();
   test_il_data();

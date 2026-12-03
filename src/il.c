@@ -177,20 +177,21 @@ Ref il_call(IlFunc* f, IlType ty, Ref callee, const Ref* args, u32 n) {
   return call;
 }
 
-void il_call_set_arg(IlFunc* f, Ref call, u32 i, Ref arg) {
-  u32 index = call & ~REF_INS;
-  ASSERT(ins_op(f->ins.items[index]) == OP_CALL && i < ins_b(f->ins.items[index]));
-  Ins* ext = &f->ins.items[index + 1 + i / 2];
-  if (i % 2) {
-    *ext = ins_make(OP_EXT, IT_VOID, ins_a(*ext), arg);
-  } else {
-    *ext = ins_make(OP_EXT, IT_VOID, arg, ins_b(*ext));
-  }
-}
-
 void il_copy(IlFunc* f, Ref dst, Ref src, AggId agg) {
   il_emit(f, OP_COPY, IT_VOID, dst, src);
   il_emit(f, OP_EXT, IT_VOID, agg.u, 0);
+}
+
+Ref il_alloc(IlFunc* f, bool zeroed, Ref count, u64 size, u64 align) {
+  Ref r = il_emit(f, OP_ALLOC, IT_I64, count, zeroed);
+  il_emit(f, OP_EXT, IT_VOID, il_const_int(f, IT_I64, size), il_const_int(f, IT_I64, align));
+  return r;
+}
+
+void il_alloc_set_count(IlFunc* f, Ref alloc, Ref count) {
+  Ins* ins = &f->ins.items[alloc & ~REF_INS];
+  ASSERT(ins_op(*ins) == OP_ALLOC);
+  *ins = ins_make(OP_ALLOC, ins_type(*ins), count, ins_b(*ins));
 }
 
 BlockId il_block_declare(IlFunc* f) {
@@ -384,7 +385,7 @@ void il_dump(const IlFunc* f, const u8* src, FILE* out) {
     // These are always i64 addresses, so their type would only be clutter. A
     // RET of an aggregate is an address too, and the func line says which.
     bool is_addr = op == OP_SLOT || op == OP_PARAMAGG || op == OP_ARGAGG || op == OP_RESULTAGG ||
-                   op == OP_CTX || ty == IT_AGG;
+                   op == OP_CTX || op == OP_ALLOC || ty == IT_AGG;
     if (ty != IT_VOID && !is_addr) {
       fprintf(out, " %s", il_type_names[ty]);
     }
@@ -397,6 +398,17 @@ void il_dump(const IlFunc* f, const u8* src, FILE* out) {
         il_dump_ref(f, j % 2 ? ins_b(ext) : ins_a(ext), out);
       }
       fputc('\n', out);
+      continue;
+    }
+    if (op == OP_ALLOC) {
+      Ins ext = f->ins.items[i + 1];
+      fputc(' ', out);
+      il_dump_ref(f, ins_a(ins), out);
+      fputc(' ', out);
+      il_dump_ref(f, ins_a(ext), out);
+      fputc(' ', out);
+      il_dump_ref(f, ins_b(ext), out);
+      fputs(ins_b(ins) ? " zero\n" : "\n", out);
       continue;
     }
     if (op == OP_COPY) {

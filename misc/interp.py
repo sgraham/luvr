@@ -36,7 +36,8 @@ class Trap(Exception):
 
 @dataclass
 class Operand:
-    kind: str  # "int", "float", or a value of OPERAND_KINDS
+    # "int", "float", "word" for ALLOC's zero, or a value of OPERAND_KINDS.
+    kind: str
     # The n of %n, :n, $n or #n, a constant, or a symbol name.
     val: int | float | str
 
@@ -158,6 +159,8 @@ def parse_operand(s):
     if s[0] in OPERAND_KINDS:
         v = s[1:]
         return Operand(OPERAND_KINDS[s[0]], v if s[0] == "@" else int(v))
+    if s == "zero":
+        return Operand("word", s)
     # A float constant always has a '.' or an exponent, or is inf or nan.
     if any(c in s for c in ".en"):
         return Operand("float", float(s))
@@ -554,17 +557,6 @@ def arena_alloc(mem, name, count, size, align):
     return start, n
 
 
-def luv_alloc_uninit(mem, count, size, align):
-    start, _ = arena_alloc(mem, "luv_alloc_uninit", count, size, align)
-    return start
-
-
-def luv_alloc_zeroed(mem, count, size, align):
-    start, n = arena_alloc(mem, "luv_alloc_zeroed", count, size, align)
-    write(mem, start, bytes(n))
-    return start
-
-
 # Shrinking returns old, and growing always moves to a new block, which is
 # what an arena does for a block that isn't at its top.
 def luv_alloc_resize(mem, old, old_count, new_count, size, align):
@@ -592,8 +584,6 @@ RUNTIME = {
     "luv_print_bool": lambda mem, v: sys.stdout.write("true" if v else "false"),
     "luv_print_str": print_str,
     "luv_print_end": lambda mem: sys.stdout.write("\n"),
-    "luv_alloc_uninit": luv_alloc_uninit,
-    "luv_alloc_zeroed": luv_alloc_zeroed,
     "luv_alloc_resize": luv_alloc_resize,
 }
 
@@ -629,6 +619,13 @@ def run(prog, f, args, result_dst):
             continue
         if ins.op == "CTX":
             values[ins.result] = mem.context
+            continue
+        if ins.op == "ALLOC":
+            count, size, align = (value_of(values, prog, o) for o in ins.operands[:3])
+            start, n = arena_alloc(mem, "ALLOC", count, size, align)
+            if len(ins.operands) > 3:
+                write(mem, start, bytes(n))
+            values[ins.result] = start
             continue
         if ins.op == "LOAD":
             values[ins.result] = load(mem, value_of(values, prog, ins.operands[0]), ins.ty)
