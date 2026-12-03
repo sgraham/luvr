@@ -93,8 +93,7 @@ any number of `if` clauses. Python's nested clauses
 element before both, which is hard to read, and the same thing written as
 nested loops is clearer. A second `for` is an error, "A comprehension can
 only have one 'for'." It could be allowed later without changing what any
-valid comprehension means. Flattening, the most common use, can be a
-prelude method instead.
+valid comprehension means.
 
 Dict comprehensions (`{k: v for ...}`) would use the same mechanism with
 `{`/`}`.

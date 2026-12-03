@@ -663,7 +663,8 @@ def gen_stat(b, ind, depth, in_loop, last):
         body = expr("int", inner, 1).text
         cond = f" if {bool_expr(inner, 1).text}" if rnd.random() < 0.5 else ""
         sc.n = inner.n
-        b.line(f"List{{int}} {name} = [{body} for {v} in {src}{cond}]", ind)
+        decl = "List{int} " if rnd.random() < 0.5 else ""
+        b.line(f"{decl}{name} = [{body} for {v} in {src}{cond}]", ind)
         sc.vars.append((name, "[]int"))
     elif kind == "struct":
         if not structs:

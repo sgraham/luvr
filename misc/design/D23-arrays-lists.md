@@ -1803,9 +1803,9 @@ Phase 1, value lists:
    backpatched as a literal's count is, is left until it's measured. It
    still helps with an `if`, which can only shrink the list. The prelude's
    `List` methods that Python programs expect (`pop`, `insert`, `extend`,
-   `clear`, `copy`), `flatten()` for a list of lists, and `to_list()` on a
-   slice, come after arenas and strings, with the other prelude methods. In
-   phase 1 `copy` copies the elements' bytes.
+   `clear`, `copy`), and `to_list()` on a slice, come after arenas and
+   strings, with the other prelude methods. In phase 1 `copy` copies the
+   elements' bytes.
 
 Arenas and strings, which don't depend on phase 2:
 
