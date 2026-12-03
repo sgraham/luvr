@@ -616,7 +616,7 @@ static DataId image_end(Parser* p, u32 base, u32 align, bool writable);
 static bool type_has_image(Parser* p, TypeId t);
 static void image_add_field(Parser* p, TypeId t, u32 offset);
 static void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offset, SrcLoc at);
-static void emit_with_exits(Parser* p);
+static void emit_with_exits(Parser* p, const With* until);
 #endif
 static void for_iterable(Parser* p, ExpDesc* iterable, ForIter* it, u32 num_targets);
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at);
@@ -2631,18 +2631,18 @@ static void emit_source_pos(Parser* p, SrcLoc at) {
 static void emit_return(Parser* p, const ExpDesc* e, SrcLoc at) {
 #if EMIT
   if (!e) {
-    emit_with_exits(p);
+    emit_with_exits(p, NULL);
     il_emit(&p->il, OP_RET, IT_VOID, 0, 0);
   } else if (p->il.ret == IT_AGG) {
     // The caller's RESULTAGG isn't visible here until the ABI step makes it a
     // hidden pointer or the result registers, so the RET has the address of
     // the value.
     Ref addr = emit_agg_addr(p, e, at);
-    emit_with_exits(p);
+    emit_with_exits(p, NULL);
     il_emit(&p->il, OP_RET, IT_AGG, addr, 0);
   } else {
     Ref v = emit_to_ref(p, e, p->ret_type, at);
-    emit_with_exits(p);
+    emit_with_exits(p, NULL);
     il_emit(&p->il, OP_RET, p->il.ret, v, 0);
   }
 #endif
@@ -3255,6 +3255,7 @@ struct Loop {
   BlockId head;  // where continue goes
   BlockId exit;  // where break goes
 #endif
+  const With* with;  // the innermost 'with' outside the loop
   bool has_break;
 };
 
@@ -3289,9 +3290,11 @@ static void emit_loop_end(Parser* p, const Loop* loop, Flow flow, bool ends) {
 #endif
 }
 
-// kind is TK_BREAK or TK_CONTINUE.
+// kind is TK_BREAK or TK_CONTINUE. Both leave the body of each 'with' inside
+// the loop.
 static void emit_loop_jump(Parser* p, const Loop* loop, TokenKind kind) {
 #if EMIT
+  emit_with_exits(p, loop->with);
   il_jump(&p->il, kind == TK_BREAK ? loop->exit : loop->head);
 #endif
 }
@@ -6775,9 +6778,10 @@ static void emit_with_call(Parser* p, Ref manager, const Method* method, SrcLoc 
 }
 
 #if EMIT
-// Calls __exit__ on each enclosing 'with', innermost first.
-static void emit_with_exits(Parser* p) {
-  for (const With* w = p->with; w; w = w->outer) {
+// Calls __exit__ on each enclosing 'with', innermost first, up to but not
+// including until.
+static void emit_with_exits(Parser* p, const With* until) {
+  for (const With* w = p->with; w != until; w = w->outer) {
     emit_with_call(p, w->manager, &w->exit, w->at);
   }
 }
@@ -6883,7 +6887,7 @@ static Flow stat(Parser* p) {
       SrcLoc at = p->ls.pos.t.loc;
       next(p);
       bool forever = T(p) == TK_COLON;
-      Loop loop = {0};
+      Loop loop = {.with = p->with};
       emit_loop_begin(p, &loop);
       if (!forever) {
         emit_source_pos(p, at);
