@@ -614,6 +614,9 @@ static bool type_has_image(Parser* p, TypeId t);
 static void image_add_field(Parser* p, TypeId t, u32 offset);
 static void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offset, SrcLoc at);
 #endif
+static void for_iterable(Parser* p, ExpDesc* iterable, ForIter* it, u32 num_targets);
+static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at);
+static TypeId list_elem_type_from_first(Parser* p, const ExpDesc* first, SrcLoc at);
 static Flow stat(Parser* p);
 static Flow suite(Parser* p);
 static void parse_module(Parser* p);
@@ -3207,6 +3210,15 @@ struct Targets {
   SrcLoc at[MAX_TARGETS];
 };
 
+// The methods that a loop calls, and the types of its loop variables.
+struct ForIter {
+  Method make;  // __iter__
+  Method next;
+  bool has_make;  // false if the iterable is the iterator
+  bool has_next;  // false if the iterable isn't a struct
+  TypeId types[MAX_TARGETS];
+};
+
 // A loop whose body is being parsed.
 struct Loop {
 #if EMIT
@@ -3333,7 +3345,7 @@ static bool skim_to_for(Parser* p, u32 depth) {
 // are parsed first, and then the lexer is rewound to parse the element with
 // the loop variables bound. Expressions can't declare new names, so there's
 // no parser state to be saved.
-static void comprehension(Parser* p, const LexPos* elem, SrcLoc at) {
+static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos* elem, SrcLoc at) {
 #if BUILD_DEBUG
   LexPos at_for;
   lex_mark(&p->ls, &at_for);
@@ -3346,20 +3358,29 @@ static void comprehension(Parser* p, const LexPos* elem, SrcLoc at) {
       NameId first = expect_name(p, "loop variable name", &first_at);
       for_targets(p, &t, first, first_at);
       check(p, TK_IN);
-      expr(p);
+      ExpDesc iterable;
+      ForIter it;
+      for_iterable(p, &iterable, &it, t.num_targets);
       // Loop variables are always new, so they shadow any outer name.
       for (u32 i = 0; i < t.num_targets; ++i) {
-        declare_local(p, t.name[i], t.at[i], LK_VAR);
+        Local* l = declare_local(p, t.name[i], t.at[i], LK_VAR);
+        l->type = it.types[i];
+        emit_local_slot(p, l, t.at[i]);
       }
     } else {
       next(p);
-      expr(p);
+      cond(p);
     }
   }
   LexPos end;
   lex_mark(&p->ls, &end);
   lex_rewind(&p->ls, elem);
-  expr(p);
+  SrcLoc elem_at = p->ls.pos.t.loc;
+  ExpDesc v;
+  list_element(p, elem_type, &v, elem_at);
+  if (type_is_unchecked(elem_type)) {
+    elem_type = list_elem_type_from_first(p, &v, elem_at);
+  }
   if (T(p) != TK_FOR) {
     check_match(p, TK_RSQUARE, TK_LSQUARE, at);
   }
@@ -3369,6 +3390,8 @@ static void comprehension(Parser* p, const LexPos* elem, SrcLoc at) {
   lex_rewind(&p->ls, &end);
   pop_locals(p, base);
   check_match(p, TK_RSQUARE, TK_LSQUARE, at);
+  e->type = type_instance(p, p->list_generic, &elem_type, at);
+  emit_unsupported(e);
 }
 
 #if EMIT
@@ -3609,8 +3632,7 @@ static void list_literal(Parser* p, ExpDesc* e) {
     LexPos elem;
     lex_mark(&p->ls, &elem);
     if (skim_to_for(p, depth)) {
-      comprehension(p, &elem, at);
-      emit_unsupported(e);
+      comprehension(p, e, elem_type, &elem, at);
       return;
     }
     lex_rewind(&p->ls, &elem);
@@ -3993,15 +4015,6 @@ static bool method_lookup(Parser* p, TypeId t, NameId name, SrcLoc at, Method* m
   *method = *found;
   return true;
 }
-
-// The methods that a loop calls, and the types of its loop variables.
-struct ForIter {
-  Method make;  // __iter__
-  Method next;
-  bool has_make;  // false if the iterable is the iterator
-  bool has_next;  // false if the iterable isn't a struct
-  TypeId types[MAX_TARGETS];
-};
 
 // Finds the methods for a loop over iterable. The type of loop variable i is
 // the pointee of __next__'s out parameter i.

@@ -1,4 +1,3 @@
-# DISABLED: Comprehensions aren't typed yet (D23 step 6).
 # OUT: 5
 # OUT: 10
 # OUT: 11
