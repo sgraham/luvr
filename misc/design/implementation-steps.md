@@ -1,9 +1,48 @@
 # 6. Implementation steps
 
-The original plan, from before any code, with each step's status. Later
-work is planned in each decision's own file, such as
-[D30](D30-emission.md), [D31](D31-aggregates.md) and
-[D32](D32-prelude.md).
+## Toward a first complete front end (2026-12-02)
+
+The order of the larger pieces before starting a backend. Each one is
+planned in detail in its own decision file.
+
+1. **Comprehensions that produce lists** ([D23](D23-arrays-lists.md) step
+   6, [D10](D10-comprehensions.md)). This also brings back the `compr_*`
+   tests and betterbench.
+2. **Arenas** ([D23](D23-arrays-lists.md) step 8), with `defer`
+   ([D38](D38-defer.md)), which `with Arena()` waits on. `with` will
+   probably become `defer`. A deferred block is emitted again at each exit
+   of its scope, and traps abort, so it shouldn't need anything new in the
+   IL.
+3. **Strings** ([D23](D23-arrays-lists.md) step 7): a builder, `str + str`,
+   and interpolation outside `print`.
+4. **`Dict{K, V}`** ([D23](D23-arrays-lists.md) step 10), with `in` as
+   `__contains__`. It's done before a backend because it needs things that
+   nothing else in the front end has needed yet: `==` and hashing of a type
+   parameter in an instance's body, indexing a user type (and an lvalue
+   from lookup-or-insert for `d[k] += 1`), what a missing key does, and
+   two loop variables. Doing it before [D23](D23-arrays-lists.md) step 9c
+   accepts that a copied dict header corrupts the table.
+5. **The prelude's string conversions and printing**, for lists, dicts,
+   structs, and arrays.
+6. **Function pointers.** There are no function values yet. They need
+   function types (`def(int) int`, [D18](D18-future-syntax.md)), taking
+   a function's address, and calls through a value, which change the IL,
+   so they come before a backend.
+7. **Closures**, nested functions with captures used as values. They need a
+   design note first. A capture block ([D12](D12-nested-functions.md)) is
+   in the frame of the function that defines it, so a closure that outlives
+   that frame either has to be an error or has to have its block in an
+   arena. If it's allocated, the syntax has to say so clearly where the
+   closure is made, so that the allocation is never hidden and is easy to
+   avoid. This may come after the backend.
+8. **Backend** ([D25](D25-backend.md), [D26](D26-il.md)), and then
+   `foreign` calls, which need native code.
+
+## The original plan
+
+The plan from before any code, with each step's status. Later work is
+planned in each decision's own file, such as [D30](D30-emission.md),
+[D31](D31-aggregates.md), and [D32](D32-prelude.md).
 
 1. **Lexer and token dump.** Done: `src/lex.c` per
    [section 5](lexer.md), and `lexdump`, which prints tokens, counts them,
