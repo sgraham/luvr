@@ -36,6 +36,7 @@ typedef struct Parser Parser;
 typedef struct Targets Targets;
 typedef struct TypeId TypeId;
 typedef struct TypeInfo TypeInfo;
+typedef struct With With;
 
 // Types are compared by index. u is a FixedType, or for types that are
 // created while parsing, an index >= TY_NUM_FIXED in Parser.types. Either
@@ -478,6 +479,7 @@ struct Parser {
   LexPos method_mark;
   TypeId ret_type;  // of the current function
   Loop* loop;       // the current function's innermost loop, or NULL
+  With* with;       // the current function's innermost 'with', or NULL
   // The first name in the current for header. It's a loop variable if it's
   // followed by 'in' or ','. Names can't be at offset 0 after 'for', so 0 is
   // none.
@@ -614,6 +616,7 @@ static DataId image_end(Parser* p, u32 base, u32 align, bool writable);
 static bool type_has_image(Parser* p, TypeId t);
 static void image_add_field(Parser* p, TypeId t, u32 offset);
 static void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offset, SrcLoc at);
+static void emit_with_exits(Parser* p);
 #endif
 static void for_iterable(Parser* p, ExpDesc* iterable, ForIter* it, u32 num_targets);
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at);
@@ -2623,17 +2626,24 @@ static void emit_source_pos(Parser* p, SrcLoc at) {
 }
 
 // Returns from the current function with e, or with no value if e is NULL.
+// The value is evaluated before the __exit__ of each enclosing 'with' is
+// called.
 static void emit_return(Parser* p, const ExpDesc* e, SrcLoc at) {
 #if EMIT
   if (!e) {
+    emit_with_exits(p);
     il_emit(&p->il, OP_RET, IT_VOID, 0, 0);
   } else if (p->il.ret == IT_AGG) {
     // The caller's RESULTAGG isn't visible here until the ABI step makes it a
     // hidden pointer or the result registers, so the RET has the address of
     // the value.
-    il_emit(&p->il, OP_RET, IT_AGG, emit_agg_addr(p, e, at), 0);
+    Ref addr = emit_agg_addr(p, e, at);
+    emit_with_exits(p);
+    il_emit(&p->il, OP_RET, IT_AGG, addr, 0);
   } else {
-    il_emit(&p->il, OP_RET, p->il.ret, emit_to_ref(p, e, p->ret_type, at), 0);
+    Ref v = emit_to_ref(p, e, p->ret_type, at);
+    emit_with_exits(p);
+    il_emit(&p->il, OP_RET, p->il.ret, v, 0);
   }
 #endif
 }
@@ -3226,6 +3236,17 @@ struct ForIter {
   bool has_make;  // false if the iterable is the iterator
   bool has_next;  // false if the iterable isn't a struct
   TypeId types[MAX_TARGETS];
+};
+
+// A 'with' whose body is being parsed. __exit__ is called on the manager at
+// every way out of the body.
+struct With {
+#if EMIT
+  Ref manager;  // the manager's address
+  Method exit;
+  SrcLoc at;
+#endif
+  With* outer;  // the enclosing 'with' in the same function, or NULL
 };
 
 // A loop whose body is being parsed.
@@ -6586,6 +6607,8 @@ static void funcdef(Parser* p, bool is_method) {
   TypeId outer_ret = p->ret_type;
   Loop* outer_loop = p->loop;
   p->loop = NULL;
+  With* outer_with = p->with;
+  p->with = NULL;
   NameId name;
   SrcLoc name_at;
   bool has_self;
@@ -6613,6 +6636,7 @@ static void funcdef(Parser* p, bool is_method) {
   func_close(p, outer);
   p->ret_type = outer_ret;
   p->loop = outer_loop;
+  p->with = outer_with;
 }
 
 // iterable is the iterator, which is __iter__'s result temporary, or the
@@ -6750,6 +6774,15 @@ static void emit_with_call(Parser* p, Ref manager, const Method* method, SrcLoc 
 #endif
 }
 
+#if EMIT
+// Calls __exit__ on each enclosing 'with', innermost first.
+static void emit_with_exits(Parser* p) {
+  for (const With* w = p->with; w; w = w->outer) {
+    emit_with_call(p, w->manager, &w->exit, w->at);
+  }
+}
+#endif
+
 // Calls __enter__ on the manager e, and returns its address. The address is
 // only found once, so __exit__ runs on the same manager even if the body
 // changes what e refers to.
@@ -6760,6 +6793,14 @@ static Ref emit_with_enter(Parser* p, ExpDesc* e, const Method* enter_method, Sr
   return manager;
 #else
   return 0;
+#endif
+}
+
+static void emit_with_begin(With* with, Ref manager, const Method* exit_method, SrcLoc at) {
+#if EMIT
+  with->manager = manager;
+  with->exit = *exit_method;
+  with->at = at;
 #endif
 }
 
@@ -6863,7 +6904,11 @@ static Flow stat(Parser* p) {
       Method exit_method;
       Ref manager = with_header(p, &exit_method);
       check(p, TK_COLON);
+      With with = {.outer = p->with};
+      emit_with_begin(&with, manager, &exit_method, at);
+      p->with = &with;
       Flow flow = suite(p);
+      p->with = with.outer;
       if (flow == FLOW_FALLS_THROUGH) {
         emit_with_call(p, manager, &exit_method, at);
       }

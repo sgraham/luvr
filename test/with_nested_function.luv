@@ -1,0 +1,23 @@
+# RET: 7
+# OUT: enter 1
+# OUT: in body
+# OUT: enter 2
+# OUT: exit 2
+# OUT: exit 1
+struct Mgr:
+    int a
+
+on Mgr def __enter__(self):
+    print "enter \(self.a)"
+
+on Mgr def __exit__(self):
+    print "exit \(self.a)"
+
+def int main():
+    with Mgr(1):
+        def int helper(int x):
+            with Mgr(2):
+                return x + 1
+        print "in body"
+        r = helper(6)
+    return r
