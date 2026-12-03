@@ -388,9 +388,11 @@ A text form of both stages, one instruction per line.
    operations of their own, for bounds checks for example.
 3. Whether the SSA pass should rewrite in place, with a forwarding array,
    instead of copying to a second buffer. To be measured.
-4. How `check` and other statements with runtime support are expressed.
-   Probably as calls into the runtime, as `print` is ([D23](D23-arrays-lists.md), "For the
-   vertical slice").
+4. How statements with runtime support are expressed. Probably as calls
+   into the runtime, as `print` is ([D23](D23-arrays-lists.md), "For the
+   vertical slice"). `check` is a branch to the function's `TRAP` block,
+   the same as a bounds check (2026-12-02). A message on failure waits for
+   a broader debugging design.
 5. Overflow and division behaviour. The IL operations wrap, and anything
    stricter would be added operations or explicit checks.
 6. The register choices for `CTX`, once the allocators exist.

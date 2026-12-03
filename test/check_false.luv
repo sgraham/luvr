@@ -1,0 +1,8 @@
+# TRAP
+# OUT: before
+
+def int main():
+    print "before"
+    check false
+    print "after"
+    return 0

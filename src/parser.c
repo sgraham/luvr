@@ -5828,9 +5828,6 @@ static void decl_or_expr_stat(Parser* p, bool toplevel) {
 //              | decl_or_expr_stat
 static void simple_stat(Parser* p) {
   emit_source_pos(p, p->ls.pos.t.loc);
-  if (EMIT && T(p) == TK_CHECK) {
-    error_at(p, p->ls.pos.t.loc, "This statement isn't supported yet.");
-  }
   switch (T(p)) {
     case TK_RETURN: {
       SrcLoc return_at = p->ls.pos.t.loc;
@@ -5891,6 +5888,14 @@ static void simple_stat(Parser* p) {
       ExpDesc e;
       subexpr(p, -1, &e);
       expect_bool(p, &e, at, "'check'");
+      // A failed check traps, as a failed bounds check does. A message waits
+      // for a broader debugging design. A constant false check still traps
+      // when it's reached.
+#if EMIT
+      if (e.kind != EK_CONST || !e.cv.b) {
+        il_check(&p->il, emit_to_ref(p, &e, ty_bool, at));
+      }
+#endif
       return;
     }
     case TK_GLOBAL:

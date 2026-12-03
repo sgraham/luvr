@@ -1,0 +1,17 @@
+# OUT: 3
+# OUT: done
+
+def bool in_range(int x, int lo, int hi):
+    return x >= lo and x < hi
+
+
+def int main():
+    List{int} xs = [1, 2, 3]
+    i = 2
+    check i >= 0 and i < len(xs)
+    check in_range(i, 0, 3)
+    check i == 7 or xs[i] == 3
+    print xs[i]
+    check not (i > 5)
+    print "done"
+    return 0

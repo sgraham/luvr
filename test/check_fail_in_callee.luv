@@ -1,0 +1,15 @@
+# TRAP
+# OUT: 1
+# OUT: 2
+
+def int div(int a, int b):
+    check b != 0
+    return a / b
+
+
+def int main():
+    print div(4, 4)
+    print div(4, 2)
+    print div(4, 0)
+    print "not reached"
+    return 0
