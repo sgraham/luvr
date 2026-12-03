@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:6:14:    for x in p:
+# CERR: {ssss}                   ^ error: int isn't iterable.
+
+def f(*int p):
+    for x in p:
+        print x

@@ -1,0 +1,68 @@
+# OUT: 1
+# OUT: 2
+# OUT: 3
+# OUT: 2
+# OUT: 3
+# OUT: 1
+# OUT: 2
+# OUT: 3
+# OUT: 1
+# OUT: 2
+# OUT: 3
+# OUT: 4
+# OUT: 5
+# OUT: 6
+# OUT: 7
+# OUT: 0
+# OUT: 1
+# OUT: ---
+# OUT: 2
+
+def int total(*List{int} xs):
+    n = 0
+    for x in xs:
+        n += x
+    return n
+
+
+def print_all(*Slice{int} s):
+    for x in s:
+        print x
+
+
+def print_mut(*MutSlice{int} s):
+    for x in s:
+        print x
+
+
+def take_two(*RangeIter it):
+    for x in it:
+        print x
+        if x == 1:
+            break
+
+
+def int main():
+    List{int} xs = [1, 2, 3]
+    p = &xs
+    for x in p:
+        print x
+    pp = &p
+    for x in pp:
+        if x > 1:
+            print x
+    s = xs[:]
+    print_all(&s)
+    ms = &xs[:]
+    print_mut(&ms)
+    [4]int a = [4, 5, 6, 7]
+    pa = &a
+    for x in pa:
+        print x
+    it = range(3).__iter__()
+    take_two(&it)
+    print "---"
+    # take_two advanced it, so this carries on from there.
+    for x in it:
+        print x
+    return 0

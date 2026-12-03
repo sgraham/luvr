@@ -6533,6 +6533,11 @@ static void for_header(Parser* p, Loop* loop) {
       SrcLoc iterable_at = p->ls.pos.t.loc;
       ExpDesc iterable;
       subexpr(p, -1, &iterable);
+      // A loop auto-dereferences any number of pointers, as '.' does. An
+      // iterator reached through a pointer is advanced in place.
+      while (type_is_pointer(p, iterable.type)) {
+        deref(p, &iterable, iterable_at);
+      }
       if (type_is_array(p, iterable.type)) {
         slice_whole_array(p, &iterable, iterable_at);
       }
