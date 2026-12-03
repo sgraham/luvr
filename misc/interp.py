@@ -512,6 +512,9 @@ def f32_str(v):
 # Gives the Arena at arena a range of addresses that's unused. A released
 # range keeps what it had committed.
 def luv_arena_acquire(mem, arena):
+    # Entering an arena that's already in use would lose the range it has.
+    if load(mem, arena + ARENA_OFFSETOF_BASE, "i64") != 0:
+        raise Trap("luv_arena_acquire: the arena is already acquired")
     if mem.free_arenas:
         k = mem.free_arenas.pop()
     else:
@@ -530,6 +533,8 @@ def luv_arena_release(mem, arena):
     buf = mem.arenas[k]
     buf[:] = bytes([HEAP_STALE_FILL]) * len(buf)
     mem.free_arenas.append(k)
+    # A released Arena is the same as a new one, so it can be acquired again.
+    write(mem, arena, bytes(ARENA_SIZEOF))
 
 
 # Commits the arena at arena up to at least end. New memory is filled with

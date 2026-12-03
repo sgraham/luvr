@@ -1843,9 +1843,9 @@ Arenas and strings, which don't depend on phase 2:
      the runtime, and saves the current arena in itself and makes itself
      current. `__exit__(*self)` restores the saved arena and gives the
      range back. Both are short prelude methods over builtins that read
-     and write the context's arena field. `into a:` is a small prelude
-     guard struct used with `with` (its name is open), so neither needs
-     syntax of its own.
+     and write the context's arena field.
+   - Only that scoped form exists for now (2026-12-03). Allocating into an
+     arena that outlives the current `with` is left open, below.
    - A reset arena is filled with a pattern in debug builds. The lifetime
      rule (a value allocated in a `with Arena()` body can't outlive it) is
      left until later.
@@ -1862,11 +1862,33 @@ Arenas and strings, which don't depend on phase 2:
      - 8d. `with Arena():`, over builtins that reserve and release a range
        and read and set the context's arena. A released range is filled
        with a pattern in interp.py.
-     - 8e. `with a.into():`, a `*self` method of `Arena` that returns a
-       guard holding `self`, whose `__enter__` and `__exit__` only swap the
-       context's arena.
+     - 8e. Entering an `Arena` that's already acquired traps in the
+       runtime, and a released `Arena` is zeroed so it can be used again.
+       `with a.into():` was written and dropped (see below).
      - 8f. `luv_alloc_resize` grows in place when the block is at the top
        of its arena.
+   - Open (2026-12-03): long-lived arenas, which are allocated into from
+     inside a scratch `with Arena():`, such as a result that's built in a
+     loop of scratch arenas and kept. To be decided when strings or `Dict`
+     need it, since real code will show which form is hardest to misuse.
+     Every form considered adds a way to get it wrong:
+     - `with a.into():` on an `Arena` from `a = Arena()`. That reads as if
+       `Arena()` acquires, but acquiring is in `__enter__`, and `into()` on
+       an `Arena` that wasn't acquired fails only at runtime.
+     - `Arena.make()` and `a.release()`, with `with a:` only making `a`
+       current, and `with Arena.make_scoped():` for scratch arenas. The
+       release is manual, and naming a scoped guard (`with g =
+       Arena.make_scoped():` then `with g:`) acquires a second time.
+     - Nesting the same arena (`with a:` inside `with a:`) loses the
+       outer `with`'s saved arena if it's saved in the `Arena`. It belongs
+       to each `with`. One fix is for the compiler to keep `__enter__`'s
+       result for the `with`, bind it to the name in `with NAME = EXPR:`
+       (as Python's `as` does), and pass it to `__exit__`. That changes
+       what [D38](D38-defer.md)'s named form binds, which is its own risk
+       of misuse.
+     - `__enter__` acquiring only an `Arena` that isn't acquired yet. Using
+       `with a:` twice on a forgotten `a = Arena()` silently gives two
+       scratch arenas.
 
 Phase 2, `own`:
 

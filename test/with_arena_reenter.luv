@@ -1,0 +1,13 @@
+# OUT: 1
+# OUT: 2
+# TRAP
+# An Arena can be used again once it's released, but not while it's in use.
+def int main():
+    a = Arena()
+    with a:
+        print 1
+    with a:
+        print 2
+        with a:
+            print 3
+    return 0
