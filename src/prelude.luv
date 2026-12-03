@@ -56,6 +56,17 @@ on RangeIter def bool __next__(*self, *int out):
     return true
 
 
+#- An arena is one reserved range of addresses, committed as it's used.
+#- Allocations bump _next, and _end is the committed end. _saved is the arena
+#- that was current before this one. The runtime relies on the fields' order.
+struct Arena:
+    *u8 _next
+    *u8 _end
+    *u8 _base
+    *u8 _limit
+    *Arena _saved
+
+
 struct List{T}:
     *T _data
     int _len

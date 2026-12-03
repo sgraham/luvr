@@ -50,11 +50,33 @@ class ReadOnly:
     name: str  # the data's symbol name
 
 
-# The start of the heap's addresses, which is far above anything the frames
+# The start of the arenas' addresses, which is far above anything the frames
 # could reach.
 HEAP_BASE = 1 << 40
 
-# New heap blocks are filled with this, so that code that relies on
+# Each arena reserves ARENA_SIZE bytes of addresses, and arena k starts at
+# HEAP_BASE + k * ARENA_SIZE. Native arenas reserve far more, but these only
+# run tests of the front end.
+ARENA_SIZE = 16 << 20
+
+# Arenas are committed in steps this size, which is small so that tests
+# reach the slow path.
+ARENA_COMMIT = 64 << 10
+
+# The offsets of the fields of the prelude's Arena, and its size.
+ARENA_OFFSETOF_NEXT = 0
+ARENA_OFFSETOF_END = 8
+ARENA_OFFSETOF_BASE = 16
+ARENA_OFFSETOF_LIMIT = 24
+ARENA_OFFSETOF_SAVED = 32
+ARENA_SIZEOF = 40
+
+# The offset of the current arena's address in the context, and the
+# context's size.
+CONTEXT_OFFSETOF_ARENA = 0
+CONTEXT_SIZEOF = 8
+
+# Newly committed arena memory is filled with this, so that code that relies on
 # allocations being zeroed fails.
 HEAP_FILL = 0xA5
 
@@ -74,14 +96,14 @@ class Memory:
     # The end of the last frame. A call's frame starts at top, and returning
     # frees it by setting top back to where the frame started.
     top: int
-    # The parts of the data in bytes that are read-only. Nothing in the heap
+    # The parts of the data in bytes that are read-only. Nothing in an arena
     # is read-only.
     readonly: list
-    # Everything allocated by the runtime, at HEAP_BASE + its offset. It's
-    # separate from bytes because allocations outlive the frame that made
-    # them. Nothing is freed, which is the same as one arena that's never
-    # reset.
-    heap: bytearray = field(default_factory=bytearray)
+    # The committed part of each arena, by arena number. They're separate
+    # from bytes because allocations outlive the frame that made them.
+    arenas: list = field(default_factory=list)
+    # The address of the context, which is in bytes, after the data.
+    context: int = 0
 
 
 @dataclass
@@ -188,10 +210,10 @@ def round_to_f32(v):
 def region(mem, addr, n):
     if addr < HEAP_BASE:
         return mem.bytes, addr
-    offset = addr - HEAP_BASE
-    if offset + n > len(mem.heap):
-        raise Error(f"access past the end of the heap at {addr:#x}")
-    return mem.heap, offset
+    k, offset = divmod(addr - HEAP_BASE, ARENA_SIZE)
+    if k >= len(mem.arenas) or offset + n > len(mem.arenas[k]):
+        raise Error(f"access past the committed end of an arena at {addr:#x}")
+    return mem.arenas[k], offset
 
 
 # Every read from memory goes through here.
@@ -302,6 +324,7 @@ def parse(text):
                 f.ins.append(parse_ins(line))
         except (Error, ValueError, IndexError, SyntaxError) as e:
             raise Error(f"line {lineno}: {e}: {raw}")
+    context_init(mem)
     return Program(funcs, data, aggs, mem)
 
 
@@ -480,28 +503,66 @@ def f32_str(v):
     return sign + whole + "." + (digits[exp + 1:] or "0")
 
 
-# Returns the offset in the heap of n bytes, and n. name is the runtime
-# function, for errors.
-def heap_alloc(mem, name, count, size, align):
+# Gives the Arena at arena a new range of addresses, with nothing committed.
+def arena_reserve(mem, arena):
+    base = HEAP_BASE + len(mem.arenas) * ARENA_SIZE
+    mem.arenas.append(bytearray())
+    store(mem, arena + ARENA_OFFSETOF_NEXT, "i64", base)
+    store(mem, arena + ARENA_OFFSETOF_END, "i64", base)
+    store(mem, arena + ARENA_OFFSETOF_BASE, "i64", base)
+    store(mem, arena + ARENA_OFFSETOF_LIMIT, "i64", base + ARENA_SIZE)
+    store(mem, arena + ARENA_OFFSETOF_SAVED, "i64", 0)
+
+
+# Commits the arena at arena up to at least end. New memory is filled with
+# HEAP_FILL.
+def arena_commit(mem, name, arena, end):
+    base = load(mem, arena + ARENA_OFFSETOF_BASE, "i64")
+    limit = load(mem, arena + ARENA_OFFSETOF_LIMIT, "i64")
+    end = (end + ARENA_COMMIT - 1) & -ARENA_COMMIT
+    if end > limit:
+        raise Error(f"{name}: the arena is full")
+    buf = mem.arenas[(base - HEAP_BASE) // ARENA_SIZE]
+    buf.extend(bytes([HEAP_FILL]) * (end - base - len(buf)))
+    store(mem, arena + ARENA_OFFSETOF_END, "i64", end)
+
+
+# The context and the arena that's current when main starts are after the
+# data, before the first frame.
+def context_init(mem):
+    mem.context = _alloc_uninit(mem, CONTEXT_SIZEOF, 8)
+    arena = _alloc_uninit(mem, ARENA_SIZEOF, 8)
+    arena_reserve(mem, arena)
+    store(mem, mem.context + CONTEXT_OFFSETOF_ARENA, "i64", arena)
+
+
+# Returns the address of count values of size bytes each from the current
+# arena, and the number of bytes. name is the runtime function, for errors.
+# The arena's next stays 8-aligned.
+def arena_alloc(mem, name, count, size, align):
     if count < 0:
         raise Error(f"{name}: negative count {count}")
     n = count * size
     if n >= 1 << 63:
         raise Error(f"{name}: {count} * {size} bytes is too large")
-    start = (len(mem.heap) + align - 1) & -align
-    mem.heap.extend(bytes([HEAP_FILL]) * (start + n - len(mem.heap)))
+    arena = load(mem, mem.context + CONTEXT_OFFSETOF_ARENA, "i64")
+    start = (load(mem, arena + ARENA_OFFSETOF_NEXT, "i64") + align - 1) & -align
+    next_ = (start + n + 7) & -8
+    if next_ > load(mem, arena + ARENA_OFFSETOF_END, "i64"):
+        arena_commit(mem, name, arena, next_)
+    store(mem, arena + ARENA_OFFSETOF_NEXT, "i64", next_)
     return start, n
 
 
 def luv_alloc_uninit(mem, count, size, align):
-    start, _ = heap_alloc(mem, "luv_alloc_uninit", count, size, align)
-    return HEAP_BASE + start
+    start, _ = arena_alloc(mem, "luv_alloc_uninit", count, size, align)
+    return start
 
 
 def luv_alloc_zeroed(mem, count, size, align):
-    start, n = heap_alloc(mem, "luv_alloc_zeroed", count, size, align)
-    mem.heap[start:start + n] = bytes(n)
-    return HEAP_BASE + start
+    start, n = arena_alloc(mem, "luv_alloc_zeroed", count, size, align)
+    write(mem, start, bytes(n))
+    return start
 
 
 # Shrinking returns old, and growing always moves to a new block, which is
@@ -515,11 +576,11 @@ def luv_alloc_resize(mem, old, old_count, new_count, size, align):
         dropped = (old_count - new_count) * size
         write(mem, old + new_count * size, bytes([HEAP_STALE_FILL]) * dropped)
         return old
-    start, _ = heap_alloc(mem, "luv_alloc_resize", new_count, size, align)
+    start, _ = arena_alloc(mem, "luv_alloc_resize", new_count, size, align)
     n = old_count * size
-    write(mem, HEAP_BASE + start, read(mem, old, n))
+    write(mem, start, read(mem, old, n))
     write(mem, old, bytes([HEAP_STALE_FILL]) * n)
-    return HEAP_BASE + start
+    return start
 
 
 # The runtime's functions, by symbol name. Each is passed the Memory first.

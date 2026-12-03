@@ -1827,9 +1827,13 @@ Arenas and strings, which don't depend on phase 2:
      starts with only the current arena. Other fields (a temporary arena,
      a trap handler, allocation statistics) are added when something needs
      them. Only the compiler and the runtime know its layout.
-   - Allocation stays a builtin ("Allocation is a builtin", 2026-11-30):
-     the fast path is emitted inline from the context's arena, and the slow
-     path is in the runtime (interp.py for now).
+   - Allocation stays a builtin ("Allocation is a builtin", 2026-11-30).
+     In the IL it's one instruction, `ALLOC` (2026-12-03), which the
+     backend expands into the inline fast path from the context's arena and
+     a call to the runtime for the slow path. Expanding it in the front end
+     would make every allocation about 10 lines of IL. `_next` is kept
+     8-aligned and sizes are rounded up to 8, so only `align > 8` needs an
+     align step.
    - An arena is one reserved range of address space, committed as it's
      used, so a list at the top of its arena can always grow in place, and
      the bump only checks for the committed end. Native arenas reserve
@@ -1845,6 +1849,24 @@ Arenas and strings, which don't depend on phase 2:
    - A reset arena is filled with a pattern in debug builds. The lifetime
      rule (a value allocated in a `with Arena()` body can't outlive it) is
      left until later.
+   - Pieces:
+     - 8a. `struct Arena` in the prelude (`_next`, `_end` the committed end,
+       `_base`, `_limit` the reserved end, and `_saved`). interp.py gets a
+       context in memory holding a `*Arena`, and a default arena that
+       reserves 16 MB and commits 64 KB at a time, so tests reach the slow
+       path. `luv_alloc_*` bump from the current arena. Nothing changes for
+       compiled code.
+     - 8b. The `CTX` instruction, in the IL, its printing, and interp.py.
+     - 8c. `ALLOC`, which replaces the calls to `luv_alloc_uninit` and
+       `luv_alloc_zeroed`. interp.py bumps the current arena directly.
+     - 8d. `with Arena():`, over builtins that reserve and release a range
+       and read and set the context's arena. A released range is filled
+       with a pattern in interp.py.
+     - 8e. `with a.into():`, a `*self` method of `Arena` that returns a
+       guard holding `self`, whose `__enter__` and `__exit__` only swap the
+       context's arena.
+     - 8f. `luv_alloc_resize` grows in place when the block is at the top
+       of its arena.
 
 Phase 2, `own`:
 

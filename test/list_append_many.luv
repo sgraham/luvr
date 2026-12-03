@@ -1,0 +1,12 @@
+# RET: 0
+# OUT: 5000 12497500
+# A list this long needs more than one commit of the arena in interp.py.
+def int main():
+    List{int} xs
+    for i in range(5000):
+        xs.append(i)
+    total = 0
+    for x in xs:
+        total += x
+    print "\(len(xs)) \(total)"
+    return 0
