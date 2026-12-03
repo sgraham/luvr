@@ -6138,7 +6138,8 @@ static void check_for_special_methods(Parser* p,
   // A type is either something to iterate over, or the iterator.
   bool is_iter = name.u == ctx->name___iter__.u;
   bool is_next = name.u == ctx->name___next__.u;
-  // Only __next__ modifies its receiver, so it's the only one that takes *self.
+  // __next__ always modifies its receiver, so it takes *self. __enter__ and
+  // __exit__ can take either.
   bool star_self = has_self && type_is_pointer(p, p->param_types.items[info->Func.first_param]);
   bool value_self = has_self && !star_self;
   if ((is_iter && method_find(p, receiver, ctx->name___next__)) ||
@@ -6160,6 +6161,12 @@ static void check_for_special_methods(Parser* p,
   if (name.u == ctx->name___len__.u &&
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_I64)) {
     error_at(p, at, "__len__ must take only self, and return int.");
+  }
+  if ((name.u == ctx->name___enter__.u || name.u == ctx->name___exit__.u) &&
+      (!has_self || info->Func.num_params != 1 || info->Func.ret.u != TY_VOID)) {
+    const Name* n = name_of(p, name);
+    error_at(p, at, "%.*s must take only self or *self, and return nothing.", (int)n->len,
+             (const char*)n->str);
   }
 }
 

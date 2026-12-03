@@ -1,0 +1,12 @@
+# CRET: 1
+# CERR: {self}:11:16:on Mgr def int __exit__(self):
+# CERR: {ssss}                      ^ error: __exit__ must take only self or *self, and return nothing.
+
+struct Mgr:
+    int a
+
+on Mgr def __enter__(self):
+    pass
+
+on Mgr def int __exit__(self):
+    return 0
