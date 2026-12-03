@@ -81,9 +81,9 @@ CONTEXT_SIZEOF = 8
 # allocations being zeroed fails.
 HEAP_FILL = 0xA5
 
-# Memory that luv_alloc_resize leaves behind is filled with this, so that a
-# pointer into it that's used after resizing reads values that are obviously
-# wrong.
+# Memory that luv_alloc_resize leaves behind, and released arenas, are filled
+# with this, so that a pointer into them that's used afterwards reads values
+# that are obviously wrong.
 HEAP_STALE_FILL = 0xDD
 
 
@@ -103,6 +103,9 @@ class Memory:
     # The committed part of each arena, by arena number. They're separate
     # from bytes because allocations outlive the frame that made them.
     arenas: list = field(default_factory=list)
+    # The numbers of the released arenas, which are reserved again before
+    # new ones are.
+    free_arenas: list = field(default_factory=list)
     # The address of the context, which is in bytes, after the data.
     context: int = 0
 
@@ -506,15 +509,27 @@ def f32_str(v):
     return sign + whole + "." + (digits[exp + 1:] or "0")
 
 
-# Gives the Arena at arena a new range of addresses, with nothing committed.
-def arena_reserve(mem, arena):
-    base = HEAP_BASE + len(mem.arenas) * ARENA_SIZE
-    mem.arenas.append(bytearray())
+# Gives the Arena at arena a range of addresses that's unused. A released
+# range keeps what it had committed.
+def luv_arena_acquire(mem, arena):
+    if mem.free_arenas:
+        k = mem.free_arenas.pop()
+    else:
+        k = len(mem.arenas)
+        mem.arenas.append(bytearray())
+    base = HEAP_BASE + k * ARENA_SIZE
     store(mem, arena + ARENA_OFFSETOF_NEXT, "i64", base)
-    store(mem, arena + ARENA_OFFSETOF_END, "i64", base)
+    store(mem, arena + ARENA_OFFSETOF_END, "i64", base + len(mem.arenas[k]))
     store(mem, arena + ARENA_OFFSETOF_BASE, "i64", base)
     store(mem, arena + ARENA_OFFSETOF_LIMIT, "i64", base + ARENA_SIZE)
     store(mem, arena + ARENA_OFFSETOF_SAVED, "i64", 0)
+
+
+def luv_arena_release(mem, arena):
+    k = (load(mem, arena + ARENA_OFFSETOF_BASE, "i64") - HEAP_BASE) // ARENA_SIZE
+    buf = mem.arenas[k]
+    buf[:] = bytes([HEAP_STALE_FILL]) * len(buf)
+    mem.free_arenas.append(k)
 
 
 # Commits the arena at arena up to at least end. New memory is filled with
@@ -535,7 +550,7 @@ def arena_commit(mem, name, arena, end):
 def context_init(mem):
     mem.context = _alloc_uninit(mem, CONTEXT_SIZEOF, 8)
     arena = _alloc_uninit(mem, ARENA_SIZEOF, 8)
-    arena_reserve(mem, arena)
+    luv_arena_acquire(mem, arena)
     store(mem, mem.context + CONTEXT_OFFSETOF_ARENA, "i64", arena)
 
 
@@ -585,6 +600,8 @@ RUNTIME = {
     "luv_print_str": print_str,
     "luv_print_end": lambda mem: sys.stdout.write("\n"),
     "luv_alloc_resize": luv_alloc_resize,
+    "luv_arena_acquire": luv_arena_acquire,
+    "luv_arena_release": luv_arena_release,
 }
 
 

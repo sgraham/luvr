@@ -618,6 +618,7 @@ static void image_add_field(Parser* p, TypeId t, u32 offset);
 static void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offset, SrcLoc at);
 static void emit_with_exits(Parser* p, const With* until);
 #endif
+static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKind kind);
 static void for_iterable(Parser* p, ExpDesc* iterable, ForIter* it, u32 num_targets);
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at);
 static TypeId list_elem_type_from_first(Parser* p, const ExpDesc* first, SrcLoc at);
@@ -5394,6 +5395,70 @@ static void alloc_resize_call(Parser* p, ExpDesc* e) {
   emit_alloc_resize(p, e, t, &old, &old_count, &new_count, old_at);
 }
 
+// The prelude's Arena, which the runtime has the same layout for.
+static TypeId arena_type(Parser* p) {
+  const Module* m = p->ls.ctx->modules.items[MODULE_PRELUDE];
+  return (TypeId){prelude_global(p->ls.ctx, m, "Arena", GK_TYPE)};
+}
+
+// The current arena is the context's only field.
+static void emit_arena_get_current(Parser* p, ExpDesc* e) {
+#if EMIT
+  Ref context = il_emit(&p->il, OP_CTX, IT_I64, 0, 0);
+  e->ref = il_emit(&p->il, OP_LOAD, IT_I64, context, 0);
+  e->kind = EK_REF;
+#else
+  exp_mark_non_const(e);
+#endif
+}
+
+// Emits the builtin name with its argument, an *Arena.
+static void emit_arena_call(Parser* p, ExpDesc* e, NameId name, const ExpDesc* arg, SrcLoc at) {
+#if EMIT
+  Ctx* ctx = p->ls.ctx;
+  Ref arena = emit_to_ref(p, arg, arg->type, at);
+  if (name.u == ctx->name__arena_set_current.u) {
+    Ref context = il_emit(&p->il, OP_CTX, IT_I64, 0, 0);
+    il_emit(&p->il, OP_STORE, IT_I64, arena, context);
+  } else {
+    RuntimeSym sym =
+        name.u == ctx->name__arena_acquire.u ? SYM_luv_arena_acquire : SYM_luv_arena_release;
+    il_call(&p->il, IT_VOID, il_const_sym(&p->il, (SymId){sym}), &arena, 1);
+  }
+  e->ref = 0;
+  e->kind = EK_REF;
+#else
+  exp_mark_non_const(e);
+#endif
+}
+
+// arena_call -> ('_arena_acquire' | '_arena_release' | '_arena_set_current')
+//               '(' expr ')'
+//             | '_arena_get_current' '(' ')'
+static void arena_call(Parser* p, ExpDesc* e, NameId name) {
+  SrcLoc at = p->ls.pos.t.loc;
+  next(p);  // '('
+  TypeId arena_ptr = type_pointer_to(p, arena_type(p));
+  if (name.u == p->ls.ctx->name__arena_get_current.u) {
+    check_match(p, TK_RPAREN, TK_LPAREN, at);
+    e->shape = SH_VALUE;
+    e->type = arena_ptr;
+    emit_arena_get_current(p, e);
+    return;
+  }
+  SrcLoc arg_at = p->ls.pos.t.loc;
+  ExpDesc arg;
+  expr_expect(p, arena_ptr, &arg);
+  if (!assignable(p, arg.type, arena_ptr)) {
+    error_at(p, arg_at, "Argument 1 is %s, but the parameter is %s.", type_str(p, arg.type),
+             type_str(p, arena_ptr));
+  }
+  check_match(p, TK_RPAREN, TK_LPAREN, at);
+  e->shape = SH_CALL;
+  e->type = ty_void;
+  emit_arena_call(p, e, name, &arg, arg_at);
+}
+
 #if EMIT
 // Writes the low size bytes of bits to dst. Every target is little-endian.
 static void store_le(u8* dst, u64 bits, u32 size) {
@@ -5531,6 +5596,13 @@ static void primary(Parser* p, ExpDesc* e) {
         }
         if (name.u == p->ls.ctx->name__alloc_resize.u) {
           alloc_resize_call(p, e);
+          break;
+        }
+        if (name.u == p->ls.ctx->name__arena_acquire.u ||
+            name.u == p->ls.ctx->name__arena_release.u ||
+            name.u == p->ls.ctx->name__arena_get_current.u ||
+            name.u == p->ls.ctx->name__arena_set_current.u) {
+          arena_call(p, e, name);
           break;
         }
       }
@@ -7647,12 +7719,18 @@ static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKin
 
 static void prelude_load(Ctx* ctx, Parser* p) {
   ASSERT(ctx->modules.num == MODULE_PRELUDE);
-  static const char* const builtins[] = {"len",           "max",           "range",
-                                         "_alloc_uninit", "_alloc_zeroed", "_alloc_resize"};
-  NameId builtin_names[COUNTOF(builtins)];
-  for (u32 i = 0; i < COUNTOF(builtins); ++i) {
-    builtin_names[i] = lex_intern_safe(ctx, builtins[i]);
-  }
+  static const char* const builtins[] = {
+      "len",
+      "max",
+      "range",
+      "_alloc_uninit",
+      "_alloc_zeroed",
+      "_alloc_resize",
+      "_arena_acquire",
+      "_arena_release",
+      "_arena_get_current",
+      "_arena_set_current",
+  };
   Module* m = (Module*)calloc(1, sizeof(Module));
   if (!m) {
     ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
@@ -7667,6 +7745,11 @@ static void prelude_load(Ctx* ctx, Parser* p) {
     ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
   }
   p->mod = m;
+  // The builtins are globals of the prelude, so that its own functions can
+  // call them.
+  for (u32 i = 0; i < COUNTOF(builtins); ++i) {
+    declare_global(p, lex_intern_safe(ctx, builtins[i]), GK_BUILTIN);
+  }
   lex_init(&p->ls, ctx, &m->src);
   parse_module(p);
   m->loading = false;
@@ -7683,10 +7766,6 @@ static void prelude_load(Ctx* ctx, Parser* p) {
   p->untyped_list = (TypeId){prelude_global(ctx, m, "_UntypedList", GK_TYPE)};
   p->slice_generic = (TypeId){prelude_global(ctx, m, "Slice", GK_TYPE)};
   p->mutslice_generic = (TypeId){prelude_global(ctx, m, "MutSlice", GK_TYPE)};
-  for (u32 i = 0; i < COUNTOF(builtins); ++i) {
-    ASSERT(p->prelude_globals[builtin_names[i].u] == GK_NONE);
-    p->prelude_globals[builtin_names[i].u] = GK_BUILTIN;
-  }
   p->prelude_name_end = end;
 }
 

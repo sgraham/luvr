@@ -1,0 +1,34 @@
+# RET: 0
+# OUT: 1 2 3
+# OUT: 10 20
+# OUT: 7 10
+# OUT: 4
+# OUT: 221
+# OUT: 5 6
+# OUT: 7
+# Reading through a pointer into a released arena isn't valid. interp.py
+# fills released arenas, so the values that are read show that it was released.
+def int main():
+    *int before = new(7)
+    *u8 stale = null
+    with Arena():
+        xs = [1, 2, 3]
+        print "\(xs[0]) \(xs[1]) \(xs[2])"
+        *int outer = new(10)
+        with Arena():
+            *int inner = new(20)
+            print "\(*outer) \(*inner)"
+            stale = new(cast u8(1))
+        # The outer arena is current again, and what was allocated in it is
+        # still there.
+        print "\(*before) \(*outer)"
+        *int after_inner = new(4)
+        print "\(*after_inner)"
+        print "\(*stale)"
+    # A released range is reserved again, and allocations from it work.
+    with Arena():
+        *int a = new(5)
+        *int b = new(6)
+        print "\(*a) \(*b)"
+    print "\(*before)"
+    return 0
