@@ -563,22 +563,35 @@ def context_init(mem):
 # arena, and the number of bytes. name is the runtime function, for errors.
 # The arena's next stays 8-aligned.
 def arena_alloc(mem, name, count, size, align):
+    n = alloc_size(name, count, size)
+    arena = load(mem, mem.context + CONTEXT_OFFSETOF_ARENA, "i64")
+    start = (load(mem, arena + ARENA_OFFSETOF_NEXT, "i64") + align - 1) & -align
+    arena_bump(mem, name, arena, start + n)
+    return start, n
+
+
+# Returns the number of bytes in count values of size bytes each. name is the
+# runtime function, for errors.
+def alloc_size(name, count, size):
     if count < 0:
         raise Error(f"{name}: negative count {count}")
     n = count * size
     if n >= 1 << 63:
         raise Error(f"{name}: {count} * {size} bytes is too large")
-    arena = load(mem, mem.context + CONTEXT_OFFSETOF_ARENA, "i64")
-    start = (load(mem, arena + ARENA_OFFSETOF_NEXT, "i64") + align - 1) & -align
-    next_ = (start + n + 7) & -8
+    return n
+
+
+# Moves the arena's next to end, rounded up so that it stays 8-aligned, and
+# commits up to it.
+def arena_bump(mem, name, arena, end):
+    next_ = (end + 7) & -8
     if next_ > load(mem, arena + ARENA_OFFSETOF_END, "i64"):
         arena_commit(mem, name, arena, next_)
     store(mem, arena + ARENA_OFFSETOF_NEXT, "i64", next_)
-    return start, n
 
 
-# Shrinking returns old, and growing always moves to a new block, which is
-# what an arena does for a block that isn't at its top.
+# Shrinking returns old. Growing returns old too if it's the last block of the
+# current arena, and otherwise moves to a new block.
 def luv_alloc_resize(mem, old, old_count, new_count, size, align):
     if old_count < 0 or new_count < 0:
         raise Error("luv_alloc_resize: negative count")
@@ -587,6 +600,12 @@ def luv_alloc_resize(mem, old, old_count, new_count, size, align):
     if new_count <= old_count:
         dropped = (old_count - new_count) * size
         write(mem, old + new_count * size, bytes([HEAP_STALE_FILL]) * dropped)
+        return old
+    arena = load(mem, mem.context + CONTEXT_OFFSETOF_ARENA, "i64")
+    old_end = (old + old_count * size + 7) & -8
+    if old != 0 and old_end == load(mem, arena + ARENA_OFFSETOF_NEXT, "i64"):
+        n = alloc_size("luv_alloc_resize", new_count, size)
+        arena_bump(mem, "luv_alloc_resize", arena, old + n)
         return old
     start, _ = arena_alloc(mem, "luv_alloc_resize", new_count, size, align)
     n = old_count * size

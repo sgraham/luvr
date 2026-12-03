@@ -1844,6 +1844,13 @@ Arenas and strings, which don't depend on phase 2:
      current. `__exit__(*self)` restores the saved arena and gives the
      range back. Both are short prelude methods over builtins that read
      and write the context's arena field.
+   - Native arenas could keep their fields in a header at the start of
+     their own range, in the first committed page (2026-12-03), so they
+     need no separate allocation and their address never changes. An
+     `Arena` value would then only be a pointer to its header, which also
+     can't go stale when it's copied, and that's relevant to the open
+     question of long-lived arenas below. interp.py keeps the fields in the
+     `Arena` struct for now.
    - Only that scoped form exists for now (2026-12-03). Allocating into an
      arena that outlives the current `with` is left open, below.
    - A reset arena is filled with a pattern in debug builds. The lifetime

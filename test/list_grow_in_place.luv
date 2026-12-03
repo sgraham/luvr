@@ -1,0 +1,21 @@
+# OUT: 0 17
+# OUT: 221 17
+# A list whose storage is the last allocation in the arena grows in place, so
+# a pointer to an element stays valid. Otherwise growing moves it, and reading
+# through an old pointer isn't valid. interp.py fills what's left behind, so
+# the values that are read show that it moved.
+def int main():
+    List{int} xs
+    for i in range(16):
+        xs.append(i)
+    *int first = &xs[0]
+    xs.append(16)
+    print "\(*first) \(len(xs))"
+    List{u8} bs
+    for i in range(16):
+        bs.append(cast u8(i))
+    *u8 old = &bs[0]
+    *int between = new(1)
+    bs.append(16)
+    print "\(*old) \(len(bs))"
+    return 0
