@@ -8,11 +8,11 @@ planned in detail in its own decision file.
 1. **Comprehensions that produce lists** ([D23](D23-arrays-lists.md) step
    6, [D10](D10-comprehensions.md)). This also brings back the `compr_*`
    tests and betterbench.
-2. **Arenas** ([D23](D23-arrays-lists.md) step 8), with `defer`
-   ([D38](D38-defer.md)), which `with Arena()` waits on. `with` will
-   probably become `defer`. A deferred block is emitted again at each exit
-   of its scope, and traps abort, so it shouldn't need anything new in the
-   IL.
+2. **Arenas** ([D23](D23-arrays-lists.md) step 8), with scoped cleanup
+   ([D38](D38-defer.md)), which an arena per loop pass waits on. Cleanup
+   lasts for an indented body of its own, as with `with`, rather than a
+   block-scoped `defer`. The cleanup is emitted at each exit of its body,
+   and traps abort, so it shouldn't need anything new in the IL.
 3. **Strings** ([D23](D23-arrays-lists.md) step 7): a builder, `str + str`,
    and interpolation outside `print`.
 4. **`Dict{K, V}`** ([D23](D23-arrays-lists.md) step 10), with `in` as

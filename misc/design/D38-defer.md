@@ -326,25 +326,109 @@ makes it reasonable to give pools their own syntax later, rather than
 shaping `with` or `defer` around them, once pools have been used in real
 code.
 
+## Revisited 2026-12-02: the block is the scope
+
+Indented suites aren't scopes for names in luv ([D6](D06-assignment-declares.md)),
+and `for` isn't either. So a `defer` (B) or a cleanup declaration (C) that
+ends at the dedent of an `if` would be the only thing in the language tied
+to that block, and reads as if it should last as long as the names do. The
+`if` example above is the surprise.
+
+Languages with block-scoped cleanup also have block-scoped names: Nim's
+`defer` (rewritten into a `try`/`finally` around the rest of the
+enclosing statement list), F#'s `use`, Lua 5.4's `<close>`, C#'s `using
+var`, Zig, Odin, and C2y. Languages that scope names to the function don't
+have block-scoped `defer`. Python has `with`, and `contextlib.ExitStack`
+for cleanups registered conditionally. Ruby and Crystal have an `ensure`
+clause on a method body. Go's `defer` is function-scoped, at the cost of a
+list at run time for a `defer` in a loop. Mojo has Python's `with`, and
+otherwise destroys values after their last use. (These are from memory,
+not checked against each language's reference.)
+
+So the cleanup's extent should be an indented body that belongs to it,
+which is A, or the new option E below. Arenas want this too. The common
+pattern is an arena per pass of a loop (per frame, request, or line of
+input), and the arena's body makes it visible where it's reset.
+
+A `defer` with the cleanup in the header and the scope as its body
+(`defer f.close():`) has the same extent, but reads as if the cleanup
+happens first, and so isn't considered further.
+
+### E. `with` and `finally`
+
+    with f = open(path) finally f.close():
+        use(f)
+
+The header is a simple statement that acquires, `finally`, and a simple
+statement that cleans up. It reads in the order things happen. There's no
+protocol, so anything can be cleaned up without a struct, and the cleanup
+is written out at each use. `finally` becomes a keyword.
+
+| Case | E | A |
+|---|---|---|
+| Arena per pass | `with a = Arena() finally a.free():` | `with Arena() as a:` |
+| File | `with f = open(path) finally f.close():` | `with open(path) as f:` |
+| Lock | `with mu.lock() finally mu.unlock():` | `with mu.locked():`, with a guard struct |
+| Save and restore | `with old = depth finally depth = old:` | a struct with `__enter__` and `__exit__` |
+| Nothing to acquire | `with pass finally log("done"):` | a struct |
+
+`with pass` is required when there's nothing to acquire, so that the
+header always has both parts.
+
+E is the explicit row of the table in "Implicit or explicit", and A is the
+opt-in row. Whether it's better to see the lock and unlock at each use, or
+to have them done the same way every time by the type, is the open
+question. A is shorter for the common cases (arenas, files, and locks), and
+the "how" can't be got wrong. E handles the rare cases without a struct,
+and shows what happens.
+
+### A and E as one statement
+
+If the acquired value's type has `__enter__` and `__exit__`, `finally` is
+optional. Otherwise it's required. That's one statement with an optional
+clause, rather than two constructs, but there are then two ways to write
+the common cases (`with f = open(path):` and `with f = open(path) finally
+f.close():`). The binding would have to be one form, `with f = ...`
+rather than Python's `as f`, so that both look the same up to `finally`.
+
+### Emitting E
+
+The cleanup is a statement, so with approach 1 it's limited to one call or
+one assignment whose operands are variables, fields, or constants.
+`f.close()`, `a.free()`, `mu.unlock()`, and `depth = old` all fit.
+`log("done \(n)")` doesn't, for the reasons in approach 1. Anything more
+is a nested function, or waits for approach 3.
+
 ## Leaning
 
-- Block scope, and evaluation at exit.
+Revised 2026-12-02:
+
+- Cleanup lasts for an indented body that belongs to it, and is evaluated
+  at exit. B and C are no longer leading, because their extent ends at a
+  dedent that belongs to something else.
 - Emission approach 1, which is single pass.
-- Between B and C: B (`defer` of a call whose operands are variables,
-  fields, or constants) is more general. C (`with f = open(path)`) can't be
-  forgotten, has no operand rules, and needs a protocol method. Both fit the
-  same emission, so both could exist later, and the tests can be rewritten
-  for either.
+- A first, written `with NAME = EXPR:` or `with EXPR:`. The type has
+  `__enter__` and `__exit__`, both run on the manager in place, and
+  `__enter__` returns nothing. `NAME` is the manager itself, rather than
+  `__enter__`'s result as with Python's `as`. In Python, `__enter__`
+  usually returns `self`, which is free because objects are references.
+  In luv it would be a copy of the struct, so `a` in `with Arena() as a:`
+  would be a copy of the arena's header while `__exit__` ran on the
+  original, and the two would disagree about what's allocated. Arenas only
+  need A.
+- E can be added later without changing what any A program means, if ad
+  hoc cleanups turn out to be common. `finally CLEANUP` would only be
+  allowed, and then required, when the type has no `__enter__` and
+  `__exit__`, so the two forms never overlap and there's only one way to
+  write each case.
+
+The leaning from 2026-11-27 was block scope with B or C. It's kept in git
+history.
 
 ## Open questions
 
-
-- B, C, or both. Whether A stays at all.
-- For B: whether the operand restriction is acceptable, or whether
-  arbitrary statements are worth approach 3.
-- For C: the name of the method (`__exit__`, `__close__`), whether the
-  variable is read-only (C#, Lua), and whether the form is `with f = ...`
-  or a new keyword.
-- Whether a cleanup can appear in any block (the leaning), or only at the
-  top level of a function body, which would avoid the `if` surprise above.
+- Whether E is wanted at all, once A has been used.
+- For E: whether the operand restriction from approach 1 is acceptable.
+- For A: the method names (`__enter__`, `__exit__`).
+- Several resources in one header, or nesting only.
 - Pools: their own statement, sharing the cleanup stack.
