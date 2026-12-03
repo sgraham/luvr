@@ -939,6 +939,10 @@ typedef enum IlOperand {
 // and NaN gives 0.
 //
 // TRUNC is the low 32 bits of an i64.
+//
+// CTX is the address of the running thread's context, which is in a register
+// that's reserved in all luv code. Its layout is only known to the compiler
+// and the runtime. It's where the current arena is found.
 #define IL_OPS(X)              \
   X(ADD, REF, REF, true)       \
   X(SUB, REF, REF, true)       \
@@ -992,6 +996,7 @@ typedef enum IlOperand {
   X(ARGAGG, REF, AGG, true)    \
   X(RESULTAGG, REF, AGG, true) \
   X(CALL, REF, NUM, true)      \
+  X(CTX, NONE, NONE, true)     \
   X(EXT, REF, REF, false)
 
 // clang-format off

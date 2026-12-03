@@ -227,6 +227,19 @@ static void test_il_trap(void) {
   ctx_free(&ctx);
 }
 
+static void test_il_ctx(void) {
+  Ctx ctx;
+  CHECK(ctx_init(&ctx));
+  IlFunc f;
+  il_init_test(&f, &ctx, IT_I64);
+  Ref context = il_emit(&f, OP_CTX, IT_I64, 0, 0);
+  il_emit(&f, OP_RET, IT_I64, il_emit(&f, OP_LOAD, IT_I64, context, 0), 0);
+  expect_il_dump(&f, "", "func i64 @f\n  %0 = CTX\n  %1 = LOAD i64 %0\n  RET i64 %1\n",
+                 "test_il_ctx");
+  il_free(&f);
+  ctx_free(&ctx);
+}
+
 static void test_il_blocks(void) {
   Ctx ctx;
   CHECK(ctx_init(&ctx));
@@ -497,6 +510,7 @@ int main(void) {
   test_il_dump();
   test_il_blocks();
   test_il_trap();
+  test_il_ctx();
   test_il_slots();
   test_il_call();
   test_il_data();

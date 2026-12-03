@@ -627,6 +627,9 @@ def run(prog, f, args, result_dst):
         if ins.op == "SLOT":
             values[ins.result] = slot_addrs[ins.operands[0].val]
             continue
+        if ins.op == "CTX":
+            values[ins.result] = mem.context
+            continue
         if ins.op == "LOAD":
             values[ins.result] = load(mem, value_of(values, prog, ins.operands[0]), ins.ty)
             continue

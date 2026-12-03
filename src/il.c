@@ -383,8 +383,8 @@ void il_dump(const IlFunc* f, const u8* src, FILE* out) {
     fputs(il_op_names[op], out);
     // These are always i64 addresses, so their type would only be clutter. A
     // RET of an aggregate is an address too, and the func line says which.
-    bool is_addr =
-        op == OP_SLOT || op == OP_PARAMAGG || op == OP_ARGAGG || op == OP_RESULTAGG || ty == IT_AGG;
+    bool is_addr = op == OP_SLOT || op == OP_PARAMAGG || op == OP_ARGAGG || op == OP_RESULTAGG ||
+                   op == OP_CTX || ty == IT_AGG;
     if (ty != IT_VOID && !is_addr) {
       fprintf(out, " %s", il_type_names[ty]);
     }
