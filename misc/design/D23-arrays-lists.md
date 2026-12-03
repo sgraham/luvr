@@ -1820,6 +1820,31 @@ Arenas and strings, which don't depend on phase 2:
    context's arena. Growth finds the arena that holds a list's storage by
    address, so a collection stays in the arena it first allocated in. Then
    `with Arena()` and `into a:`, which wait on [D38](D38-defer.md).
+   Planned in more detail (2026-12-03), after `with` ([D38](D38-defer.md)
+   "Decided"):
+   - `CTX` is the instruction for the context register
+     ([D26](D26-il.md) "The context register", 2026-11-23). The context
+     starts with only the current arena. Other fields (a temporary arena,
+     a trap handler, allocation statistics) are added when something needs
+     them. Only the compiler and the runtime know its layout.
+   - Allocation stays a builtin ("Allocation is a builtin", 2026-11-30):
+     the fast path is emitted inline from the context's arena, and the slow
+     path is in the runtime (interp.py for now).
+   - An arena is one reserved range of address space, committed as it's
+     used, so a list at the top of its arena can always grow in place, and
+     the bump only checks for the committed end. Native arenas reserve
+     64 GB. interp.py's reserve 16 MB, since it only runs tests of the
+     front end. Arenas come from a free list.
+   - `Arena` is a prelude struct. Its `__enter__(*self)` takes a range from
+     the runtime, and saves the current arena in itself and makes itself
+     current. `__exit__(*self)` restores the saved arena and gives the
+     range back. Both are short prelude methods over builtins that read
+     and write the context's arena field. `into a:` is a small prelude
+     guard struct used with `with` (its name is open), so neither needs
+     syntax of its own.
+   - A reset arena is filled with a pattern in debug builds. The lifetime
+     rule (a value allocated in a `with Arena()` body can't outlive it) is
+     left until later.
 
 Phase 2, `own`:
 

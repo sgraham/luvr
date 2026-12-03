@@ -1,4 +1,4 @@
-# D38 Scoped cleanup: `with` or `defer` (open)
+# D38 Scoped cleanup: `with` or `defer` (decided 2026-12-03: A)
 
 Written 2026-11-27, at the start of implementing `with`. Nothing here is
 decided. luv60 has Python's `with`, and luvr parses it, but without
@@ -432,3 +432,43 @@ history.
 - For A: the method names (`__enter__`, `__exit__`).
 - Several resources in one header, or nesting only.
 - Pools: their own statement, sharing the cleanup stack.
+
+## Decided (2026-12-03)
+
+The leaning from 2026-12-02, option A, with emission approach 1:
+
+- `with EXPR:` or `with NAME = EXPR:`. `NAME = EXPR` declares or assigns
+  `NAME` as an assignment statement does ([D6](D06-assignment-declares.md)),
+  and `NAME` is the manager itself. Python's `as` is dropped.
+- The manager's type has `__enter__` and `__exit__`, which take only `self`
+  or `*self`, and return nothing. Both run on the manager in place: the
+  named local, the temporary of a call or struct literal, or the lvalue
+  that `EXPR` is. `*self` is how an arena saves the current arena in itself.
+- `__exit__` runs once on every way out of the body, innermost first:
+  falling off the end, `return` (after its value is evaluated), and `break`
+  and `continue` out of the body to an enclosing loop. A trap stops the
+  program without running it.
+- The parser keeps a stack of pending cleanups for the current function,
+  each the manager's address and its `__exit__`. A `Loop` records the
+  stack's height when its body starts, and a nested function starts its
+  own part of the stack, so its `return` doesn't run its parent's
+  cleanups.
+- E (`finally`) isn't planned. It can be added later without changing
+  what any A program means.
+
+Steps, each one or more pieces:
+
+1. Checking. `with NAME = EXPR:` replaces `with EXPR as NAME:`, and
+   `const_with_variable` changes to it. The protocol's form is checked
+   where methods are defined. "X can't be used in 'with', because it has
+   no __enter__." (and `__exit__`), driven by the two tests in
+   `test/errors/todo/`.
+2. Emission when the body falls off the end: `__enter__`, the body, and
+   `__exit__`. `with_simple` and `comment_valid_after_block_start` run.
+3. The cleanup stack, and `return`: `with_return` and
+   `with_return_inside_block`, and a nested function inside a `with`.
+4. `break` and `continue`: the other four `with_*` tests.
+
+A returned aggregate is returned by address, so if `__exit__` changes the
+returned value itself, the change is seen. That's left until an example
+needs it.
