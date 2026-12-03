@@ -4901,6 +4901,11 @@ static void check_modified_in_place(Parser* p, const ExpDesc* e, const char* ver
   }
 }
 
+static bool method_has_star_self(Parser* p, const Method* method) {
+  TypeId self_type = p->param_types.items[type_info(p, method->type)->Func.first_param];
+  return type_is_pointer(p, self_type);
+}
+
 // Makes e, the receiver, the result of calling method on it.
 static void method_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc name_at) {
   if (!method->has_self) {
@@ -4908,8 +4913,7 @@ static void method_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc name
     error_at(p, name_at, "Static method '%.*s' can't be called on a value.", (int)n->len,
              (const char*)n->str);
   }
-  TypeId self_type = p->param_types.items[type_info(p, method->type)->Func.first_param];
-  if (type_is_pointer(p, self_type) && !type_is_pointer(p, e->type)) {
+  if (method_has_star_self(p, method) && !type_is_pointer(p, e->type)) {
     check_modified_in_place(p, e, "call a method on", name_at);
   }
   TypeId ret = type_info(p, method->type)->Func.ret;
@@ -6779,7 +6783,7 @@ static Ref with_header(Parser* p, Method* exit_method) {
       // The manager is the variable, whose type comes from the value if it's
       // new.
       Local* l = lookup(p, name);
-      e = (ExpDesc){.type = l->type};
+      e = (ExpDesc){.type = l->type, .shape = SH_NAME};
       emit_local_use(p, &e, l, name);
     } else {
       binop_rest(p, -1, &e, at);
@@ -6795,6 +6799,12 @@ static Ref with_header(Parser* p, Method* exit_method) {
   }
   if (!method_lookup(p, e.type, ctx->name___exit__, at, exit_method)) {
     error_at(p, at, "%s can't be used in 'with', because it has no __exit__.", type_str(p, e.type));
+  }
+  if (method_has_star_self(p, &enter_method)) {
+    check_modified_in_place(p, &e, "call __enter__ on", at);
+  }
+  if (method_has_star_self(p, exit_method)) {
+    check_modified_in_place(p, &e, "call __exit__ on", at);
   }
   return emit_with_enter(p, &e, &enter_method, at);
 }
