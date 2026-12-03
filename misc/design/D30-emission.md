@@ -282,8 +282,9 @@ func i64 @main
 
 ## Not emitted yet
 
-Globals, `mod.func` calls, nested functions, methods, lists, dicts,
-comprehensions, `with`, `for`, `break`, `continue`, floats,
-`foreign` calls, and `str` operations other than `print`.
-Comprehensions need extra care, since [D10](D10-comprehensions.md)'s rewind
-re-lexes the element expression.
+As of 2026-12-02: dicts, comprehensions, `with`, `foreign` calls, `in`,
+methods of builtin types other than `str`, printing anything but scalars
+and `str`, and `str` operations other than `print`, slicing, and indexing
+(`==`, `+`, `join`, and interpolation outside `print`). Comprehensions need
+extra care, since [D10](D10-comprehensions.md)'s rewind re-lexes the
+element expression.
