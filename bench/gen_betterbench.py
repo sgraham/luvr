@@ -638,7 +638,7 @@ def gen_stat(b, ind, depth, in_loop, last):
     elif kind == "list" and sc.of_type("[]int") and rnd.random() < 0.2:
         name = sc.fresh("part")
         lo = rnd.choice(("1", "", "2"))
-        hi = rnd.choice(("", "-1", "4"))
+        hi = rnd.choice(("", "3", "4"))
         b.line(f"{name} = {rnd.choice(sc.of_type('[]int'))}[{lo}:{hi}]", ind)
         sc.vars.append((name, "[]int"))
     elif kind == "list":
