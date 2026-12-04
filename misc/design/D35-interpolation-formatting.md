@@ -1,9 +1,8 @@
 # D35 Interpolation formatting (open)
 
-Written 2026-11-26 to collect a discussion. Nothing here is decided, and
-none of it should be built until strings can be built in an arena
-([D32](D32-prelude.md), [D23](D23-arrays-lists.md)). Before then, only the
-`print` path could use it.
+Written 2026-11-26 to collect a discussion. Only "`print` and a scratch
+arena" is decided (2026-12-04). The rest waits for `__str__`, which is
+roadmap item 4 in [implementation steps](implementation-steps.md).
 
 [D13](D13-literals.md) decided `\(expr)` interpolation and deferred format
 specs, noting that a spec after a depth-0 `:` could be lexed without
@@ -94,7 +93,9 @@ Unlike Python, the spec is always a literal in the source, so:
   checked when it runs.
 
 The signature should write to a sink rather than return a `str`, so that
-`print` still allocates nothing:
+`print` still allocates nothing (but see "`print` and a scratch arena",
+which makes `print` allocate only in memory it gives back, so that
+`__str__` can return a `str`):
 
 ```
 def __format__(self, *Writer w, str spec)
@@ -112,45 +113,121 @@ decided about which subset.
 
 ## `print` and a scratch arena
 
-Open, raised 2026-12-03 with [D23](D23-arrays-lists.md) step 7c. To be
-discussed after 7c is done.
+Decided 2026-12-04, with [D23](D23-arrays-lists.md) step 7d. It was
+raised 2026-12-03, as one scratch arena in the context, with a mark and
+reset of its top around each `print`.
 
-The context could keep one scratch arena. `print` would save its top, build
-the whole line in a `StrBuilder` there with 7c's `luv_format_*` functions,
-write it with one call, and put the top back. A `print` inside a `__str__`
-nests like a stack. That would:
+### Two scratch arenas
 
-- let `__str__` return a `str`, built however it likes, with anything it
-  allocates given back when `print` resets the top. That's simpler than
-  passing a `Writer`, and may make `Writer` unnecessary.
-- give `print` one write per line, rather than one runtime call per piece,
-  and remove the separate `luv_print_*` functions.
-- change "`print` allocates nothing" to "`print` allocates only in memory
-  it gives back". If `print` has to work when memory has run out, it could
-  fall back to writing each piece directly.
+The context keeps two scratch arenas. A `with tmp = Scratch():` body runs
+in one of them. `luv_scratch_begin` picks the one that isn't the current
+arena, saves the current arena and the scratch arena's top in the
+`Scratch`, and makes the scratch arena current. `luv_scratch_end` makes
+the saved arena current again, puts the scratch arena's top back, and
+fills what was above it in a debug runtime. It traps if the scratch arena
+isn't the current arena when the body ends, which only a compiler bug or a
+direct call to the runtime could cause. Ending a `Scratch` anywhere other
+than the end of its `with` isn't supported until a use for it comes up.
 
-The problem is a `__str__` that keeps the `str` it returns, for example by
-caching it in a field. After `print` resets the top, that `str` refers to
-bytes that are reused. It's the same kind of escape as a value kept from a
-scratch `with Arena():` (D23 7g). The debug fill would make it visible, but
-not prevent it.
+```
+with tmp = Scratch():
+    parts = [str(x) for x in items]     # in the scratch arena
+    with tmp.outer():                   # in the arena that was current
+        result = ", ".join(parts)
+```
 
-The leaning (2026-12-03) is to make that a rule rather than prevent it. The
-documentation for `__str__` says that it's given temporary storage to build
-its `str` in, and that the `str` can't be kept. The scratch arena is the
-current arena while `__str__` runs, so anything it allocates goes there
-without it doing anything. A `__str__` that caches its text keeps its own
-copy, built in a longer-lived arena of its own, and returns a copy of that
-in the current arena each time, as C's `strdup` would. That needs arena
-functions that make it easy to switch to its own arena and back, which is
-7g's question.
+The scratch arena has to be a different arena from the one that results
+go in. Marking and resetting the current arena was considered first, but
+in luv the current arena is also where a function's results go, so
+nothing built from the temporaries could be kept: a result made inside the
+body is above the mark and is reset with it, and after the body the
+temporaries are gone. Systems that pass arenas as parameters have the
+same problem when a function's scratch arena is the arena its caller
+passed for the result, and avoid it with two scratch arenas per thread,
+with each caller naming the arenas that a scratch arena mustn't be. In
+luv that's always only the current arena, so nothing has to be named.
+Two are enough, because nested `Scratch` bodies alternate between them.
+A nested one in the same arena marks above everything that's in use, so
+the resets are always in stack order.
 
-The other option is closer to Zig: pass an `*Arena` explicitly, so that
-`__str__` is given the arena its `str` goes in, and uses it with
-`with arena:` in its body. That puts the lifetime in the signature, but it
-says the same thing as the current arena does, and every `__str__` would
-have to take the parameter, so it would come with passing arenas explicitly
-more generally.
+`tmp.outer()` returns a guard that makes the saved arena current for its
+body, and puts back the scratch arena after it. The arena it restores is
+saved in the guard, not in an `Arena`, so nesting it is safe. It's the
+same guard as the `a.use()` that [D23](D23-arrays-lists.md) step 8's open
+question proposes for long-lived arenas.
+
+### Interpolation and `print`
+
+Interpolation and `print` are lowered the same way. Each opens a
+`Scratch`, builds its text in a `StrBuilder` there, and calls any
+`__str__` there. At the end, interpolation copies the text into the outer
+arena with `_str_copy`, and `print` writes it with one call to
+`luv_write_stdout`:
+
+```
+label = "item: \(thing) \(n)"
+=>
+with tmp = Scratch():
+    StrBuilder b
+    b.append("item: ")
+    b.append(thing.__str__())
+    b.append(" ")
+    b._append_i64(n)
+    with tmp.outer():
+        label = _str_copy(b._data, b._len)
+
+print "item: \(thing) \(n)"
+=>
+with Scratch():
+    StrBuilder b
+    ...                                 # the same appends
+    b.append("\n")
+    luv_write_stdout(b._data, b._len)
+```
+
+- Everything that `__str__` allocates and everything the builder leaves
+  behind as it grows is in the scratch arena, so the outer arena gets
+  exactly the bytes of the result. That costs a copy of the result.
+  Building in the outer arena would leave the builder's old blocks there,
+  since `__str__`'s allocations would keep it from being at the top.
+- `_str_copy` allocates exactly the length with `luv_alloc_resize`, so the
+  copy ends at the top of the outer arena, and a `+=` on it right after
+  grows in place. `finish` isn't needed, and `print` doesn't call it
+  either, since the reset gives everything back.
+- An interpolation inside a `__str__` opens its own `Scratch`, which is in
+  the other scratch arena, and copies its result into the first one.
+- `print` writes once per line, and the `luv_print_*` functions are
+  removed. It allocates only in memory that it gives back.
+- An interpolation of only builtin types (`"\(n) items"`) has nothing to
+  contain, and could build in the outer arena with no copy. That's left
+  until a measurement shows it's worth a second lowering.
+
+### `__str__`
+
+`__str__` returns a `str` in the current arena, and can be written
+without thinking about arenas:
+
+```
+def str __str__(self):
+    parts = [str(x) for x in self.items]
+    return ", ".join(parts)
+```
+
+Called from interpolation or `print`, its garbage is in the scratch arena,
+and is given back when the interpolation or `print` ends. Called directly,
+it leaves its garbage in the caller's arena, as any function that
+allocates does. A `__str__` doesn't need `Scratch` itself, which is mostly
+for code that wants to give back its own temporaries.
+
+`__str__` can't keep the `str` it returns, since it may be in a scratch
+arena. A `__str__` that caches its text keeps its own copy in an arena of
+its own, and returns `_str_copy` of it each time. That needs a long-lived
+arena, which is [D23](D23-arrays-lists.md) step 7g's question.
+
+Passing an `*Arena` explicitly, so that `__str__` is given the arena its
+`str` goes in, was the alternative (2026-12-03). It puts the lifetime in
+the signature, but says the same thing as the current arena does, and
+every `__str__` would have to take the parameter.
 
 ## The debug view
 

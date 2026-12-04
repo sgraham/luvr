@@ -18,15 +18,18 @@ planned in detail in its own decision file.
    with strings.
 3. **Strings** ([D23](D23-arrays-lists.md) step 7): a builder, `str + str`,
    and interpolation outside `print`.
-4. **`Dict{K, V}`** ([D23](D23-arrays-lists.md) step 10), with `in` as
+4. **The prelude's string conversions and printing**, for lists, structs,
+   and arrays, right after strings (2026-12-04), since `print`'s scratch
+   memory, `__str__`, and interpolation are designed together
+   ([D35](D35-interpolation-formatting.md)). Dicts are printed once they
+   exist.
+5. **`Dict{K, V}`** ([D23](D23-arrays-lists.md) step 10), with `in` as
    `__contains__`. It's done before a backend because it needs things that
    nothing else in the front end has needed yet: `==` and hashing of a type
    parameter in an instance's body, indexing a user type (and an lvalue
    from lookup-or-insert for `d[k] += 1`), what a missing key does, and
    two loop variables. Doing it before [D23](D23-arrays-lists.md) step 9c
    accepts that a copied dict header corrupts the table.
-5. **The prelude's string conversions and printing**, for lists, dicts,
-   structs, and arrays.
 6. **Function pointers.** There are no function values yet. They need
    function types (`def(int) int`, [D18](D18-future-syntax.md)), taking
    a function's address, and calls through a value, which change the IL,

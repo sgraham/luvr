@@ -1952,10 +1952,9 @@ Arenas and strings, which don't depend on phase 2:
        - The methods start with `_`. Their main caller is 7d, and D35's
          `Writer` or `__str__` may replace them as the public way to format
          a value.
-       - `print` keeps its own `luv_print_*` functions for now. It could
-         use these same functions, with one write per line, once it's
-         decided where it builds the line. That's the next question after
-         7c (D35 "`print` and a scratch arena").
+       - `print` keeps its own `luv_print_*` functions until 7d3, which
+         lowers it as interpolation is lowered (D35 "`print` and a scratch
+         arena").
        - 7c1. `_ensure_capacity(need)`, which replaces `_grow` in `List`
          and `StrBuilder`, and checks the capacity itself. `luv_format_i64`
          and `luv_format_u64` in interp.py, with `_append_i64` and
@@ -2016,10 +2015,36 @@ Arenas and strings, which don't depend on phase 2:
                            # to X+8, then "e". _exact_next = X+12,
                            # _aligned_next = X+16. t is "abcd".
        ```
+     - 7d. Interpolation and `print`, both built in a `Scratch`, as
+       [D35](D35-interpolation-formatting.md) "`print` and a scratch arena"
+       decided (2026-12-04). Pieces of other types are "isn't supported
+       yet" until `__str__` (roadmap item 4 in
+       [implementation steps](implementation-steps.md)), which needs only
+       the call, not a new lowering.
+       - 7d1. The context gets two scratch arenas, which the runtime
+         acquires at startup. A prelude `Scratch` (the scratch arena, the
+         saved arena, and the scratch arena's `_aligned_next` and
+         `_exact_next`), with `__enter__` and `__exit__` over foreign
+         `luv_scratch_begin(*Scratch)` and `luv_scratch_end(*Scratch)`,
+         and `outer()`, which returns an `ArenaUse` (the arena to make
+         current, and the one to restore). `luv_scratch_end` traps if the
+         scratch arena isn't current. Tests: allocating in a `Scratch`,
+         its reset (the next allocation after the body is at the same
+         address), nesting, which alternates between the two arenas, a
+         result made in `outer()` that's kept, and a value kept from the
+         body, which shows the debug fill.
+       - 7d2. `_str_copy(*u8 data, int len) str` in the prelude, and
+         interpolation outside `print` lowered to a `Scratch`, a
+         `StrBuilder`, `append` and `_append_*` for each piece, and
+         `_str_copy` in `outer()`. A narrower integer is extended to 64
+         bits (7c). Tests: each builtin type, an empty interpolation
+         result, nesting in an argument of another interpolation, and that
+         the result ends at the top of the outer arena, so that a `+=`
+         grows in place.
+       - 7d3. `print` lowered the same way, adding `"\n"` and ending with
+         one `luv_write_stdout(*u8, i64)`. The `luv_print_*` functions are
+         removed. The output of the existing tests shouldn't change.
    - Proposed, not decided:
-     - 7d. Interpolation outside `print`, with a temporary `StrBuilder`.
-       Other types are "isn't supported yet" until `__str__` and the
-       `Writer` of [D35](D35-interpolation-formatting.md).
      - 7e. `str + str` and `+=`, growing `a` in place when it ends at the
        top of the arena, by the invariants above.
      - 7f. `join` in prelude luv over `StrBuilder`, replacing the foreign
@@ -2113,6 +2138,49 @@ Arenas and strings, which don't depend on phase 2:
      - `__enter__` acquiring only an `Arena` that isn't acquired yet. Using
        `with a:` twice on a forgotten `a = Arena()` silently gives two
        scratch arenas.
+     - Proposed (2026-12-04): `with a.use():` (or `a.activated()`, the
+       name is open), which returns an `ArenaUse` guard that makes `a`
+       current for its body. It's the same guard as `Scratch.outer()`
+       (7d1). The arena it restores is in the guard, so nesting is safe,
+       and `a` is acquired by the [D38](D38-defer.md) named form, so the
+       release isn't manual:
+       ```
+       with results = Arena():
+           for line in lines:
+               with tmp = Scratch():
+                   item = parse(line)
+                   with results.use():
+                       kept.append(item.copy())
+       ```
+       `use()` on an `Arena` that was never acquired, or was released,
+       traps, since releasing zeroes it. An `Arena` that a struct owns
+       would still need a manual acquire and release.
+     - Ways to misuse these, to revisit (2026-12-04). The first four are
+       one mistake, an allocation made while an inner arena is current and
+       kept after its body, and none of them trap. The debug fill shows
+       them when the value is read:
+       - Returning a value that was built in the body.
+       - `result += piece` on an outer variable inside a scratch body.
+         `+=` makes the new `str` in the scratch arena. This is the easiest
+         to write without noticing.
+       - `kept.append(x)` on an outer `List` in a scratch body. Its
+         storage moves into the scratch arena when it grows, so this can
+         pass small tests.
+       - `kept.append(x)` in `use()`, where `x` is a `str` from the scratch
+         arena. The header is in the right arena, but the bytes aren't, and
+         `x.copy()` was needed. This is the hardest one to see.
+       - Copying an `Arena` value, then allocating through both copies,
+         which bump the same range separately. A copy that's kept after
+         the release isn't zeroed, so `use()` on it doesn't trap. An
+         `Arena` that's a pointer to a header in its own range, or phase
+         2's copy check, would fix this.
+       - Both of these are checked: `use()` on an `Arena` that isn't
+         acquired, and acquiring an `Arena` twice (8e).
+       - Possible fixes, for the lifetime rule later: an error for
+         assigning to a variable declared outside a `Scratch` or `Arena`
+         body, unless it's in a `use()` or `outer()` (which also rejects
+         safe slices of outer `str`s), and lists that grow in the arena
+         that holds their storage, as this step first said.
 
 Phase 2, `own`:
 
