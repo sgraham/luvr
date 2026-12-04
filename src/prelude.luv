@@ -67,17 +67,23 @@ struct Arena:
     *Arena _saved
 
 
+#- The runtime gives an Arena a range of addresses that isn't in use, and takes
+#- it back.
+foreign luv_arena_acquire(*Arena arena)
+foreign luv_arena_release(*Arena arena)
+
+
 # Allocations in the body of `with Arena():` are from a new arena, which is
 # released at the end of the body.
 on Arena def __enter__(*self):
-    _arena_acquire(self)
+    luv_arena_acquire(self)
     self._saved = _arena_get_current()
     _arena_set_current(self)
 
 
 on Arena def __exit__(*self):
     _arena_set_current(self._saved)
-    _arena_release(self)
+    luv_arena_release(self)
 
 
 struct List{T}:

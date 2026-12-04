@@ -170,8 +170,6 @@ bool lex_intern_init(Ctx* ctx) {
   ctx->name__alloc_uninit = lex_intern_safe(ctx, "_alloc_uninit");
   ctx->name__alloc_zeroed = lex_intern_safe(ctx, "_alloc_zeroed");
   ctx->name__alloc_resize = lex_intern_safe(ctx, "_alloc_resize");
-  ctx->name__arena_acquire = lex_intern_safe(ctx, "_arena_acquire");
-  ctx->name__arena_release = lex_intern_safe(ctx, "_arena_release");
   ctx->name__arena_get_current = lex_intern_safe(ctx, "_arena_get_current");
   ctx->name__arena_set_current = lex_intern_safe(ctx, "_arena_set_current");
   ctx->name___iter__ = lex_intern_safe(ctx, "__iter__");

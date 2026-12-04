@@ -102,8 +102,9 @@
 # The first symbols in `Ctx.syms` are the runtime functions that emitted code
 # can call, from `RUNTIME_SYMS`: the printers `luv_print_i64`,
 # `luv_print_u64`, `luv_print_f32`, `luv_print_f64`, `luv_print_bool`,
-# `luv_print_str`, and `luv_print_end`, and `luv_alloc_resize`,
-# `luv_arena_acquire`, and `luv_arena_release`.
+# `luv_print_str`, and `luv_print_end`, and `luv_alloc_resize`. The runtime's
+# other functions, `luv_arena_acquire` and `luv_arena_release`, are declared as
+# `foreign` in the prelude.
 
 #= Lexical structure
 
@@ -2468,9 +2469,8 @@ def example_lists():
 # is in the **context**, a block whose layout is private to the compiler and
 # the runtime, and whose address is given by the `CTX` instruction. It only
 # holds the current arena so far. `_arena_get_current()` and
-# `_arena_set_current()` are a load and a store through `CTX`, and
-# `_arena_acquire()` and `_arena_release()` call `luv_arena_acquire` and
-# `luv_arena_release`. `_alloc_resize()` calls `luv_alloc_resize`, which
+# `_arena_set_current()` are a load and a store through `CTX`.
+# `_alloc_resize()` calls `luv_alloc_resize`, which
 # extends the block in place when it ends at the arena's `_next`.
 #
 # A list literal allocates exactly its number of elements, with the count

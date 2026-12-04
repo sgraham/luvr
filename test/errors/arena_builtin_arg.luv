@@ -1,5 +1,5 @@
 # CRET: 1
-# CERR: {self}:5:20:    _arena_acquire(5)
-# CERR: {ssss}                         ^ error: Argument 1 is an integer constant, but the parameter is *Arena.
+# CERR: {self}:5:24:    _arena_set_current(5)
+# CERR: {ssss}                             ^ error: Argument 1 is an integer constant, but the parameter is *Arena.
 def main():
-    _arena_acquire(5)
+    _arena_set_current(5)

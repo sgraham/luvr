@@ -48,7 +48,7 @@
 # whole manual. #@ api includes a library file as a chapter. Its declarations
 # become entries, each with its signature and the comment directly above it.
 # Bodies aren't shown, and names that start with '_' are left out, except for
-# dunder methods. Chapters are numbered in order, and are lettered after
+# dunder methods, as are the runtime's functions, which start with 'luv_'. Chapters are numbered in order, and are lettered after
 # #@ appendices.
 #
 # Every top-level `def example_name():` in a chapter is run with luv il, and
@@ -289,8 +289,12 @@ def decl_name(header, loc):
     raise DocError(f"{loc}: can't find the name of this declaration")
 
 
+# The runtime's functions start with luv_. They're declared in the prelude so
+# that its methods can call them.
 def is_hidden(name):
     last = name.split(".")[-1]
+    if name.startswith("luv_"):
+        return True
     return last.startswith("_") and not (last.startswith("__") and last.endswith("__"))
 
 

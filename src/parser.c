@@ -5408,19 +5408,11 @@ static void emit_arena_get_current(Parser* p, ExpDesc* e) {
 #endif
 }
 
-// Emits the builtin name with its argument, an *Arena.
-static void emit_arena_call(Parser* p, ExpDesc* e, NameId name, const ExpDesc* arg, SrcLoc at) {
+static void emit_arena_set_current(Parser* p, ExpDesc* e, const ExpDesc* arg, SrcLoc at) {
 #if EMIT
-  Ctx* ctx = p->ls.ctx;
   Ref arena = emit_to_ref(p, arg, arg->type, at);
-  if (name.u == ctx->name__arena_set_current.u) {
-    Ref context = il_emit(&p->il, OP_CTX, IT_I64, 0, 0);
-    il_emit(&p->il, OP_STORE, IT_I64, arena, context);
-  } else {
-    RuntimeSym sym =
-        name.u == ctx->name__arena_acquire.u ? SYM_luv_arena_acquire : SYM_luv_arena_release;
-    il_call(&p->il, IT_VOID, il_const_sym(&p->il, (SymId){sym}), &arena, 1);
-  }
+  Ref context = il_emit(&p->il, OP_CTX, IT_I64, 0, 0);
+  il_emit(&p->il, OP_STORE, IT_I64, arena, context);
   e->ref = 0;
   e->kind = EK_REF;
 #else
@@ -5428,8 +5420,7 @@ static void emit_arena_call(Parser* p, ExpDesc* e, NameId name, const ExpDesc* a
 #endif
 }
 
-// arena_call -> ('_arena_acquire' | '_arena_release' | '_arena_set_current')
-//               '(' expr ')'
+// arena_call -> '_arena_set_current' '(' expr ')'
 //             | '_arena_get_current' '(' ')'
 static void arena_call(Parser* p, ExpDesc* e, NameId name) {
   SrcLoc at = p->ls.pos.t.loc;
@@ -5452,7 +5443,7 @@ static void arena_call(Parser* p, ExpDesc* e, NameId name) {
   check_match(p, TK_RPAREN, TK_LPAREN, at);
   e->shape = SH_CALL;
   e->type = ty_void;
-  emit_arena_call(p, e, name, &arg, arg_at);
+  emit_arena_set_current(p, e, &arg, arg_at);
 }
 
 #if EMIT
@@ -5594,9 +5585,7 @@ static void primary(Parser* p, ExpDesc* e) {
           alloc_resize_call(p, e);
           break;
         }
-        if (name.u == p->ls.ctx->name__arena_acquire.u ||
-            name.u == p->ls.ctx->name__arena_release.u ||
-            name.u == p->ls.ctx->name__arena_get_current.u ||
+        if (name.u == p->ls.ctx->name__arena_get_current.u ||
             name.u == p->ls.ctx->name__arena_set_current.u) {
           arena_call(p, e, name);
           break;
@@ -7723,8 +7712,6 @@ static void prelude_load(Ctx* ctx, Parser* p) {
       "_alloc_uninit",
       "_alloc_zeroed",
       "_alloc_resize",
-      "_arena_acquire",
-      "_arena_release",
       "_arena_get_current",
       "_arena_set_current",
   };
