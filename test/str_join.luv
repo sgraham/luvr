@@ -1,6 +1,15 @@
 # OUT: 0
 # OUT: larry, curly, moe
 # OUT: larry--curly--moe
+# OUT: 0
+# OUT: larry
+# OUT: larrycurlymoe
+# OUT: [,,]
+# OUT: true
+# OUT: true
+def *u8 data(str s):
+    return s._data
+
 def int main():
     List{str} names
 
@@ -14,4 +23,25 @@ def int main():
 
     print "--".join(names[:])
 
+    # No parts give an empty str, one part has no separator, and an empty
+    # separator or empty parts add nothing.
+    List{str} none
+    print len(", ".join(none[:]))
+    print ", ".join(names[0:1])
+    print "".join(names[:])
+    List{str} blanks
+    blanks.append("")
+    blanks.append("")
+    blanks.append("")
+    print "[\(",".join(blanks[:]))]"
+
+    # The result is the only allocation, and finish() gives back the unused
+    # capacity, so it's at the top and grows in place. The next allocation is
+    # right after it.
+    joined = "-".join(names[:])
+    start = data(joined)
+    joined += "!"
+    print data(joined) == start
+    *u8 after = luv_alloc_resize(null, 0, 1, 1, 1, false)
+    print cast u64(after) - cast u64(start) == 16
     return 0

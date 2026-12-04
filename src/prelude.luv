@@ -368,5 +368,19 @@ on StrBuilder def str _dup_to_previous(self, *Scratch tmp):
         return _str_dup(self._data, self._len)
 
 
-#- Not implemented yet. Calls are checked, but can't be emitted.
-on str foreign str join(self, Slice{str} parts)
+# Returns the parts with self between each one and the next.
+on str def str join(self, Slice{str} parts):
+    if len(parts) == 0:
+        return ""
+    # Reserving the whole length first makes the text one allocation, which
+    # finish() leaves at the top.
+    need = self._len * (len(parts) - 1)
+    for part in parts:
+        need += part._len
+    StrBuilder b
+    b._ensure_capacity(need)
+    for i in range(len(parts)):
+        if i > 0:
+            b.append(self)
+        b.append(parts[i])
+    return b.finish()

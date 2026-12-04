@@ -2067,9 +2067,14 @@ Arenas and strings, which don't depend on phase 2:
          build in a `Scratch` and add to `s` in `previous()` would keep
          `s` at the top, but that's left until it shows up in a
          measurement (2026-12-04).
-   - Proposed, not decided:
      - 7f. `join` in prelude luv over `StrBuilder`, replacing the foreign
-       method.
+       method (2026-12-04). It adds up the length first and reserves it,
+       so the text is one allocation, and `finish` gives back the rest of
+       the capacity, which leaves the result at the top. No parts give
+       `""`. Tests: no parts, one part, an empty separator, empty parts,
+       and that `+=` on the result grows in place, with the next
+       allocation right after it.
+   - Proposed, not decided:
      - 7g. Long-lived arenas, decided by writing a loop of scratch arenas
        that keeps some of the strings it builds, in each of the forms in
        step 8's "Open (2026-12-03)".
@@ -2332,8 +2337,8 @@ choosing interfaces now that don't rule out arenas later.
   the runtime is passed an alignment from step 1, even though interp.py
   does little with it.
 - **Allocation in the runtime.** Foreign runtime functions that return new
-  memory (`on str foreign str join` in the prelude) have to allocate in the
-  caller's current arena, not with `malloc`. They call `luv_alloc_uninit`
+  memory (`on str foreign str join` in the prelude, until 7f) have to
+  allocate in the caller's current arena, not with `malloc`. They call `luv_alloc_uninit`
   or `luv_alloc_zeroed`, which take, or will take, the context, from the
   start.
 - **Allocation sites in the compiler.** `new(...)`, list literals and
