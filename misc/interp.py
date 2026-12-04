@@ -64,19 +64,25 @@ ARENA_SIZE = 16 << 20
 # reach the slow path.
 ARENA_COMMIT = 64 << 10
 
-# The offsets of the fields of the prelude's Arena, and its size.
+# The offsets of the fields of the prelude's _ArenaState, and its size.
 ARENA_OFFSETOF_ALIGNED_NEXT = 0
 ARENA_OFFSETOF_END = 8
 ARENA_OFFSETOF_EXACT_NEXT = 16
 ARENA_OFFSETOF_BASE = 24
 ARENA_OFFSETOF_LIMIT = 32
-ARENA_OFFSETOF_SAVED = 40
-ARENA_SIZEOF = 48
+ARENA_SIZEOF = 40
 
-# The offset of the current arena's address in the context, and the
-# context's size.
+# The offsets of the fields of the prelude's Scratch. Its arena is the first
+# field of its _ArenaSwitch.
+SCRATCH_OFFSETOF_ARENA = 0
+SCRATCH_OFFSETOF_ALIGNED_NEXT = 16
+SCRATCH_OFFSETOF_EXACT_NEXT = 24
+
+# The offsets of the current arena's address and the two scratch arenas'
+# addresses in the context, and the context's size.
 CONTEXT_OFFSETOF_ARENA = 0
-CONTEXT_SIZEOF = 8
+CONTEXT_OFFSETOF_SCRATCH = 8
+CONTEXT_SIZEOF = 24
 
 # Newly committed arena memory is filled with this, so that code that relies on
 # allocations being zeroed fails.
@@ -513,7 +519,7 @@ def f32_str(v):
     return sign + whole + "." + (digits[exp + 1:] or "0")
 
 
-# Gives the Arena at arena a range of addresses that's unused. A released
+# Gives the _ArenaState at arena a range of addresses that's unused. A released
 # range keeps what it had committed.
 def luv_arena_acquire(mem, arena):
     # Entering an arena that's already in use would lose the range it has.
@@ -530,7 +536,6 @@ def luv_arena_acquire(mem, arena):
     store(mem, arena + ARENA_OFFSETOF_EXACT_NEXT, "i64", base)
     store(mem, arena + ARENA_OFFSETOF_BASE, "i64", base)
     store(mem, arena + ARENA_OFFSETOF_LIMIT, "i64", base + ARENA_SIZE)
-    store(mem, arena + ARENA_OFFSETOF_SAVED, "i64", 0)
 
 
 def luv_arena_release(mem, arena):
@@ -538,7 +543,7 @@ def luv_arena_release(mem, arena):
     buf = mem.arenas[k]
     buf[:] = bytes([HEAP_STALE_FILL]) * len(buf)
     mem.free_arenas.append(k)
-    # A released Arena is the same as a new one, so it can be acquired again.
+    # A released _ArenaState is the same as a new one, so it can be acquired again.
     write(mem, arena, bytes(ARENA_SIZEOF))
 
 
@@ -555,13 +560,44 @@ def arena_commit(mem, name, arena, end):
     store(mem, arena + ARENA_OFFSETOF_END, "i64", end)
 
 
-# The context and the arena that's current when main starts are after the
-# data, before the first frame.
+# The context, the arena that's current when main starts, and the two scratch
+# arenas are after the data, before the first frame.
 def context_init(mem):
     mem.context = _alloc_uninit(mem, CONTEXT_SIZEOF, 8)
-    arena = _alloc_uninit(mem, ARENA_SIZEOF, 8)
-    luv_arena_acquire(mem, arena)
-    store(mem, mem.context + CONTEXT_OFFSETOF_ARENA, "i64", arena)
+    for offset in (CONTEXT_OFFSETOF_ARENA, CONTEXT_OFFSETOF_SCRATCH, CONTEXT_OFFSETOF_SCRATCH + 8):
+        arena = _alloc_uninit(mem, ARENA_SIZEOF, 8)
+        luv_arena_acquire(mem, arena)
+        store(mem, mem.context + offset, "i64", arena)
+
+
+# Sets the Scratch at scratch's arena to the scratch arena that isn't current,
+# and saves its top.
+def luv_scratch_begin(mem, scratch):
+    current = load(mem, mem.context + CONTEXT_OFFSETOF_ARENA, "i64")
+    arena = load(mem, mem.context + CONTEXT_OFFSETOF_SCRATCH, "i64")
+    if arena == current:
+        arena = load(mem, mem.context + CONTEXT_OFFSETOF_SCRATCH + 8, "i64")
+    store(mem, scratch + SCRATCH_OFFSETOF_ARENA, "i64", arena)
+    store(mem, scratch + SCRATCH_OFFSETOF_ALIGNED_NEXT, "i64",
+          load(mem, arena + ARENA_OFFSETOF_ALIGNED_NEXT, "i64"))
+    store(mem, scratch + SCRATCH_OFFSETOF_EXACT_NEXT, "i64",
+          load(mem, arena + ARENA_OFFSETOF_EXACT_NEXT, "i64"))
+
+
+# Puts the scratch arena's top back. Anything else being current means the
+# Scratch's ends weren't paired, and switching back would leave the wrong arena
+# current. interp.py is a debug runtime, so it
+# fills what was allocated in the body.
+def luv_scratch_end(mem, scratch):
+    arena = load(mem, scratch + SCRATCH_OFFSETOF_ARENA, "i64")
+    if load(mem, mem.context + CONTEXT_OFFSETOF_ARENA, "i64") != arena:
+        raise Trap("luv_scratch_end: the scratch arena isn't current")
+    aligned = load(mem, scratch + SCRATCH_OFFSETOF_ALIGNED_NEXT, "i64")
+    top = load(mem, arena + ARENA_OFFSETOF_ALIGNED_NEXT, "i64")
+    write(mem, aligned, bytes([HEAP_STALE_FILL]) * (top - aligned))
+    store(mem, arena + ARENA_OFFSETOF_ALIGNED_NEXT, "i64", aligned)
+    store(mem, arena + ARENA_OFFSETOF_EXACT_NEXT, "i64",
+          load(mem, scratch + SCRATCH_OFFSETOF_EXACT_NEXT, "i64"))
 
 
 # Returns the address of count values of size bytes each from the current
@@ -657,6 +693,8 @@ RUNTIME = {
     "luv_alloc_resize": luv_alloc_resize,
     "luv_arena_acquire": luv_arena_acquire,
     "luv_arena_release": luv_arena_release,
+    "luv_scratch_begin": luv_scratch_begin,
+    "luv_scratch_end": luv_scratch_end,
     "luv_format_i64": lambda mem, dst, v: luv_format(mem, dst, str(v)),
     "luv_format_u64": lambda mem, dst, v: luv_format(mem, dst, str(v & ((1 << 64) - 1))),
     "luv_format_f64": lambda mem, dst, v: luv_format(mem, dst, repr(v)),

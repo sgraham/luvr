@@ -119,12 +119,21 @@ reset of its top around each `print`.
 
 ### Two scratch arenas
 
+An arena's state (`_ArenaState`: its top, committed end, and reserved
+range) is kept apart from the managers that make an arena current for a
+body. All of them switch through one guard, `_ArenaSwitch`, which makes
+its arena current at the start of the body and makes the arena that was
+current before it current again at the end. That arena is kept in the
+guard, so there's only one place that restores an arena. `Arena` is an
+`_ArenaState` and an `_ArenaSwitch`, and acquires and releases the state
+around the switch. `Scratch` is an `_ArenaSwitch` and a saved top, and
+resets the top inside the switch.
+
 The context keeps two scratch arenas. A `with tmp = Scratch():` body runs
 in one of them. `luv_scratch_begin` picks the one that isn't the current
-arena, saves the current arena and the scratch arena's top in the
-`Scratch`, and makes the scratch arena current. `luv_scratch_end` makes
-the saved arena current again, puts the scratch arena's top back, and
-fills what was above it in a debug runtime. It traps if the scratch arena
+arena and saves its top in the `Scratch`, and the switch makes it
+current. `luv_scratch_end` puts the scratch arena's top back, and fills
+what was above it in a debug runtime, before the switch back. It traps if the scratch arena
 isn't the current arena when the body ends, which only a compiler bug or a
 direct call to the runtime could cause. Ending a `Scratch` anywhere other
 than the end of its `with` isn't supported until a use for it comes up.
@@ -150,10 +159,10 @@ Two are enough, because nested `Scratch` bodies alternate between them.
 A nested one in the same arena marks above everything that's in use, so
 the resets are always in stack order.
 
-`tmp.outer()` returns a guard that makes the saved arena current for its
-body, and puts back the scratch arena after it. The arena it restores is
-saved in the guard, not in an `Arena`, so nesting it is safe. It's the
-same guard as the `a.use()` that [D23](D23-arrays-lists.md) step 8's open
+`tmp.outer()` returns an `_ArenaSwitch` to the arena that was current
+when `tmp` began, which puts back the scratch arena after its body. The
+arena it restores is in the guard, so nesting it is safe. It's the same
+guard as the `a.use()` that [D23](D23-arrays-lists.md) step 8's open
 question proposes for long-lived arenas.
 
 ### Interpolation and `print`

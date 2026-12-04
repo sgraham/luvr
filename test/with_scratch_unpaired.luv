@@ -1,0 +1,10 @@
+# OUT: 1
+# TRAP
+# Ending a Scratch while another arena is current traps.
+def int main():
+    with tmp = Scratch():
+        print 1
+        with Arena():
+            luv_scratch_end(&tmp)
+            print 2
+    return 0

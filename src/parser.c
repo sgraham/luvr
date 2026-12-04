@@ -5369,13 +5369,13 @@ static void alloc_call(Parser* p, ExpDesc* e, bool zeroed) {
   emit_alloc(p, e, zeroed, t, &count, count_at);
 }
 
-// The prelude's Arena, which the runtime has the same layout for.
+// The prelude's _ArenaState, which the runtime has the same layout for.
 static TypeId arena_type(Parser* p) {
   const Module* m = p->ls.ctx->modules.items[MODULE_PRELUDE];
-  return (TypeId){prelude_global(p->ls.ctx, m, "Arena", GK_TYPE)};
+  return (TypeId){prelude_global(p->ls.ctx, m, "_ArenaState", GK_TYPE)};
 }
 
-// The current arena is the context's only field.
+// The current arena is the context's first field.
 static void emit_arena_get_current(Parser* p, ExpDesc* e) {
 #if EMIT
   Ref context = il_emit(&p->il, OP_CTX, IT_I64, 0, 0);

@@ -1,0 +1,53 @@
+# RET: 0
+# OUT: 1 2
+# OUT: true
+# OUT: 3 4 5
+# OUT: 3 4
+# OUT: true
+# OUT: 6 7
+# OUT: 221
+def int main():
+    *int before = new(1)
+    u64 first = 0
+    with Scratch():
+        *int a = new(2)
+        first = cast u64(a)
+        print "\(*before) \(*a)"
+    # What the last Scratch allocated was freed, so the next one starts at the
+    # same address.
+    with Scratch():
+        *int b = new(0)
+        print cast u64(b) == first
+
+    # A nested Scratch is in the other scratch arena, and one nested in that
+    # is in the same arena as the first, above what the first allocated.
+    with Scratch():
+        *int x = new(3)
+        with Scratch():
+            *int y = new(4)
+            with Scratch():
+                *int z = new(5)
+                print "\(*x) \(*y) \(*z)"
+            print "\(*x) \(*y)"
+        print cast u64(x) == first
+
+    # A result made in previous() is in the arena that was current when the
+    # Scratch began, so it's kept after the Scratch ends. For a nested
+    # Scratch, that's the other scratch arena.
+    *int kept = null
+    *int kept_inner = null
+    with tmp = Scratch():
+        with inner = Scratch():
+            with inner.previous():
+                kept_inner = new(7)
+            with tmp.previous():
+                kept = new(6)
+        print "\(*kept) \(*kept_inner)"
+
+    # Reading through a pointer into what a Scratch freed isn't valid.
+    # interp.py fills it, so the value that's read shows that it was freed.
+    *u8 stale = null
+    with Scratch():
+        stale = new(cast u8(1))
+    print "\(*stale)"
+    return 0

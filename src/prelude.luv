@@ -60,34 +60,88 @@ on RangeIter def bool __next__(*self, *int out):
 #- Allocations bump _aligned_next, which stays 8-aligned, and _end is the
 #- committed end. _exact_next is the exact end of the last block the runtime
 #- allocated or resized. That block is at the top of the arena when
-#- _exact_next rounded up to 8 is _aligned_next. _saved is the arena that was
-#- current before this one. The runtime relies on the fields' order.
-struct Arena:
+#- _exact_next rounded up to 8 is _aligned_next. The runtime relies on the
+#- fields' order.
+struct _ArenaState:
     *u8 _aligned_next
     *u8 _end
     *u8 _exact_next
     *u8 _base
     *u8 _limit
-    *Arena _saved
 
 
-#- The runtime gives an Arena a range of addresses that isn't in use, and takes
+#- The runtime gives an arena a range of addresses that isn't in use, and takes
 #- it back.
-foreign luv_arena_acquire(*Arena arena)
-foreign luv_arena_release(*Arena arena)
+foreign luv_arena_acquire(*_ArenaState arena)
+foreign luv_arena_release(*_ArenaState arena)
+
+
+#- Makes an arena current for the body of a `with`, and makes the arena that was
+#- current before it current again at the end.
+struct _ArenaSwitch:
+    *_ArenaState _arena
+    *_ArenaState _restore
+
+
+on _ArenaSwitch def __enter__(*self):
+    self._restore = _arena_get_current()
+    _arena_set_current(self._arena)
+
+
+on _ArenaSwitch def __exit__(*self):
+    _arena_set_current(self._restore)
 
 
 # Allocations in the body of `with Arena():` are from a new arena, which is
 # released at the end of the body.
+struct Arena:
+    _ArenaState _state
+    _ArenaSwitch _switch
+
+
 on Arena def __enter__(*self):
-    luv_arena_acquire(self)
-    self._saved = _arena_get_current()
-    _arena_set_current(self)
+    luv_arena_acquire(&self._state)
+    self._switch._arena = &self._state
+    self._switch.__enter__()
 
 
 on Arena def __exit__(*self):
-    _arena_set_current(self._saved)
-    luv_arena_release(self)
+    self._switch.__exit__()
+    luv_arena_release(&self._state)
+
+
+#- The context has two scratch arenas, and a Scratch uses the one that isn't
+#- current when it begins. _aligned_next and _exact_next are the scratch
+#- arena's top when it begins, which are restored when it ends. The runtime
+#- relies on the fields' order.
+struct Scratch:
+    _ArenaSwitch _switch
+    *u8 _aligned_next
+    *u8 _exact_next
+
+
+#- Begin sets _switch._arena and saves the top. End traps if the scratch arena
+#- isn't current, and puts the top back.
+foreign luv_scratch_begin(*Scratch scratch)
+foreign luv_scratch_end(*Scratch scratch)
+
+
+# Allocations in the body of `with Scratch():` are from a scratch arena, and
+# are freed at the end of the body.
+on Scratch def __enter__(*self):
+    luv_scratch_begin(self)
+    self._switch.__enter__()
+
+
+on Scratch def __exit__(*self):
+    luv_scratch_end(self)
+    self._switch.__exit__()
+
+
+# Allocations in the body of `with tmp.previous():` are from the arena that was
+# current when tmp began, so they're kept after tmp ends.
+on Scratch def _ArenaSwitch previous(self):
+    return _ArenaSwitch(._arena=self._switch._restore)
 
 
 struct List{T}:

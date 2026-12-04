@@ -2022,12 +2022,16 @@ Arenas and strings, which don't depend on phase 2:
        [implementation steps](implementation-steps.md)), which needs only
        the call, not a new lowering.
        - 7d1. The context gets two scratch arenas, which the runtime
-         acquires at startup. A prelude `Scratch` (the scratch arena, the
-         saved arena, and the scratch arena's `_aligned_next` and
+         acquires at startup. The arena's state is split out of `Arena`
+         into `_ArenaState`, and every switch of the current arena goes
+         through an `_ArenaSwitch` guard (the arena to make current, and
+         the one to restore), as in D35's "Two scratch arenas". `Arena`
+         is an `_ArenaState` and an `_ArenaSwitch`. A prelude `Scratch` (an
+         `_ArenaSwitch`, and the scratch arena's `_aligned_next` and
          `_exact_next`), with `__enter__` and `__exit__` over foreign
-         `luv_scratch_begin(*Scratch)` and `luv_scratch_end(*Scratch)`,
-         and `outer()`, which returns an `ArenaUse` (the arena to make
-         current, and the one to restore). `luv_scratch_end` traps if the
+         `luv_scratch_begin(*Scratch)` and `luv_scratch_end(*Scratch)`
+         around the switch, and `outer()`, which returns an
+         `_ArenaSwitch`. `luv_scratch_end` traps if the
          scratch arena isn't current. Tests: allocating in a `Scratch`,
          its reset (the next allocation after the body is at the same
          address), nesting, which alternates between the two arenas, a
@@ -2139,7 +2143,7 @@ Arenas and strings, which don't depend on phase 2:
        `with a:` twice on a forgotten `a = Arena()` silently gives two
        scratch arenas.
      - Proposed (2026-12-04): `with a.use():` (or `a.activated()`, the
-       name is open), which returns an `ArenaUse` guard that makes `a`
+       name is open), which returns an `_ArenaSwitch` guard that makes `a`
        current for its body. It's the same guard as `Scratch.outer()`
        (7d1). The arena it restores is in the guard, so nesting is safe,
        and `a` is acquired by the [D38](D38-defer.md) named form, so the
@@ -2181,6 +2185,14 @@ Arenas and strings, which don't depend on phase 2:
          body, unless it's in a `use()` or `outer()` (which also rejects
          safe slices of outer `str`s), and lists that grow in the arena
          that holds their storage, as this step first said.
+     - `_ArenaSwitch`'s shape, to revisit with the `use()` name (2026-12-04).
+       `Arena` and `Scratch` set `_switch._arena` and then call its
+       `__enter__`, which is odd for a with-manager. One option is to make
+       the switch only by constructing it: `Arena` with
+       `_ArenaSwitch(._arena=&self._state)`, and `Scratch` with the scratch
+       arena that `luv_scratch_begin` returns. A public constructor such as
+       `switch_arena(*_ArenaState)`, or `a.use()`, would be the same, and
+       then the type might not need a `_`.
 
 Phase 2, `own`:
 
