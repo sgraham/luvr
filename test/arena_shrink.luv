@@ -1,0 +1,46 @@
+# OUT: true
+# OUT: true
+# OUT: true
+# OUT: true true
+# OUT: true
+def *u8 resize(*u8 p, int old_count, int new_count):
+    return luv_alloc_resize(p, old_count, new_count, 1, 1, false)
+
+def u64 addr(*u8 p):
+    return cast u64(p)
+
+def int main():
+    # Shrinking the block at the top gives the dropped bytes back, so the next
+    # allocation starts at its new end, rounded up to 8.
+    a = resize(null, 0, 20)
+    resize(a, 20, 5)
+    *u8 after_a = new(cast u8(1))
+    print addr(after_a) == addr(a) + 8
+
+    # The shrunk block is still at the top, by its new count, so it grows in
+    # place.
+    b = resize(null, 0, 20)
+    resize(b, 20, 5)
+    print resize(b, 5, 30) == b
+
+    # Shrinking to nothing gives back the whole block.
+    c = resize(null, 0, 16)
+    resize(c, 16, 0)
+    *u8 after_c = new(cast u8(1))
+    print after_c == c
+
+    # A block that isn't at the top keeps its bytes. Shrinking still returns
+    # it, and the next allocation is after the one in between.
+    d = resize(null, 0, 16)
+    *u8 between = new(cast u8(1))
+    shrunk = resize(d, 16, 4)
+    *u8 after_d = new(cast u8(1))
+    print "\(shrunk == d) \(addr(after_d) == addr(between) + 8)"
+
+    # A prefix of the block at the top isn't at the top, so its block keeps
+    # its bytes too.
+    e = resize(null, 0, 8)
+    resize(e, 4, 2)
+    *u8 after_e = new(cast u8(1))
+    print addr(after_e) == addr(e) + 8
+    return 0

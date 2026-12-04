@@ -1883,8 +1883,43 @@ Arenas and strings, which don't depend on phase 2:
        filled, by the invariants below. A release runtime ignores the flag.
        This is one of several places that seemed to want generic functions,
        but generic methods turned out to be enough.
-   - Proposed, not decided. The invariants for a `str`'s bytes (worked out
-     2026-12-03):
+     - 7b. A prelude `StrBuilder` (`_data`, `_len`, `_cap`), in three
+       pieces (2026-12-03):
+       - 7b1. Shrinking with `luv_alloc_resize` lowers the top when the
+         block is at the top of the current arena. `_exact_next` becomes
+         the block's new end, and `_aligned_next` that rounded up to 8.
+         Otherwise the top stays where it is, and the dropped bytes are
+         only filled if `fill_if_debug` is set.
+       - 7b2. `memcpy` is declared `foreign` in the prelude, next to
+         `memcmp`, and `str.__eq__` returns true when both lengths are 0,
+         since `str s` starts as a null pointer with a length of 0. Calling
+         C's `memcmp` and `memcpy` with a null pointer and a length of 0 is
+         undefined, so the prelude checks for a length of 0 before calling
+         them. In practice that only matters for a caller compiled by a C
+         compiler, which can assume the pointers aren't null afterwards,
+         but the checks are fast paths anyway. A runtime pair that defines
+         a length of 0 would only be needed for a backend that emits C.
+       - 7b3. `append(*self, str s)` and `finish(*self) str`. `append`
+         returns early for an empty `str`. `finish` gives back the
+         capacity past the length by shrinking, which lowers the top, so a
+         `+=` on the `str` it returns grows in place. It resets the
+         builder, so that it can't append over a `str` it has given out.
+         Growing and shrinking pass `fill_if_debug` true. Until `finish`,
+         the builder is the only thing that refers to its bytes, and the
+         bytes that `finish` gives back were never given out, so filling
+         them is safe, and catches a builder that was copied, as it does
+         for a `List`. `finish` makes its `str` by assigning `_data` and
+         `_len`. `str(p, n)` isn't used, so that `str(x)` can be only a
+         conversion, as in Python, once there's `__str__`. The builder
+         grows in the current arena, as a `str` does.
+         `StrBuilder` was preferred over `List{u8}` with a `to_str()`,
+         since a separate type is the one way to make a `str` from bytes.
+       - Later: luv shouldn't rely on the C runtime library, only on its
+         own runtime's C code and direct system calls. Until then, calling
+         the C runtime's `memcmp` and `memcpy` (or interp.py's emulation of
+         them) is fine. They'd become the runtime's own functions, which
+         can then define a length of 0 themselves.
+   - The invariants for a `str`'s bytes (2026-12-03):
      - A `str` is a pointer and a length. Its bytes are never written after
        it's made, so copies and slices of a `str` share bytes. Growing a
        `str` in place, for `+=` or a `StrBuilder`, has to keep that true,
@@ -1933,13 +1968,6 @@ Arenas and strings, which don't depend on phase 2:
                            # _aligned_next = X+16. t is "abcd".
        ```
    - Proposed, not decided:
-     - 7b. A prelude `StrBuilder` (`_data`, `_len`, `_cap`) with
-       `append(*self, str s)` and `finish(*self) str`, which gives back
-       the over-reservation and resets the builder, so that it can't append
-       over a `str` it has given out. Growth through `luv_alloc_resize`,
-       without the fill.
-       `StrBuilder` was preferred over `List{u8}` with a `to_str()`, since
-       a separate type is the one way to make a `str` from bytes.
      - 7c. Appending `int` (narrower types extended), `u64`, `bool`, `f32`,
        and `f64` to a builder. Integers and `bool` in prelude luv, floats by
        the runtime into a reserved tail of the builder. `print` keeps its

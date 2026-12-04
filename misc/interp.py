@@ -595,23 +595,28 @@ def arena_bump(mem, name, arena, end):
     store(mem, arena + ARENA_OFFSETOF_ALIGNED_NEXT, "i64", next_)
 
 
-# Shrinking returns old. Growing returns old too if it's at the top of the
-# current arena, and otherwise moves to a new block. The block's end is
-# compared exactly, since a str that's a prefix of the block at the top ends at
-# the same address rounded up to 8. interp.py is a debug runtime, so it fills
-# what's left behind if fill_if_debug is set.
+# Shrinking returns old, and gives back the dropped bytes if old is at the top
+# of the current arena. Growing returns old too if it's at the top, and
+# otherwise moves to a new block. The block's end is compared exactly, since a
+# str that's a prefix of the block at the top ends at the same address rounded
+# up to 8. interp.py is a debug runtime, so it fills what's left behind if
+# fill_if_debug is set.
 def luv_alloc_resize(mem, old, old_count, new_count, size, align, fill_if_debug):
     if old_count < 0 or new_count < 0:
         raise Error("luv_alloc_resize: negative count")
     if old == 0 and old_count != 0:
         raise Error(f"luv_alloc_resize: null with a count of {old_count}")
-    if new_count <= old_count:
-        if fill_if_debug:
-            dropped = (old_count - new_count) * size
-            write(mem, old + new_count * size, bytes([HEAP_STALE_FILL]) * dropped)
-        return old
     arena = load(mem, mem.context + CONTEXT_OFFSETOF_ARENA, "i64")
-    if old != 0 and arena_is_top(mem, arena, old + old_count * size):
+    is_top = old != 0 and arena_is_top(mem, arena, old + old_count * size)
+    if new_count <= old_count:
+        new_end = old + new_count * size
+        if fill_if_debug:
+            write(mem, new_end, bytes([HEAP_STALE_FILL]) * ((old_count - new_count) * size))
+        if is_top:
+            store(mem, arena + ARENA_OFFSETOF_EXACT_NEXT, "i64", new_end)
+            store(mem, arena + ARENA_OFFSETOF_ALIGNED_NEXT, "i64", (new_end + 7) & -8)
+        return old
+    if is_top:
         n = alloc_size("luv_alloc_resize", new_count, size)
         arena_bump(mem, "luv_alloc_resize", arena, old + n)
         store(mem, arena + ARENA_OFFSETOF_EXACT_NEXT, "i64", old + n)

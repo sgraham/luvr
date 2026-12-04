@@ -107,8 +107,10 @@ struct _UntypedList:
 #- Returns space for new_count values of size bytes each, which starts with the
 #- values that old had, up to the smaller of the two counts. The result is old
 #- when shrinking, or when old is at the top of the current arena, and is a new
-#- block in the current arena otherwise. If fill_if_debug is true, a debug
-#- runtime will fill left behind bytes. old can be null if old_count is 0.
+#- block in the current arena otherwise. Nothing may refer to the bytes that
+#- shrinking drops, since they're given back to the arena when the block is at
+#- the top. If fill_if_debug is true, a debug runtime will fill left behind
+#- bytes. old can be null if old_count is 0.
 foreign *u8 luv_alloc_resize(*u8 old, i64 old_count, i64 new_count, i64 size,
                              i64 align, bool fill_if_debug)
 
