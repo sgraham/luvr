@@ -1,0 +1,45 @@
+# OUT: true false
+# OUT: 0.1 300.0 0.0001 1e-05 1e+16 5e-324
+# OUT: inf -inf nan -0.0
+# OUT: 0.1 1.2345679e+08 1.6777216e+07
+# OUT: inf -inf nan -0.0
+def str join_f64(Slice{f64} values):
+    StrBuilder b
+    for v in values:
+        if b._len > 0:
+            b.append(" ")
+        b._append_f64(v)
+    return b.finish()
+
+def str join_f32(Slice{f32} values):
+    StrBuilder b
+    for v in values:
+        if b._len > 0:
+            b.append(" ")
+        b._append_f32(v)
+    return b.finish()
+
+def int main():
+    StrBuilder b
+    b._append_bool(true)
+    b.append(" ")
+    b._append_bool(false)
+    print b.finish()
+
+    f64 zero = 0
+    f64 one = 1
+    [6]f64 finite = [0.1, 300.0, 0.0001, 1e-05, 1e+16, 5e-324]
+    print join_f64(finite[:])
+    [4]f64 special = [one / zero, -one / zero, zero / zero, -zero]
+    print join_f64(special[:])
+
+    # An f32 has its own shortest digits, so 0.1 isn't 0.10000000149011612.
+    # An f32 constant has to be exact, so 123456789 is converted at runtime.
+    big = 123456789
+    [3]f32 narrow = [0.1, cast f32(big), 16777216]
+    print join_f32(narrow[:])
+    f32 zero32 = 0
+    f32 one32 = 1
+    [4]f32 special32 = [one32 / zero32, -one32 / zero32, zero32 / zero32, -zero32]
+    print join_f32(special32[:])
+    return 0

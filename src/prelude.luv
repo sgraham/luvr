@@ -231,6 +231,9 @@ on StrBuilder def append(*self, str s):
 # most 64 bytes.
 foreign i64 luv_format_i64(*u8 dst, i64 v)
 foreign i64 luv_format_u64(*u8 dst, u64 v)
+foreign i64 luv_format_f64(*u8 dst, f64 v)
+foreign i64 luv_format_f32(*u8 dst, f32 v)
+foreign i64 luv_format_bool(*u8 dst, bool v)
 
 
 on StrBuilder def _append_i64(*self, i64 v):
@@ -241,6 +244,21 @@ on StrBuilder def _append_i64(*self, i64 v):
 on StrBuilder def _append_u64(*self, u64 v):
     self._ensure_capacity(self._len + 64)
     self._len += luv_format_u64(&self._data@[self._len], v)
+
+
+on StrBuilder def _append_f64(*self, f64 v):
+    self._ensure_capacity(self._len + 64)
+    self._len += luv_format_f64(&self._data@[self._len], v)
+
+
+on StrBuilder def _append_f32(*self, f32 v):
+    self._ensure_capacity(self._len + 64)
+    self._len += luv_format_f32(&self._data@[self._len], v)
+
+
+on StrBuilder def _append_bool(*self, bool v):
+    self._ensure_capacity(self._len + 64)
+    self._len += luv_format_bool(&self._data@[self._len], v)
 
 
 on StrBuilder def str finish(*self):

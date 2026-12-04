@@ -659,6 +659,9 @@ RUNTIME = {
     "luv_arena_release": luv_arena_release,
     "luv_format_i64": lambda mem, dst, v: luv_format(mem, dst, str(v)),
     "luv_format_u64": lambda mem, dst, v: luv_format(mem, dst, str(v & ((1 << 64) - 1))),
+    "luv_format_f64": lambda mem, dst, v: luv_format(mem, dst, repr(v)),
+    "luv_format_f32": lambda mem, dst, v: luv_format(mem, dst, f32_str(v)),
+    "luv_format_bool": lambda mem, dst, v: luv_format(mem, dst, "true" if v else "false"),
 }
 
 
