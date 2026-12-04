@@ -2074,10 +2074,36 @@ Arenas and strings, which don't depend on phase 2:
        `""`. Tests: no parts, one part, an empty separator, empty parts,
        and that `+=` on the result grows in place, with the next
        allocation right after it.
-   - Proposed, not decided:
-     - 7g. Long-lived arenas, decided by writing a loop of scratch arenas
-       that keeps some of the strings it builds, in each of the forms in
-       step 8's "Open (2026-12-03)".
+     - 7g. Long-lived arenas, with step 8's proposed `use()` (decided
+       2026-12-04), since strings are enough to write the loop of scratch
+       arenas that keeps some of what it builds:
+       ```
+       List{str} kept
+       with results = Arena():
+           for i in range(100):
+               with tmp = Scratch():
+                   line = "item \(i)"
+                   if i % 10 == 0:
+                       with results.use():
+                           kept.append(line.clone())
+           print ", ".join(kept[:])
+       ```
+       - 7g1. `str.clone()`, a new copy of the bytes in the current arena,
+         over `_str_dup`. It's `clone` rather than `copy`, since assigning
+         a value is already a copy, and this one always allocates. And
+         `str.clone_to_previous(Scratch tmp)`, which is `clone()` in
+         `tmp.previous()`, for the common case of keeping one `str` out
+         of a `Scratch`. Tests: a clone compares equal with different
+         bytes, an empty clone, a clone in the previous arena that
+         outlives its `Scratch`, and the debug fill when the clone is left
+         out.
+       - 7g2. `Arena.use()`, which checks that the arena is acquired and
+         returns `_ArenaSwitch(._arena=&self._state)`. `Arena.__enter__`
+         uses it for its own switch, so a switch is only made by
+         constructing it. The loop above is the test.
+       - Left open: the lifetime rule, lists that grow in the arena that
+         holds their storage, and copying an `Arena` value (step 8's
+         misuse list).
    - Not in step 7: `__str__`, `__format__` and printing structs and lists,
      format specs and `\(x=)` ([D35](D35-interpolation-formatting.md)),
      iterating a `str` (needs a code point type), `in` (with `Dict`), and
@@ -2176,7 +2202,7 @@ Arenas and strings, which don't depend on phase 2:
                with tmp = Scratch():
                    item = parse(line)
                    with results.use():
-                       kept.append(item.copy())
+                       kept.append(item.clone())
        ```
        `use()` on an `Arena` that was never acquired, or was released,
        traps, since releasing zeroes it. An `Arena` that a struct owns
@@ -2194,7 +2220,7 @@ Arenas and strings, which don't depend on phase 2:
          pass small tests.
        - `kept.append(x)` in `use()`, where `x` is a `str` from the scratch
          arena. The header is in the right arena, but the bytes aren't, and
-         `x.copy()` was needed. This is the hardest one to see.
+         `x.clone()` was needed. This is the hardest one to see.
        - Allocating inside a `print` or an interpolation for something
          other than the text, such as `print resize(b, 5, 30) == b`, or
          `"\(count_after_adding(xs, 1))"`, which appends to an outer

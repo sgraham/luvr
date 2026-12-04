@@ -384,3 +384,17 @@ on str def str join(self, Slice{str} parts):
             b.append(self)
         b.append(parts[i])
     return b.finish()
+
+
+# Returns a str with the same text, whose bytes are a new copy in the current
+# arena. Assigning a str doesn't copy its bytes, so keeping a str that was made
+# in a shorter-lived arena needs a copy.
+on str def str clone(self):
+    return _str_dup(self._data, len(self))
+
+
+# Returns a clone in the arena that was current when tmp began, so that it's
+# kept after tmp ends.
+on str def str clone_to_previous(self, Scratch tmp):
+    with tmp.previous():
+        return self.clone()

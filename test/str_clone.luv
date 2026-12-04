@@ -1,0 +1,31 @@
+# RET: 0
+# OUT: abc abc true false
+# OUT: 0
+# OUT: item 3 item 3
+# OUT: true
+# OUT: false
+def *u8 data(str s):
+    return s._data
+
+def int main():
+    s = "a" + "bc"
+    c = s.clone()
+    print "\(s) \(c) \(s == c) \(data(s) == data(c))"
+    print len("".clone())
+
+    # A clone in the previous arena outlives the Scratch that the original
+    # was built in.
+    str kept
+    with tmp = Scratch():
+        line = "item \(3)"
+        kept = line.clone_to_previous(tmp)
+        print "\(line) \(kept)"
+    print kept == "item 3"
+
+    # Without a copy, the str's bytes are in the Scratch, which is freed.
+    # interp.py fills it, so the bytes that are read show that it was freed.
+    str stale
+    with Scratch():
+        stale = "item \(4)"
+    print stale == "item 4"
+    return 0
