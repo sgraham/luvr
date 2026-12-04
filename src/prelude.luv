@@ -244,23 +244,23 @@ foreign *u8 memcpy(*u8 dst, *u8 src, u64 n)
 
 # Strings are equal when they have the same bytes.
 on str def bool __eq__(self, str other):
-    if self._len != other._len:
+    if len(self) != len(other):
         return false
-    if self._len == 0:
+    if len(self) == 0:
         return true
-    return memcmp(self._data, other._data, cast u64(self._len)) == 0
+    return memcmp(self._data, other._data, cast u64(len(self))) == 0
 
 
 # Returns self followed by other. self's bytes are grown in place if they end
 # at the top of the current arena, and copied there otherwise.
 on str def str __add__(self, str other):
-    if other._len == 0:
+    if len(other) == 0:
         return self
     str s
-    s._len = self._len + other._len
+    s._len = len(self) + len(other)
     # fill is false because str slices could refer to this resized allocation.
-    s._data = luv_alloc_resize(self._data, self._len, s._len, 1, 1, false)
-    memcpy(&s._data@[self._len], other._data, cast u64(other._len))
+    s._data = luv_alloc_resize(self._data, len(self), len(s), 1, 1, false)
+    memcpy(&s._data@[len(self)], other._data, cast u64(len(other)))
     return s
 
 
@@ -287,11 +287,11 @@ on StrBuilder def _ensure_capacity(*self, int need):
 
 
 on StrBuilder def append(*self, str s):
-    if s._len == 0:
+    if len(s) == 0:
         return
-    self._ensure_capacity(self._len + s._len)
-    memcpy(&self._data@[self._len], s._data, cast u64(s._len))
-    self._len += s._len
+    self._ensure_capacity(self._len + len(s))
+    memcpy(&self._data@[self._len], s._data, cast u64(len(s)))
+    self._len += len(s)
 
 
 # The runtime writes a value's text to dst, and returns its length, which is at
@@ -374,9 +374,9 @@ on str def str join(self, Slice{str} parts):
         return ""
     # Reserving the whole length first makes the text one allocation, which
     # finish() leaves at the top.
-    need = self._len * (len(parts) - 1)
+    need = len(self) * (len(parts) - 1)
     for part in parts:
-        need += part._len
+        need += len(part)
     StrBuilder b
     b._ensure_capacity(need)
     for i in range(len(parts)):
