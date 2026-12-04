@@ -7476,6 +7476,25 @@ static void instantiate_queued(Parser* p) {
   }
 }
 
+// The prelude's types that the compiler refers to are recorded as they're
+// declared, so that the rest of the prelude can already use them.
+static void prelude_type_declared(Parser* p, NameId name, TypeId t) {
+  Ctx* ctx = p->ls.ctx;
+  if (name.u == lex_intern_safe(ctx, "List").u) {
+    p->list_generic = t;
+  } else if (name.u == lex_intern_safe(ctx, "_UntypedList").u) {
+    p->untyped_list = t;
+  } else if (name.u == lex_intern_safe(ctx, "Slice").u) {
+    p->slice_generic = t;
+  } else if (name.u == lex_intern_safe(ctx, "MutSlice").u) {
+    p->mutslice_generic = t;
+  } else if (name.u == lex_intern_safe(ctx, "StrBuilder").u) {
+    p->str_builder = t;
+  } else if (name.u == lex_intern_safe(ctx, "Scratch").u) {
+    p->scratch = t;
+  }
+}
+
 // toplevel_stat -> 'def' funcdef
 //                | method_def
 //                | 'struct' TypeName [type_params] ':' struct_body
@@ -7525,6 +7544,9 @@ static void toplevel_stat(Parser* p) {
         st = (TypeId){p->types.num};
         *vec_push(p->ls.ctx, &p->types) = info;
         declare_definition(p, name, at, GK_TYPE | (st.u << GLOBAL_KIND_BITS));
+        if (p->mod->index == MODULE_PRELUDE) {
+          prelude_type_declared(p, name, st);
+        }
       }
       check(p, TK_COLON);
       struct_body(p, st);
@@ -7795,12 +7817,8 @@ static void prelude_load(Ctx* ctx, Parser* p) {
     p->prelude_globals[i] = module_global_info(m, (NameId){i});
   }
   p->range_func = prelude_global(ctx, m, "_range", GK_FUNC);
-  p->list_generic = (TypeId){prelude_global(ctx, m, "List", GK_TYPE)};
-  p->untyped_list = (TypeId){prelude_global(ctx, m, "_UntypedList", GK_TYPE)};
-  p->slice_generic = (TypeId){prelude_global(ctx, m, "Slice", GK_TYPE)};
-  p->mutslice_generic = (TypeId){prelude_global(ctx, m, "MutSlice", GK_TYPE)};
-  p->str_builder = (TypeId){prelude_global(ctx, m, "StrBuilder", GK_TYPE)};
-  p->scratch = (TypeId){prelude_global(ctx, m, "Scratch", GK_TYPE)};
+  ASSERT(p->list_generic.u && p->untyped_list.u && p->slice_generic.u && p->mutslice_generic.u &&
+         p->str_builder.u && p->scratch.u);
   p->prelude_name_end = end;
 }
 
