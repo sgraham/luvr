@@ -1,0 +1,53 @@
+# OUT: abcdefghijklmnopqrstuvwxyz0123456789
+# OUT: 36
+# OUT: true true
+# OUT: true
+# OUT: abc xyz
+# OUT: true
+# OUT: true
+def u64 addr(*u8 p):
+    return cast u64(p)
+
+def int main():
+    # Appending past the builder's capacity grows it.
+    StrBuilder b
+    b.append("abcdefghijklm")
+    b.append("nopqrstuvwxyz")
+    b.append("0123456789")
+    s = b.finish()
+    print s
+    print len(s)
+
+    # A builder that nothing was appended to gives the same str as `str s`,
+    # a null pointer with a length of 0, and so does appending only empty strs.
+    StrBuilder empty
+    str nothing
+    none = empty.finish()
+    print "\(none == "") \(none._data == nothing._data)"
+    empty.append(nothing)
+    empty.append("")
+    print empty.finish()._data == nothing._data
+
+    # finish() empties the builder, so appending after it doesn't change the
+    # str that was given out.
+    StrBuilder reused
+    reused.append("abc")
+    first = reused.finish()
+    reused.append("xyz")
+    second = reused.finish()
+    print "\(first) \(second)"
+
+    # The capacity past the str is given back, so the next allocation is right
+    # after it, rounded up to 8.
+    StrBuilder top
+    top.append("hello")
+    hello = top.finish()
+    *u8 after = new(cast u8(1))
+    print addr(after) == (addr(hello._data) + 5 + 7) / 8 * 8
+
+    # A str can be appended to a builder more than once.
+    StrBuilder twice
+    twice.append(hello)
+    twice.append(hello)
+    print twice.finish() == "hellohello"
+    return 0

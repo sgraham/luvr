@@ -196,5 +196,47 @@ on str def bool __eq__(self, str other):
     return memcmp(self._data, other._data, cast u64(self._len)) == 0
 
 
+# Builds a str from pieces. finish() gives back the str, and empties the
+# builder, so that later appends don't change a str that was already given out.
+struct StrBuilder:
+    *u8 _data
+    int _len
+    int _cap
+
+
+on StrBuilder def _grow(*self, int need):
+    cap = self._cap * 2
+    if cap < 16:
+        cap = 16
+    if cap < need:
+        cap = need
+    # The builder's bytes aren't given out until finish(), so nothing else
+    # should be reading the old block after it moves.
+    self._data = luv_alloc_resize(self._data, self._cap, cap, 1, 1, true)
+    self._cap = cap
+
+
+on StrBuilder def append(*self, str s):
+    if s._len == 0:
+        return
+    need = self._len + s._len
+    if need > self._cap:
+        self._grow(need)
+    memcpy(&self._data@[self._len], s._data, cast u64(s._len))
+    self._len = need
+
+
+on StrBuilder def str finish(*self):
+    # Shrinking gives the bytes past the str back to the arena if the builder
+    # is at the top, so that the str is at the top, and can grow in place.
+    str s
+    s._data = luv_alloc_resize(self._data, self._cap, self._len, 1, 1, true)
+    s._len = self._len
+    self._data = null
+    self._len = 0
+    self._cap = 0
+    return s
+
+
 #- Not implemented yet. Calls are checked, but can't be emitted.
 on str foreign str join(self, Slice{str} parts)
