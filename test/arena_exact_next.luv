@@ -8,6 +8,9 @@ struct Pair:
     i32 a
     u8 b
 
+def *u8 resize(*u8 p, int old_count, int new_count):
+    return luv_alloc_resize(p, old_count, new_count, 1, 1, false)
+
 def int main():
     # Each allocation starts at its own alignment, even after a block whose
     # size isn't a multiple of 8.
@@ -20,26 +23,25 @@ def int main():
 
     # A prefix of the block at the top ends at the same address rounded up to
     # 8, but isn't at the top, so growing it moves it.
-    *u8 empty = null
-    s = _alloc_resize(empty, 0, 3)
-    prefix = _alloc_resize(s, 2, 4)
+    s = resize(null, 0, 3)
+    prefix = resize(s, 2, 4)
     print prefix == s
 
     # The moved block is at the top, so it grows in place.
-    grown = _alloc_resize(prefix, 4, 6)
+    grown = resize(prefix, 4, 6)
     print grown == prefix
 
     # So is the block after it grows, by its new count.
-    again = _alloc_resize(grown, 6, 7)
+    again = resize(grown, 6, 7)
     print again == grown
 
     # The block at its old count isn't at the top anymore.
-    stale = _alloc_resize(again, 6, 8)
+    stale = resize(again, 6, 8)
     print stale == again
 
     # Any allocation after a block, even one that fits in its rounding, means
     # it isn't at the top.
-    t = _alloc_resize(empty, 0, 3)
+    t = resize(null, 0, 3)
     *u8 after = new(cast u8(1))
-    print _alloc_resize(t, 3, 4) == t
+    print resize(t, 3, 4) == t
     return 0

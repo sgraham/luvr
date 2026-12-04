@@ -104,13 +104,26 @@ struct _UntypedList:
     int _cap
 
 
+#- Returns space for new_count values of size bytes each, which starts with the
+#- values that old had, up to the smaller of the two counts. The result is old
+#- when shrinking, or when old is at the top of the current arena, and is a new
+#- block in the current arena otherwise. If fill_if_debug is true, a debug
+#- runtime will fill left behind bytes. old can be null if old_count is 0.
+foreign *u8 luv_alloc_resize(*u8 old, i64 old_count, i64 new_count, i64 size,
+                             i64 align, bool fill_if_debug)
+
+
 on List{T} def _grow(*self, int need):
     cap = self._cap * 2
     if cap < 16:
         cap = 16
     if cap < need:
         cap = need
-    self._data = _alloc_resize(self._data, self._cap, cap)
+    # A List owns its storage, so nothing else should be reading the old
+    # block after it moves.
+    old = cast *u8(self._data)
+    data = luv_alloc_resize(old, self._cap, cap, sizeof(T), alignof(T), true)
+    self._data = cast *T(data)
     self._cap = cap
 
 

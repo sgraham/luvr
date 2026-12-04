@@ -1860,6 +1860,29 @@ Arenas and strings, which don't depend on phase 2:
        and structs) in one arena, check the addresses' alignment with
        `cast u64`, and check that a block grows in place only when it's at the
        top, including the prefix case below.
+     - 7a3. The `_alloc_resize` builtin is removed. It was a builtin
+       because its size and alignment come from a type, and luv has no
+       generic functions. But `sizeof(T)` and `alignof(T)` work in the body
+       of a generic method, and so do casts between `*T` and `*u8`, so
+       `List._grow` calls the runtime's `luv_alloc_resize` itself, declared
+       as `foreign` in the prelude:
+       ```
+       foreign *u8 luv_alloc_resize(*u8 old, i64 old_count, i64 new_count, i64 size,
+                                    i64 align, bool fill_if_debug)
+
+       on List{T} def _grow(*self, int need):
+           ...
+           old = cast *u8(self._data)
+           data = luv_alloc_resize(old, self._cap, cap, sizeof(T), alignof(T), true)
+           self._data = cast *T(data)
+       ```
+       A `str` uses the same function, with a size and an alignment of 1,
+       and `fill_if_debug` false. A `List` owns its storage, so filling its
+       old block on a move is a check that catches a copied header
+       (`ys = xs`, then `xs.append` moves the storage). A `str` can't be
+       filled, by the invariants below. A release runtime ignores the flag.
+       This is one of several places that seemed to want generic functions,
+       but generic methods turned out to be enough.
    - Proposed, not decided. The invariants for a `str`'s bytes (worked out
      2026-12-03):
      - A `str` is a pointer and a length. Its bytes are never written after
@@ -1909,28 +1932,7 @@ Arenas and strings, which don't depend on phase 2:
                            # to X+8, then "e". _exact_next = X+12,
                            # _aligned_next = X+16. t is "abcd".
        ```
-   - Proposed, not decided. `_alloc_resize` is a builtin because its size
-     and alignment come from a type, and luv has no generic functions. But
-     `sizeof(T)` and `alignof(T)` already work in the body of a generic
-     method, and so do casts between `*T` and `*u8`. So `List._grow` can
-     call the runtime function itself, declared as `foreign` in the
-     prelude, and the builtin goes away:
-     ```
-     foreign *u8 luv_alloc_resize(*u8 old, int old_count, int new_count, int size, int align, bool fill_if_debug)
-
-     on List{T} def _grow(*self, int need):
-         ...
-         old = cast *u8(self._data)
-         data = luv_alloc_resize(old, self._cap, cap, sizeof(T), alignof(T), true)
-         self._data = cast *T(data)
-     ```
-     A `str` uses the same function, with a size and an alignment of 1, and
-     `fill_if_debug` false. A `List` owns its storage, so filling its old
-     block on a move is a check that catches a copied header (`ys = xs`,
-     then `xs.append` moves the storage). A `str` can't be filled, by the
-     third rule above. A release runtime ignores the flag. This is one of
-     several places that seemed to want generic functions, but it turns out
-     generic methods are enough here.
+   - Proposed, not decided:
      - 7b. A prelude `StrBuilder` (`_data`, `_len`, `_cap`) with
        `append(*self, str s)` and `finish(*self) str`, which gives back
        the over-reservation and resets the builder, so that it can't append

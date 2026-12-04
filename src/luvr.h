@@ -494,8 +494,7 @@ typedef void (*AggDoneFn)(Ctx* ctx, AggId agg);
   X(luv_print_f64)      \
   X(luv_print_bool)     \
   X(luv_print_str)      \
-  X(luv_print_end)      \
-  X(luv_alloc_resize)
+  X(luv_print_end)
 
 // clang-format off
 typedef enum RuntimeSym {
@@ -527,7 +526,6 @@ struct Ctx {
   NameId name_range;
   NameId name__alloc_uninit;
   NameId name__alloc_zeroed;
-  NameId name__alloc_resize;
   NameId name__arena_get_current;
   NameId name__arena_set_current;
   NameId name___iter__;

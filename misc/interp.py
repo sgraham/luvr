@@ -598,15 +598,17 @@ def arena_bump(mem, name, arena, end):
 # Shrinking returns old. Growing returns old too if it's at the top of the
 # current arena, and otherwise moves to a new block. The block's end is
 # compared exactly, since a str that's a prefix of the block at the top ends at
-# the same address rounded up to 8.
-def luv_alloc_resize(mem, old, old_count, new_count, size, align):
+# the same address rounded up to 8. interp.py is a debug runtime, so it fills
+# what's left behind if fill_if_debug is set.
+def luv_alloc_resize(mem, old, old_count, new_count, size, align, fill_if_debug):
     if old_count < 0 or new_count < 0:
         raise Error("luv_alloc_resize: negative count")
     if old == 0 and old_count != 0:
         raise Error(f"luv_alloc_resize: null with a count of {old_count}")
     if new_count <= old_count:
-        dropped = (old_count - new_count) * size
-        write(mem, old + new_count * size, bytes([HEAP_STALE_FILL]) * dropped)
+        if fill_if_debug:
+            dropped = (old_count - new_count) * size
+            write(mem, old + new_count * size, bytes([HEAP_STALE_FILL]) * dropped)
         return old
     arena = load(mem, mem.context + CONTEXT_OFFSETOF_ARENA, "i64")
     if old != 0 and arena_is_top(mem, arena, old + old_count * size):
@@ -618,7 +620,8 @@ def luv_alloc_resize(mem, old, old_count, new_count, size, align):
     store(mem, arena + ARENA_OFFSETOF_EXACT_NEXT, "i64", start + new_n)
     n = old_count * size
     write(mem, start, read(mem, old, n))
-    write(mem, old, bytes([HEAP_STALE_FILL]) * n)
+    if fill_if_debug:
+        write(mem, old, bytes([HEAP_STALE_FILL]) * n)
     return start
 
 

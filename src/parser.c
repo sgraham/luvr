@@ -5369,62 +5369,6 @@ static void alloc_call(Parser* p, ExpDesc* e, bool zeroed) {
   emit_alloc(p, e, zeroed, t, &count, count_at);
 }
 
-// Returns space for new_count values of t, which starts with the values that
-// old had, up to the smaller of the two counts. The result can be old. old can
-// be null if old_count is 0.
-static void emit_alloc_resize(Parser* p,
-                              ExpDesc* e,
-                              TypeId t,
-                              const ExpDesc* old,
-                              const ExpDesc* old_count,
-                              const ExpDesc* new_count,
-                              SrcLoc at) {
-#if EMIT
-  if (!type_has_layout(p, t)) {
-    exp_mark_unsupported(e);
-    return;
-  }
-  Ref args[5] = {
-      emit_to_ref(p, old, old->type, at),
-      emit_to_ref(p, old_count, ty_i64, at),
-      emit_to_ref(p, new_count, ty_i64, at),
-      il_const_int(&p->il, IT_I64, type_size(p, t)),
-      il_const_int(&p->il, IT_I64, type_align(p, t)),
-  };
-  e->ref = il_call(&p->il, IT_I64, il_const_sym(&p->il, (SymId){SYM_luv_alloc_resize}), args, 5);
-  e->kind = EK_REF;
-#else
-  exp_mark_non_const(e);
-#endif
-}
-
-// alloc_resize_call -> '_alloc_resize' '(' expr ',' expr ',' expr ')'
-static void alloc_resize_call(Parser* p, ExpDesc* e) {
-  SrcLoc at = p->ls.pos.t.loc;
-  next(p);  // '('
-  SrcLoc old_at = p->ls.pos.t.loc;
-  ExpDesc old;
-  subexpr(p, -1, &old);
-  if (!type_is_unchecked(old.type) && !type_is_pointer(p, old.type)) {
-    error_at(p, old_at, "_alloc_resize expects a pointer, not %s.", type_str(p, old.type));
-  }
-  check(p, TK_COMMA);
-  ExpDesc old_count;
-  alloc_count_arg(p, &old_count, 2);
-  check(p, TK_COMMA);
-  ExpDesc new_count;
-  alloc_count_arg(p, &new_count, 3);
-  check_match(p, TK_RPAREN, TK_LPAREN, at);
-  e->shape = SH_VALUE;
-  e->type = old.type;
-  if (type_is_unchecked(old.type)) {
-    emit_unsupported(e);
-    return;
-  }
-  TypeId t = type_info(p, old.type)->Ptr.pointee;
-  emit_alloc_resize(p, e, t, &old, &old_count, &new_count, old_at);
-}
-
 // The prelude's Arena, which the runtime has the same layout for.
 static TypeId arena_type(Parser* p) {
   const Module* m = p->ls.ctx->modules.items[MODULE_PRELUDE];
@@ -5613,10 +5557,6 @@ static void primary(Parser* p, ExpDesc* e) {
         }
         if (name.u == p->ls.ctx->name__alloc_zeroed.u) {
           alloc_call(p, e, /*zeroed=*/true);
-          break;
-        }
-        if (name.u == p->ls.ctx->name__alloc_resize.u) {
-          alloc_resize_call(p, e);
           break;
         }
         if (name.u == p->ls.ctx->name__arena_get_current.u ||
@@ -7745,7 +7685,6 @@ static void prelude_load(Ctx* ctx, Parser* p) {
       "range",
       "_alloc_uninit",
       "_alloc_zeroed",
-      "_alloc_resize",
       "_arena_get_current",
       "_arena_set_current",
   };
