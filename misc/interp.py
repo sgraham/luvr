@@ -108,6 +108,9 @@ class Memory:
     free_arenas: list = field(default_factory=list)
     # The address of the context, which is in bytes, after the data.
     context: int = 0
+    # The size of each block from realloc, by address, so that a later realloc
+    # knows how much to copy.
+    c_heap: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -629,6 +632,34 @@ RUNTIME = {
 }
 
 
+def memcmp(mem, a, b, n):
+    x, y = read(mem, a, n), read(mem, b, n)
+    return (x > y) - (x < y)
+
+
+# Blocks are allocated from the current arena, and never reused.
+def realloc(mem, old, n):
+    new, _ = arena_alloc(mem, "realloc", n, 1, 16)
+    if old:
+        write(mem, new, read(mem, old, min(mem.c_heap.pop(old), n)))
+    mem.c_heap[new] = n
+    return new
+
+
+def free(mem, addr):
+    if addr:
+        del mem.c_heap[addr]
+
+
+# The C functions that foreign declarations can call, by symbol name. Each is
+# passed the Memory first.
+FOREIGN = {
+    "free": free,
+    "memcmp": memcmp,
+    "realloc": realloc,
+}
+
+
 # result_dst is the address that a function returning an aggregate copies its
 # result to, from the caller's RESULTAGG.
 def run(prog, f, args, result_dst):
@@ -759,6 +790,8 @@ def run(prog, f, args, result_dst):
                 r = run(prog, prog.funcs[callee.val], args, dst)
             elif callee.kind == "sym" and callee.val in RUNTIME:
                 r = RUNTIME[callee.val](mem, *args)
+            elif callee.kind == "sym" and callee.val in FOREIGN:
+                r = FOREIGN[callee.val](mem, *args)
             else:
                 raise Error(f"{f.name}: can't call {callee.val}")
             if ins.result is not None:

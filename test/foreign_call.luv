@@ -1,0 +1,13 @@
+# OUT: 0
+# OUT: true
+# OUT: true
+
+foreign i32 memcmp(*u8 a, *u8 b, u64 n)
+
+def int main():
+    [3]u8 x = [1, 2, 3]
+    [3]u8 y = [1, 2, 4]
+    print memcmp(&x[0], &y[0], 2)
+    print memcmp(&x[0], &y[0], 3) < 0
+    print memcmp(&y[0], &x[0], 3) > 0
+    return 0

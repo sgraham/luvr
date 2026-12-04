@@ -253,8 +253,7 @@ struct NamedConst {
   };
 };
 
-// A top-level function. Its sym.u is FUNC_NO_SYM for foreign functions, which
-// don't have symbols yet.
+// A top-level function.
 struct GlobalFunc {
   TypeId type;
 #if EMIT
@@ -2532,9 +2531,6 @@ static void emit_local_use(Parser* p, ExpDesc* e, const Local* l, NameId name) {
 
 static void emit_func_use(ExpDesc* e, const GlobalFunc* gf) {
 #if EMIT
-  if (gf->sym.u == FUNC_NO_SYM) {
-    return;
-  }
   e->kind = EK_FUNC;
   e->sym = gf->sym;
   e->capture_block = 0;
@@ -6188,12 +6184,13 @@ static Flow if_branch(Parser* p, BlockId* end) {
   return flow;
 }
 
-// Foreign functions don't have symbols yet.
+// Foreign functions are defined in C, so their symbols are their names, without
+// a module.
 static void emit_func_sym(Parser* p, GlobalFunc* gf, NameId name) {
 #if EMIT
   Ctx* ctx = p->ls.ctx;
-  const Module* module = p->mod == ctx->modules.items[MODULE_ROOT] ? NULL : p->mod;
-  gf->sym = p->in_foreign ? (SymId){FUNC_NO_SYM} : ctx_sym_add(ctx, name, module);
+  bool has_module = !p->in_foreign && p->mod != ctx->modules.items[MODULE_ROOT];
+  gf->sym = ctx_sym_add(ctx, name, has_module ? p->mod : NULL);
 #endif
 }
 

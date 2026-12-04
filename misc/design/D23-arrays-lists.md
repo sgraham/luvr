@@ -1814,6 +1814,60 @@ Arenas and strings, which don't depend on phase 2:
    growing in place at the top of the arena is what makes a string-building
    loop linear, and a leaking allocator can't do it. So step 8 may come
    first, or alongside.
+   Planned (2026-12-03), after step 8. Copying and comparing a runtime
+   number of bytes are calls to C's `memcpy` and `memcmp`, declared as
+   `foreign` in the prelude, rather than builtins that are only thunks to
+   a runtime function, or IL instructions. An instruction would only help
+   a backend when the length is a constant, and most lengths here aren't.
+   A builtin is for something that needs the type checker (a size or
+   alignment from a type) or the context. The runtime is assumed to have a
+   way to get the context itself, such as an extern function that reads
+   the pinned register, so a runtime function doesn't need the context
+   passed to it either.
+   - Decided pieces:
+     - 7.0. Calls to top-level `foreign` functions are emitted. The symbol
+       is the declared name, not mangled. interp.py has a table of the C
+       functions it emulates (`memcmp`, and `realloc` and `free` for older
+       tests). Aggregate parameters and results are emitted as they are for
+       luv functions, and passing them by the C ABI is left to a backend.
+       Tests with C code (`WITH_C`) aren't run by interp.py. Foreign methods
+       aren't emitted.
+     - 7.0b. `_arena_acquire` and `_arena_release` become `foreign`
+       declarations in the prelude of the runtime's functions.
+     - 7a. `str ==` and `!=`: the lengths are compared, then the bytes with
+       `memcmp`.
+   - Proposed, not decided. To be revisited with how `_alloc_resize`
+     should work. It's a builtin because its size and alignment come from
+     a type, and luv has no generic functions. It also allocates from the
+     current arena when it can't grow in place, and when it moves a block
+     it fills the old bytes with a pattern. That's right for a list, whose
+     header is the only reference to its storage, but not for a `str`,
+     whose bytes can be shared. Whether luv should have generic functions
+     is open again, since this is one of several places that wanted one.
+     - 7b. A prelude `StrBuilder` (`_data`, `_len`, `_cap`) with
+       `append(*self, str s)` and `finish(*self) str`, which gives back
+       the over-reservation and resets the builder, so that it can't append
+       over a `str` it has given out. Growth through `_alloc_resize`.
+       `StrBuilder` was preferred over `List{u8}` with a `to_str()`, since
+       a separate type is the one way to make a `str` from bytes.
+     - 7c. Appending `int` (narrower types extended), `u64`, `bool`, `f32`,
+       and `f64` to a builder. Integers and `bool` in prelude luv, floats by
+       the runtime into a reserved tail of the builder. `print` keeps its
+       own printers until the prelude's printing (roadmap item 5).
+     - 7d. Interpolation outside `print`, with a temporary `StrBuilder`.
+       Other types are "isn't supported yet" until `__str__` and the
+       `Writer` of [D35](D35-interpolation-formatting.md).
+     - 7e. `str + str` and `+=`, growing `a` in place when it ends at the
+       top of the arena. Needs a resize that never fills the old bytes.
+     - 7f. `join` in prelude luv over `StrBuilder`, replacing the foreign
+       method.
+     - 7g. Long-lived arenas, decided by writing a loop of scratch arenas
+       that keeps some of the strings it builds, in each of the forms in
+       step 8's "Open (2026-12-03)".
+   - Not in step 7: `__str__`, `__format__` and printing structs and lists,
+     format specs and `\(x=)` ([D35](D35-interpolation-formatting.md)),
+     iterating a `str` (needs a code point type), `in` (with `Dict`), and
+     ordering of `str`s.
 8. Real arenas. The arena and context block in the runtime, with their
    layouts known to the compiler, a `CTX` IL operation (a fixed address in
    interp.py), and the allocation helper emitting the bump from the

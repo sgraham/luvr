@@ -150,7 +150,8 @@ def run_one(verbose, out, result, path):
         status, ran = "disabled", f"{path}: {text.splitlines()[0][2:]}"
     else:
         failure = check_parse(luv, path, text)
-        if not failure and os.path.dirname(path) == "test":
+        # A test with C code can only be run once there's native code.
+        if not failure and os.path.dirname(path) == "test" and "# WITH_C:" not in text:
             emitted, failure, ran = check_il(luv, path, text)
             status = "il ok" if emitted else "il todo"
     if failure:
