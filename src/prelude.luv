@@ -251,6 +251,19 @@ on str def bool __eq__(self, str other):
     return memcmp(self._data, other._data, cast u64(self._len)) == 0
 
 
+# Returns self followed by other. self's bytes are grown in place if they end
+# at the top of the current arena, and copied there otherwise.
+on str def str __add__(self, str other):
+    if other._len == 0:
+        return self
+    str s
+    s._len = self._len + other._len
+    # fill is false because str slices could refer to this resized allocation.
+    s._data = luv_alloc_resize(self._data, self._len, s._len, 1, 1, false)
+    memcpy(&s._data@[self._len], other._data, cast u64(other._len))
+    return s
+
+
 # Builds a str from pieces. finish() gives back the str, and empties the
 # builder, so that later appends don't change a str that was already given out.
 struct StrBuilder:

@@ -620,6 +620,7 @@ static void image_add_field(Parser* p, TypeId t, u32 offset);
 static void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offset, SrcLoc at);
 static void emit_with_exits(Parser* p, const With* until);
 static void emit_str_equal(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at);
+static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at);
 #endif
 static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKind kind);
 static void for_iterable(Parser* p, ExpDesc* iterable, ForIter* it, u32 num_targets);
@@ -2725,7 +2726,11 @@ static void emit_arith(Parser* p,
                        SrcLoc rhs_at,
                        SrcLoc at) {
 #if EMIT
-  // t can also be unknown, or str for concatenation, which isn't emitted yet.
+  if (t.u == TY_STR) {
+    emit_str_add(p, e, rhs, e_at);
+    return;
+  }
+  // t can also be unknown.
   if (!type_is_integer(t) && !type_is_float(t)) {
     exp_mark_unsupported(e);
     return;
@@ -4923,6 +4928,12 @@ static void emit_list_append(Parser* p, Ref list, TypeId t, const ExpDesc* v, Sr
 static void emit_str_equal(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at) {
   Ref self = emit_agg_addr(p, e, at);
   emit_prelude_method_call(p, e, ty_str, p->ls.ctx->name___eq__, self, rhs, at);
+}
+
+// Makes e the strs e and rhs joined, from the prelude's str.__add__.
+static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at) {
+  Ref self = emit_agg_addr(p, e, at);
+  emit_prelude_method_call(p, e, ty_str, p->ls.ctx->name___add__, self, rhs, at);
 }
 #endif
 

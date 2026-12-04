@@ -2049,9 +2049,25 @@ Arenas and strings, which don't depend on phase 2:
        - 7d3. `print` lowered the same way, adding `"\n"` and ending with
          one `luv_write_stdout(*u8, i64)`. The `luv_print_*` functions are
          removed. The output of the existing tests shouldn't change.
+     - 7e. `str + str` and `+=` (2026-12-04). The prelude's `str.__add__`
+       returns `self` if `other` is empty, and otherwise resizes `self`
+       with `luv_alloc_resize` (no fill, since aliases may still read the
+       old bytes) and copies `other` after it, so `self` grows in place
+       when it ends at the top, by the invariants above. `emit_arith`
+       calls it for `str`, and `+=` goes through the same path. Neither
+       is folded for constants yet. Tests: empty operands, a loop that
+       grows in place, the worked example's aliases, a slice that ends at
+       the rounded top, and `h += h`.
+       - Anything allocated between two `+=` stops the next one growing
+         in place. That includes an interpolation on the right:
+         `s += "\(i)"` copies `s` every time, because the interpolation's
+         result is at the top, so a loop of them uses quadratic memory. A
+         `StrBuilder` is the fix in user code, since its doubling keeps
+         the copies linear even when it moves. Lowering `s += "..."` to
+         build in a `Scratch` and add to `s` in `previous()` would keep
+         `s` at the top, but that's left until it shows up in a
+         measurement (2026-12-04).
    - Proposed, not decided:
-     - 7e. `str + str` and `+=`, growing `a` in place when it ends at the
-       top of the arena, by the invariants above.
      - 7f. `join` in prelude luv over `StrBuilder`, replacing the foreign
        method.
      - 7g. Long-lived arenas, decided by writing a loop of scratch arenas

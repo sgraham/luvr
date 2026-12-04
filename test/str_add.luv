@@ -1,0 +1,58 @@
+# RET: 0
+# OUT: abcd
+# OUT: ab cd
+# OUT: x
+# OUT: y
+# OUT: 0
+# OUT: 0123456789 true
+# OUT: abcd abc true
+# OUT: abce abcd false
+# OUT: ab abz abc
+# OUT: hihi
+def *u8 data(str s):
+    return s._data
+
+def int main():
+    a = "ab"
+    b = "cd"
+    c = a + b
+    print c
+    print "\(a) \(b)"
+
+    # Adding an empty str gives the other one.
+    empty = ""
+    print empty + "x"
+    print "y" + empty
+    print len(empty + empty)
+
+    # A str at the top of the arena grows in place each time. A slice doesn't
+    # allocate, so digits stays at the top.
+    all = "0123456789"
+    digits = empty + "0"
+    first = data(digits)
+    for i in range(1, 10):
+        digits += all[i:i + 1]
+    print "\(digits) \(data(digits) == first)"
+
+    # Growing in place only writes above the top, so an alias still sees its
+    # own bytes. s is copied when it isn't at the top anymore.
+    s = "ab" + "c"
+    t = s
+    t += "d"
+    grew = data(t) == data(s)
+    print "\(t) \(s) \(grew)"
+    s += "e"
+    print "\(s) \(t) \(data(s) == data(t))"
+
+    # A slice ends where its str ends rounded up, but isn't at the top, so
+    # growing it doesn't change the str it was sliced from.
+    u = "a" + "bc"
+    v = u[0:2]
+    w = v + "z"
+    print "\(v) \(w) \(u)"
+
+    # A str added to itself reads its bytes before they could be grown over.
+    h = "h" + "i"
+    h += h
+    print h
+    return 0

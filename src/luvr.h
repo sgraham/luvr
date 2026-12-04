@@ -514,6 +514,7 @@ struct Ctx {
   NameId name___next__;
   NameId name___len__;
   NameId name___eq__;
+  NameId name___add__;
   NameId name___enter__;
   NameId name___exit__;
   NameId name__data;
