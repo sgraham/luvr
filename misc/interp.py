@@ -65,12 +65,13 @@ ARENA_SIZE = 16 << 20
 ARENA_COMMIT = 64 << 10
 
 # The offsets of the fields of the prelude's Arena, and its size.
-ARENA_OFFSETOF_NEXT = 0
+ARENA_OFFSETOF_ALIGNED_NEXT = 0
 ARENA_OFFSETOF_END = 8
-ARENA_OFFSETOF_BASE = 16
-ARENA_OFFSETOF_LIMIT = 24
-ARENA_OFFSETOF_SAVED = 32
-ARENA_SIZEOF = 40
+ARENA_OFFSETOF_EXACT_NEXT = 16
+ARENA_OFFSETOF_BASE = 24
+ARENA_OFFSETOF_LIMIT = 32
+ARENA_OFFSETOF_SAVED = 40
+ARENA_SIZEOF = 48
 
 # The offset of the current arena's address in the context, and the
 # context's size.
@@ -524,8 +525,9 @@ def luv_arena_acquire(mem, arena):
         k = len(mem.arenas)
         mem.arenas.append(bytearray())
     base = HEAP_BASE + k * ARENA_SIZE
-    store(mem, arena + ARENA_OFFSETOF_NEXT, "i64", base)
+    store(mem, arena + ARENA_OFFSETOF_ALIGNED_NEXT, "i64", base)
     store(mem, arena + ARENA_OFFSETOF_END, "i64", base + len(mem.arenas[k]))
+    store(mem, arena + ARENA_OFFSETOF_EXACT_NEXT, "i64", base)
     store(mem, arena + ARENA_OFFSETOF_BASE, "i64", base)
     store(mem, arena + ARENA_OFFSETOF_LIMIT, "i64", base + ARENA_SIZE)
     store(mem, arena + ARENA_OFFSETOF_SAVED, "i64", 0)
@@ -568,7 +570,7 @@ def context_init(mem):
 def arena_alloc(mem, name, count, size, align):
     n = alloc_size(name, count, size)
     arena = load(mem, mem.context + CONTEXT_OFFSETOF_ARENA, "i64")
-    start = (load(mem, arena + ARENA_OFFSETOF_NEXT, "i64") + align - 1) & -align
+    start = (load(mem, arena + ARENA_OFFSETOF_ALIGNED_NEXT, "i64") + align - 1) & -align
     arena_bump(mem, name, arena, start + n)
     return start, n
 
@@ -584,17 +586,19 @@ def alloc_size(name, count, size):
     return n
 
 
-# Moves the arena's next to end, rounded up so that it stays 8-aligned, and
-# commits up to it.
+# Moves the arena's aligned next to end, rounded up so that it stays 8-aligned,
+# and commits up to it.
 def arena_bump(mem, name, arena, end):
     next_ = (end + 7) & -8
     if next_ > load(mem, arena + ARENA_OFFSETOF_END, "i64"):
         arena_commit(mem, name, arena, next_)
-    store(mem, arena + ARENA_OFFSETOF_NEXT, "i64", next_)
+    store(mem, arena + ARENA_OFFSETOF_ALIGNED_NEXT, "i64", next_)
 
 
-# Shrinking returns old. Growing returns old too if it's the last block of the
-# current arena, and otherwise moves to a new block.
+# Shrinking returns old. Growing returns old too if it's at the top of the
+# current arena, and otherwise moves to a new block. The block's end is
+# compared exactly, since a str that's a prefix of the block at the top ends at
+# the same address rounded up to 8.
 def luv_alloc_resize(mem, old, old_count, new_count, size, align):
     if old_count < 0 or new_count < 0:
         raise Error("luv_alloc_resize: negative count")
@@ -605,16 +609,26 @@ def luv_alloc_resize(mem, old, old_count, new_count, size, align):
         write(mem, old + new_count * size, bytes([HEAP_STALE_FILL]) * dropped)
         return old
     arena = load(mem, mem.context + CONTEXT_OFFSETOF_ARENA, "i64")
-    old_end = (old + old_count * size + 7) & -8
-    if old != 0 and old_end == load(mem, arena + ARENA_OFFSETOF_NEXT, "i64"):
+    if old != 0 and arena_is_top(mem, arena, old + old_count * size):
         n = alloc_size("luv_alloc_resize", new_count, size)
         arena_bump(mem, "luv_alloc_resize", arena, old + n)
+        store(mem, arena + ARENA_OFFSETOF_EXACT_NEXT, "i64", old + n)
         return old
-    start, _ = arena_alloc(mem, "luv_alloc_resize", new_count, size, align)
+    start, new_n = arena_alloc(mem, "luv_alloc_resize", new_count, size, align)
+    store(mem, arena + ARENA_OFFSETOF_EXACT_NEXT, "i64", start + new_n)
     n = old_count * size
     write(mem, start, read(mem, old, n))
     write(mem, old, bytes([HEAP_STALE_FILL]) * n)
     return start
+
+
+# Returns whether a block that ends at end is at the top of the arena. ALLOC
+# doesn't set the exact next, but any allocation of at least one byte moves the
+# aligned next past the exact next rounded up.
+def arena_is_top(mem, arena, end):
+    exact = load(mem, arena + ARENA_OFFSETOF_EXACT_NEXT, "i64")
+    aligned = load(mem, arena + ARENA_OFFSETOF_ALIGNED_NEXT, "i64")
+    return end == exact and (exact + 7) & -8 == aligned
 
 
 # The runtime's functions, by symbol name. Each is passed the Memory first.

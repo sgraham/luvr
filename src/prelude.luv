@@ -57,11 +57,15 @@ on RangeIter def bool __next__(*self, *int out):
 
 
 #- An arena is one reserved range of addresses, committed as it's used.
-#- Allocations bump _next, and _end is the committed end. _saved is the arena
-#- that was current before this one. The runtime relies on the fields' order.
+#- Allocations bump _aligned_next, which stays 8-aligned, and _end is the
+#- committed end. _exact_next is the exact end of the last block the runtime
+#- allocated or resized. That block is at the top of the arena when
+#- _exact_next rounded up to 8 is _aligned_next. _saved is the arena that was
+#- current before this one. The runtime relies on the fields' order.
 struct Arena:
-    *u8 _next
+    *u8 _aligned_next
     *u8 _end
+    *u8 _exact_next
     *u8 _base
     *u8 _limit
     *Arena _saved
