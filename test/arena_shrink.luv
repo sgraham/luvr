@@ -21,7 +21,8 @@ def int main():
     # place.
     b = resize(null, 0, 20)
     resize(b, 20, 5)
-    print resize(b, 5, 30) == b
+    grown = resize(b, 5, 30)
+    print grown == b
 
     # Shrinking to nothing gives back the whole block.
     c = resize(null, 0, 16)

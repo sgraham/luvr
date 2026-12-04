@@ -2566,60 +2566,6 @@ static Ref emit_extend_narrow(Parser* p, Ref v, TypeId t) {
 }
 #endif
 
-// Prints e without ending the line.
-static void emit_print_value(Parser* p, const ExpDesc* e, SrcLoc at) {
-#if EMIT
-  TypeId t = type_concrete(e->type);
-  RuntimeSym sym;
-  switch ((FixedType)t.u) {
-    case TY_BOOL:
-      sym = SYM_luv_print_bool;
-      break;
-    case TY_I8:
-    case TY_I16:
-    case TY_I32:
-    case TY_I64:
-      sym = SYM_luv_print_i64;
-      break;
-    case TY_U8:
-    case TY_U16:
-    case TY_U32:
-    case TY_U64:
-      sym = SYM_luv_print_u64;
-      break;
-    case TY_F32:
-      sym = SYM_luv_print_f32;
-      break;
-    case TY_F64:
-      sym = SYM_luv_print_f64;
-      break;
-    case TY_STR:
-      sym = SYM_luv_print_str;
-      break;
-    default:
-      error_at(p, at, "Printing %s isn't supported yet.", type_str(p, t));
-  }
-  // A str is passed by its address, because aggregates can't be passed to the
-  // runtime by value.
-  Ref arg;
-  if (t.u == TY_STR) {
-    arg = emit_agg_addr(p, e, at);
-  } else {
-    arg = emit_to_ref(p, e, t, at);
-  }
-  if (type_is_integer(t)) {
-    arg = emit_extend_if_necessary(p, arg, t);
-  }
-  il_call(&p->il, IT_VOID, il_const_sym(&p->il, (SymId){sym}), &arg, 1);
-#endif
-}
-
-static void emit_print_end(Parser* p) {
-#if EMIT
-  il_call(&p->il, IT_VOID, il_const_sym(&p->il, (SymId){SYM_luv_print_end}), NULL, 0);
-#endif
-}
-
 static void emit_source_pos(Parser* p, SrcLoc at) {
 #if EMIT
   il_source_pos(&p->il, at);
@@ -2646,20 +2592,6 @@ static void emit_return(Parser* p, const ExpDesc* e, SrcLoc at) {
     emit_with_exits(p, NULL);
     il_emit(&p->il, OP_RET, p->il.ret, v, 0);
   }
-#endif
-}
-
-// Prints the literal part of the current STRING_BEGIN, STRING_MID or
-// STRING_END token, if it isn't empty.
-static void emit_print_str_piece(Parser* p) {
-#if EMIT
-  u32 len;
-  const u8* s = lex_str(&p->ls, &p->ls.pos.t, &len);
-  if (len == 0) {
-    return;
-  }
-  Ref arg = il_const_data(&p->il, emit_str_data(p, s, len));
-  il_call(&p->il, IT_VOID, il_const_sym(&p->il, (SymId){SYM_luv_print_str}), &arg, 1);
 #endif
 }
 
@@ -3165,35 +3097,6 @@ static Ref cond(Parser* p) {
   ExpDesc e;
   subexpr(p, -1, &e);
   return cond_value(p, &e, at);
-}
-
-// 'print' of an interpolated string, which prints each piece in turn rather
-// than building the string, so that nothing has to be allocated. The pieces
-// are printed as they're parsed, so the string has to be the whole
-// expression.
-static void print_interpolated(Parser* p) {
-  emit_print_str_piece(p);
-  next(p);  // STRING_BEGIN
-  for (;;) {
-    SrcLoc at = p->ls.pos.t.loc;
-    ExpDesc e;
-    subexpr(p, -1, &e);
-    check_not_void(p, &e, at);
-    emit_print_value(p, &e, at);
-    if (T(p) != TK_STRING_MID && T(p) != TK_STRING_END) {
-      error_expected(p, "')' to end the string interpolation");
-    }
-    emit_print_str_piece(p);
-    bool is_end = T(p) == TK_STRING_END;
-    next(p);
-    if (is_end) {
-      break;
-    }
-  }
-  if (T(p) != TK_NEWLINE && !block_follow(T(p))) {
-    error_at(p, p->ls.pos.t.loc, "This expression isn't supported yet.");
-  }
-  emit_print_end(p);
 }
 
 // Globals
@@ -5095,7 +4998,7 @@ static void emit_interp_value(Parser* p, const Interp* in, const ExpDesc* e, Src
       name = ctx->name_append;
       break;
     default:
-      error_at(p, at, "Interpolating %s isn't supported yet.", type_str(p, t));
+      error_at(p, at, "Converting %s to a str isn't supported yet.", type_str(p, t));
   }
   ExpDesc arg = *e;
   if (type_is_integer(t)) {
@@ -5119,32 +5022,73 @@ static void emit_interp_end(Parser* p, const Interp* in, ExpDesc* e, SrcLoc at) 
 #endif
 }
 
-// "...\(e)...\(e)..."
-static void interpolated_string(Parser* p, ExpDesc* e) {
-  SrcLoc at = p->ls.pos.t.loc;
-  Interp in;
-  emit_interp_begin(p, &in, at);
-  emit_interp_str_piece(p, &in, at);
+// Appends the pieces of an interpolated string, from its STRING_BEGIN to its
+// STRING_END.
+static void interp_pieces(Parser* p, const Interp* in, SrcLoc at) {
+  emit_interp_str_piece(p, in, at);
   next(p);  // STRING_BEGIN
   for (;;) {
     SrcLoc piece_at = p->ls.pos.t.loc;
     ExpDesc piece;
     subexpr(p, -1, &piece);
     check_not_void(p, &piece, piece_at);
-    emit_interp_value(p, &in, &piece, piece_at);
+    emit_interp_value(p, in, &piece, piece_at);
     if (T(p) != TK_STRING_MID && T(p) != TK_STRING_END) {
       error_expected(p, "')' to end the string interpolation");
     }
-    emit_interp_str_piece(p, &in, at);
+    emit_interp_str_piece(p, in, at);
     bool is_end = T(p) == TK_STRING_END;
     next(p);
     if (is_end) {
       break;
     }
   }
+}
+
+// "...\(e)...\(e)..."
+static void interpolated_string(Parser* p, ExpDesc* e) {
+  SrcLoc at = p->ls.pos.t.loc;
+  Interp in;
+  emit_interp_begin(p, &in, at);
+  interp_pieces(p, &in, at);
   emit_interp_end(p, &in, e, at);
   e->type = ty_str;
   e->shape = SH_VALUE;
+}
+
+// Writes the text and a newline, and ends the Scratch.
+static void emit_print_end(Parser* p, const Interp* in, SrcLoc at) {
+#if EMIT
+  ExpDesc unused;
+  emit_prelude_method_call(p, &unused, p->str_builder, p->ls.ctx->name__write_line, in->builder,
+                           NULL, at);
+  emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name___exit__, in->scratch, NULL, at);
+#endif
+}
+
+// print_stat -> 'print' expr
+//
+// print's text is built in the same way as an interpolated string's. If the
+// expression is an interpolated string, its pieces are appended to print's
+// own builder, rather than being built and then copied, so the string has to
+// be the whole expression.
+static void print_stat(Parser* p) {
+  next(p);  // 'print'
+  SrcLoc at = p->ls.pos.t.loc;
+  Interp in;
+  emit_interp_begin(p, &in, at);
+  if (EMIT && T(p) == TK_STRING_BEGIN) {
+    interp_pieces(p, &in, at);
+    if (T(p) != TK_NEWLINE && !block_follow(T(p))) {
+      error_at(p, p->ls.pos.t.loc, "This expression isn't supported yet.");
+    }
+  } else {
+    ExpDesc e;
+    subexpr(p, -1, &e);
+    check_not_void(p, &e, at);
+    emit_interp_value(p, &in, &e, at);
+  }
+  emit_print_end(p, &in, at);
 }
 
 // static_call -> TypeName '.' name '(' args ')'
@@ -6146,20 +6090,9 @@ static void simple_stat(Parser* p) {
     case TK_PASS:
       next(p);
       return;
-    case TK_PRINT: {
-      next(p);
-      if (EMIT && T(p) == TK_STRING_BEGIN) {
-        print_interpolated(p);
-        return;
-      }
-      SrcLoc at = p->ls.pos.t.loc;
-      ExpDesc e;
-      subexpr(p, -1, &e);
-      check_not_void(p, &e, at);
-      emit_print_value(p, &e, at);
-      emit_print_end(p);
+    case TK_PRINT:
+      print_stat(p);
       return;
-    }
     case TK_CHECK: {
       next(p);
       SrcLoc at = p->ls.pos.t.loc;

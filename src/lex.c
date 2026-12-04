@@ -187,6 +187,7 @@ bool lex_intern_init(Ctx* ctx) {
   ctx->name__append_f32 = lex_intern_safe(ctx, "_append_f32");
   ctx->name__append_bool = lex_intern_safe(ctx, "_append_bool");
   ctx->name__dup_to_previous = lex_intern_safe(ctx, "_dup_to_previous");
+  ctx->name__write_line = lex_intern_safe(ctx, "_write_line");
   return true;
 }
 

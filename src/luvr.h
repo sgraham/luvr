@@ -485,24 +485,6 @@ typedef void (*FuncDoneFn)(Ctx* ctx, const IlFunc* f, const u8* src);
 // that uses it is done.
 typedef void (*AggDoneFn)(Ctx* ctx, AggId agg);
 
-// The runtime's functions, which are the first symbols in Ctx.syms, in this
-// order.
-#define RUNTIME_SYMS(X) \
-  X(luv_print_i64)      \
-  X(luv_print_u64)      \
-  X(luv_print_f32)      \
-  X(luv_print_f64)      \
-  X(luv_print_bool)     \
-  X(luv_print_str)      \
-  X(luv_print_end)
-
-// clang-format off
-typedef enum RuntimeSym {
-#define RUNTIME_SYM_ENUM_(name) SYM_##name,
-  RUNTIME_SYMS(RUNTIME_SYM_ENUM_)
-#undef RUNTIME_SYM_ENUM_
-  SYM_NUM_RUNTIME,
-} RuntimeSym;
 // clang-format on
 
 // Compiler context, which owns all allocations. There's one per compilation,
@@ -544,6 +526,7 @@ struct Ctx {
   NameId name__append_f32;
   NameId name__append_bool;
   NameId name__dup_to_previous;
+  NameId name__write_line;
 
   // Intern table. A slot's tag is from the hash of the name, and its val is
   // the index in names.
@@ -587,14 +570,14 @@ struct Ctx {
 bool ctx_init(Ctx* ctx);
 void ctx_free(Ctx* ctx);
 
-// An index in Ctx.syms. The runtime's functions are the first RuntimeSyms.
+// An index in Ctx.syms.
 struct SymId {
   u32 u;
 };
 
 // A function that IL constants can refer to. Functions in different modules
-// can have the same name, so module is part of the symbol. It's NULL for the
-// runtime's functions and the root module's. Methods of different types can
+// can have the same name, so module is part of the symbol. It's NULL for
+// foreign functions and the root module's. Methods of different types can
 // also have the same name, so a method's symbol includes its receiver's type
 // name. receiver.u is SYM_NO_RECEIVER for other functions. Nested functions
 // in different functions can have the same name too, so a nested function's

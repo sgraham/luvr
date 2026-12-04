@@ -64,7 +64,8 @@ prelude (`x.max(1)`, where the untyped `1` takes the parameter's type).
 - Generic containers (`List{T}`), once generic structs are instantiated
   ([D21](D21-generics.md)).
 - The runtime's functions (`luv_print_i64` and so on) as `foreign`
-  declarations, replacing the `RUNTIME_SYMS` X-macro.
+  declarations, replacing the `RUNTIME_SYMS` X-macro. Done when `print`
+  was lowered to `luv_write_stdout` ([D23](D23-arrays-lists.md) 7d3).
 
 Everything in the prelude is visible in every module, can't be imported
 selectively, and shows up in every IL dump (see below). Only what has to

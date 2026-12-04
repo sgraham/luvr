@@ -479,10 +479,7 @@ UNSIGNED_COMPARE = {"ULT": "LT", "ULE": "LE", "UGT": "GT", "UGE": "GE"}
 
 
 # s is the address of a str, which is {*u8 _data, int _len} as in the prelude.
-def print_str(mem, s):
-    data = load(mem, s, "i64")
-    n = load(mem, s + 8, "i64")
-    sys.stdout.flush()
+def luv_write_stdout(mem, data, n):
     sys.stdout.buffer.write(read(mem, data, n))
 
 
@@ -683,13 +680,7 @@ def luv_format(mem, dst, text):
 
 # The runtime's functions, by symbol name. Each is passed the Memory first.
 RUNTIME = {
-    "luv_print_i64": lambda mem, v: sys.stdout.write(str(v)),
-    "luv_print_u64": lambda mem, v: sys.stdout.write(str(v & ((1 << 64) - 1))),
-    "luv_print_f32": lambda mem, v: sys.stdout.write(f32_str(v)),
-    "luv_print_f64": lambda mem, v: sys.stdout.write(repr(v)),
-    "luv_print_bool": lambda mem, v: sys.stdout.write("true" if v else "false"),
-    "luv_print_str": print_str,
-    "luv_print_end": lambda mem: sys.stdout.write("\n"),
+    "luv_write_stdout": luv_write_stdout,
     "luv_alloc_resize": luv_alloc_resize,
     "luv_arena_acquire": luv_arena_acquire,
     "luv_arena_release": luv_arena_release,

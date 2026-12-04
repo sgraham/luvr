@@ -206,6 +206,11 @@ with Scratch():
   the other scratch arena, and copies its result into the first one.
 - `print` writes once per line, and the `luv_print_*` functions are
   removed. It allocates only in memory that it gives back.
+- The pieces' expressions are evaluated in the `Scratch` too, so anything
+  they allocate is freed at the end, not only the text. `print
+  resize(b, 5, 30) == b` resizes in the scratch arena, where `b` isn't at
+  the top. It's the same kind of mistake as the ones in
+  [D23](D23-arrays-lists.md) step 8's misuse list.
 - An interpolation of only builtin types (`"\(n) items"`) has nothing to
   contain, and could build in the outer arena with no copy. That's left
   until a measurement shows it's worth a second lowering.

@@ -339,6 +339,15 @@ def str _str_dup(*u8 data, int len):
     return s
 
 
+foreign luv_write_stdout(*u8 data, i64 len)
+
+
+#- Writes the text and a newline to stdout. print calls this at the end.
+on StrBuilder def _write_line(*self):
+    self.append("\n")
+    luv_write_stdout(self._data, self._len)
+
+
 #- Returns a copy of the text, which is in tmp, in the arena that was current
 #- when tmp began. Interpolation calls this at the end.
 on StrBuilder def str _dup_to_previous(self, *Scratch tmp):

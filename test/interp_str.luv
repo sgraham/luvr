@@ -41,7 +41,8 @@ def int main():
     # in place.
     n = 42
     r = "n=\(n)"
-    print luv_alloc_resize(r._data, r._len, r._len + 3, 1, 1, false) == r._data
+    grown = luv_alloc_resize(r._data, r._len, r._len + 3, 1, 1, false)
+    print grown == r._data
 
     # What the pieces allocate is freed at the end, so the next one starts in
     # the same place.

@@ -2174,6 +2174,11 @@ Arenas and strings, which don't depend on phase 2:
        - `kept.append(x)` in `use()`, where `x` is a `str` from the scratch
          arena. The header is in the right arena, but the bytes aren't, and
          `x.copy()` was needed. This is the hardest one to see.
+       - Allocating inside a `print` or an interpolation for something
+         other than the text, such as `print resize(b, 5, 30) == b`, or
+         `"\(count_after_adding(xs, 1))"`, which appends to an outer
+         list. The expression runs in the `Scratch`, so the allocation
+         is freed at the end (D35).
        - Copying an `Arena` value, then allocating through both copies,
          which bump the same range separately. A copy that's kept after
          the release isn't zeroed, so `use()` on it doesn't trap. An
