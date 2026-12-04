@@ -1,0 +1,52 @@
+# RET: 0
+# OUT: b=true i8=-5 u8=250 i16=-300 u16=60000 i32=-70000 u32=4000000000
+# OUT: i64=-9000000000 u64=18446744073709551615 f32=0.5 f64=0.1 s=abc
+# OUT: 0
+# OUT: 1
+# OUT: [x=<1>, y=<2>]
+# OUT: true
+# OUT: true
+def str angle(int n):
+    return "<\(n)>"
+
+def int main():
+    b = true
+    i8 a = -5
+    u8 c = 250
+    i16 d = -300
+    u16 f = 60000
+    i32 g = -70000
+    u32 h = 4000000000
+    i64 i = -9000000000
+    u64 j = 18446744073709551615
+    f32 k = 0.5
+    f64 l = 0.1
+    s = "abc"
+    print "b=\(b) i8=\(a) u8=\(c) i16=\(d) u16=\(f) i32=\(g) u32=\(h)"
+    t = "i64=\(i) u64=\(j) f32=\(k) f64=\(l) s=\(s)"
+    print t
+
+    # Pieces that are all empty give an empty str.
+    empty = ""
+    e = "\(empty)"
+    print len(e)
+    one = "\(1)"
+    print len(one)
+
+    # The inner interpolations are copied into the outer one's Scratch, and
+    # only the outer one's result is kept.
+    print "[\("x=\(angle(1))"), \("y=\(angle(2))")]"
+
+    # The result is the last allocation in the current arena, so it can grow
+    # in place.
+    n = 42
+    r = "n=\(n)"
+    print luv_alloc_resize(r._data, r._len, r._len + 3, 1, 1, false) == r._data
+
+    # What the pieces allocate is freed at the end, so the next one starts in
+    # the same place.
+    *u8 before = luv_alloc_resize(null, 0, 1, 1, 1, false)
+    x = "\(angle(3))\(angle(4))"
+    *u8 after = luv_alloc_resize(null, 0, 1, 1, 1, false)
+    print cast u64(after) - cast u64(before) == 16
+    return 0

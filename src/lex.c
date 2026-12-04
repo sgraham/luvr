@@ -181,6 +181,12 @@ bool lex_intern_init(Ctx* ctx) {
   ctx->name__len = lex_intern_safe(ctx, "_len");
   ctx->name__cap = lex_intern_safe(ctx, "_cap");
   ctx->name_append = lex_intern_safe(ctx, "append");
+  ctx->name__append_i64 = lex_intern_safe(ctx, "_append_i64");
+  ctx->name__append_u64 = lex_intern_safe(ctx, "_append_u64");
+  ctx->name__append_f64 = lex_intern_safe(ctx, "_append_f64");
+  ctx->name__append_f32 = lex_intern_safe(ctx, "_append_f32");
+  ctx->name__append_bool = lex_intern_safe(ctx, "_append_bool");
+  ctx->name__dup_to_previous = lex_intern_safe(ctx, "_dup_to_previous");
   return true;
 }
 

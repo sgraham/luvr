@@ -1,0 +1,9 @@
+# CRET: 1
+# CERR: {self}:8:14:    s = "a \(f())"
+# CERR: {ssss}                   ^ error: Can't use the result of a function with no return type.
+def f():
+    pass
+
+def int main():
+    s = "a \(f())"
+    return 0

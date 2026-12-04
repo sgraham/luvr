@@ -2030,17 +2030,18 @@ Arenas and strings, which don't depend on phase 2:
          `_ArenaSwitch`, and the scratch arena's `_aligned_next` and
          `_exact_next`), with `__enter__` and `__exit__` over foreign
          `luv_scratch_begin(*Scratch)` and `luv_scratch_end(*Scratch)`
-         around the switch, and `outer()`, which returns an
+         around the switch, and `previous()`, which returns an
          `_ArenaSwitch`. `luv_scratch_end` traps if the
          scratch arena isn't current. Tests: allocating in a `Scratch`,
          its reset (the next allocation after the body is at the same
          address), nesting, which alternates between the two arenas, a
-         result made in `outer()` that's kept, and a value kept from the
+         result made in `previous()` that's kept, and a value kept from the
          body, which shows the debug fill.
-       - 7d2. `_str_copy(*u8 data, int len) str` in the prelude, and
+       - 7d2. `_str_dup(*u8 data, int len) str` in the prelude, and
          interpolation outside `print` lowered to a `Scratch`, a
          `StrBuilder`, `append` and `_append_*` for each piece, and
-         `_str_copy` in `outer()`. A narrower integer is extended to 64
+         `StrBuilder._dup_to_previous(*Scratch)`, a prelude method that
+         returns `_str_dup` in `previous()`. A narrower integer is extended to 64
          bits (7c). Tests: each builtin type, an empty interpolation
          result, nesting in an argument of another interpolation, and that
          the result ends at the top of the outer arena, so that a `+=`
@@ -2144,7 +2145,7 @@ Arenas and strings, which don't depend on phase 2:
        scratch arenas.
      - Proposed (2026-12-04): `with a.use():` (or `a.activated()`, the
        name is open), which returns an `_ArenaSwitch` guard that makes `a`
-       current for its body. It's the same guard as `Scratch.outer()`
+       current for its body. It's the same guard as `Scratch.previous()`
        (7d1). The arena it restores is in the guard, so nesting is safe,
        and `a` is acquired by the [D38](D38-defer.md) named form, so the
        release isn't manual:
@@ -2182,7 +2183,7 @@ Arenas and strings, which don't depend on phase 2:
          acquired, and acquiring an `Arena` twice (8e).
        - Possible fixes, for the lifetime rule later: an error for
          assigning to a variable declared outside a `Scratch` or `Arena`
-         body, unless it's in a `use()` or `outer()` (which also rejects
+         body, unless it's in a `use()` or `previous()` (which also rejects
          safe slices of outer `str`s), and lists that grow in the arena
          that holds their storage, as this step first said.
      - `_ArenaSwitch`'s shape, to revisit with the `use()` name (2026-12-04).

@@ -511,6 +511,9 @@ struct Parser {
   // The prelude's Slice and MutSlice.
   TypeId slice_generic;
   TypeId mutslice_generic;
+  // The prelude's StrBuilder and Scratch, which interpolation is built with.
+  TypeId str_builder;
+  TypeId scratch;
 #if EMIT
   IlFunc il;  // of the current function
 #endif
@@ -616,7 +619,7 @@ static bool type_has_image(Parser* p, TypeId t);
 static void image_add_field(Parser* p, TypeId t, u32 offset);
 static void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offset, SrcLoc at);
 static void emit_with_exits(Parser* p, const With* until);
-static void emit_str_equal(Parser* p, ExpDesc* e, SrcLoc e_at, const ExpDesc* rhs, SrcLoc rhs_at);
+static void emit_str_equal(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at);
 #endif
 static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKind kind);
 static void for_iterable(Parser* p, ExpDesc* iterable, ForIter* it, u32 num_targets);
@@ -2758,7 +2761,7 @@ static void emit_compare(Parser* p,
                          SrcLoc at) {
 #if EMIT
   if (t.u == TY_STR && (op == OPR_EQ || op == OPR_NE)) {
-    emit_str_equal(p, e, e_at, rhs, rhs_at);
+    emit_str_equal(p, e, rhs, e_at);
     if (op == OPR_NE) {
       emit_not(p, e, e_at);
     }
@@ -3162,22 +3165,6 @@ static Ref cond(Parser* p) {
   ExpDesc e;
   subexpr(p, -1, &e);
   return cond_value(p, &e, at);
-}
-
-// "...\(e)...\(e)..."
-static void interpolated_string(Parser* p) {
-  next(p);  // STRING_BEGIN
-  for (;;) {
-    expr(p);
-    if (T(p) == TK_STRING_MID) {
-      next(p);
-    } else if (T(p) == TK_STRING_END) {
-      next(p);
-      return;
-    } else {
-      error_expected(p, "')' to end the string interpolation");
-    }
-  }
 }
 
 // 'print' of an interpolated string, which prints each piece in turn rather
@@ -4980,35 +4967,185 @@ static void protocol_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc at
   emit_call_end(p, &call, e, 1, at);
 }
 
+#if EMIT
+// Calls method on the value at self, with arg as its argument if it isn't
+// NULL, and makes e the result.
+static void emit_method_call(Parser* p,
+                             ExpDesc* e,
+                             const Method* method,
+                             Ref self,
+                             const ExpDesc* arg,
+                             SrcLoc at) {
+  const TypeInfo* info = type_info(p, method->type);
+  TypeId ret = info->Func.ret;
+  CallEmit call;
+  emit_call_begin(p, &call, ret);
+  call.args[call.first] = self;
+  u32 num_args = 1;
+  if (arg) {
+    emit_arg(p, &call, 1, arg, p->param_types.items[info->Func.first_param + 1], at);
+    num_args = 2;
+  }
+  *e = (ExpDesc){.type = ret};
+  emit_method_use(p, e, method, at);
+  emit_call_end(p, &call, e, num_args, at);
+}
+
+// Calls the prelude method of t named name, which always exists.
+static void emit_prelude_method_call(Parser* p,
+                                     ExpDesc* e,
+                                     TypeId t,
+                                     NameId name,
+                                     Ref self,
+                                     const ExpDesc* arg,
+                                     SrcLoc at) {
+  Method method;
+  bool found = method_lookup(p, t, name, at, &method);
+  ASSERT(found);
+  (void)found;
+  emit_method_call(p, e, &method, self, arg, at);
+}
+#endif
+
 // Calls append on the List{T} t at list, with v.
 static void emit_list_append(Parser* p, Ref list, TypeId t, const ExpDesc* v, SrcLoc at) {
 #if EMIT
-  // The prelude's List{T} always has append.
-  Method append;
-  method_lookup(p, t, p->ls.ctx->name_append, at, &append);
-  CallEmit call;
-  emit_call_begin(p, &call, ty_void);
-  call.args[call.first] = list;
-  emit_arg(p, &call, 1, v, type_list_elem(p, t), at);
-  ExpDesc f = {.type = ty_void};
-  emit_method_use(p, &f, &append, at);
-  emit_call_end(p, &call, &f, 2, at);
+  ExpDesc unused;
+  emit_prelude_method_call(p, &unused, t, p->ls.ctx->name_append, list, v, at);
 #endif
 }
 
 #if EMIT
 // Makes e whether the strs e and rhs are equal, from the prelude's str.__eq__.
-static void emit_str_equal(Parser* p, ExpDesc* e, SrcLoc e_at, const ExpDesc* rhs, SrcLoc rhs_at) {
-  Method eq;
-  method_lookup(p, ty_str, p->ls.ctx->name___eq__, e_at, &eq);
-  CallEmit call;
-  emit_call_begin(p, &call, ty_bool);
-  emit_self_arg(p, &call, e, &eq, e_at);
-  emit_arg(p, &call, 1, rhs, ty_str, rhs_at);
-  e->type = ty_bool;
-  emit_call_end(p, &call, e, 2, e_at);
+static void emit_str_equal(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at) {
+  Ref self = emit_agg_addr(p, e, at);
+  emit_prelude_method_call(p, e, ty_str, p->ls.ctx->name___eq__, self, rhs, at);
 }
 #endif
+
+#if EMIT
+// An interpolated string's text is built in a StrBuilder in a Scratch, so
+// that anything the pieces allocate is freed at the end.
+typedef struct Interp {
+  Ref scratch;
+  Ref builder;
+} Interp;
+#else
+typedef int Interp;  // Unused.
+#endif
+
+static void emit_interp_begin(Parser* p, Interp* in, SrcLoc at) {
+#if EMIT
+  AggId agg = type_agg(p, p->scratch);
+  in->scratch = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+  ExpDesc unused;
+  emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name___enter__, in->scratch, NULL,
+                           at);
+  agg = type_agg(p, p->str_builder);
+  in->builder = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+  il_emit(&p->il, OP_ZERO, IT_VOID, in->builder, agg.u);
+#endif
+}
+
+// Appends the literal part of the current STRING_BEGIN, STRING_MID or
+// STRING_END token, if it isn't empty.
+static void emit_interp_str_piece(Parser* p, const Interp* in, SrcLoc at) {
+#if EMIT
+  u32 len;
+  const u8* s = lex_str(&p->ls, &p->ls.pos.t, &len);
+  if (len == 0) {
+    return;
+  }
+  ExpDesc piece = {.type = ty_str, .kind = EK_CONST_DATA, .data = emit_str_data(p, s, len)};
+  ExpDesc unused;
+  emit_prelude_method_call(p, &unused, p->str_builder, p->ls.ctx->name_append, in->builder, &piece,
+                           at);
+#endif
+}
+
+// Appends the text of e.
+static void emit_interp_value(Parser* p, const Interp* in, const ExpDesc* e, SrcLoc at) {
+#if EMIT
+  Ctx* ctx = p->ls.ctx;
+  TypeId t = type_concrete(e->type);
+  NameId name;
+  switch ((FixedType)t.u) {
+    case TY_BOOL:
+      name = ctx->name__append_bool;
+      break;
+    case TY_I8:
+    case TY_I16:
+    case TY_I32:
+    case TY_I64:
+      name = ctx->name__append_i64;
+      break;
+    case TY_U8:
+    case TY_U16:
+    case TY_U32:
+    case TY_U64:
+      name = ctx->name__append_u64;
+      break;
+    case TY_F32:
+      name = ctx->name__append_f32;
+      break;
+    case TY_F64:
+      name = ctx->name__append_f64;
+      break;
+    case TY_STR:
+      name = ctx->name_append;
+      break;
+    default:
+      error_at(p, at, "Interpolating %s isn't supported yet.", type_str(p, t));
+  }
+  ExpDesc arg = *e;
+  if (type_is_integer(t)) {
+    Ref v = emit_extend_if_necessary(p, emit_to_ref(p, e, t, at), t);
+    arg = (ExpDesc){.type = type_is_unsigned(t) ? ty_u64 : ty_i64, .kind = EK_REF, .ref = v};
+  }
+  ExpDesc unused;
+  emit_prelude_method_call(p, &unused, p->str_builder, name, in->builder, &arg, at);
+#endif
+}
+
+// Makes e a copy of the text in the arena that was current before the
+// Scratch, and ends the Scratch.
+static void emit_interp_end(Parser* p, const Interp* in, ExpDesc* e, SrcLoc at) {
+#if EMIT
+  ExpDesc scratch = {.type = type_pointer_to(p, p->scratch), .kind = EK_REF, .ref = in->scratch};
+  emit_prelude_method_call(p, e, p->str_builder, p->ls.ctx->name__dup_to_previous, in->builder,
+                           &scratch, at);
+  ExpDesc unused;
+  emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name___exit__, in->scratch, NULL, at);
+#endif
+}
+
+// "...\(e)...\(e)..."
+static void interpolated_string(Parser* p, ExpDesc* e) {
+  SrcLoc at = p->ls.pos.t.loc;
+  Interp in;
+  emit_interp_begin(p, &in, at);
+  emit_interp_str_piece(p, &in, at);
+  next(p);  // STRING_BEGIN
+  for (;;) {
+    SrcLoc piece_at = p->ls.pos.t.loc;
+    ExpDesc piece;
+    subexpr(p, -1, &piece);
+    check_not_void(p, &piece, piece_at);
+    emit_interp_value(p, &in, &piece, piece_at);
+    if (T(p) != TK_STRING_MID && T(p) != TK_STRING_END) {
+      error_expected(p, "')' to end the string interpolation");
+    }
+    emit_interp_str_piece(p, &in, at);
+    bool is_end = T(p) == TK_STRING_END;
+    next(p);
+    if (is_end) {
+      break;
+    }
+  }
+  emit_interp_end(p, &in, e, at);
+  e->type = ty_str;
+  e->shape = SH_VALUE;
+}
 
 // static_call -> TypeName '.' name '(' args ')'
 //
@@ -5501,8 +5638,7 @@ static void primary(Parser* p, ExpDesc* e) {
       e->cv.i = 0;
       break;
     case TK_STRING_BEGIN:
-      interpolated_string(p);
-      e->type = ty_str;
+      interpolated_string(p, e);
       break;
     case TK_NAME: {
       NameId name = p->ls.pos.t.v.name;
@@ -6794,12 +6930,8 @@ static void for_header(Parser* p, Loop* loop) {
 // Calls __enter__ or __exit__ on the manager at manager.
 static void emit_with_call(Parser* p, Ref manager, const Method* method, SrcLoc at) {
 #if EMIT
-  CallEmit call;
-  emit_call_begin(p, &call, ty_void);
-  call.args[call.first] = manager;
-  ExpDesc f = {.type = ty_void};
-  emit_method_use(p, &f, method, at);
-  emit_call_end(p, &call, &f, 1, at);
+  ExpDesc unused;
+  emit_method_call(p, &unused, method, manager, NULL, at);
 #endif
 }
 
@@ -7723,6 +7855,8 @@ static void prelude_load(Ctx* ctx, Parser* p) {
   p->untyped_list = (TypeId){prelude_global(ctx, m, "_UntypedList", GK_TYPE)};
   p->slice_generic = (TypeId){prelude_global(ctx, m, "Slice", GK_TYPE)};
   p->mutslice_generic = (TypeId){prelude_global(ctx, m, "MutSlice", GK_TYPE)};
+  p->str_builder = (TypeId){prelude_global(ctx, m, "StrBuilder", GK_TYPE)};
+  p->scratch = (TypeId){prelude_global(ctx, m, "Scratch", GK_TYPE)};
   p->prelude_name_end = end;
 }
 

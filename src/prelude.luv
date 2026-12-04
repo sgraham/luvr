@@ -327,5 +327,24 @@ on StrBuilder def str finish(*self):
     return s
 
 
+#- Returns a copy of the len bytes at data in the current arena. The copy is
+#- allocated by the runtime, so it ends at the top, and can grow in place.
+def str _str_dup(*u8 data, int len):
+    if len == 0:
+        return ""
+    str s
+    s._data = luv_alloc_resize(null, 0, len, 1, 1, false)
+    memcpy(s._data, data, cast u64(len))
+    s._len = len
+    return s
+
+
+#- Returns a copy of the text, which is in tmp, in the arena that was current
+#- when tmp began. Interpolation calls this at the end.
+on StrBuilder def str _dup_to_previous(self, *Scratch tmp):
+    with tmp.previous():
+        return _str_dup(self._data, self._len)
+
+
 #- Not implemented yet. Calls are checked, but can't be emitted.
 on str foreign str join(self, Slice{str} parts)

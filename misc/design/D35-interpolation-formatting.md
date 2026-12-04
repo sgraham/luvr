@@ -141,7 +141,7 @@ than the end of its `with` isn't supported until a use for it comes up.
 ```
 with tmp = Scratch():
     parts = [str(x) for x in items]     # in the scratch arena
-    with tmp.outer():                   # in the arena that was current
+    with tmp.previous():                   # in the arena that was current
         result = ", ".join(parts)
 ```
 
@@ -159,7 +159,7 @@ Two are enough, because nested `Scratch` bodies alternate between them.
 A nested one in the same arena marks above everything that's in use, so
 the resets are always in stack order.
 
-`tmp.outer()` returns an `_ArenaSwitch` to the arena that was current
+`tmp.previous()` returns an `_ArenaSwitch` to the arena that was current
 when `tmp` began, which puts back the scratch arena after its body. The
 arena it restores is in the guard, so nesting it is safe. It's the same
 guard as the `a.use()` that [D23](D23-arrays-lists.md) step 8's open
@@ -170,7 +170,7 @@ question proposes for long-lived arenas.
 Interpolation and `print` are lowered the same way. Each opens a
 `Scratch`, builds its text in a `StrBuilder` there, and calls any
 `__str__` there. At the end, interpolation copies the text into the outer
-arena with `_str_copy`, and `print` writes it with one call to
+arena with `_str_dup`, and `print` writes it with one call to
 `luv_write_stdout`:
 
 ```
@@ -182,8 +182,7 @@ with tmp = Scratch():
     b.append(thing.__str__())
     b.append(" ")
     b._append_i64(n)
-    with tmp.outer():
-        label = _str_copy(b._data, b._len)
+    label = b._dup_to_previous(&tmp)  # _str_dup in tmp.previous()
 
 print "item: \(thing) \(n)"
 =>
@@ -199,7 +198,7 @@ with Scratch():
   exactly the bytes of the result. That costs a copy of the result.
   Building in the outer arena would leave the builder's old blocks there,
   since `__str__`'s allocations would keep it from being at the top.
-- `_str_copy` allocates exactly the length with `luv_alloc_resize`, so the
+- `_str_dup` allocates exactly the length with `luv_alloc_resize`, so the
   copy ends at the top of the outer arena, and a `+=` on it right after
   grows in place. `finish` isn't needed, and `print` doesn't call it
   either, since the reset gives everything back.
@@ -230,7 +229,7 @@ for code that wants to give back its own temporaries.
 
 `__str__` can't keep the `str` it returns, since it may be in a scratch
 arena. A `__str__` that caches its text keeps its own copy in an arena of
-its own, and returns `_str_copy` of it each time. That needs a long-lived
+its own, and returns `_str_dup` of it each time. That needs a long-lived
 arena, which is [D23](D23-arrays-lists.md) step 7g's question.
 
 Passing an `*Arena` explicitly, so that `__str__` is given the arena its
