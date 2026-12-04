@@ -1919,6 +1919,54 @@ Arenas and strings, which don't depend on phase 2:
          the C runtime's `memcmp` and `memcpy` (or interp.py's emulation of
          them) is fine. They'd become the runtime's own functions, which
          can then define a length of 0 themselves.
+     - 7c. Appending numbers and `bool` to a `StrBuilder` (2026-12-03).
+       The text for each is written by the runtime, by functions that write
+       into a buffer and return the length:
+       ```
+       foreign i64 luv_format_i64(*u8 dst, i64 v)
+       foreign i64 luv_format_u64(*u8 dst, u64 v)
+       foreign i64 luv_format_f64(*u8 dst, f64 v)
+       foreign i64 luv_format_f32(*u8 dst, f32 v)
+       foreign i64 luv_format_bool(*u8 dst, bool v)
+
+       on StrBuilder def _append_f64(*self, f64 v):
+           self._reserve(64)
+           self._len += luv_format_f64(&self._data@[self._len], v)
+       ```
+       The longest is 24 bytes (`-2.2250738585072014e-308`), but every type
+       reserves 64 so that they're all the same. `finish` gives back what
+       isn't used. These are leaf routines, so they're in the runtime (see
+       [D32](D32-prelude.md) "The compiler, the prelude, or the runtime"),
+       and the C runtime can use zmij for floats
+       ([D35](D35-interpolation-formatting.md) "Float formatting"). Floats
+       are formatted as `repr()` does, as D35 decided. interp.py emulates
+       them with `str()`, `repr()`, and its `f32_str`.
+       - Only the 64-bit integers have functions. A narrower signed integer
+         is sign-extended to `i64`, and a narrower unsigned one
+         zero-extended to `u64`, which gives the same digits. In 7d's
+         lowering of interpolation the compiler does that, choosing the
+         method from the type. A direct call needs a `cast`, since luv
+         doesn't widen implicitly ([D27](D27-numeric-types.md)). `f32`
+         has its own function because its shortest digits aren't the
+         `f64`'s (`0.1`, not `0.10000000149011612`).
+       - The methods start with `_`. Their main caller is 7d, and D35's
+         `Writer` or `__str__` may replace them as the public way to format
+         a value.
+       - `print` keeps its own `luv_print_*` functions for now. It could
+         use these same functions, with one write per line, once it's
+         decided where it builds the line. That's the next question after
+         7c (D35 "`print` and a scratch arena").
+       - 7c1. `_reserve(n)`, and `luv_format_i64` and `luv_format_u64` in
+         interp.py, with `_append_i64` and `_append_u64`. Tests cover 0,
+         negative numbers, the minimum and maximum `i64`, the maximum `u64`,
+         a narrower integer cast to 64 bits, and a number that makes the
+         builder grow.
+       - 7c2. The same for `bool`, `f64`, and `f32`. Tests use D35's values
+         (`0.1`, `300.0`, `0.0001`, `1e-05`, `1e+16`, `5e-324`, `inf`,
+         `-inf`, `nan`, `-0.0`), and for `f32`, `0.1`, `123456789`
+         (`1.2345679e+08`), and `16777216` (`1.6777216e+07`). Foreign
+         calls with float arguments haven't been run in interp.py yet, so
+         that's checked first.
    - The invariants for a `str`'s bytes (2026-12-03):
      - A `str` is a pointer and a length. Its bytes are never written after
        it's made, so copies and slices of a `str` share bytes. Growing a
@@ -1968,10 +2016,6 @@ Arenas and strings, which don't depend on phase 2:
                            # _aligned_next = X+16. t is "abcd".
        ```
    - Proposed, not decided:
-     - 7c. Appending `int` (narrower types extended), `u64`, `bool`, `f32`,
-       and `f64` to a builder. Integers and `bool` in prelude luv, floats by
-       the runtime into a reserved tail of the builder. `print` keeps its
-       own printers until the prelude's printing (roadmap item 5).
      - 7d. Interpolation outside `print`, with a temporary `StrBuilder`.
        Other types are "isn't supported yet" until `__str__` and the
        `Writer` of [D35](D35-interpolation-formatting.md).

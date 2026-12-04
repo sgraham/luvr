@@ -157,6 +157,26 @@ when it's the target of `=`. `max = 5` declares a local `max`, as it does
 now, instead of being an assignment to the builtin. In that scope, `max(a, b)`
 is then an error, as in Python.
 
+## The compiler, the prelude, or the runtime
+
+A first rule for where code goes (2026-12-03, from formatting numbers for
+`StrBuilder`). It's likely to change as more of the runtime is written.
+
+- The compiler, for anything that needs static types or syntax: choosing
+  which formatter to call from an interpolated value's type, extending a
+  narrower integer, or generating a struct's debug view.
+- The prelude, for policy over memory that luv code describes: growth, the
+  invariants of the top of an arena, a `str`'s fields, and anything generic
+  over `T`.
+- The runtime, for self-contained leaf routines, and for anything that
+  needs the platform. A digit loop or float formatting is compiled well by
+  a C compiler today, and an early backend wouldn't compile it as well.
+  Reserving memory and writing output need the platform, as will the system
+  calls that eventually replace the C runtime library.
+
+Writing a leaf routine in luv instead would mostly test the language, which
+isn't a reason to put it there.
+
 ## Decided in review
 
 - Shadowing prelude names is allowed silently (above).

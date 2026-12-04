@@ -110,6 +110,48 @@ The builtin spec grammar would be a subset of Python's
 for integers, `e f g` for floats, and `s` for `str`. Nothing has been
 decided about which subset.
 
+## `print` and a scratch arena
+
+Open, raised 2026-12-03 with [D23](D23-arrays-lists.md) step 7c. To be
+discussed after 7c is done.
+
+The context could keep one scratch arena. `print` would save its top, build
+the whole line in a `StrBuilder` there with 7c's `luv_format_*` functions,
+write it with one call, and put the top back. A `print` inside a `__str__`
+nests like a stack. That would:
+
+- let `__str__` return a `str`, built however it likes, with anything it
+  allocates given back when `print` resets the top. That's simpler than
+  passing a `Writer`, and may make `Writer` unnecessary.
+- give `print` one write per line, rather than one runtime call per piece,
+  and remove the separate `luv_print_*` functions.
+- change "`print` allocates nothing" to "`print` allocates only in memory
+  it gives back". If `print` has to work when memory has run out, it could
+  fall back to writing each piece directly.
+
+The problem is a `__str__` that keeps the `str` it returns, for example by
+caching it in a field. After `print` resets the top, that `str` refers to
+bytes that are reused. It's the same kind of escape as a value kept from a
+scratch `with Arena():` (D23 7g). The debug fill would make it visible, but
+not prevent it.
+
+The leaning (2026-12-03) is to make that a rule rather than prevent it. The
+documentation for `__str__` says that it's given temporary storage to build
+its `str` in, and that the `str` can't be kept. The scratch arena is the
+current arena while `__str__` runs, so anything it allocates goes there
+without it doing anything. A `__str__` that caches its text keeps its own
+copy, built in a longer-lived arena of its own, and returns a copy of that
+in the current arena each time, as C's `strdup` would. That needs arena
+functions that make it easy to switch to its own arena and back, which is
+7g's question.
+
+The other option is closer to Zig: pass an `*Arena` explicitly, so that
+`__str__` is given the arena its `str` goes in, and uses it with
+`with arena:` in its body. That puts the lifetime in the signature, but it
+says the same thing as the current arena does, and every `__str__` would
+have to take the parameter, so it would come with passing arenas explicitly
+more generally.
+
 ## The debug view
 
 `\(x=)` shows a debug view of the value. For scalars that's the obvious
