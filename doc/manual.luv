@@ -33,7 +33,7 @@ import "contexts"
 import "compiling"
 
 #@ appendices
-import "../misc/design/front_end_design"
+import "front_end_design"
 import "grammar"
 import "keywords"
 import "from_python"
