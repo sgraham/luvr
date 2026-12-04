@@ -1840,20 +1840,102 @@ Arenas and strings, which don't depend on phase 2:
      - 7a. `str ==` and `!=` call the prelude's `str.__eq__`, which compares
        the lengths, then the bytes with `memcmp`. Other comparisons of `str`s
        aren't emitted.
-   - Proposed, not decided. To be revisited with how `_alloc_resize`
-     should work. It's a builtin because its size and alignment come from
-     a type, and luv has no generic functions. It also allocates from the
-     current arena when it can't grow in place, and when it moves a block
-     it fills the old bytes with a pattern. That breaks a `str`, whose bytes
-     are meant to be shared. It's also wrong for a list whose header was
-     copied (`ys = xs`, then `xs.append` moves the storage), but there the
-     copy is already the bug, and the fill only makes it visible
-     immediately instead of `ys` silently reading stale elements. Whether luv should have generic functions
-     is open again, since this is one of several places that wanted one.
+     - 7a2. `Arena` gets `_exact_next`, the exact end of the last block that
+       the runtime allocated or resized, and `_next` is renamed
+       `_aligned_next`. `_aligned_next` stays 8-aligned, so the inline fast
+       path for `ALLOC` is unchanged and never writes `_exact_next`. A block
+       is at the top of its arena when it ends at `_exact_next` and
+       `_exact_next` rounded up to 8 is `_aligned_next`. Any allocation
+       after the block moves `_aligned_next` past that, so the second half
+       of the test fails without `ALLOC` knowing about `_exact_next`.
+       `luv_alloc_resize` uses this test for every size, in place of
+       rounding the block's end, and sets `_exact_next` whenever it
+       allocates or grows. A single unrounded `_next` was
+       considered first (2026-12-03), but it would have made `ALLOC`'s fast
+       path need an align step for every alignment above 1, rather than only
+       above 8. A second, unaligned bump region for strings was also
+       considered, but the pieces appended to a string are strings
+       themselves, so they'd interrupt growth in either region. Tests mix
+       allocations of different sizes and alignments (`u8`, `i32`, `int`,
+       and structs) in one arena, check the addresses' alignment with
+       `cast u64`, and check that a block grows in place only when it's at the
+       top, including the prefix case below.
+   - Proposed, not decided. The invariants for a `str`'s bytes (worked out
+     2026-12-03):
+     - A `str` is a pointer and a length. Its bytes are never written after
+       it's made, so copies and slices of a `str` share bytes. Growing a
+       `str` in place, for `+=` or a `StrBuilder`, has to keep that true,
+       and these rules are what make it safe.
+     - No `str` has bytes at or above the top of its arena, which is
+       `_exact_next` when the last block is at the top, and `_aligned_next`
+       otherwise. The bytes there belong to nothing, and growing in place
+       only writes from the top up, so it can't change a byte that any `str`
+       can see. Each alias has its own length, so it doesn't see the new
+       bytes either.
+     - A block grows in place only when it ends exactly at the top, by 7a2's
+       test. Comparing the block's end rounded up to 8 with `_aligned_next`
+       isn't exact enough. With `s` as `"abc"` at the top, `t = s[0:2]` ends
+       at the same rounded address, and `t += "z"` would write over the `c`
+       of `s`.
+     - Growing by moving leaves the old bytes as they were. Aliases may
+       still read them, so they're neither filled nor reused.
+     - The top only moves down over bytes that no `str` was given. A shorter
+       `str` is a slice, and gives nothing back. `StrBuilder.finish` is the
+       one place that lowers the top, from the end of its capacity to the
+       end of the `str` it returns. It does that by shrinking its block with
+       `luv_alloc_resize`, which lowers `_exact_next` and `_aligned_next`
+       when the block is at the top, and otherwise does nothing. The runtime
+       can check that the block is at the top, but not that no `str` has the
+       bytes being given back. That's the caller's part of shrinking, and
+       `StrBuilder` knows it because it never gives out bytes past its
+       length. That `str` then ends at the top, so a `+=` on it right after
+       grows in place.
+     - A `str` always grows in the current arena, so only its top is
+       checked. A `str` from another arena, or a literal, is copied into the
+       current one. Sticking to the arena that holds the bytes, as lists are
+       planned to, was considered (2026-12-03). It would keep `result +=
+       piece` in a loop of scratch arenas in the outer arena, but `tmp =
+       name + ".txt"` would then put a scratch temporary in the outer arena,
+       and making `+` and `+=` differ was too messy. Lists don't stick to
+       their arena yet either. So in a loop of scratch arenas, `result +=
+       piece` moves `result` into the scratch arena, which is 7g's problem.
+     - Worked example, with `s` at the top of the current arena:
+       ```
+       s = <"abc" at X>    # _exact_next == X+3, _aligned_next == X+8
+       t = s               # t is X, 3
+       t += "d"            # t ends at the top: writes X+3,
+                           # _exact_next = X+4. s is "abc".
+       s += "e"            # s ends at X+3, not the top: copies "abc"
+                           # to X+8, then "e". _exact_next = X+12,
+                           # _aligned_next = X+16. t is "abcd".
+       ```
+   - Proposed, not decided. `_alloc_resize` is a builtin because its size
+     and alignment come from a type, and luv has no generic functions. But
+     `sizeof(T)` and `alignof(T)` already work in the body of a generic
+     method, and so do casts between `*T` and `*u8`. So `List._grow` can
+     call the runtime function itself, declared as `foreign` in the
+     prelude, and the builtin goes away:
+     ```
+     foreign *u8 luv_alloc_resize(*u8 old, int old_count, int new_count, int size, int align, bool fill_if_debug)
+
+     on List{T} def _grow(*self, int need):
+         ...
+         old = cast *u8(self._data)
+         data = luv_alloc_resize(old, self._cap, cap, sizeof(T), alignof(T), true)
+         self._data = cast *T(data)
+     ```
+     A `str` uses the same function, with a size and an alignment of 1, and
+     `fill_if_debug` false. A `List` owns its storage, so filling its old
+     block on a move is a check that catches a copied header (`ys = xs`,
+     then `xs.append` moves the storage). A `str` can't be filled, by the
+     third rule above. A release runtime ignores the flag. This is one of
+     several places that seemed to want generic functions, but it turns out
+     generic methods are enough here.
      - 7b. A prelude `StrBuilder` (`_data`, `_len`, `_cap`) with
        `append(*self, str s)` and `finish(*self) str`, which gives back
        the over-reservation and resets the builder, so that it can't append
-       over a `str` it has given out. Growth through `_alloc_resize`.
+       over a `str` it has given out. Growth through `luv_alloc_resize`,
+       without the fill.
        `StrBuilder` was preferred over `List{u8}` with a `to_str()`, since
        a separate type is the one way to make a `str` from bytes.
      - 7c. Appending `int` (narrower types extended), `u64`, `bool`, `f32`,
@@ -1864,7 +1946,7 @@ Arenas and strings, which don't depend on phase 2:
        Other types are "isn't supported yet" until `__str__` and the
        `Writer` of [D35](D35-interpolation-formatting.md).
      - 7e. `str + str` and `+=`, growing `a` in place when it ends at the
-       top of the arena. Needs a resize that never fills the old bytes.
+       top of the arena, by the invariants above.
      - 7f. `join` in prelude luv over `StrBuilder`, replacing the foreign
        method.
      - 7g. Long-lived arenas, decided by writing a loop of scratch arenas
