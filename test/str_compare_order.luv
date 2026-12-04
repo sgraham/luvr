@@ -1,0 +1,15 @@
+# OUT: true
+# OUT: b
+
+# The left operand is evaluated first, so it's compared as it was before the
+# right operand changed it.
+def str change(*str s, str to):
+    old = *s
+    *s = to
+    return old
+
+def int main():
+    s = "a"
+    print s == change(&s, "b")
+    print s
+    return 0

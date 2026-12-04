@@ -1833,16 +1833,22 @@ Arenas and strings, which don't depend on phase 2:
        Tests with C code (`WITH_C`) aren't run by interp.py. Foreign methods
        aren't emitted.
      - 7.0b. `_arena_acquire` and `_arena_release` become `foreign`
-       declarations in the prelude of the runtime's functions.
-     - 7a. `str ==` and `!=`: the lengths are compared, then the bytes with
-       `memcmp`.
+       declarations in the prelude of the runtime's functions. A foreign
+       function's luv name is its C name for now, so user code can call
+       `luv_arena_acquire`. A mapping between the two, such as spelling the
+       runtime's functions `luv$arena_acquire`, is to be worked out later.
+     - 7a. `str ==` and `!=` call the prelude's `str.__eq__`, which compares
+       the lengths, then the bytes with `memcmp`. Other comparisons of `str`s
+       aren't emitted.
    - Proposed, not decided. To be revisited with how `_alloc_resize`
      should work. It's a builtin because its size and alignment come from
      a type, and luv has no generic functions. It also allocates from the
      current arena when it can't grow in place, and when it moves a block
-     it fills the old bytes with a pattern. That's right for a list, whose
-     header is the only reference to its storage, but not for a `str`,
-     whose bytes can be shared. Whether luv should have generic functions
+     it fills the old bytes with a pattern. That breaks a `str`, whose bytes
+     are meant to be shared. It's also wrong for a list whose header was
+     copied (`ys = xs`, then `xs.append` moves the storage), but there the
+     copy is already the bug, and the fill only makes it visible
+     immediately instead of `ys` silently reading stale elements. Whether luv should have generic functions
      is open again, since this is one of several places that wanted one.
      - 7b. A prelude `StrBuilder` (`_data`, `_len`, `_cap`) with
        `append(*self, str s)` and `finish(*self) str`, which gives back

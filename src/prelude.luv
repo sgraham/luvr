@@ -161,5 +161,15 @@ on SliceIter{T} def bool __next__(*self, *T out):
     return true
 
 
+foreign i32 memcmp(*u8 a, *u8 b, u64 n)
+
+
+# Strings are equal when they have the same bytes.
+on str def bool __eq__(self, str other):
+    if self._len != other._len:
+        return false
+    return memcmp(self._data, other._data, cast u64(self._len)) == 0
+
+
 #- Not implemented yet. Calls are checked, but can't be emitted.
 on str foreign str join(self, Slice{str} parts)

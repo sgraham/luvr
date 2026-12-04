@@ -175,6 +175,7 @@ bool lex_intern_init(Ctx* ctx) {
   ctx->name___iter__ = lex_intern_safe(ctx, "__iter__");
   ctx->name___next__ = lex_intern_safe(ctx, "__next__");
   ctx->name___len__ = lex_intern_safe(ctx, "__len__");
+  ctx->name___eq__ = lex_intern_safe(ctx, "__eq__");
   ctx->name___enter__ = lex_intern_safe(ctx, "__enter__");
   ctx->name___exit__ = lex_intern_safe(ctx, "__exit__");
   ctx->name__data = lex_intern_safe(ctx, "_data");

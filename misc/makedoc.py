@@ -47,9 +47,9 @@
 # Each import is a chapter file, so that `luv parse <manual.luv>` checks the
 # whole manual. #@ api includes a library file as a chapter. Its declarations
 # become entries, each with its signature and the comment directly above it.
-# Bodies aren't shown, and names that start with '_' are left out, except for
-# dunder methods, as are the runtime's functions, which start with 'luv_'. Chapters are numbered in order, and are lettered after
-# #@ appendices.
+# Bodies aren't shown. Names that start with '_' are left out, except for
+# dunder methods, and so are top-level foreign functions. Chapters are numbered
+# in order, and are lettered after #@ appendices.
 #
 # Every top-level `def example_name():` in a chapter is run with luv il, and
 # its output is compared with the #> lines after it, or with nothing if there
@@ -289,12 +289,8 @@ def decl_name(header, loc):
     raise DocError(f"{loc}: can't find the name of this declaration")
 
 
-# The runtime's functions start with luv_. They're declared in the prelude so
-# that its methods can call them.
 def is_hidden(name):
     last = name.split(".")[-1]
-    if name.startswith("luv_"):
-        return True
     return last.startswith("_") and not (last.startswith("__") and last.endswith("__"))
 
 
@@ -333,7 +329,9 @@ def library_entries(lines, doc, level):
     for i, decl in enumerate(decls):
         loc = decl[0].loc
         text = [l.text for l in decl]
-        if text[0].startswith("import "):
+        # Top-level foreign functions are how a library calls C, so they're
+        # not part of its interface.
+        if text[0].startswith(("import ", "foreign ")):
             continue
         header = decl_header(text)
         name = decl_name(header, loc)

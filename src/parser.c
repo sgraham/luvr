@@ -616,6 +616,7 @@ static bool type_has_image(Parser* p, TypeId t);
 static void image_add_field(Parser* p, TypeId t, u32 offset);
 static void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offset, SrcLoc at);
 static void emit_with_exits(Parser* p, const With* until);
+static void emit_str_equal(Parser* p, ExpDesc* e, SrcLoc e_at, const ExpDesc* rhs, SrcLoc rhs_at);
 #endif
 static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKind kind);
 static void for_iterable(Parser* p, ExpDesc* iterable, ForIter* it, u32 num_targets);
@@ -2663,10 +2664,22 @@ static void emit_print_str_piece(Parser* p) {
 // left operand is evaluated first. Constants are kept so they can be folded.
 static void emit_infix(Parser* p, ExpDesc* e, SrcLoc at) {
 #if EMIT
-  if (e->kind == EK_LOCAL || e->kind == EK_ADDR) {
+  if (e->kind != EK_LOCAL && e->kind != EK_ADDR) {
+    return;
+  }
+  if (!type_is_aggregate(p, e->type)) {
     e->ref = emit_to_ref(p, e, e->type, at);
     e->kind = EK_REF;
+    return;
   }
+  // The right operand could change an aggregate in place, so it's copied
+  // before the right operand is evaluated.
+  AggId agg = type_agg(p, e->type);
+  Ref temp = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+  il_copy(&p->il, temp, emit_agg_addr(p, e, at), agg);
+  e->kind = EK_ADDR;
+  e->base = temp;
+  e->offset = 0;
 #endif
 }
 
@@ -2718,6 +2731,22 @@ static void emit_logical_result(ExpDesc* e, const LogicalJoin* join) {
 #endif
 }
 
+// Makes e the 'not' of the bool e.
+static void emit_not(Parser* p, ExpDesc* e, SrcLoc at) {
+#if EMIT
+  if (e->type.u != TY_BOOL) {
+    exp_mark_unsupported(e);
+    return;
+  }
+  // A bool is 0 or 1.
+  Ref v = emit_to_ref(p, e, ty_bool, at);
+  e->ref = il_emit(&p->il, OP_XOR, IT_I32, v, il_const_int(&p->il, IT_I32, 1));
+  e->kind = EK_REF;
+#else
+  exp_mark_non_const(e);
+#endif
+}
+
 // Makes e the comparison of e and rhs as t, unless they can't be compared yet.
 static void emit_compare(Parser* p,
                          BinOpr op,
@@ -2728,6 +2757,13 @@ static void emit_compare(Parser* p,
                          SrcLoc rhs_at,
                          SrcLoc at) {
 #if EMIT
+  if (t.u == TY_STR && (op == OPR_EQ || op == OPR_NE)) {
+    emit_str_equal(p, e, e_at, rhs, rhs_at);
+    if (op == OPR_NE) {
+      emit_not(p, e, e_at);
+    }
+    return;
+  }
   bool is_pointer = type_is_pointer(p, t);
   if (t.u != TY_BOOL && !type_is_integer(t) && !type_is_float(t) && !is_pointer) {
     exp_mark_unsupported(e);
@@ -2772,22 +2808,6 @@ static void emit_arith(Parser* p,
   }
   e->kind = EK_REF;
   e->ref = v;
-#else
-  exp_mark_non_const(e);
-#endif
-}
-
-// Makes e the 'not' of the bool e.
-static void emit_not(Parser* p, ExpDesc* e, SrcLoc at) {
-#if EMIT
-  if (e->type.u != TY_BOOL) {
-    exp_mark_unsupported(e);
-    return;
-  }
-  // A bool is 0 or 1.
-  Ref v = emit_to_ref(p, e, ty_bool, at);
-  e->ref = il_emit(&p->il, OP_XOR, IT_I32, v, il_const_int(&p->il, IT_I32, 1));
-  e->kind = EK_REF;
 #else
   exp_mark_non_const(e);
 #endif
@@ -4975,6 +4995,20 @@ static void emit_list_append(Parser* p, Ref list, TypeId t, const ExpDesc* v, Sr
   emit_call_end(p, &call, &f, 2, at);
 #endif
 }
+
+#if EMIT
+// Makes e whether the strs e and rhs are equal, from the prelude's str.__eq__.
+static void emit_str_equal(Parser* p, ExpDesc* e, SrcLoc e_at, const ExpDesc* rhs, SrcLoc rhs_at) {
+  Method eq;
+  method_lookup(p, ty_str, p->ls.ctx->name___eq__, e_at, &eq);
+  CallEmit call;
+  emit_call_begin(p, &call, ty_bool);
+  emit_self_arg(p, &call, e, &eq, e_at);
+  emit_arg(p, &call, 1, rhs, ty_str, rhs_at);
+  e->type = ty_bool;
+  emit_call_end(p, &call, e, 2, e_at);
+}
+#endif
 
 // static_call -> TypeName '.' name '(' args ')'
 //
