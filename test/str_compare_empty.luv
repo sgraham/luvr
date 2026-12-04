@@ -1,0 +1,12 @@
+# OUT: true true
+# OUT: true
+# OUT: false false
+# A str starts as a null pointer with a length of 0, and is equal to any other
+# empty str.
+def int main():
+    str s
+    str t
+    print "\(s == "") \("" == s)"
+    print s == t
+    print "\(s != "") \("" != s)"
+    return 0

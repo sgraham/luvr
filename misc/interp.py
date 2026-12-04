@@ -654,9 +654,23 @@ RUNTIME = {
 }
 
 
+# Passing a null pointer to memcmp or memcpy isn't valid in C, even with a
+# length of 0, so it's an error here too.
+def check_not_null(name, *pointers):
+    if 0 in pointers:
+        raise Error(f"{name}: a null pointer")
+
+
 def memcmp(mem, a, b, n):
+    check_not_null("memcmp", a, b)
     x, y = read(mem, a, n), read(mem, b, n)
     return (x > y) - (x < y)
+
+
+def memcpy(mem, dst, src, n):
+    check_not_null("memcpy", dst, src)
+    write(mem, dst, read(mem, src, n))
+    return dst
 
 
 # Blocks are allocated from the current arena, and never reused.
@@ -678,6 +692,7 @@ def free(mem, addr):
 FOREIGN = {
     "free": free,
     "memcmp": memcmp,
+    "memcpy": memcpy,
     "realloc": realloc,
 }
 

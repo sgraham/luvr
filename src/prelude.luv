@@ -180,13 +180,19 @@ on SliceIter{T} def bool __next__(*self, *T out):
     return true
 
 
+# Passing a null pointer to these isn't valid, even with a length of 0, and a
+# str starts as a null pointer with a length of 0. So they're only called with
+# a length of at least 1.
 foreign i32 memcmp(*u8 a, *u8 b, u64 n)
+foreign *u8 memcpy(*u8 dst, *u8 src, u64 n)
 
 
 # Strings are equal when they have the same bytes.
 on str def bool __eq__(self, str other):
     if self._len != other._len:
         return false
+    if self._len == 0:
+        return true
     return memcmp(self._data, other._data, cast u64(self._len)) == 0
 
 
