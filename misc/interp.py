@@ -639,6 +639,12 @@ def arena_is_top(mem, arena, end):
     return end == exact and (exact + 7) & -8 == aligned
 
 
+def luv_format(mem, dst, text):
+    b = text.encode()
+    write(mem, dst, b)
+    return len(b)
+
+
 # The runtime's functions, by symbol name. Each is passed the Memory first.
 RUNTIME = {
     "luv_print_i64": lambda mem, v: sys.stdout.write(str(v)),
@@ -651,6 +657,8 @@ RUNTIME = {
     "luv_alloc_resize": luv_alloc_resize,
     "luv_arena_acquire": luv_arena_acquire,
     "luv_arena_release": luv_arena_release,
+    "luv_format_i64": lambda mem, dst, v: luv_format(mem, dst, str(v)),
+    "luv_format_u64": lambda mem, dst, v: luv_format(mem, dst, str(v & ((1 << 64) - 1))),
 }
 
 

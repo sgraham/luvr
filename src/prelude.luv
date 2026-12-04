@@ -115,7 +115,9 @@ foreign *u8 luv_alloc_resize(*u8 old, i64 old_count, i64 new_count, i64 size,
                              i64 align, bool fill_if_debug)
 
 
-on List{T} def _grow(*self, int need):
+on List{T} def _ensure_capacity(*self, int need):
+    if need <= self._cap:
+        return
     cap = self._cap * 2
     if cap < 16:
         cap = 16
@@ -130,8 +132,7 @@ on List{T} def _grow(*self, int need):
 
 
 on List{T} def append(*self, T x):
-    if self._len == self._cap:
-        self._grow(self._len + 1)
+    self._ensure_capacity(self._len + 1)
     self._data@[self._len] = x
     self._len += 1
 
@@ -204,7 +205,9 @@ struct StrBuilder:
     int _cap
 
 
-on StrBuilder def _grow(*self, int need):
+on StrBuilder def _ensure_capacity(*self, int need):
+    if need <= self._cap:
+        return
     cap = self._cap * 2
     if cap < 16:
         cap = 16
@@ -219,11 +222,25 @@ on StrBuilder def _grow(*self, int need):
 on StrBuilder def append(*self, str s):
     if s._len == 0:
         return
-    need = self._len + s._len
-    if need > self._cap:
-        self._grow(need)
+    self._ensure_capacity(self._len + s._len)
     memcpy(&self._data@[self._len], s._data, cast u64(s._len))
-    self._len = need
+    self._len += s._len
+
+
+# The runtime writes a value's text to dst, and returns its length, which is at
+# most 64 bytes.
+foreign i64 luv_format_i64(*u8 dst, i64 v)
+foreign i64 luv_format_u64(*u8 dst, u64 v)
+
+
+on StrBuilder def _append_i64(*self, i64 v):
+    self._ensure_capacity(self._len + 64)
+    self._len += luv_format_i64(&self._data@[self._len], v)
+
+
+on StrBuilder def _append_u64(*self, u64 v):
+    self._ensure_capacity(self._len + 64)
+    self._len += luv_format_u64(&self._data@[self._len], v)
 
 
 on StrBuilder def str finish(*self):

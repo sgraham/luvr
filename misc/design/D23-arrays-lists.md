@@ -1864,13 +1864,13 @@ Arenas and strings, which don't depend on phase 2:
        because its size and alignment come from a type, and luv has no
        generic functions. But `sizeof(T)` and `alignof(T)` work in the body
        of a generic method, and so do casts between `*T` and `*u8`, so
-       `List._grow` calls the runtime's `luv_alloc_resize` itself, declared
-       as `foreign` in the prelude:
+       `List._ensure_capacity` calls the runtime's `luv_alloc_resize`
+       itself, declared as `foreign` in the prelude:
        ```
        foreign *u8 luv_alloc_resize(*u8 old, i64 old_count, i64 new_count, i64 size,
                                     i64 align, bool fill_if_debug)
 
-       on List{T} def _grow(*self, int need):
+       on List{T} def _ensure_capacity(*self, int need):
            ...
            old = cast *u8(self._data)
            data = luv_alloc_resize(old, self._cap, cap, sizeof(T), alignof(T), true)
@@ -1930,7 +1930,7 @@ Arenas and strings, which don't depend on phase 2:
        foreign i64 luv_format_bool(*u8 dst, bool v)
 
        on StrBuilder def _append_f64(*self, f64 v):
-           self._reserve(64)
+           self._ensure_capacity(self._len + 64)
            self._len += luv_format_f64(&self._data@[self._len], v)
        ```
        The longest is 24 bytes (`-2.2250738585072014e-308`), but every type
@@ -1956,11 +1956,12 @@ Arenas and strings, which don't depend on phase 2:
          use these same functions, with one write per line, once it's
          decided where it builds the line. That's the next question after
          7c (D35 "`print` and a scratch arena").
-       - 7c1. `_reserve(n)`, and `luv_format_i64` and `luv_format_u64` in
-         interp.py, with `_append_i64` and `_append_u64`. Tests cover 0,
-         negative numbers, the minimum and maximum `i64`, the maximum `u64`,
-         a narrower integer cast to 64 bits, and a number that makes the
-         builder grow.
+       - 7c1. `_ensure_capacity(need)`, which replaces `_grow` in `List`
+         and `StrBuilder`, and checks the capacity itself. `luv_format_i64`
+         and `luv_format_u64` in interp.py, with `_append_i64` and
+         `_append_u64`. Tests cover 0, negative numbers, the minimum and
+         maximum `i64`, the maximum `u64`, a narrower integer cast to 64
+         bits, and a number that makes the builder grow.
        - 7c2. The same for `bool`, `f64`, and `f32`. Tests use D35's values
          (`0.1`, `300.0`, `0.0001`, `1e-05`, `1e+16`, `5e-324`, `inf`,
          `-inf`, `nan`, `-0.0`), and for `f32`, `0.1`, `123456789`

@@ -1,0 +1,49 @@
+# OUT: 0 -1 42
+# OUT: -9223372036854775808 9223372036854775807
+# OUT: 0 18446744073709551615
+# OUT: -128 255
+# OUT: 15 16
+# OUT: 35 79
+# OUT: 123456789012345-9223372036854775808
+# OUT: x-9223372036854775808x9223372036854775807
+def int main():
+    StrBuilder b
+    b._append_i64(0)
+    b.append(" ")
+    b._append_i64(-1)
+    b.append(" ")
+    b._append_i64(42)
+    print b.finish()
+
+    b._append_i64(-9223372036854775807 - 1)
+    b.append(" ")
+    b._append_i64(9223372036854775807)
+    print b.finish()
+
+    b._append_u64(0)
+    b.append(" ")
+    b._append_u64(18446744073709551615)
+    print b.finish()
+
+    # Narrower integers are extended to 64 bits, which gives the same digits.
+    i8 small = -128
+    u8 byte = 255
+    b._append_i64(cast i64(small))
+    b.append(" ")
+    b._append_u64(cast u64(byte))
+    print b.finish()
+
+    # A number reserves 64 bytes, so it grows a builder with 1 byte left.
+    b.append("123456789012345")
+    print "\(b._len) \(b._cap)"
+    b._append_i64(-9223372036854775807 - 1)
+    print "\(b._len) \(b._cap)"
+    print b.finish()
+
+    # Appending after a number continues from its end.
+    b.append("x")
+    b._append_i64(-9223372036854775807 - 1)
+    b.append("x")
+    b._append_u64(9223372036854775807)
+    print b.finish()
+    return 0
