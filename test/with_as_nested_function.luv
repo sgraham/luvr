@@ -1,0 +1,19 @@
+# OUT: enter 4
+# OUT: inner 40
+# OUT: exit 4
+struct Mgr:
+    int a
+
+on Mgr def int __enter__(self):
+    print "enter \(self.a)"
+    return self.a * 10
+
+on Mgr def __exit__(self):
+    print "exit \(self.a)"
+
+def int main():
+    with Mgr(.a=4) as r:
+        def show() uses r:
+            print "inner \(r)"
+        show()
+    return 0

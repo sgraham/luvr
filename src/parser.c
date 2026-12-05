@@ -6473,7 +6473,8 @@ static NOINLINE void captures(Parser* p) {
     }
     // A & capture can be assigned to, so it has to refer to something that
     // the enclosing function could assign to.
-    if (by_ref && (outer->kind == LK_PARAM || outer->kind == LK_CAPTURE_VALUE)) {
+    if (by_ref &&
+        (outer->kind == LK_PARAM || outer->kind == LK_CAPTURE_VALUE || outer->kind == LK_WITH_AS)) {
       immutable_error(p, outer, at);
     }
     if (by_ref && outer->kind == LK_FUNC) {
