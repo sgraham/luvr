@@ -1,0 +1,21 @@
+# CRET: 1
+# CERR: {self}:20:14:        pr.x = 5
+# CERR: {ssss}                    ^ error: 'with' names are immutable.
+
+struct Pair:
+    int x
+    int y
+
+struct Mgr:
+    int a
+
+on Mgr def Pair __enter__(self):
+    return Pair(.x=self.a, .y=self.a)
+
+on Mgr def __exit__(self):
+    pass
+
+def int main():
+    with Mgr(.a=1) as pr:
+        pr.x = 5
+    return 0

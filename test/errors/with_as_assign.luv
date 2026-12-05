@@ -1,0 +1,17 @@
+# CRET: 1
+# CERR: {self}:16:11:        r = 5
+# CERR: {ssss}                 ^ error: 'with' names are immutable.
+
+struct Mgr:
+    int a
+
+on Mgr def int __enter__(self):
+    return self.a
+
+on Mgr def __exit__(self):
+    pass
+
+def int main():
+    with Mgr(.a=1) as r:
+        r = 5
+    return 0

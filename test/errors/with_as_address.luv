@@ -1,0 +1,17 @@
+# CRET: 1
+# CERR: {self}:16:14:        p = &r
+# CERR: {ssss}                    ^ error: Can't take the address of non-lvalue.
+
+struct Mgr:
+    int a
+
+on Mgr def int __enter__(self):
+    return self.a
+
+on Mgr def __exit__(self):
+    pass
+
+def int main():
+    with Mgr(.a=1) as r:
+        p = &r
+    return 0

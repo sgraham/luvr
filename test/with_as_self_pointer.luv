@@ -1,6 +1,6 @@
 # OUT: enter 3
 # OUT: body 3 4
-# OUT: exit 3 4
+# OUT: exit 3 5
 struct Mgr:
     int a
     int b
@@ -16,4 +16,5 @@ on Mgr def __exit__(self):
 def int main():
     with Mgr(.a=3) as m:
         print "body \(m.a) \(m.b)"
+        m.b += 1
     return 0

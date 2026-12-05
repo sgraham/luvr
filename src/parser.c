@@ -1926,6 +1926,9 @@ static NOINLINE NORETURN void immutable_error(Parser* p, const Local* l, SrcLoc 
   if (l->kind == LK_CAPTURE_VALUE) {
     error_at(p, at, "Captured copies are immutable.");
   }
+  if (l->kind == LK_WITH_AS) {
+    error_at(p, at, "'with' names are immutable.");
+  }
   error_at(p, at, "Function parameters are immutable.");
 }
 
@@ -5694,9 +5697,10 @@ static void primary(Parser* p, ExpDesc* e) {
         check_function_called(p, e, at);
       }
       const Local* l = (const Local*)n->binding;
-      // A captured copy is immutable, as a parameter is.
-      bool is_param = l && (l->kind == LK_PARAM || l->kind == LK_CAPTURE_VALUE) &&
-                      l >= &p->locals[p->func_base];
+      // A captured copy and a 'with' name are immutable, as a parameter is.
+      bool is_param =
+          l && (l->kind == LK_PARAM || l->kind == LK_CAPTURE_VALUE || l->kind == LK_WITH_AS) &&
+          l >= &p->locals[p->func_base];
       e->shape = is_param ? SH_PARAM : SH_NAME;
       break;
     }
