@@ -124,10 +124,13 @@ Every step leaves the tests passing, and each is one or more crit pieces.
    - The header has a count of open `with`s. `release()` traps if it isn't
      0. A zeroed `Arena` (from `Arena()`, until there's an opaque type)
      traps in `__enter__` and `release()`.
-   - `Arena.new_scoped()` returns a `_ScopedArena`, whose `__enter__(*self)`
-     makes a new arena, saves the current arena in the manager, makes the
-     new one current, and returns it, and whose `__exit__(*self, Arena a)`
-     restores and releases.
+   - `Arena.new_scoped()` makes a new arena and returns an `_ArenaScope`
+     that holds it. `__enter__(*self)` saves the current arena and the
+     arena's top in the manager, makes the arena current, and returns it.
+     `__exit__(*self, Arena a)` puts the top back, restores the saved
+     arena, and releases `a` unless it's one of the context's scratch
+     arenas (step 6). For a new arena, putting the top back is wasted
+     work, since it's released next.
    - `with Arena():` users move to `with Arena.new_scoped():`, and
      `with_arena_reenter.luv` becomes a test of nested `with a:`.
    - Tests: the loop from `arena_use.luv`, interleaved `a`, `b`, `a`,
@@ -136,9 +139,14 @@ Every step leaves the tests passing, and each is one or more crit pieces.
      later.
 
 6. **`Arena.scratch()`.** Replaces `Scratch()`.
-   - `Arena.scratch()` returns a manager (`_ScratchScope`) that holds the
-     scratch arena, its saved top, and the arena to restore.
-     `luv_scratch_begin` and `luv_scratch_end` take it.
+   - `Arena.scratch()` picks the scratch arena that isn't current, and
+     returns an `_ArenaScope` that holds it, the same type as
+     `new_scoped()`, so `__enter__` and `__exit__` are shared. Only how the
+     arena is got, and whether `__exit__` releases it, differ.
+     `__enter__` traps if the arena is already current, which can only
+     happen if the manager is kept and entered later.
+     `luv_scratch_begin` and `luv_scratch_end` are replaced by the
+     runtime's top save and restore.
    - R is the scratch arena, as an `Arena`, so `with tmp:` works inside
      another `with` as for any arena. The header marks it as the
      context's, and `release()` on it traps.
