@@ -1,6 +1,6 @@
 # CRET: 1
 # CERR: {self}:11:16:on Mgr def int __exit__(self):
-# CERR: {ssss}                      ^ error: __exit__ must take only self or *self, and return nothing.
+# CERR: {ssss}                      ^ error: __exit__ must take self or *self and at most one other parameter, and return nothing.
 
 struct Mgr:
     int a

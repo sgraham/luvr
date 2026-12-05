@@ -81,6 +81,11 @@ Every step leaves the tests passing, and each is one or more crit pieces.
    - Tests: an R that's a plain value, a `*Mgr` from `return self` whose
      fields the body reads, `NAME` used in a nested function, and the
      errors above, one test each.
+   - `NAME` can't already be defined in the function, so each `as` in a
+     function needs its own name. It stays readable after the body, as in
+     Python. This can be relaxed later, such as by allowing a name to be
+     reused once the earlier `with`'s body has ended.
+   - Done 2026-12-04, as `LK_WITH_AS`.
 
 3. **`__exit__` takes R.** `__exit__` may take one parameter after `self`,
    which has to be R's type. `With` records `NAME`'s slot (a hidden one

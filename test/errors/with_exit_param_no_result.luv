@@ -1,0 +1,17 @@
+# CRET: 1
+# CERR: {self}:15:10:    with Mgr(.a=1):
+# CERR: {ssss}                ^ error: __exit__ on Mgr can't take a parameter, because __enter__ has no return type.
+
+struct Mgr:
+    int a
+
+on Mgr def __enter__(self):
+    pass
+
+on Mgr def __exit__(self, int r):
+    pass
+
+def int main():
+    with Mgr(.a=1):
+        pass
+    return 0

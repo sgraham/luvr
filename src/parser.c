@@ -2485,14 +2485,19 @@ static void emit_local_init(Parser* p, const Local* l, const ExpDesc* v, SrcLoc 
 #endif
 }
 
+#if EMIT
+static SlotId emit_slot_add(Parser* p, TypeId t, NameId name, SrcLoc at) {
+  if (type_is_aggregate(p, t) && type_has_layout(p, t)) {
+    return il_slot_add_agg(&p->il, type_agg(p, t), name);
+  }
+  return il_slot_add(&p->il, il_type_of(p, t, at), name);
+}
+#endif
+
 // l's type has to be set first.
 static void emit_local_slot(Parser* p, Local* l, SrcLoc at) {
 #if EMIT
-  if (type_is_aggregate(p, l->type) && type_has_layout(p, l->type)) {
-    l->slot = il_slot_add_agg(&p->il, type_agg(p, l->type), l->name);
-  } else {
-    l->slot = il_slot_add(&p->il, il_type_of(p, l->type, at), l->name);
-  }
+  l->slot = emit_slot_add(p, l->type, l->name, at);
 #endif
 }
 
@@ -3161,6 +3166,9 @@ struct With {
   Ref manager;  // the manager's address
   Method exit;
   SrcLoc at;
+  // __enter__'s result. It's only kept if there's an 'as' name, or if __exit__
+  // takes it, either of which can be without the other.
+  SlotId result;
 #endif
   With* outer;  // the enclosing 'with' in the same function, or NULL
 };
@@ -6311,8 +6319,10 @@ static void check_for_special_methods(Parser* p,
     error_at(p, at, "__enter__ can't return %s by value. Return *%s.", receiver_str, receiver_str);
   }
   if (name.u == ctx->name___exit__.u &&
-      (!has_self || info->Func.num_params != 1 || info->Func.ret.u != TY_VOID)) {
-    error_at(p, at, "__exit__ must take only self or *self, and return nothing.");
+      (!has_self || info->Func.num_params > 2 || info->Func.ret.u != TY_VOID)) {
+    error_at(
+        p, at,
+        "__exit__ must take self or *self and at most one other parameter, and return nothing.");
   }
 }
 
@@ -6884,11 +6894,20 @@ static void for_header(Parser* p, Loop* loop) {
   emit_loop_cond(p, loop, cond_value(p, &e, at));
 }
 
-// Calls __enter__ or __exit__ on the manager at manager.
-static void emit_with_call(Parser* p, Ref manager, const Method* method, SrcLoc at) {
+// Calls __exit__ on with's manager, passing __enter__'s result if __exit__
+// takes it.
+static void emit_with_exit(Parser* p, const With* with) {
 #if EMIT
+  const TypeInfo* info = type_info(p, with->exit.type);
+  ExpDesc result;
+  const ExpDesc* arg = NULL;
+  if (info->Func.num_params == 2) {
+    TypeId t = p->param_types.items[info->Func.first_param + 1];
+    result = (ExpDesc){.type = t, .kind = EK_LOCAL, .slot = with->result};
+    arg = &result;
+  }
   ExpDesc unused;
-  emit_method_call(p, &unused, method, manager, NULL, at);
+  emit_method_call(p, &unused, &with->exit, with->manager, arg, with->at);
 #endif
 }
 
@@ -6897,7 +6916,7 @@ static void emit_with_call(Parser* p, Ref manager, const Method* method, SrcLoc 
 // including until.
 static void emit_with_exits(Parser* p, const With* until) {
   for (const With* w = p->with; w != until; w = w->outer) {
-    emit_with_call(p, w->manager, &w->exit, w->at);
+    emit_with_exit(p, w);
   }
 }
 #endif
@@ -6927,14 +6946,28 @@ static void emit_with_begin(With* with, Ref manager, const Method* exit_method, 
 #endif
 }
 
+// Stores __enter__'s result in a new slot. The slot is l's if l isn't NULL.
+static void emit_with_result(Parser* p, With* with, Local* l, const ExpDesc* result, SrcLoc at) {
+#if EMIT
+  NameId name = l ? l->name : (NameId){IL_SLOT_UNNAMED};
+  with->result = emit_slot_add(p, result->type, name, at);
+  if (l) {
+    l->slot = with->result;
+  }
+  ExpDesc dst = {.type = result->type, .kind = EK_LOCAL, .slot = with->result};
+  emit_assign(p, &dst, result, at);
+#endif
+}
+
 // with_header -> (name '=' expr | expr) ['as' name]
 //
 // A bare name followed by '=' is the manager's variable, which is declared or
 // assigned as by an assignment statement. Any other name starts the manager's
 // expression, which continues from the name. The name after 'as' is declared
 // with __enter__'s result, and can't already be defined in the function.
-// Calls __enter__, and returns the manager's address and its __exit__.
-static Ref with_header(Parser* p, Method* exit_method) {
+// Calls __enter__, and fills in with for the body's exits. with_at is the
+// position of 'with'.
+static void with_header(Parser* p, With* with, SrcLoc with_at) {
   SrcLoc at = p->ls.pos.t.loc;
   ExpDesc e;
   if (T(p) == TK_NAME) {
@@ -6969,17 +7002,18 @@ static Ref with_header(Parser* p, Method* exit_method) {
   }
   Ctx* ctx = p->ls.ctx;
   Method enter_method;
+  Method exit_method;
   if (!method_lookup(p, e.type, ctx->name___enter__, at, &enter_method)) {
     error_at(p, at, "%s can't be used in 'with', because it has no __enter__.",
              type_str(p, e.type));
   }
-  if (!method_lookup(p, e.type, ctx->name___exit__, at, exit_method)) {
+  if (!method_lookup(p, e.type, ctx->name___exit__, at, &exit_method)) {
     error_at(p, at, "%s can't be used in 'with', because it has no __exit__.", type_str(p, e.type));
   }
   if (method_has_star_self(p, &enter_method)) {
     check_modified_in_place(p, &e, "call __enter__ on", at);
   }
-  if (method_has_star_self(p, exit_method)) {
+  if (method_has_star_self(p, &exit_method)) {
     check_modified_in_place(p, &e, "call __exit__ on", at);
   }
   TypeId result_type = type_info(p, enter_method.type)->Func.ret;
@@ -6987,15 +7021,34 @@ static Ref with_header(Parser* p, Method* exit_method) {
     error_at(p, as_at, "Can't use 'as' because __enter__ on %s has no return type.",
              type_str(p, e.type));
   }
+  // The two methods can be defined in either order, so __exit__'s parameter
+  // is checked against __enter__'s result here rather than at either
+  // definition.
+  const TypeInfo* exit_info = type_info(p, exit_method.type);
+  bool exit_takes_result = exit_info->Func.num_params == 2;
+  if (exit_takes_result) {
+    TypeId param = p->param_types.items[exit_info->Func.first_param + 1];
+    if (result_type.u == TY_VOID) {
+      error_at(p, at,
+               "__exit__ on %s can't take a parameter, because __enter__ has no return type.",
+               type_str(p, e.type));
+    }
+    if (param.u != result_type.u) {
+      error_at(p, at, "__exit__ on %s takes %s, but __enter__ returns %s.", type_str(p, e.type),
+               type_str(p, param), type_str(p, result_type));
+    }
+  }
   ExpDesc result;
   Ref manager = emit_with_enter(p, &e, &enter_method, &result, at);
+  emit_with_begin(with, manager, &exit_method, with_at);
+  Local* l = NULL;
   if (has_as) {
-    Local* l = declare_local(p, as_name, as_at, LK_WITH_AS);
+    l = declare_local(p, as_name, as_at, LK_WITH_AS);
     l->type = result_type;
-    emit_local_slot(p, l, as_at);
-    emit_local_init(p, l, &result, at);
   }
-  return manager;
+  if (has_as || exit_takes_result) {
+    emit_with_result(p, with, l, &result, at);
+  }
 }
 
 // stat -> 'if' expr ':' suite {'elif' expr ':' suite} ['else' ':' suite]
@@ -7049,16 +7102,14 @@ static Flow stat(Parser* p) {
     case TK_WITH: {
       SrcLoc at = p->ls.pos.t.loc;
       next(p);
-      Method exit_method;
-      Ref manager = with_header(p, &exit_method);
-      check(p, TK_COLON);
       With with = {.outer = p->with};
-      emit_with_begin(&with, manager, &exit_method, at);
+      with_header(p, &with, at);
+      check(p, TK_COLON);
       p->with = &with;
       Flow flow = suite(p);
       p->with = with.outer;
       if (flow == FLOW_FALLS_THROUGH) {
-        emit_with_call(p, manager, &exit_method, at);
+        emit_with_exit(p, &with);
       }
       return flow;
     }

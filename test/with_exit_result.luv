@@ -1,0 +1,22 @@
+# OUT: enter 4
+# OUT: body 40
+# OUT: exit 4 40
+# OUT: enter 5
+# OUT: body
+# OUT: exit 5 50
+struct Mgr:
+    int a
+
+on Mgr def int __enter__(self):
+    print "enter \(self.a)"
+    return self.a * 10
+
+on Mgr def __exit__(self, int r):
+    print "exit \(self.a) \(r)"
+
+def int main():
+    with Mgr(.a=4) as r:
+        print "body \(r)"
+    with Mgr(.a=5):
+        print "body"
+    return 0
