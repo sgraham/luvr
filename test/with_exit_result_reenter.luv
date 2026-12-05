@@ -1,0 +1,39 @@
+# OUT: 0
+# OUT: 1
+# OUT: 2
+# OUT: 1
+# OUT: 2
+# OUT: 1
+# OUT: 0
+
+# Each 'with' keeps its own R, so a value entered more than once, nested,
+# restores what was current before each entry.
+current = 0
+
+struct Level:
+    int n
+
+on Level def int __enter__(self):
+    global current
+    saved = current
+    current = self.n
+    return saved
+
+on Level def __exit__(self, int saved):
+    global current
+    current = saved
+
+def int main():
+    a = Level(1)
+    b = Level(2)
+    print current
+    with a:
+        print current
+        with b:
+            print current
+            with a:
+                print current
+            print current
+        print current
+    print current
+    return 0
