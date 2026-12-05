@@ -1,0 +1,16 @@
+# CRET: 1
+# CERR: {self}:14:12:    with m = Mgr():
+# CERR: {ssss}                  ^ error: Expected ':', found '='.
+struct Mgr:
+    int n
+
+on Mgr def __enter__(self):
+    pass
+
+on Mgr def __exit__(self):
+    pass
+
+def int main():
+    with m = Mgr():
+        pass
+    return 0

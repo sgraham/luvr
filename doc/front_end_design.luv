@@ -1658,7 +1658,7 @@ on Tracer def __exit__(self):
 
 def int traced(int x):
     with Tracer("outer"):
-        with t = Tracer("inner"):
+        with Tracer("inner"):
             if x > 0:
                 return x * 2
             print "not returned"

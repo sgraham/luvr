@@ -6966,35 +6966,19 @@ static void emit_with_result(Parser* p, With* with, Local* l, const ExpDesc* res
 #endif
 }
 
-// with_header -> (name '=' expr | expr) ['as' name]
+// with_header -> expr ['as' name]
 //
-// A bare name followed by '=' is the manager's variable, which is declared or
-// assigned as by an assignment statement. Any other name starts the manager's
-// expression, which continues from the name. The name after 'as' is declared
-// with __enter__'s result, and can't already be defined in the function.
-// Calls __enter__, and fills in with for the body's exits. with_at is the
-// position of 'with'.
+// The name after 'as' is declared with __enter__'s result, and can't already
+// be defined in the function. Calls __enter__, and fills in with for the body's
+// exits. with_at is the position of 'with'.
 static void with_header(Parser* p, With* with, SrcLoc with_at) {
   SrcLoc at = p->ls.pos.t.loc;
   ExpDesc e;
-  if (T(p) == TK_NAME) {
-    NameId name = p->ls.pos.t.v.name;
-    primary(p, &e);
-    if ((e.shape == SH_NAME || e.shape == SH_PARAM) && T(p) == TK_EQ) {
-      if (name_of(p, name)->is_const) {
-        error_at(p, at, "A constant can't be a 'with' variable.");
-      }
-      assign_rest(p, &e, name, at, /*toplevel=*/false);
-      // The manager is the variable, whose type comes from the value if it's
-      // new.
-      Local* l = lookup(p, name);
-      e = (ExpDesc){.type = l->type, .shape = SH_NAME};
-      emit_local_use(p, &e, l, name);
-    } else {
-      binop_rest(p, -1, &e, at);
-    }
-  } else {
-    subexpr(p, -1, &e);
+  subexpr(p, -1, &e);
+  // The syntax is checked before the manager's type, since an undefined name
+  // followed by '=' would otherwise be reported as having no __enter__.
+  if (T(p) != TK_AS && T(p) != TK_COLON) {
+    error_expected(p, "':'");
   }
   bool has_as = optional(p, TK_AS);
   NameId as_name;

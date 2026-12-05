@@ -1,4 +1,4 @@
-# D38 Scoped cleanup: `with` or `defer` (decided 2026-12-03: A)
+# D38 Scoped cleanup: `with` or `defer` (decided 2026-12-03: A, amended 2026-12-04)
 
 Written 2026-11-27, at the start of implementing `with`. Nothing here is
 decided. luv60 has Python's `with`, and luvr parses it, but without
@@ -435,7 +435,9 @@ history.
 
 ## Decided (2026-12-03)
 
-The leaning from 2026-12-02, option A, with emission approach 1:
+The leaning from 2026-12-02, option A, with emission approach 1. The
+amendment below (2026-12-04) replaces the named form with `as`, and lets
+`__enter__` return a value that's passed to `__exit__`.
 
 - `with EXPR:` or `with NAME = EXPR:`. `NAME = EXPR` declares or assigns
   `NAME` as an assignment statement does ([D6](D06-assignment-declares.md)),
@@ -473,7 +475,7 @@ A returned aggregate is returned by address, so if `__exit__` changes the
 returned value itself, the change is seen. That's left until an example
 needs it.
 
-## Proposed amendment (2026-12-04): `as`, and `__enter__`'s result
+## Amendment (decided 2026-12-04): `as`, and `__enter__`'s result
 
 Arenas need a `with` whose name isn't the manager. A named arena that's
 created for a block is reactivated inside it, and that reactivation has
@@ -483,9 +485,12 @@ With `NAME` as the manager, `with results = Arena.new_scoped():` and then
 `with results:` inside enters the manager again and creates a second arena.
 
 - `__enter__` may return a value. Call it R.
-- `with EXPR as NAME:` binds R to `NAME`, declared or assigned as an
-  assignment statement does. `as` is only allowed when `__enter__` returns
-  a value. The manager itself is a hidden temporary.
+- `with EXPR as NAME:` binds R to `NAME`, which is declared, and can't
+  already be defined in the function. That can be relaxed later, such as
+  by allowing a name again once the earlier `with`'s body has ended.
+  `NAME` stays readable after the body, as in Python. `as` is only allowed
+  when `__enter__` returns a value. The manager itself is a hidden
+  temporary.
 - `with NAME = EXPR:` is removed. It reads as if `NAME` were `EXPR`'s value,
   and with this change it wouldn't be, since R can be a different type.
   `as` says what it means, and it's Python's spelling.
@@ -523,6 +528,26 @@ With `NAME` as the manager, `with results = Arena.new_scoped():` and then
 Emission: R goes in a slot when `__enter__` returns, and the cleanup stack
 entry records the slot along with the manager and `__exit__`. Each exit
 passes the slot's address or value, as `__exit__`'s parameter type says.
+
+As implemented ([implementation-steps](implementation-steps.md), "Arenas
+and `with`, revised", steps 2, 3, and 7):
+
+- `__exit__`'s parameter is checked against `__enter__`'s result at each
+  `with`, since the two methods can be defined in either order. An
+  `__exit__` may leave R out even when `__enter__` returns one.
+- A returned aggregate is copied to a temporary before the exits run,
+  since it was otherwise still an address that `__exit__` could change.
+- For `with a:` on an `Arena`, R is the arena to restore, a
+  `*_ArenaState`, since `__enter__` can't return `Arena` by value. So
+  `with a as x:` binds the previous arena, not `a`, and `with x:` inside
+  it doesn't type-check. An error for `with a as x:` would be better, if
+  there's a reasonable way to say it. Making `as` an error when R's type
+  is `_` prefixed was considered and not used, since it would give the
+  prefix a meaning it shouldn't have.
+- `with x = f():` gives "Expected ':', found '='." The syntax after the
+  expression is checked before the manager's type, since an undefined
+  name followed by `=` would otherwise be reported as having no
+  `__enter__`.
 
 ### Compared with Python
 
@@ -619,6 +644,5 @@ downside is that `a = b()` then `with a:` would no longer mean the same as
 `with b():`, even though the two only differ when `a` is entered again.
 Not proposed for now.
 
-Current users of `with NAME = EXPR:` are `Scratch` (`with tmp = Scratch():`,
-which becomes `with Arena.scratch() as tmp:`),
-`arena_use.luv`, and one example in `doc/front_end_design.luv`.
+`with NAME = EXPR:` was removed in step 7, after `Scratch` became
+`Arena.scratch()` in step 6.

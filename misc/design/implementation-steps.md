@@ -233,12 +233,16 @@ Every step leaves the tests passing, and each is one or more crit pieces.
    from `as`. `const_with_variable.luv` is replaced by a test of the new
    error (`with x = f():` gives "Expected ':' ..."). The example in
    `doc/front_end_design.luv` has to change in this step, since
-   `m d doc` runs it.
+   `m d doc` runs it. The syntax after the expression is checked before
+   the manager's type, so that `with x = f():` is a syntax error and not
+   "has no __enter__". Done 2026-12-04, with the test renamed
+   `with_assign.luv`.
 
 8. **Docs.** D38's amendment becomes decided, D23 7g2 and the misuse list
    are updated (copying an `Arena` is harmless, a stale handle after
    reuse), D35's scratch arena sections use `Arena.scratch()`, and the
    README rows are updated. The rest of `doc/` is left for a batch.
+   Done 2026-12-04.
 
 Later, and designed separately: an opaque `type` so that `Arena()` can't
 be written, and maybe the check that a `*self` manager is a temporary

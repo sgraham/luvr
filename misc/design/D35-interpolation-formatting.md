@@ -120,28 +120,26 @@ reset of its top around each `print`.
 ### Two scratch arenas
 
 An arena's state (`_ArenaState`: its top, committed end, and reserved
-range) is kept apart from the managers that make an arena current for a
-body. All of them switch through one guard, `_ArenaSwitch`, which makes
-its arena current at the start of the body and makes the arena that was
-current before it current again at the end. That arena is kept in the
-guard, so there's only one place that restores an arena. `Arena` is an
-`_ArenaState` and an `_ArenaSwitch`, and acquires and releases the state
-around the switch. `Scratch` is an `_ArenaSwitch` and a saved top, and
-resets the top inside the switch.
+range) is a header at the start of the arena's own range, and an `Arena`
+is a pointer to it ([D23](D23-arrays-lists.md) step 8, "Decided
+(2026-12-04, revised)"). The managers that make an arena current for a
+body keep the arena to restore either in themselves, when each `with` gets
+a new one, or in the `with`'s R ([D38](D38-defer.md)'s amendment).
 
-The context keeps two scratch arenas. A `with tmp = Scratch():` body runs
-in one of them. `luv_scratch_begin` picks the one that isn't the current
-arena and saves its top in the `Scratch`, and the switch makes it
-current. `luv_scratch_end` puts the scratch arena's top back, and fills
-what was above it in a debug runtime, before the switch back. It traps if the scratch arena
-isn't the current arena when the body ends, which only a compiler bug or a
-direct call to the runtime could cause. Ending a `Scratch` anywhere other
-than the end of its `with` isn't supported until a use for it comes up.
+The context keeps two scratch arenas. A `with Arena.scratch() as tmp:`
+body runs in one of them. The manager's `__enter__` picks the one that
+isn't the current arena, saves its top and the current arena in the
+manager, and makes it current. `__exit__` puts the scratch arena's top
+back, filling what was above it in a debug runtime, and restores the
+saved arena. `tmp` is the scratch arena, so `with tmp:` from inside
+another arena's body allocates in it again. `release()` on a scratch
+arena traps.
 
 ```
-with tmp = Scratch():
+keep = Arena.current()
+with Arena.scratch():
     parts = [str(x) for x in items]     # in the scratch arena
-    with tmp.previous():                   # in the arena that was current
+    with keep:                          # in the arena that was current
         result = ", ".join(parts)
 ```
 
@@ -155,38 +153,33 @@ same problem when a function's scratch arena is the arena its caller
 passed for the result, and avoid it with two scratch arenas per thread,
 with each caller naming the arenas that a scratch arena mustn't be. In
 luv that's always only the current arena, so nothing has to be named.
-Two are enough, because nested `Scratch` bodies alternate between them.
+Two are enough, because nested scratch bodies alternate between them.
 A nested one in the same arena marks above everything that's in use, so
 the resets are always in stack order.
 
-`tmp.previous()` returns an `_ArenaSwitch` to the arena that was current
-when `tmp` began, which puts back the scratch arena after its body. The
-arena it restores is in the guard, so nesting it is safe. It's the same
-guard as the `a.use()` that [D23](D23-arrays-lists.md) step 8's open
-question proposes for long-lived arenas.
-
 ### Interpolation and `print`
 
-Interpolation and `print` are lowered the same way. Each opens a
-`Scratch`, builds its text in a `StrBuilder` there, and calls any
-`__str__` there. At the end, interpolation copies the text into the outer
-arena with `_str_dup`, and `print` writes it with one call to
-`luv_write_stdout`:
+Interpolation and `print` are lowered the same way. Each enters an
+`Arena.scratch()` manager, builds its text in a `StrBuilder` there, and
+calls any `__str__` there. At the end, interpolation copies the text
+into the outer arena with `_str_dup`, and `print` writes it with one
+call to `luv_write_stdout`:
 
 ```
 label = "item: \(thing) \(n)"
 =>
-with tmp = Scratch():
+tmp = Arena.scratch()                   # a hidden slot
+with tmp:
     StrBuilder b
     b.append("item: ")
     b.append(thing.__str__())
     b.append(" ")
     b._append_i64(n)
-    label = b._dup_to_previous(&tmp)  # _str_dup in tmp.previous()
+    label = b._dup_out_of(&tmp)         # _str_dup in tmp's saved arena
 
 print "item: \(thing) \(n)"
 =>
-with Scratch():
+with Arena.scratch():
     StrBuilder b
     ...                                 # the same appends
     b.append("\n")
@@ -202,14 +195,16 @@ with Scratch():
   copy ends at the top of the outer arena, and a `+=` on it right after
   grows in place. `finish` isn't needed, and `print` doesn't call it
   either, since the reset gives everything back.
-- An interpolation inside a `__str__` opens its own `Scratch`, which is in
-  the other scratch arena, and copies its result into the first one.
+- An interpolation inside a `__str__` enters its own scratch manager,
+  which is in the other scratch arena, and copies its result into the
+  first one.
 - `print` writes once per line, and the `luv_print_*` functions are
   removed. It allocates only in memory that it gives back.
-- The pieces' expressions are evaluated in the `Scratch` too, so anything
-  they allocate is freed at the end, not only the text. `print
+- The pieces' expressions are evaluated in the scratch arena too, so
+  anything they allocate is freed at the end, not only the text. `print
   resize(b, 5, 30) == b` resizes in the scratch arena, where `b` isn't at
-  the top. It's the same kind of mistake as the ones in
+  the top, and `_arena_get_current()` in a piece is the scratch arena.
+  It's the same kind of mistake as the ones in
   [D23](D23-arrays-lists.md) step 8's misuse list.
 - An interpolation of only builtin types (`"\(n) items"`) has nothing to
   contain, and could build in the outer arena with no copy. That's left
@@ -229,8 +224,8 @@ def str __str__(self):
 Called from interpolation or `print`, its garbage is in the scratch arena,
 and is given back when the interpolation or `print` ends. Called directly,
 it leaves its garbage in the caller's arena, as any function that
-allocates does. A `__str__` doesn't need `Scratch` itself, which is mostly
-for code that wants to give back its own temporaries.
+allocates does. A `__str__` doesn't need `Arena.scratch()` itself, which
+is mostly for code that wants to give back its own temporaries.
 
 `__str__` can't keep the `str` it returns, since it may be in a scratch
 arena. A `__str__` that caches its text keeps its own copy in an arena of

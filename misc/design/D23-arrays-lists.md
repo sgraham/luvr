@@ -2102,11 +2102,10 @@ Arenas and strings, which don't depend on phase 2:
          uses it for its own switch, so an `Arena` makes its switch only by
          constructing it. Tests: the loop above, nested `use()` of the
          arena that's already current, and `use()` after the release,
-         which traps. Step 8's "Proposed (2026-12-04, revised)" would
-         replace `use()` with `with a:`.
-       - Left open: the lifetime rule, lists that grow in the arena that
-         holds their storage, and copying an `Arena` value (step 8's
-         misuse list).
+         which traps. Replaced by `with a:`, in step 8's "Decided
+         (2026-12-04, revised)".
+       - Left open: the lifetime rule, and lists that grow in the arena
+         that holds their storage (step 8's misuse list).
    - Not in step 7: `__str__`, `__format__` and printing structs and lists,
      format specs and `\(x=)` ([D35](D35-interpolation-formatting.md)),
      iterating a `str` (needs a code point type), `in` (with `Dict`), and
@@ -2193,7 +2192,8 @@ Arenas and strings, which don't depend on phase 2:
      - `__enter__` acquiring only an `Arena` that isn't acquired yet. Using
        `with a:` twice on a forgotten `a = Arena()` silently gives two
        scratch arenas.
-     - Decided (2026-12-04, done in 7g2): `with a.use():`, which returns an `_ArenaSwitch` guard that makes `a`
+     - Decided (2026-12-04, done in 7g2, replaced by "Decided (2026-12-04,
+       revised)" below): `with a.use():`, which returns an `_ArenaSwitch` guard that makes `a`
        current for its body. It's the same guard as `Scratch.previous()`
        (7d1). The arena it restores is in the guard, so nesting is safe,
        and `a` is acquired by the [D38](D38-defer.md) named form, so the
@@ -2209,7 +2209,8 @@ Arenas and strings, which don't depend on phase 2:
        `use()` on an `Arena` that was never acquired, or was released,
        traps, since releasing zeroes it. An `Arena` that a struct owns
        would still need a manual acquire and release.
-     - Ways to misuse these, to revisit (2026-12-04). The first four are
+     - Ways to misuse these, to revisit (2026-12-04, updated for the
+       revised form). The first four are
        one mistake, an allocation made while an inner arena is current and
        kept after its body, and none of them trap. The debug fill shows
        them when the value is read:
@@ -2220,35 +2221,36 @@ Arenas and strings, which don't depend on phase 2:
        - `kept.append(x)` on an outer `List` in a scratch body. Its
          storage moves into the scratch arena when it grows, so this can
          pass small tests.
-       - `kept.append(x)` in `use()`, where `x` is a `str` from the scratch
+       - `kept.append(x)` in `with results:`, where `x` is a `str` from the scratch
          arena. The header is in the right arena, but the bytes aren't, and
          `x.clone()` was needed. This is the hardest one to see.
        - Allocating inside a `print` or an interpolation for something
          other than the text, such as `print resize(b, 5, 30) == b`, or
          `"\(count_after_adding(xs, 1))"`, which appends to an outer
-         list. The expression runs in the `Scratch`, so the allocation
+         list. The expression runs in a scratch arena, so the allocation
          is freed at the end (D35). For the same reason,
          `print _arena_get_current() == a._state` inside `with a:` is
          false, since the scratch arena is current when it's evaluated.
-       - Copying an `Arena` value, then allocating through both copies,
-         which bump the same range separately. A copy that's kept after
-         the release isn't zeroed, so `use()` on it doesn't trap. An
-         `Arena` that's a pointer to a header in its own range, or phase
-         2's copy check, would fix this.
-       - Both of these are checked: `use()` on an `Arena` that isn't
-         acquired, and acquiring an `Arena` twice (8e).
+       - Using an arena after its release. Releasing it again, or
+         allocating from it, traps until another arena reuses its range.
+         After that, a stale handle allocates from the other arena.
+       - Releasing an arena that a `with` made current while another arena
+         is current, such as `a.release()` inside `with a:` then `with b:`.
+         It isn't caught at the release, and the next allocation from `a`
+         after `b`'s body traps.
+       - Copying an `Arena` value is harmless, since it's a pointer to the
+         header at the start of the arena's range.
+       - These are checked: `with` or `release()` on a zeroed `Arena`,
+         `release()` of the current arena, and `release()` of a scratch
+         arena.
        - Possible fixes, for the lifetime rule later: an error for
-         assigning to a variable declared outside a `Scratch` or `Arena`
-         body, unless it's in a `use()` or `previous()` (which also rejects
-         safe slices of outer `str`s), and lists that grow in the arena
-         that holds their storage, as this step first said.
-     - `_ArenaSwitch`'s shape (2026-12-04). `Arena` makes its switch with
-       `use()` (7g2). `Scratch` still has `luv_scratch_begin` set
-       `_switch._arena` before calling its `__enter__`. It could return the
-       scratch arena for `Scratch` to construct the switch from, but that's
-       left until there's another reason to change it. The type keeps its
-       `_`, since it's only made by `use()` and `previous()`.
-   - Proposed (2026-12-04, revised): `with` on an arena only activates it,
+         assigning to a variable declared outside an arena's body, unless
+         it's in a `with` of an arena that was named before it (which also
+         rejects safe slices of outer `str`s), and lists that grow in the
+         arena that holds their storage, as this step first said.
+   - Decided (2026-12-04, revised), and done in
+     [implementation-steps](implementation-steps.md) "Arenas and `with`,
+     revised": `with` on an arena only activates it,
      and its lifetime is separate. This replaces `use()` (7g2) and the
      forms above. An `Arena` value has had three jobs: a recipe for making
      an arena (`Arena()`), the arena itself (its state), and one `with`'s
@@ -2278,18 +2280,24 @@ Arenas and strings, which don't depend on phase 2:
        ```
      - An `Arena` is an opaque handle, a pointer to the arena's state. The
        state is in a header at the start of the arena's own range, in
-       interp.py as well as natively, so `luv_arena_make()` returns the
+       interp.py as well as natively, so `luv_arena_new()` returns the
        pointer. Copying an `Arena` is then harmless, which takes that entry
        off the misuse list.
      - Each `with a:` keeps its own record of the arena to restore. It can't
        be in the arena, which is shared, or in `a`, which nesting would
        overwrite. It's the value `__enter__` returns, which
-       [D38](D38-defer.md)'s proposed amendment keeps in the `with` and
+       [D38](D38-defer.md)'s amendment keeps in the `with` and
        passes to `__exit__`. The same amendment replaces `with NAME = EXPR:`
        with `with EXPR as NAME:`, binding `NAME` to that value, so that
-       `results` above is the arena and not the manager.
-     - `a.release()` while `a` is current, or while a `with a:` is open,
-       traps. Using an arena after its release is the same mistake as using
+       `results` above is the arena and not the manager. For `with a:`, R
+       is the arena to restore, a `*_ArenaState`, since `__enter__` can't
+       return its own type by value. So `with a as x:` binds the previous
+       arena, not `a`. An error for it would be better, if there's a
+       reasonable way to say it.
+     - `a.release()` while `a` is current traps. There's no count of open
+       `with`s, which would cost an update of the header on every `with`,
+       so a release while a `with a:` is open and another arena is current
+       isn't caught (the misuse list above). Using an arena after its release is the same mistake as using
        any value after its arena is gone. Release fills the header, so
        releasing or allocating from it again traps (step 4 of "Arenas and
        `with`, revised" in [implementation-steps](implementation-steps.md)).
@@ -2304,7 +2312,7 @@ Arenas and strings, which don't depend on phase 2:
        declaration is one possibility, to be designed separately. Until
        then, `Arena()` is a null handle, and using it traps.
      - `Arena.scratch()` returns a manager for a temporary arena, one of
-       the context's two scratch arenas, as `Scratch()` does now. It's a
+       the context's two scratch arenas, as `Scratch()` did. It's a
        function rather than a struct literal, so that it's written as the
        other two are, and so that the manager's type can be `_` prefixed
        and later opaque. A zeroed manager used outside a `with` would be
@@ -2316,16 +2324,19 @@ Arenas and strings, which don't depend on phase 2:
        owns it. To keep something past the `with`, the arena to keep it in
        is named before it: `keep = Arena.current()`, then
        `s.clone_to(keep)` or `with keep:` in the body. `clone_to(Arena)`
-       replaces `clone_to_previous()`, and `_ArenaSwitch` isn't seen
-       outside the prelude. Interpolation's
-       lowering calls `Arena.scratch()` instead of zeroing a `Scratch`, and
-       copies the result to the arena that the manager restores.
+       replaces `clone_to_previous()`, and `_ArenaSwitch` and `Scratch` are
+       gone. Interpolation's lowering enters an `_ScratchScope`, and copies
+       the result to the arena that the manager restores with
+       `StrBuilder._dup_out_of`. The scratch arena is picked in
+       `__enter__`, so a manager that's made before it's entered still
+       gets one that isn't current. `new_scoped()` also makes its arena in
+       `__enter__`, so a manager that's never entered doesn't leak one.
      - Names: `Arena.new()`, `Arena.new_scoped()`, and `Arena.scratch()`. A
        scratch arena isn't a separate concept, just a temporary arena.
-       `new` is a keyword now, so it can't be a method name ("Expected
-       function name, found 'new'."). It becomes a builtin name like `len`
+       `new` was a keyword, so it couldn't be a method name ("Expected
+       function name, found 'new'."). It became a builtin name like `len`
        and `range`, since names after `.` are looked up as methods, and
-       `new(x)` keeps working where `new` isn't shadowed. That's its own
+       `new(x)` keeps working where `new` isn't shadowed. That was its own
        piece, before the arena work.
 
 Phase 2, `own`:
