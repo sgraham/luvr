@@ -1,0 +1,8 @@
+# OUT: 1
+# TRAP
+def int main():
+    a = Arena.new()
+    with a:
+        print 1
+        a.release()
+    return 0

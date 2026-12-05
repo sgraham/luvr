@@ -4,7 +4,8 @@
 def int main():
     with tmp = Scratch():
         print 1
-        with Arena():
+        a = Arena.new()
+        with a:
             luv_scratch_end(&tmp)
             print 2
     return 0

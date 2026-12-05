@@ -11,24 +11,30 @@
 def int main():
     *int before = new(7)
     *u8 stale = null
-    with Arena():
+    outer_arena = Arena.new()
+    with outer_arena:
         xs = [1, 2, 3]
         print "\(xs[0]) \(xs[1]) \(xs[2])"
         *int outer = new(10)
-        with Arena():
+        inner_arena = Arena.new()
+        with inner_arena:
             *int inner = new(20)
             print "\(*outer) \(*inner)"
             stale = new(cast u8(1))
+        inner_arena.release()
         # The outer arena is current again, and what was allocated in it is
         # still there.
         print "\(*before) \(*outer)"
         *int after_inner = new(4)
         print "\(*after_inner)"
         print "\(*stale)"
+    outer_arena.release()
     # A released range is reserved again, and allocations from it work.
-    with Arena():
+    again = Arena.new()
+    with again:
         *int a = new(5)
         *int b = new(6)
         print "\(*a) \(*b)"
+    again.release()
     print "\(*before)"
     return 0

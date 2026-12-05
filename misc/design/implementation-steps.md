@@ -137,28 +137,50 @@ Every step leaves the tests passing, and each is one or more crit pieces.
      `Arena.new()` and `a.release()` call the runtime.
    - `with a:`: `__enter__(self)` returns the arena that was current as
      R, and makes `a` current, and `__exit__(self, saved)` makes `saved`
-     current again. Nested `with a:` is allowed.
-   - The header has a count of open `with`s. `release()` traps if it isn't
-     0. A zeroed `Arena` (from `Arena()`, until there's an opaque type)
-     traps in `__enter__` and `release()`.
+     current again. Nested `with a:` is allowed. R is `*_ArenaState`,
+     since `__enter__` can't return `Arena` by value. `with a as x:`
+     binds the previous arena, which is odd, but isn't an error. So
+     `with x as y:` inside it doesn't type-check. Making `as` an error for
+     a `_` type was considered and not used, since that would give the
+     prefix a meaning it shouldn't have. An error for `with a as x:` is
+     still preferred if a reasonable way to say it turns up, since once
+     `Arena` has more methods, `x` reads as if it were `a`, as it is for
+     `with Arena.new_scoped() as x:`.
+   - `release()` traps if the arena is current. There's no count of open
+     `with`s, which would cost an update of the header on every `with`.
+     Releasing an arena that a `with` made current, while another arena
+     is current, isn't caught at the release. The released arena is made
+     current again at that `with`'s end, and the next allocation from it
+     traps at the commit check. A zeroed `Arena` (from `Arena()`, until
+     there's an opaque type) traps in `__enter__` and `release()`.
+     `with a:` on a released arena doesn't check, since the first
+     allocation in the body traps.
    - `Arena.new_scoped()` makes a new arena and returns an `_ArenaScope`
-     that holds it. `__enter__(*self)` saves the current arena and the
-     arena's top in the manager, makes the arena current, and returns it.
-     `__exit__(*self, Arena a)` puts the top back, restores the saved
-     arena, and releases `a` unless it's one of the context's scratch
-     arenas (step 6). For a new arena, putting the top back is wasted
-     work, since it's released next.
+     that holds it and the arena to restore. `__enter__(*self)` saves the
+     current arena, makes the arena current, and returns it.
+     `__exit__(*self)` restores the saved arena and releases the arena,
+     reading its own fields rather than taking R. Saving and restoring
+     the arena's top is only needed for scratch arenas, so it's added in
+     step 6.
    - A separate owning type, so that only an owned arena has `release()`,
      was considered and not used. Without implicit conversions, code that
      passes an owned arena to something that takes an `Arena` has to name
      the field, so calls differ by which one is held. The traps catch the
      same mistakes.
-   - `with Arena():` users move to `with Arena.new_scoped():`, and
-     `with_arena_reenter.luv` becomes a test of nested `with a:`.
-   - Tests: the loop from `arena_use.luv`, interleaved `a`, `b`, `a`,
-     `release()` inside `with a:` (traps), using a released arena (traps),
-     `Arena()` (traps), and an owned arena kept in a struct and released
-     later.
+   - 5a: `Arena` as a handle, `new()`, `release()`, and `with a:`.
+     `with_arena.luv` and `with_scratch_unpaired.luv` move to `new()`,
+     `with a:`, and `release()`, and `with_arena_reenter.luv` becomes a
+     test of nested `with a:`. Tests: interleaved `a`, `b`, `a`,
+     `release()` inside `with a:` (traps), `with Arena():` (traps),
+     `Arena().release()` (traps), and an arena kept in a struct, used
+     across calls, and released later. Done 2026-12-04.
+   - 5b: `Arena.new_scoped()`. `with_arena.luv` moves to it. Tests: the
+     loop from `arena_use.luv` with `with results:` in place of `use()`,
+     `release()` of the scoped arena in its body (traps), and returning
+     the scoped arena from its body, which traps when it's used.
+   - `doc/front_end_design.luv`'s `sum_in_arena` is run by
+     `example_lists`, so it moves to `new()` and `release()` in 5a, and to
+     `new_scoped()` in 5b. The text around it is left for the doc batch.
 
 6. **`Arena.scratch()`.** Replaces `Scratch()`.
    - `Arena.scratch()` picks the scratch arena that isn't current, and

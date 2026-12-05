@@ -1,0 +1,27 @@
+# OUT: name 0
+# OUT: name 1
+# OUT: name 2
+# An arena that a struct owns keeps what's added to it across calls, until it's
+# released.
+struct Names:
+    Arena arena
+    List{str} items
+
+on Names def Names new():
+    return Names(.arena=Arena.new())
+
+on Names def add(*self, str s):
+    with self.arena:
+        self.items.append(s.clone())
+
+on Names def close(*self):
+    self.arena.release()
+
+def int main():
+    names = Names.new()
+    for i in range(3):
+        names.add("name \(i)")
+    for s in names.items:
+        print s
+    names.close()
+    return 0

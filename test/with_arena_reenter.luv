@@ -1,13 +1,29 @@
-# OUT: 1
-# OUT: 2
-# TRAP
-# An Arena can be used again once it's released, but not while it's in use.
+# OUT: true
+# OUT: true
+# OUT: true
+# OUT: false
+# OUT: 1 2
+# Entering an arena that's already current is allowed, and each exit restores
+# the arena that was current at its entry.
+
+# Interpolation runs in a scratch arena, so the current arena is read before
+# the print.
+def print_is_current(*_ArenaState arena):
+    is_current = _arena_get_current() == arena
+    print is_current
+
 def int main():
-    a = Arena()
+    a = Arena.new()
+    *int x = null
+    *int y = null
     with a:
-        print 1
-    with a:
-        print 2
+        x = new(1)
+        print_is_current(a._state)
         with a:
-            print 3
+            y = new(2)
+            print_is_current(a._state)
+        print_is_current(a._state)
+    print_is_current(a._state)
+    print "\(*x) \(*y)"
+    a.release()
     return 0

@@ -1,0 +1,8 @@
+# OUT: 1
+# TRAP
+# An Arena that's not from Arena.new() has no arena.
+def int main():
+    print 1
+    with Arena():
+        print 2
+    return 0

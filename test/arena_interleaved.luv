@@ -1,0 +1,37 @@
+# OUT: true
+# OUT: true
+# OUT: true
+# OUT: true
+# OUT: 1 2 3
+# OUT: 1 3
+# An arena can be entered again while another is current, and what's
+# allocated in each lasts until its own release.
+
+# Interpolation runs in a scratch arena, so the current arena is read before
+# the print.
+def print_is_current(*_ArenaState arena):
+    is_current = _arena_get_current() == arena
+    print is_current
+
+def int main():
+    main_arena = _arena_get_current()
+    a = Arena.new()
+    b = Arena.new()
+    *int x = null
+    *int y = null
+    *int z = null
+    with a:
+        x = new(1)
+        with b:
+            y = new(2)
+            with a:
+                z = new(3)
+                print_is_current(a._state)
+            print_is_current(b._state)
+        print_is_current(a._state)
+    print_is_current(main_arena)
+    print "\(*x) \(*y) \(*z)"
+    b.release()
+    print "\(*x) \(*z)"
+    a.release()
+    return 0

@@ -93,25 +93,34 @@ on _ArenaSwitch def __exit__(*self):
     _arena_set_current(self._restore)
 
 
-# Allocations in the body of `with Arena():` are from a new arena, which is
-# released at the end of the body.
+# An Arena is a handle, so copies of it are the same arena. Arena.new() makes
+# an arena, and release() releases it. Allocations in the body of `with a:` are
+# from a, and the arena that was current before it is current again at the end.
 struct Arena:
     *_ArenaState _state
-    _ArenaSwitch _switch
 
 
-# Entering an Arena that's in use would lose its arena and the arena to restore.
-on Arena def __enter__(*self):
-    check self._state == null
-    self._state = luv_arena_new()
-    self._switch._arena = self._state
-    self._switch.__enter__()
+on Arena def Arena new():
+    return Arena(._state=luv_arena_new())
 
 
-on Arena def __exit__(*self):
-    self._switch.__exit__()
+on Arena def release(self):
+    check self._state != null
+    check self._state != _arena_get_current()
     luv_arena_release(self._state)
-    self._state = null
+
+
+# The arena to restore is R, since each `with` needs its own when the same arena
+# is entered more than once, nested.
+on Arena def *_ArenaState __enter__(self):
+    check self._state != null
+    saved = _arena_get_current()
+    _arena_set_current(self._state)
+    return saved
+
+
+on Arena def __exit__(self, *_ArenaState saved):
+    _arena_set_current(saved)
 
 
 #- The context has two scratch arenas, and a Scratch uses the one that isn't
