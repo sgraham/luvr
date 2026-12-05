@@ -1,0 +1,23 @@
+# OUT: 1 2 3
+# OUT: false
+# OUT: 2 221
+# A scratch arena can be entered again from inside another arena's body. A
+# scratch arena from inside that is the other one, since the first is current.
+def int main():
+    b = Arena.new()
+    *u8 y = null
+    *u8 z = null
+    with Arena.scratch() as tmp:
+        *u8 x = new(cast u8(1))
+        with b:
+            y = new(cast u8(2))
+            with tmp:
+                z = new(cast u8(3))
+                with Arena.scratch() as inner:
+                    print "\(*x) \(*y) \(*z)"
+                    print inner._state == tmp._state
+    # y is in b, and z was in tmp, which was freed at the end of its body.
+    # interp.py fills what's freed, so the value that's read shows it.
+    print "\(*y) \(*z)"
+    b.release()
+    return 0

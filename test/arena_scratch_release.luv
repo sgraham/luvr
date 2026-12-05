@@ -1,0 +1,7 @@
+# OUT: 1
+# TRAP
+def int main():
+    with Arena.scratch() as tmp:
+        print 1
+    tmp.release()
+    return 0

@@ -541,6 +541,8 @@ def luv_arena_new(mem):
 # arena afterwards reads obviously wrong addresses.
 def luv_arena_release(mem, arena):
     arena_check_live(mem, "luv_arena_release", arena)
+    if arena in context_scratch_arenas(mem):
+        raise Trap("luv_arena_release: the arena is a scratch arena")
     k = (arena - HEAP_BASE) // ARENA_SIZE
     buf = mem.arenas[k]
     buf[:] = bytes([HEAP_STALE_FILL]) * len(buf)
@@ -577,6 +579,27 @@ def context_init(mem):
     mem.context = _alloc_uninit(mem, CONTEXT_SIZEOF, 8)
     for offset in (CONTEXT_OFFSETOF_ARENA, CONTEXT_OFFSETOF_SCRATCH, CONTEXT_OFFSETOF_SCRATCH + 8):
         store(mem, mem.context + offset, "i64", luv_arena_new(mem))
+
+
+def context_scratch_arenas(mem):
+    return (load(mem, mem.context + CONTEXT_OFFSETOF_SCRATCH, "i64"),
+            load(mem, mem.context + CONTEXT_OFFSETOF_SCRATCH + 8, "i64"))
+
+
+def luv_scratch_arena(mem):
+    first, second = context_scratch_arenas(mem)
+    if first == load(mem, mem.context + CONTEXT_OFFSETOF_ARENA, "i64"):
+        return second
+    return first
+
+
+# Puts the arena's top back to a top that was saved earlier. interp.py is a
+# debug runtime, so it fills what was allocated since.
+def luv_arena_reset_top(mem, arena, aligned, exact):
+    top = load(mem, arena + ARENA_OFFSETOF_ALIGNED_NEXT, "i64")
+    write(mem, aligned, bytes([HEAP_STALE_FILL]) * (top - aligned))
+    store(mem, arena + ARENA_OFFSETOF_ALIGNED_NEXT, "i64", aligned)
+    store(mem, arena + ARENA_OFFSETOF_EXACT_NEXT, "i64", exact)
 
 
 # Sets the Scratch at scratch's arena to the scratch arena that isn't current,
@@ -696,6 +719,8 @@ RUNTIME = {
     "luv_alloc_resize": luv_alloc_resize,
     "luv_arena_new": luv_arena_new,
     "luv_arena_release": luv_arena_release,
+    "luv_scratch_arena": luv_scratch_arena,
+    "luv_arena_reset_top": luv_arena_reset_top,
     "luv_scratch_begin": luv_scratch_begin,
     "luv_scratch_end": luv_scratch_end,
     "luv_format_i64": lambda mem, dst, v: luv_format(mem, dst, str(v)),

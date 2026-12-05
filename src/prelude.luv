@@ -131,11 +131,14 @@ struct _ArenaScope:
     *_ArenaState _restore
 
 
+# The arena is made in __enter__, so that a manager that's never entered doesn't
+# leave an arena that's never released.
 on Arena def _ArenaScope new_scoped():
-    return _ArenaScope(._arena=Arena.new())
+    return _ArenaScope()
 
 
 on _ArenaScope def Arena __enter__(*self):
+    self._arena = Arena.new()
     self._restore = _arena_get_current()
     _arena_set_current(self._arena._state)
     return self._arena
@@ -144,6 +147,49 @@ on _ArenaScope def Arena __enter__(*self):
 on _ArenaScope def __exit__(*self):
     _arena_set_current(self._restore)
     self._arena.release()
+
+
+#- The runtime picks the scratch arena that isn't current, and puts an arena's
+#- top back to one that was saved earlier.
+foreign *_ArenaState luv_scratch_arena()
+foreign luv_arena_reset_top(*_ArenaState arena, *u8 aligned_next, *u8 exact_next)
+
+
+# Allocations in the body of `with Arena.scratch():` are from one of the
+# context's two scratch arenas, and are freed at the end of the body. The
+# scratch arena is the one that isn't current when the `with` begins, so a
+# nested one uses the other. R is the scratch arena, and the arena to restore
+# and the scratch arena's top are kept in the manager.
+struct _ScratchScope:
+    Arena _arena
+    *_ArenaState _restore
+    *u8 _aligned_next
+    *u8 _exact_next
+
+
+# The scratch arena is picked in __enter__ and not here, since it has to be the
+# one that isn't current when the body begins, and a manager can be made before
+# it's entered.
+on Arena def _ScratchScope scratch():
+    return _ScratchScope()
+
+
+on Arena def Arena current():
+    return Arena(._state=_arena_get_current())
+
+
+on _ScratchScope def Arena __enter__(*self):
+    self._restore = _arena_get_current()
+    self._arena = Arena(._state=luv_scratch_arena())
+    self._aligned_next = self._arena._state._aligned_next
+    self._exact_next = self._arena._state._exact_next
+    _arena_set_current(self._arena._state)
+    return self._arena
+
+
+on _ScratchScope def __exit__(*self):
+    luv_arena_reset_top(self._arena._state, self._aligned_next, self._exact_next)
+    _arena_set_current(self._restore)
 
 
 #- The context has two scratch arenas, and a Scratch uses the one that isn't
@@ -427,6 +473,13 @@ on str def str join(self, Slice{str} parts):
 # in a shorter-lived arena needs a copy.
 on str def str clone(self):
     return _str_dup(self._data, len(self))
+
+
+# Returns a clone in keep, such as an arena that was current before a scratch
+# arena that self is in.
+on str def str clone_to(self, Arena keep):
+    with keep:
+        return self.clone()
 
 
 # Returns a clone in the arena that was current when tmp began, so that it's

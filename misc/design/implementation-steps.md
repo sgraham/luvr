@@ -155,9 +155,11 @@ Every step leaves the tests passing, and each is one or more crit pieces.
      there's an opaque type) traps in `__enter__` and `release()`.
      `with a:` on a released arena doesn't check, since the first
      allocation in the body traps.
-   - `Arena.new_scoped()` makes a new arena and returns an `_ArenaScope`
-     that holds it and the arena to restore. `__enter__(*self)` saves the
-     current arena, makes the arena current, and returns it.
+   - `Arena.new_scoped()` returns a zeroed `_ArenaScope`, which holds the
+     arena and the arena to restore. `__enter__(*self)` makes a new arena,
+     saves the current arena, makes the new one current, and returns it.
+     Making the arena in `__enter__` means a manager that's never entered
+     doesn't leak one.
      `__exit__(*self)` restores the saved arena and releases the arena,
      reading its own fields rather than taking R. Saving and restoring
      the arena's top is only needed for scratch arenas, so it's added in
@@ -184,32 +186,45 @@ Every step leaves the tests passing, and each is one or more crit pieces.
      `new_scoped()` in 5b. The text around it is left for the doc batch.
 
 6. **`Arena.scratch()`.** Replaces `Scratch()`.
-   - `Arena.scratch()` picks the scratch arena that isn't current, and
-     returns an `_ArenaScope` that holds it, the same type as
-     `new_scoped()`, so `__enter__` and `__exit__` are shared. Only how the
-     arena is got, and whether `__exit__` releases it, differ.
-     `__enter__` traps if the arena is already current, which can only
-     happen if the manager is kept and entered later.
-     `luv_scratch_begin` and `luv_scratch_end` are replaced by the
-     runtime's top save and restore.
+   - `Arena.scratch()` returns a zeroed `_ScratchScope`. Its
+     `__enter__(*self)` picks the scratch arena that isn't current, saves
+     that arena's top and the current arena, makes it current, and
+     returns it. `__exit__(*self)` puts the top back and restores the
+     saved arena. Picking in `__enter__` rather than in `scratch()` means
+     a manager that's kept and entered later still gets an arena that
+     isn't current.
+   - `_ArenaScope` and `_ScratchScope` are separate types rather than one
+     type with a flag, so neither `__exit__` branches. One releases its
+     arena, and the other puts the top back.
+   - The runtime has `luv_scratch_arena()`, which returns the scratch
+     arena that isn't current, and `luv_arena_reset_top()`, which interp.py
+     uses to fill what's freed. Natively the reset is two stores, which
+     can be done in the prelude once luv has a debug conditional.
+     `luv_scratch_begin` and `luv_scratch_end` are removed.
    - R is the scratch arena, as an `Arena`, so `with tmp:` works inside
-     another `with` as for any arena. The header marks it as the
-     context's, and `release()` on it traps.
+     another `with` as for any arena. `luv_arena_release` traps if it's
+     given one of the context's scratch arenas, so `release()` on one
+     traps. The header has no flag for it.
    - `Arena.current()` returns the current arena, so that the arena to
      keep something in can be named before the `with`.
      `str.clone_to_previous(Scratch)` becomes `str.clone_to(Arena)`,
      which works for any arena.
-   - Interpolation's lowering calls `Arena.scratch()` into a slot, enters
-     it, and passes the manager's saved arena to
-     `StrBuilder._dup_to(Arena)`. That's the prelude reading its own
-     manager's field, not something user code can do. `print` is the same
-     without the copy.
-   - Tests: `with tmp:` from inside `with b:` in the body, a nested
+   - Interpolation and `print` use `_ScratchScope`, which is only a change
+     of the type the parser looks up. `StrBuilder._dup_to_previous` takes
+     a `*_ScratchScope` and copies into its saved arena.
+   - 6a: `_ScratchScope`, `Arena.scratch()`, `Arena.current()`,
+     `str.clone_to()`, and the runtime functions, next to `Scratch`.
+     Tests: `with tmp:` from inside `with b:` in the body, a nested
      `Arena.scratch()` from inside that, which uses the other scratch
      arena, `release()` on a scratch arena (traps), and `clone_to(keep)`.
-   - `with_scratch.luv`, `with_scratch_unpaired.luv`, and `str_clone.luv`
-     move to the new form. `Scratch` is gone, and so is `_ArenaSwitch` if
-     nothing else uses it.
+     Done 2026-12-04.
+   - 6b: interpolation and `print` move to `_ScratchScope`, and
+     `with_scratch.luv`, `str_clone.luv`, and `with_arena_scoped_loop.luv`
+     move to the new form. `Scratch`, `previous()`, `_ArenaSwitch`,
+     `clone_to_previous`, and `luv_scratch_begin`/`end` are removed.
+     `with_scratch_unpaired.luv` is removed, along with the trap it tests.
+     A `with` can only be left unpaired by calling `__exit__` directly,
+     and the check would cost a compare in every interpolation.
 
 7. **Remove `with NAME = EXPR:`.** After it, a `with` name can only come
    from `as`. `const_with_variable.luv` is replaced by a test of the new

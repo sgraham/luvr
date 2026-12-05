@@ -1,0 +1,13 @@
+# OUT: item 3 item 3
+# OUT: true
+# A clone in an arena that's named before a scratch arena outlives the scratch
+# arena that the original was built in.
+def int main():
+    str kept
+    keep = Arena.current()
+    with Arena.scratch():
+        line = "item \(3)"
+        kept = line.clone_to(keep)
+        print "\(line) \(kept)"
+    print kept == "item 3"
+    return 0
