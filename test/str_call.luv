@@ -1,0 +1,25 @@
+# OUT: 42 -1 true 0.5 hi
+# OUT: (1, 2)
+# OUT: 0x
+# OUT: 3: [0, 1, 2]
+# OUT: range(0, 3)
+struct Point:
+    int x
+    int y
+
+
+on Point def str __str__(self):
+    return "(\(self.x), \(self.y))"
+
+
+def int main():
+    print str(42) + " " + str(-1) + " " + str(true) + " " + str(0.5) + " " + str("hi")
+    print str(Point(1, 2))
+    pp = new(Point(1, 2))
+    print str(pp)[0:2]
+
+    # Each str() result is a str in the current arena, which can be kept.
+    List{str} parts = [str(i) for i in range(3)]
+    print str(len(parts)) + ": [" + ", ".join(parts[:]) + "]"
+    print str(range(3))
+    return 0

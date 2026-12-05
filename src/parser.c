@@ -5106,6 +5106,27 @@ static void interpolated_string(Parser* p, ExpDesc* e) {
   e->shape = SH_VALUE;
 }
 
+// str_call -> 'str' '(' expr ')'
+//
+// str(x) is the same as "\(x)", so x is evaluated in the scratch arena too.
+static void str_call(Parser* p, ExpDesc* e) {
+  SrcLoc at = p->ls.pos.t.loc;
+  next(p);  // 'str'
+  SrcLoc lparen_at = p->ls.pos.t.loc;
+  check(p, TK_LPAREN);
+  Interp in;
+  emit_interp_begin(p, &in, at);
+  SrcLoc arg_at = p->ls.pos.t.loc;
+  ExpDesc arg;
+  subexpr(p, -1, &arg);
+  check_not_void(p, &arg, arg_at);
+  interp_value(p, &in, &arg, arg_at);
+  check_match(p, TK_RPAREN, TK_LPAREN, lparen_at);
+  emit_interp_end(p, &in, e, at);
+  e->type = ty_str;
+  e->shape = SH_VALUE;
+}
+
 // Writes the text and a newline, and ends the scratch arena's `with`.
 static void emit_print_end(Parser* p, const Interp* in, SrcLoc at) {
 #if EMIT
@@ -5809,6 +5830,9 @@ static void primary(Parser* p, ExpDesc* e) {
       check_match(p, TK_RPAREN, TK_LPAREN, at);
       break;
     }
+    case TK_STR:
+      str_call(p, e);
+      break;
     case TK_CAST: {  // cast T(expr)
       next(p);
       TypeId t = type(p);

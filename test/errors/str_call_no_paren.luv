@@ -1,0 +1,5 @@
+# CRET: 1
+# CERR: {self}:5:13:    s = str + "a"
+# CERR: {ssss}                  ^ error: Expected '(', found '+'.
+def main():
+    s = str + "a"
