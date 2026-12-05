@@ -8,7 +8,7 @@ def int main():
     List{str} kept
     with Arena.new_scoped() as results:
         for i in range(3):
-            with tmp = Scratch():
+            with Arena.scratch():
                 item = "item \(i)"
                 with results:
                     kept.append(item.clone())

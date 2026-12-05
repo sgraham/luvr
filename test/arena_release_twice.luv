@@ -1,8 +1,8 @@
 # OUT: 1
 # TRAP
 def int main():
-    arena = luv_arena_new()
-    luv_arena_release(arena)
+    arena = Arena.new()
+    arena.release()
     print 1
-    luv_arena_release(arena)
+    arena.release()
     return 0

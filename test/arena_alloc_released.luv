@@ -1,9 +1,9 @@
 # OUT: 1
 # TRAP
 def int main():
-    arena = luv_arena_new()
-    luv_arena_release(arena)
+    arena = Arena.new()
+    arena.release()
     print 1
-    _arena_set_current(arena)
-    *int stale = new(2)
+    with arena:
+        *int stale = new(2)
     return 0

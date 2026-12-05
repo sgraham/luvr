@@ -210,7 +210,7 @@ Every step leaves the tests passing, and each is one or more crit pieces.
      `str.clone_to_previous(Scratch)` becomes `str.clone_to(Arena)`,
      which works for any arena.
    - Interpolation and `print` use `_ScratchScope`, which is only a change
-     of the type the parser looks up. `StrBuilder._dup_to_previous` takes
+     of the type the parser looks up. `StrBuilder._dup_out_of` takes
      a `*_ScratchScope` and copies into its saved arena.
    - 6a: `_ScratchScope`, `Arena.scratch()`, `Arena.current()`,
      `str.clone_to()`, and the runtime functions, next to `Scratch`.
@@ -225,6 +225,9 @@ Every step leaves the tests passing, and each is one or more crit pieces.
      `with_scratch_unpaired.luv` is removed, along with the trap it tests.
      A `with` can only be left unpaired by calling `__exit__` directly,
      and the check would cost a compare in every interpolation.
+     `arena_alloc_released.luv`, `arena_release_twice.luv`, and the tests
+     that check the current arena use `Arena` rather than the runtime and
+     `_arena_get_current()` directly. Done 2026-12-04.
 
 7. **Remove `with NAME = EXPR:`.** After it, a `with` name can only come
    from `as`. `const_with_variable.luv` is replaced by a test of the new

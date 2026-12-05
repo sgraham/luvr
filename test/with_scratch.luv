@@ -9,45 +9,46 @@
 def int main():
     *int before = new(1)
     u64 first = 0
-    with Scratch():
+    with Arena.scratch():
         *int a = new(2)
         first = cast u64(a)
         print "\(*before) \(*a)"
-    # What the last Scratch allocated was freed, so the next one starts at the
-    # same address.
-    with Scratch():
+    # What the last scratch arena body allocated was freed, so the next one
+    # starts at the same address.
+    with Arena.scratch():
         *int b = new(0)
         print cast u64(b) == first
 
-    # A nested Scratch is in the other scratch arena, and one nested in that
-    # is in the same arena as the first, above what the first allocated.
-    with Scratch():
+    # A nested scratch arena is the other one, and one nested in that is the
+    # same arena as the first, above what the first allocated.
+    with Arena.scratch():
         *int x = new(3)
-        with Scratch():
+        with Arena.scratch():
             *int y = new(4)
-            with Scratch():
+            with Arena.scratch():
                 *int z = new(5)
                 print "\(*x) \(*y) \(*z)"
             print "\(*x) \(*y)"
         print cast u64(x) == first
 
-    # A result made in previous() is in the arena that was current when the
-    # Scratch began, so it's kept after the Scratch ends. For a nested
-    # Scratch, that's the other scratch arena.
+    # A result made in an arena that's entered from inside a scratch arena's
+    # body is kept after that body ends. For a nested scratch arena, the outer
+    # one is entered through its R.
     *int kept = null
     *int kept_inner = null
-    with tmp = Scratch():
-        with inner = Scratch():
-            with inner.previous():
+    keep = Arena.current()
+    with Arena.scratch() as tmp:
+        with Arena.scratch():
+            with tmp:
                 kept_inner = new(7)
-            with tmp.previous():
+            with keep:
                 kept = new(6)
         print "\(*kept) \(*kept_inner)"
 
-    # Reading through a pointer into what a Scratch freed isn't valid.
+    # Reading through a pointer into what a scratch arena freed isn't valid.
     # interp.py fills it, so the value that's read shows that it was freed.
     *u8 stale = null
-    with Scratch():
+    with Arena.scratch():
         stale = new(cast u8(1))
     print "\(*stale)"
     return 0

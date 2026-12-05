@@ -77,22 +77,6 @@ foreign *_ArenaState luv_arena_new()
 foreign luv_arena_release(*_ArenaState arena)
 
 
-#- Makes an arena current for the body of a `with`, and makes the arena that was
-#- current before it current again at the end.
-struct _ArenaSwitch:
-    *_ArenaState _arena
-    *_ArenaState _restore
-
-
-on _ArenaSwitch def __enter__(*self):
-    self._restore = _arena_get_current()
-    _arena_set_current(self._arena)
-
-
-on _ArenaSwitch def __exit__(*self):
-    _arena_set_current(self._restore)
-
-
 # An Arena is a handle, so copies of it are the same arena. Arena.new() makes
 # an arena, and release() releases it. Allocations in the body of `with a:` are
 # from a, and the arena that was current before it is current again at the end.
@@ -190,40 +174,6 @@ on _ScratchScope def Arena __enter__(*self):
 on _ScratchScope def __exit__(*self):
     luv_arena_reset_top(self._arena._state, self._aligned_next, self._exact_next)
     _arena_set_current(self._restore)
-
-
-#- The context has two scratch arenas, and a Scratch uses the one that isn't
-#- current when it begins. _aligned_next and _exact_next are the scratch
-#- arena's top when it begins, which are restored when it ends. The runtime
-#- relies on the fields' order.
-struct Scratch:
-    _ArenaSwitch _switch
-    *u8 _aligned_next
-    *u8 _exact_next
-
-
-#- Begin sets _switch._arena and saves the top. End traps if the scratch arena
-#- isn't current, and puts the top back.
-foreign luv_scratch_begin(*Scratch scratch)
-foreign luv_scratch_end(*Scratch scratch)
-
-
-# Allocations in the body of `with Scratch():` are from a scratch arena, and
-# are freed at the end of the body.
-on Scratch def __enter__(*self):
-    luv_scratch_begin(self)
-    self._switch.__enter__()
-
-
-on Scratch def __exit__(*self):
-    luv_scratch_end(self)
-    self._switch.__exit__()
-
-
-# Allocations in the body of `with tmp.previous():` are from the arena that was
-# current when tmp began, so they're kept after tmp ends.
-on Scratch def _ArenaSwitch previous(self):
-    return _ArenaSwitch(._arena=self._switch._restore)
 
 
 struct List{T}:
@@ -443,10 +393,10 @@ on StrBuilder def _write_line(*self):
     luv_write_stdout(self._data, self._len)
 
 
-#- Returns a copy of the text, which is in tmp, in the arena that was current
-#- when tmp began. Interpolation calls this at the end.
-on StrBuilder def str _dup_to_previous(self, *Scratch tmp):
-    with tmp.previous():
+#- Returns a copy of the text, which is in tmp's scratch arena, in the arena
+#- that was current when tmp began. Interpolation calls this at the end.
+on StrBuilder def str _dup_out_of(self, *_ScratchScope tmp):
+    with Arena(._state=tmp._restore):
         return _str_dup(self._data, self._len)
 
 
@@ -479,11 +429,4 @@ on str def str clone(self):
 # arena that self is in.
 on str def str clone_to(self, Arena keep):
     with keep:
-        return self.clone()
-
-
-# Returns a clone in the arena that was current when tmp began, so that it's
-# kept after tmp ends.
-on str def str clone_to_previous(self, Scratch tmp):
-    with tmp.previous():
         return self.clone()

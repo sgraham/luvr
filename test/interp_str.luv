@@ -33,7 +33,7 @@ def int main():
     one = "\(1)"
     print len(one)
 
-    # The inner interpolations are copied into the outer one's Scratch, and
+    # The inner interpolations are copied into the outer one's scratch arena, and
     # only the outer one's result is kept.
     print "[\("x=\(angle(1))"), \("y=\(angle(2))")]"
 

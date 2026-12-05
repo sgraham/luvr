@@ -72,12 +72,6 @@ ARENA_OFFSETOF_BASE = 24
 ARENA_OFFSETOF_LIMIT = 32
 ARENA_SIZEOF = 40
 
-# The offsets of the fields of the prelude's Scratch. Its arena is the first
-# field of its _ArenaSwitch.
-SCRATCH_OFFSETOF_ARENA = 0
-SCRATCH_OFFSETOF_ALIGNED_NEXT = 16
-SCRATCH_OFFSETOF_EXACT_NEXT = 24
-
 # The offsets of the current arena's address and the two scratch arenas'
 # addresses in the context, and the context's size.
 CONTEXT_OFFSETOF_ARENA = 0
@@ -602,36 +596,6 @@ def luv_arena_reset_top(mem, arena, aligned, exact):
     store(mem, arena + ARENA_OFFSETOF_EXACT_NEXT, "i64", exact)
 
 
-# Sets the Scratch at scratch's arena to the scratch arena that isn't current,
-# and saves its top.
-def luv_scratch_begin(mem, scratch):
-    current = load(mem, mem.context + CONTEXT_OFFSETOF_ARENA, "i64")
-    arena = load(mem, mem.context + CONTEXT_OFFSETOF_SCRATCH, "i64")
-    if arena == current:
-        arena = load(mem, mem.context + CONTEXT_OFFSETOF_SCRATCH + 8, "i64")
-    store(mem, scratch + SCRATCH_OFFSETOF_ARENA, "i64", arena)
-    store(mem, scratch + SCRATCH_OFFSETOF_ALIGNED_NEXT, "i64",
-          load(mem, arena + ARENA_OFFSETOF_ALIGNED_NEXT, "i64"))
-    store(mem, scratch + SCRATCH_OFFSETOF_EXACT_NEXT, "i64",
-          load(mem, arena + ARENA_OFFSETOF_EXACT_NEXT, "i64"))
-
-
-# Puts the scratch arena's top back. Anything else being current means the
-# Scratch's ends weren't paired, and switching back would leave the wrong arena
-# current. interp.py is a debug runtime, so it
-# fills what was allocated in the body.
-def luv_scratch_end(mem, scratch):
-    arena = load(mem, scratch + SCRATCH_OFFSETOF_ARENA, "i64")
-    if load(mem, mem.context + CONTEXT_OFFSETOF_ARENA, "i64") != arena:
-        raise Trap("luv_scratch_end: the scratch arena isn't current")
-    aligned = load(mem, scratch + SCRATCH_OFFSETOF_ALIGNED_NEXT, "i64")
-    top = load(mem, arena + ARENA_OFFSETOF_ALIGNED_NEXT, "i64")
-    write(mem, aligned, bytes([HEAP_STALE_FILL]) * (top - aligned))
-    store(mem, arena + ARENA_OFFSETOF_ALIGNED_NEXT, "i64", aligned)
-    store(mem, arena + ARENA_OFFSETOF_EXACT_NEXT, "i64",
-          load(mem, scratch + SCRATCH_OFFSETOF_EXACT_NEXT, "i64"))
-
-
 # Returns the address of count values of size bytes each from the current
 # arena, and the number of bytes. name is the runtime function, for errors.
 # The arena's next stays 8-aligned.
@@ -721,8 +685,6 @@ RUNTIME = {
     "luv_arena_release": luv_arena_release,
     "luv_scratch_arena": luv_scratch_arena,
     "luv_arena_reset_top": luv_arena_reset_top,
-    "luv_scratch_begin": luv_scratch_begin,
-    "luv_scratch_end": luv_scratch_end,
     "luv_format_i64": lambda mem, dst, v: luv_format(mem, dst, str(v)),
     "luv_format_u64": lambda mem, dst, v: luv_format(mem, dst, str(v & ((1 << 64) - 1))),
     "luv_format_f64": lambda mem, dst, v: luv_format(mem, dst, repr(v)),

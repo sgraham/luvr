@@ -512,7 +512,7 @@ struct Parser {
   // The prelude's Slice and MutSlice.
   TypeId slice_generic;
   TypeId mutslice_generic;
-  // The prelude's StrBuilder and Scratch, which interpolation is built with.
+  // The prelude's StrBuilder and _ScratchScope, which interpolation is built with.
   TypeId str_builder;
   TypeId scratch;
 #if EMIT
@@ -4957,8 +4957,8 @@ static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at) {
 #endif
 
 #if EMIT
-// An interpolated string's text is built in a StrBuilder in a Scratch, so
-// that anything the pieces allocate is freed at the end.
+// An interpolated string's text is built in a StrBuilder in a scratch arena,
+// so that anything the pieces allocate is freed at the end.
 typedef struct Interp {
   Ref scratch;
   Ref builder;
@@ -5041,12 +5041,12 @@ static void emit_interp_value(Parser* p, const Interp* in, const ExpDesc* e, Src
 }
 
 // Makes e a copy of the text in the arena that was current before the
-// Scratch, and ends the Scratch.
+// scratch arena, and ends the scratch arena's `with`.
 static void emit_interp_end(Parser* p, const Interp* in, ExpDesc* e, SrcLoc at) {
 #if EMIT
   ExpDesc scratch = {.type = type_pointer_to(p, p->scratch), .kind = EK_REF, .ref = in->scratch};
-  emit_prelude_method_call(p, e, p->str_builder, p->ls.ctx->name__dup_to_previous, in->builder,
-                           &scratch, at);
+  emit_prelude_method_call(p, e, p->str_builder, p->ls.ctx->name__dup_out_of, in->builder, &scratch,
+                           at);
   ExpDesc unused;
   emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name___exit__, in->scratch, NULL, at);
 #endif
@@ -5086,7 +5086,7 @@ static void interpolated_string(Parser* p, ExpDesc* e) {
   e->shape = SH_VALUE;
 }
 
-// Writes the text and a newline, and ends the Scratch.
+// Writes the text and a newline, and ends the scratch arena's `with`.
 static void emit_print_end(Parser* p, const Interp* in, SrcLoc at) {
 #if EMIT
   ExpDesc unused;
@@ -7590,7 +7590,7 @@ static void prelude_type_declared(Parser* p, NameId name, TypeId t) {
     p->mutslice_generic = t;
   } else if (name.u == lex_intern_safe(ctx, "StrBuilder").u) {
     p->str_builder = t;
-  } else if (name.u == lex_intern_safe(ctx, "Scratch").u) {
+  } else if (name.u == lex_intern_safe(ctx, "_ScratchScope").u) {
     p->scratch = t;
   }
 }

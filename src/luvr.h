@@ -526,7 +526,7 @@ struct Ctx {
   NameId name__append_f64;
   NameId name__append_f32;
   NameId name__append_bool;
-  NameId name__dup_to_previous;
+  NameId name__dup_out_of;
   NameId name__write_line;
 
   // Intern table. A slot's tag is from the hash of the name, and its val is

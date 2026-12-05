@@ -9,12 +9,12 @@
 
 # Interpolation runs in a scratch arena, so the current arena is read before
 # the print.
-def print_is_current(*_ArenaState arena):
-    is_current = _arena_get_current() == arena
+def print_is_current(Arena arena):
+    is_current = Arena.current()._state == arena._state
     print is_current
 
 def int main():
-    main_arena = _arena_get_current()
+    main_arena = Arena.current()
     a = Arena.new()
     b = Arena.new()
     *int x = null
@@ -26,9 +26,9 @@ def int main():
             y = new(2)
             with a:
                 z = new(3)
-                print_is_current(a._state)
-            print_is_current(b._state)
-        print_is_current(a._state)
+                print_is_current(a)
+            print_is_current(b)
+        print_is_current(a)
     print_is_current(main_arena)
     print "\(*x) \(*y) \(*z)"
     b.release()
