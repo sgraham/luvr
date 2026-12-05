@@ -101,6 +101,10 @@ Every step leaves the tests passing, and each is one or more crit pieces.
      arena from `new_scoped()`, is the same mistake as any use after
      release. A test returns `NAME`, and a field of a `*Mgr` R that
      `__exit__` changes, to pin down what's seen.
+   - `__exit__`'s parameter is checked at each `with`, since the two
+     methods can be defined in either order. A returned aggregate is copied
+     to a temporary before the exits, since it was otherwise still an
+     address that `__exit__` could change. Done 2026-12-04.
 
 4. **Arena runtime: the state in the arena's range.** `luv_arena_acquire`
    and `luv_arena_release`, which fill in and clear an `_ArenaState` that
