@@ -5028,10 +5028,17 @@ static void emit_interp_value(Parser* p, const Interp* in, const ExpDesc* e, Src
       name = ctx->name_append;
       break;
     default:
-      error_at(p, at, "Converting %s to a str isn't supported yet.", type_str(p, t));
+      if (!type_is_pointer(p, t)) {
+        error_at(p, at, "Converting %s to a str isn't supported yet.", type_str(p, t));
+      }
+      name = ctx->name__append_ptr;
+      break;
   }
   ExpDesc arg = *e;
-  if (type_is_integer(t)) {
+  if (type_is_pointer(p, t)) {
+    arg = (ExpDesc){
+        .type = type_pointer_to(p, ty_u8), .kind = EK_REF, .ref = emit_to_ref(p, e, t, at)};
+  } else if (type_is_integer(t)) {
     Ref v = emit_extend_if_necessary(p, emit_to_ref(p, e, t, at), t);
     arg = (ExpDesc){.type = type_is_unsigned(t) ? ty_u64 : ty_i64, .kind = EK_REF, .ref = v};
   }

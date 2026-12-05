@@ -12,4 +12,4 @@ out/mr/luv il a.luv | tee a.luvil
 echo -------------------------------------------------------------
 set +e
 misc/interp.py a.luvil
-echo $?
+echo ret: $?

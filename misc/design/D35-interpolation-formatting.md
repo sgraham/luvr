@@ -1,8 +1,8 @@
 # D35 Interpolation formatting (open)
 
-Written 2026-11-26 to collect a discussion. Only "`print` and a scratch
-arena" is decided (2026-12-04). The rest waits for `__str__`, which is
-roadmap item 4 in [implementation steps](implementation-steps.md).
+Written 2026-11-26 to collect a discussion. Decided: "`print` and a scratch
+arena" (2026-12-04), and "`__str__` and the debug view" (2026-12-05). The
+rest is open.
 
 [D13](D13-literals.md) decided `\(expr)` interpolation and deferred format
 specs, noting that a spec after a depth-0 `:` could be lexed without
@@ -237,6 +237,66 @@ Passing an `*Arena` explicitly, so that `__str__` is given the arena its
 the signature, but says the same thing as the current arena does, and
 every `__str__` would have to take the parameter.
 
+## `__str__` and the debug view
+
+Decided 2026-12-05, for roadmap item 4 in
+[implementation steps](implementation-steps.md).
+
+There are two views of a value. `__str__` is the display text, and the
+debug view (below) is the unambiguous text for developers. There's no
+third method like Python's `__repr__`, which would mostly overlap the debug
+view. Until the debug view exists, only `__str__` is implemented.
+
+- `\(x)`, `print x`, and `str(x)` use `__str__`. `str(x)` is the same as
+  `"\(x)"`.
+- A struct without `__str__` is an error. A view generated from a struct's
+  fields needs tables or code for every type, so it will be opt-in, per
+  type or with a global flag, rather than a default.
+- A `__str__` that interpolates `self` directly is an error, since it
+  would call itself forever.
+- A pointer is shown as its address (`0x7ffd5c3a1e40`), or `null`. It's
+  never followed, so values can't form cycles, and nothing has to guard
+  against them. The pointee is shown with `"\(*p)"`.
+- Containers show each element's debug view: `[1, 2]`, `["a, b", "c"]`.
+  Until the debug view exists, the prelude's containers use a
+  prelude-only `_debug_str(x)`, which is a `str` quoted and escaped as a
+  luv literal, and `"\(x)"` for every other type. A struct in a list is
+  shown with its `__str__`, so one whose text contains `", "` is
+  ambiguous there until it has a debug view. When the debug view exists,
+  `_debug_str` becomes it, and the containers don't change.
+- A `str` is quoted with `"`, and only `"`, `\`, control characters
+  (C0, DEL, and C1), and invalid UTF-8 are escaped. `\(` needs nothing of
+  its own, since its `\` is escaped. `\n`, `\t`, and `\r` have their
+  names, other C0 characters, DEL, and invalid bytes are `\xNN`, and C1
+  characters are `\u{NN}`. Printable non-ASCII text is left as it is.
+
+### Other languages
+
+Checked 2026-12-05, from memory rather than sources:
+
+- Python has `__str__` and `__repr__`. `str` falls back to `repr`, and the
+  default `repr` is `<Foo object at 0x...>`, which is rarely useful.
+  Containers always show elements with `repr`. PEP 3140 proposed `str` for
+  elements, and was rejected because `["a, b"]` and `["a", "b"]` would look
+  the same. The goal that `eval(repr(x)) == x` holds for few types.
+  Python 2 escaped all non-ASCII text in `repr`, which PEP 3138 changed to
+  only non-printable characters. Cycles need `reprlib.recursive_repr`.
+- Haskell has only `Show`, which is a `repr`, so there's no way to display
+  a string without quotes through it.
+- Java and C# have only `toString`, so a list of strings is ambiguous
+  (`[a, b]`).
+- Rust has `Display` and `Debug`. `Debug` is opt-in with
+  `#[derive(Debug)]`. `Vec` deliberately has no `Display`, so containers
+  are printed with `{:?}`. Both write to a `Formatter` rather than
+  returning a `String`.
+- Go has `String()`, `%#v`, and reflection for `%v`. A `String()` on a
+  pointer receiver isn't used for a value, and a `String()` that formats
+  its receiver with `%v` recurses forever. A pointer to a struct is shown
+  as `&{1 2}` at the top level, and as an address when nested.
+- Swift has `description` and `debugDescription`, which falls back to
+  `description`. Arrays show elements with `debugDescription`.
+- C++23 quotes and escapes strings in formatted ranges.
+
 ## The debug view
 
 `\(x=)` shows a debug view of the value. For scalars that's the obvious
@@ -267,8 +327,9 @@ embedder supplies another, for example as a struct of function pointers
 with the C ABI. Nothing is allocated in between, and the generated code for
 a struct is the same whichever sink it's given.
 
-Open: the name of the overriding method (`__debug__`?), and whether `print`
-of a struct with no `__str__` uses the debug view by default.
+Open: the name of the overriding method (`__debug__`?), and how a type or
+a build opts in to the generated view. `print` of a struct with no
+`__str__` is an error, rather than the debug view (2026-12-05).
 
 ## Float formatting
 

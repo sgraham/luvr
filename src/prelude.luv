@@ -333,6 +333,7 @@ foreign i64 luv_format_u64(*u8 dst, u64 v)
 foreign i64 luv_format_f64(*u8 dst, f64 v)
 foreign i64 luv_format_f32(*u8 dst, f32 v)
 foreign i64 luv_format_bool(*u8 dst, bool v)
+foreign i64 luv_format_ptr(*u8 dst, *u8 v)
 
 
 on StrBuilder def _append_i64(*self, i64 v):
@@ -358,6 +359,22 @@ on StrBuilder def _append_f32(*self, f32 v):
 on StrBuilder def _append_bool(*self, bool v):
     self._ensure_capacity(self._len + 64)
     self._len += luv_format_bool(&self._data@[self._len], v)
+
+
+on StrBuilder def _append_ptr(*self, *u8 v):
+    self._ensure_capacity(self._len + 64)
+    self._len += luv_format_ptr(&self._data@[self._len], v)
+
+
+# The runtime writes the len bytes at src to dst as a quoted and escaped luv
+# string literal, and returns its length. An escape is at most 4 bytes for each
+# byte of src.
+foreign i64 luv_format_quoted(*u8 dst, *u8 src, i64 len)
+
+
+on StrBuilder def _append_quoted(*self, str s):
+    self._ensure_capacity(self._len + 4 * len(s) + 2)
+    self._len += luv_format_quoted(&self._data@[self._len], s._data, len(s))
 
 
 on StrBuilder def str finish(*self):

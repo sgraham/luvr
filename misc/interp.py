@@ -677,6 +677,63 @@ def luv_format(mem, dst, text):
     return len(b)
 
 
+# Returns the length of the valid UTF-8 sequence that starts at b[i], or 0 if it
+# isn't one. Python's decoder rejects overlong forms, surrogates, and code
+# points past U+10FFFF, as the runtime does.
+def utf8_seq_len(b, i):
+    n = 2 if b[i] < 0xe0 else 3 if b[i] < 0xf0 else 4
+    try:
+        b[i:i + n].decode("utf-8")
+    except UnicodeDecodeError:
+        return 0
+    return n
+
+
+NAMED_ESCAPES = {
+    ord('"'): '\\"',
+    ord("\\"): "\\\\",
+    ord("\n"): "\\n",
+    ord("\t"): "\\t",
+    ord("\r"): "\\r"
+}
+
+
+def luv_format_ptr(mem, dst, v):
+    return luv_format(mem, dst, hex(v) if v else "null")
+
+
+# Returns the literal text for the character at b[i], and its length in bytes.
+# Control characters and invalid UTF-8 are escaped.
+def quoted_char(b, i):
+    c = b[i]
+    if c in NAMED_ESCAPES:
+        return NAMED_ESCAPES[c], 1
+    if c < 0x20 or c == 0x7f:
+        return "\\x%02x" % c, 1
+    if c < 0x80:
+        return chr(c), 1
+    n = utf8_seq_len(b, i)
+    if n == 0:
+        return "\\x%02x" % c, 1
+    cp = ord(b[i:i + n].decode("utf-8"))
+    if cp < 0xa0:
+        return "\\u{%x}" % cp, n
+    return chr(cp), n
+
+
+# Writes the n bytes at src as a quoted luv string literal.
+def luv_format_quoted(mem, dst, src, n):
+    b = read(mem, src, n) if n else b""
+    out = ['"']
+    i = 0
+    while i < len(b):
+        text, width = quoted_char(b, i)
+        out.append(text)
+        i += width
+    out.append('"')
+    return luv_format(mem, dst, "".join(out))
+
+
 # The runtime's functions, by symbol name. Each is passed the Memory first.
 RUNTIME = {
     "luv_write_stdout": luv_write_stdout,
@@ -690,6 +747,8 @@ RUNTIME = {
     "luv_format_f64": lambda mem, dst, v: luv_format(mem, dst, repr(v)),
     "luv_format_f32": lambda mem, dst, v: luv_format(mem, dst, f32_str(v)),
     "luv_format_bool": lambda mem, dst, v: luv_format(mem, dst, "true" if v else "false"),
+    "luv_format_ptr": luv_format_ptr,
+    "luv_format_quoted": luv_format_quoted,
 }
 
 

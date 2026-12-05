@@ -1,0 +1,22 @@
+# OUT: null
+# OUT: true true false
+# OUT: true
+struct Point:
+    int x
+
+
+def int main():
+    *Point none = null
+    print none
+
+    # Addresses differ between runs, so only their form is checked.
+    a = new(Point())
+    b = new(Point())
+    pa = "\(a)"
+    print "\(pa[0:2] == "0x") \(pa == "\(a)") \(pa == "\(b)")"
+
+    # A pointer to a scalar is shown in the same way.
+    *int n = &a.x
+    pn = "\(n)"
+    print pn[0:2] == "0x"
+    return 0
