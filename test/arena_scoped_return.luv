@@ -1,0 +1,14 @@
+# OUT: 1
+# TRAP
+# The scoped arena is released when the body is left by the return, so the
+# returned handle is to a released arena.
+def Arena leak():
+    with Arena.new_scoped() as results:
+        return results
+
+def int main():
+    results = leak()
+    print 1
+    with results:
+        *int p = new(2)
+    return 0

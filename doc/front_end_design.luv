@@ -2353,15 +2353,11 @@ def int total_of(Slice{int} xs):
     return sum
 
 def int sum_in_arena(int n):
-    a = Arena.new()
-    total = 0
-    with a:
+    with Arena.new_scoped():
         List{int} tmp
         for i in range(n):
             tmp.append(i)
-        total = total_of(tmp[:])
-    a.release()
-    return total
+        return total_of(tmp[:])
 
 #== Allocation
 

@@ -177,7 +177,8 @@ Every step leaves the tests passing, and each is one or more crit pieces.
    - 5b: `Arena.new_scoped()`. `with_arena.luv` moves to it. Tests: the
      loop from `arena_use.luv` with `with results:` in place of `use()`,
      `release()` of the scoped arena in its body (traps), and returning
-     the scoped arena from its body, which traps when it's used.
+     the scoped arena from its body, which traps when it's used. Done
+     2026-12-04.
    - `doc/front_end_design.luv`'s `sum_in_arena` is run by
      `example_lists`, so it moves to `new()` and `release()` in 5a, and to
      `new_scoped()` in 5b. The text around it is left for the doc batch.

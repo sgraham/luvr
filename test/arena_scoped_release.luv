@@ -1,0 +1,7 @@
+# OUT: 1
+# TRAP
+def int main():
+    with Arena.new_scoped() as results:
+        print 1
+        results.release()
+    return 0

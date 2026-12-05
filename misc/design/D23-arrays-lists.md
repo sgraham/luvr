@@ -2227,7 +2227,9 @@ Arenas and strings, which don't depend on phase 2:
          other than the text, such as `print resize(b, 5, 30) == b`, or
          `"\(count_after_adding(xs, 1))"`, which appends to an outer
          list. The expression runs in the `Scratch`, so the allocation
-         is freed at the end (D35).
+         is freed at the end (D35). For the same reason,
+         `print _arena_get_current() == a._state` inside `with a:` is
+         false, since the scratch arena is current when it's evaluated.
        - Copying an `Arena` value, then allocating through both copies,
          which bump the same range separately. A copy that's kept after
          the release isn't zeroed, so `use()` on it doesn't trap. An

@@ -4,8 +4,7 @@
 def int main():
     with tmp = Scratch():
         print 1
-        a = Arena.new()
-        with a:
+        with Arena.new_scoped():
             luv_scratch_end(&tmp)
             print 2
     return 0

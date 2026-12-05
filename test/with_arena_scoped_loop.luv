@@ -1,0 +1,17 @@
+# OUT: item 0
+# OUT: item 1
+# OUT: item 2
+# Each item is made in a scratch arena and copied to the scoped arena to keep
+# it. The scratch arena is filled when its body ends, so reading the copies
+# shows that they're in the scoped arena.
+def int main():
+    List{str} kept
+    with Arena.new_scoped() as results:
+        for i in range(3):
+            with tmp = Scratch():
+                item = "item \(i)"
+                with results:
+                    kept.append(item.clone())
+        for s in kept:
+            print s
+    return 0
