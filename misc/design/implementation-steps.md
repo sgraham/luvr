@@ -13,9 +13,8 @@ planned in detail in its own decision file.
    lasts for an indented body of its own, as with `with`, rather than a
    block-scoped `defer`. The cleanup is emitted at each exit of its body,
    and traps abort, so it shouldn't need anything new in the IL. Done
-   2026-12-03, with only scoped `with Arena():`. Allocating into an arena
-   that outlives the current `with` is open in D23 step 8, to be decided
-   with strings.
+   2026-12-03, with only scoped `with Arena():`. Revised 2026-12-04, in
+   "Arenas and `with`, revised" below.
 3. **Strings** ([D23](D23-arrays-lists.md) step 7): a builder, `str + str`,
    and interpolation outside `print`.
 4. **The prelude's string conversions and printing**, for lists, structs,
@@ -43,6 +42,136 @@ planned in detail in its own decision file.
    avoid. This may come after the backend.
 8. **Backend** ([D25](D25-backend.md), [D26](D26-il.md)), and then
    `foreign` calls, which need native code.
+
+## Arenas and `with`, revised (2026-12-04)
+
+Moves from what's implemented (`with NAME = EXPR:`, `with Arena():`, an
+`Arena` that holds its state, and `with tmp = Scratch():`) to the design
+in [D38](D38-defer.md)'s proposed amendment and [D23](D23-arrays-lists.md)
+step 8's "Proposed (2026-12-04, revised)": `with EXPR as NAME:`, an
+`__exit__` that takes `__enter__`'s result, an `Arena` that's a handle,
+`with a:` that only activates, and `Arena.new()`, `Arena.new_scoped()`,
+and `Arena.scratch()`. [D35](D35-interpolation-formatting.md)'s
+interpolation lowering changes with `Arena.scratch()`.
+
+The uncommitted `Arena.use()` (D23 7g2, `test/arena_use.luv`, and
+`test/arena_use_released.luv`) is dropped before starting. The loop in
+`arena_use.luv` comes back in step 4 in the new form.
+
+Every step leaves the tests passing, and each is one or more crit pieces.
+
+1. **`new` as a builtin name.** `new` stops being a keyword, and is a
+   builtin name of the prelude like `len` and `range`, so `Thing.new()`
+   can be a static method. A prototype passed every test. Tests: a static
+   `new` that calls the builtin `new()` in its own body, a module function
+   named `new` that shadows the builtin, and a field and method both named
+   `new` (the existing error).
+
+2. **`with EXPR as NAME:`.** `__enter__` may return a value, R, and `as
+   NAME` binds it. `with NAME = EXPR:` still works, so nothing else has to
+   change in this step.
+   - `NAME` is a new local kind that's stored in a slot like a variable,
+     and is immutable as a parameter is: assigning to it, to a field of
+     it, or taking its address is an error ("'with' names are
+     immutable."). Writing through a pointer that it holds is allowed. A
+     nested function can capture it by value, and not by reference.
+   - `as` without a result is an error, and so is `__enter__` returning
+     its own receiver type by value ("__enter__ can't return Mgr by value.
+     Return *Mgr."). `__enter__`'s check allows a result.
+   - Tests: an R that's a plain value, a `*Mgr` from `return self` whose
+     fields the body reads, `NAME` used in a nested function, and the
+     errors above, one test each.
+
+3. **`__exit__` takes R.** `__exit__` may take one parameter after `self`,
+   which has to be R's type. `With` records `NAME`'s slot (a hidden one
+   without `as`), and every exit passes it: falling off the end, `return`,
+   `break`, and `continue`.
+   - Errors: a parameter whose type isn't R's, and a parameter when
+     `__enter__` returns nothing.
+   - Tests: a manager whose `__exit__` prints R, left by each of the four
+     ways, nested, and a `with` on one shared value entered twice, nested,
+     each restoring its own R. That last one is the shape of `with a:`.
+   - A `return` inside the body evaluates its value before the exits, as
+     now. Returning something that `__exit__` invalidates, such as the
+     arena from `new_scoped()`, is the same mistake as any use after
+     release. A test returns `NAME`, and a field of a `*Mgr` R that
+     `__exit__` changes, to pin down what's seen.
+
+4. **Arena runtime: the state in the arena's range.** `luv_arena_acquire`
+   and `luv_arena_release`, which fill in and clear an `_ArenaState` that
+   the caller owns, become `*_ArenaState luv_arena_new()`, which puts the
+   state in a header at the start of a new range and returns its address,
+   and `luv_arena_release(*_ArenaState)`. Allocation starts after the
+   header. `context_init` makes the current arena and both scratch arenas
+   this way, and the context keeps pointers to them as it does now, so
+   `_arena_get_current`/`_set_current` don't change.
+   - The prelude's `Arena` becomes `*_ArenaState _state` plus its
+     `_ArenaSwitch`, so `with Arena():` still works unchanged, by calling
+     `luv_arena_new()` in `__enter__`.
+   - Release fills the header with 0xDD along with the rest of the range,
+     so using a released arena traps until its range is reused by another
+     `new()`. After that, a stale handle points at a live header. That's
+     the same as any stale pointer, and is noted in the misuse list.
+   - Tests: the existing arena tests, and `arena_builtin_arg`'s message if
+     it changes.
+
+5. **`Arena.new()`, `release()`, `with a:`, and `Arena.new_scoped()`.**
+   - `Arena` is `*_ArenaState _state` only, and is safe to copy.
+     `Arena.new()` and `a.release()` call the runtime.
+   - `with a:`: `__enter__(self)` returns the arena that was current as
+     R, and makes `a` current, and `__exit__(self, saved)` makes `saved`
+     current again. Nested `with a:` is allowed.
+   - The header has a count of open `with`s. `release()` traps if it isn't
+     0. A zeroed `Arena` (from `Arena()`, until there's an opaque type)
+     traps in `__enter__` and `release()`.
+   - `Arena.new_scoped()` returns a `_ScopedArena`, whose `__enter__(*self)`
+     makes a new arena, saves the current arena in the manager, makes the
+     new one current, and returns it, and whose `__exit__(*self, Arena a)`
+     restores and releases.
+   - `with Arena():` users move to `with Arena.new_scoped():`, and
+     `with_arena_reenter.luv` becomes a test of nested `with a:`.
+   - Tests: the loop from `arena_use.luv`, interleaved `a`, `b`, `a`,
+     `release()` inside `with a:` (traps), using a released arena (traps),
+     `Arena()` (traps), and an owned arena kept in a struct and released
+     later.
+
+6. **`Arena.scratch()`.** Replaces `Scratch()`.
+   - `Arena.scratch()` returns a manager (`_ScratchScope`) that holds the
+     scratch arena, its saved top, and the arena to restore.
+     `luv_scratch_begin` and `luv_scratch_end` take it.
+   - R is the scratch arena, as an `Arena`, so `with tmp:` works inside
+     another `with` as for any arena. The header marks it as the
+     context's, and `release()` on it traps.
+   - `Arena.current()` returns the current arena, so that the arena to
+     keep something in can be named before the `with`.
+     `str.clone_to_previous(Scratch)` becomes `str.clone_to(Arena)`,
+     which works for any arena.
+   - Interpolation's lowering calls `Arena.scratch()` into a slot, enters
+     it, and passes the manager's saved arena to
+     `StrBuilder._dup_to(Arena)`. That's the prelude reading its own
+     manager's field, not something user code can do. `print` is the same
+     without the copy.
+   - Tests: `with tmp:` from inside `with b:` in the body, a nested
+     `Arena.scratch()` from inside that, which uses the other scratch
+     arena, `release()` on a scratch arena (traps), and `clone_to(keep)`.
+   - `with_scratch.luv`, `with_scratch_unpaired.luv`, and `str_clone.luv`
+     move to the new form. `Scratch` is gone, and so is `_ArenaSwitch` if
+     nothing else uses it.
+
+7. **Remove `with NAME = EXPR:`.** After it, a `with` name can only come
+   from `as`. `const_with_variable.luv` is replaced by a test of the new
+   error (`with x = f():` gives "Expected ':' ..."). The example in
+   `doc/front_end_design.luv` has to change in this step, since
+   `m d doc` runs it.
+
+8. **Docs.** D38's amendment becomes decided, D23 7g2 and the misuse list
+   are updated (copying an `Arena` is harmless, a stale handle after
+   reuse), D35's scratch arena sections use `Arena.scratch()`, and the
+   README rows are updated. The rest of `doc/` is left for a batch.
+
+Later, and designed separately: an opaque `type` so that `Arena()` can't
+be written, and maybe the check that a `*self` manager is a temporary
+(D38, "Possibly later").
 
 ## The original plan
 

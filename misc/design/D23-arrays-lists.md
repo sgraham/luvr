@@ -2097,10 +2097,13 @@ Arenas and strings, which don't depend on phase 2:
          bytes, an empty clone, a clone in the previous arena that
          outlives its `Scratch`, and the debug fill when the clone is left
          out.
-       - 7g2. `Arena.use()`, which checks that the arena is acquired and
-         returns `_ArenaSwitch(._arena=&self._state)`. `Arena.__enter__`
-         uses it for its own switch, so a switch is only made by
-         constructing it. The loop above is the test.
+       - 7g2. `Arena.use(*self)`, which checks that the arena is acquired
+         and returns `_ArenaSwitch(._arena=&self._state)`. `Arena.__enter__`
+         uses it for its own switch, so an `Arena` makes its switch only by
+         constructing it. Tests: the loop above, nested `use()` of the
+         arena that's already current, and `use()` after the release,
+         which traps. Step 8's "Proposed (2026-12-04, revised)" would
+         replace `use()` with `with a:`.
        - Left open: the lifetime rule, lists that grow in the arena that
          holds their storage, and copying an `Arena` value (step 8's
          misuse list).
@@ -2190,8 +2193,7 @@ Arenas and strings, which don't depend on phase 2:
      - `__enter__` acquiring only an `Arena` that isn't acquired yet. Using
        `with a:` twice on a forgotten `a = Arena()` silently gives two
        scratch arenas.
-     - Proposed (2026-12-04): `with a.use():` (or `a.activated()`, the
-       name is open), which returns an `_ArenaSwitch` guard that makes `a`
+     - Decided (2026-12-04, done in 7g2): `with a.use():`, which returns an `_ArenaSwitch` guard that makes `a`
        current for its body. It's the same guard as `Scratch.previous()`
        (7d1). The arena it restores is in the guard, so nesting is safe,
        and `a` is acquired by the [D38](D38-defer.md) named form, so the
@@ -2238,14 +2240,86 @@ Arenas and strings, which don't depend on phase 2:
          body, unless it's in a `use()` or `previous()` (which also rejects
          safe slices of outer `str`s), and lists that grow in the arena
          that holds their storage, as this step first said.
-     - `_ArenaSwitch`'s shape, to revisit with the `use()` name (2026-12-04).
-       `Arena` and `Scratch` set `_switch._arena` and then call its
-       `__enter__`, which is odd for a with-manager. One option is to make
-       the switch only by constructing it: `Arena` with
-       `_ArenaSwitch(._arena=&self._state)`, and `Scratch` with the scratch
-       arena that `luv_scratch_begin` returns. A public constructor such as
-       `switch_arena(*_ArenaState)`, or `a.use()`, would be the same, and
-       then the type might not need a `_`.
+     - `_ArenaSwitch`'s shape (2026-12-04). `Arena` makes its switch with
+       `use()` (7g2). `Scratch` still has `luv_scratch_begin` set
+       `_switch._arena` before calling its `__enter__`. It could return the
+       scratch arena for `Scratch` to construct the switch from, but that's
+       left until there's another reason to change it. The type keeps its
+       `_`, since it's only made by `use()` and `previous()`.
+   - Proposed (2026-12-04, revised): `with` on an arena only activates it,
+     and its lifetime is separate. This replaces `use()` (7g2) and the
+     forms above. An `Arena` value has had three jobs: a recipe for making
+     an arena (`Arena()`), the arena itself (its state), and one `with`'s
+     record of the arena to restore. Nested `with a:`, `use()` on an `Arena`
+     that wasn't acquired, and copying an `Arena` all go wrong because one
+     struct holds all three. Splitting them:
+     - `with a:` makes the arena `a` current for the body, and makes the
+       arena that was current before it current again at the end. It
+       doesn't create or release `a`. Nested `with a:` is a switch to the
+       arena that's already current, and costs nothing.
+     - `Arena.new()` creates an arena, and `a.release()` releases it. This
+       is for an arena with an owner, such as a struct that keeps results
+       in it and releases it when it's done. The release is manual, since
+       luv has no `defer` ([D38](D38-defer.md)).
+     - `Arena.new_scoped()` returns a manager whose `__enter__` creates an
+       arena, activates it, and returns it, and whose `__exit__` deactivates
+       and releases it. R is the arena, so the arena that was current
+       before is saved in the manager, which is a new temporary for each
+       `with`. This is for an arena that lives for one block:
+       ```
+       with Arena.new_scoped() as results:
+           for line in lines:
+               with Arena.scratch():
+                   item = parse(line)
+                   with results:
+                       kept.append(item.clone())
+       ```
+     - An `Arena` is an opaque handle, a pointer to the arena's state. The
+       state is in a header at the start of the arena's own range, in
+       interp.py as well as natively, so `luv_arena_make()` returns the
+       pointer. Copying an `Arena` is then harmless, which takes that entry
+       off the misuse list.
+     - Each `with a:` keeps its own record of the arena to restore. It can't
+       be in the arena, which is shared, or in `a`, which nesting would
+       overwrite. It's the value `__enter__` returns, which
+       [D38](D38-defer.md)'s proposed amendment keeps in the `with` and
+       passes to `__exit__`. The same amendment replaces `with NAME = EXPR:`
+       with `with EXPR as NAME:`, binding `NAME` to that value, so that
+       `results` above is the arena and not the manager.
+     - `a.release()` while `a` is current, or while a `with a:` is open,
+       traps. Using an arena after its release is the same mistake as using
+       any value after its arena is gone.
+     - `Arena()` shouldn't be writable, since an `Arena` only comes from
+       `new()`, `new_scoped()`, or `scratch()`. That needs a way to define an opaque
+       type: a distinct type with the same representation as another, whose
+       values can't be made or looked into outside the module that defines
+       it, as the compiler does for `TypeId` in C. A `type` top-level
+       declaration is one possibility, to be designed separately. Until
+       then, `Arena()` is a null handle, and using it traps.
+     - `Arena.scratch()` returns a manager for a temporary arena, one of
+       the context's two scratch arenas, as `Scratch()` does now. It's a
+       function rather than a struct literal, so that it's written as the
+       other two are, and so that the manager's type can be `_` prefixed
+       and later opaque. A zeroed manager used outside a `with` would be
+       meaningless. The saved top and the arena to restore are in the
+       manager, which is a new temporary for each `with`. R is the scratch
+       arena, an `Arena`, as it is the new arena for `new_scoped()`, so
+       `with tmp:` inside another `with` is the same activation as any
+       `with a:`. `release()` on a scratch arena traps, since the context
+       owns it. To keep something past the `with`, the arena to keep it in
+       is named before it: `keep = Arena.current()`, then
+       `s.clone_to(keep)` or `with keep:` in the body. `clone_to(Arena)`
+       replaces `clone_to_previous()`, and `_ArenaSwitch` isn't seen
+       outside the prelude. Interpolation's
+       lowering calls `Arena.scratch()` instead of zeroing a `Scratch`, and
+       copies the result to the arena that the manager restores.
+     - Names: `Arena.new()`, `Arena.new_scoped()`, and `Arena.scratch()`. A
+       scratch arena isn't a separate concept, just a temporary arena.
+       `new` is a keyword now, so it can't be a method name ("Expected
+       function name, found 'new'."). It becomes a builtin name like `len`
+       and `range`, since names after `.` are looked up as methods, and
+       `new(x)` keeps working where `new` isn't shadowed. That's its own
+       piece, before the arena work.
 
 Phase 2, `own`:
 

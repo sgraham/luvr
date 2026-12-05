@@ -472,3 +472,153 @@ Steps, each one or more pieces:
 A returned aggregate is returned by address, so if `__exit__` changes the
 returned value itself, the change is seen. That's left until an example
 needs it.
+
+## Proposed amendment (2026-12-04): `as`, and `__enter__`'s result
+
+Arenas need a `with` whose name isn't the manager. A named arena that's
+created for a block is reactivated inside it, and that reactivation has
+to be on the arena, not on the manager that created it
+([D23](D23-arrays-lists.md) step 8, "Proposed (2026-12-04, revised)").
+With `NAME` as the manager, `with results = Arena.new_scoped():` and then
+`with results:` inside enters the manager again and creates a second arena.
+
+- `__enter__` may return a value. Call it R.
+- `with EXPR as NAME:` binds R to `NAME`, declared or assigned as an
+  assignment statement does. `as` is only allowed when `__enter__` returns
+  a value. The manager itself is a hidden temporary.
+- `with NAME = EXPR:` is removed. It reads as if `NAME` were `EXPR`'s value,
+  and with this change it wouldn't be, since R can be a different type.
+  `as` says what it means, and it's Python's spelling.
+- `__exit__` may take R as its one parameter after `self`. R is kept in a
+  slot of the `with` and passed to it on every way out. This gives each
+  `with` its own state, which a value that's entered more than once can't
+  keep in itself. Nesting or interleaving `with a:` on one arena, such as
+  `with a:` then `with b:` then `with a:`, has to restore `b`, then `a`,
+  then the original, and each `with`'s record of what to restore is its R.
+- Without a return value, nothing changes: `__enter__` and `__exit__` take
+  only `self` or `*self`, and `with EXPR:` has no name.
+- R has to be either independent of the manager's state, as an arena
+  handle is, or a pointer into the manager, which stays in the `with`'s
+  slot for the whole body: `on Mgr def *Mgr __enter__(*self): return self`
+  is Python's "returns self". A copy of the manager itself would be changed
+  by the body while `__exit__` ran on the original, so `__enter__`
+  returning its own type by value is an error ("__enter__ can't return Mgr
+  by value. Return *Mgr."). Managers without R are unaffected.
+- `NAME` is R itself, and `__exit__` is passed `NAME`. `NAME` is
+  immutable, as a parameter is: it can't be assigned, its fields can't be
+  assigned, and its address can't be taken. Writes through a pointer that
+  it holds are allowed. So the body can't change what `__exit__` cleans up.
+- The two reasons `as` was dropped (in "Leaning" and "A and E as one
+  statement") don't apply anymore. `__enter__` returning a copy of the
+  manager was the problem, because `a` and the manager would disagree about
+  the arena. That's now an error, as above, and an `Arena` is a handle
+  that's safe to copy. E's form was only a preference for both forms to look the
+  same up to `finally`. `with Arena.new() as a finally a.release():` parses
+  in a single pass, since `as` is already a keyword and isn't an operator.
+  If E is added, `as NAME` binds R when the type has `__enter__`, and
+  `EXPR`'s value otherwise: `with open(path) as f finally f.close():`. Save
+  and restore reads a little worse (`with depth as old finally depth =
+  old:`).
+
+Emission: R goes in a slot when `__enter__` returns, and the cleanup stack
+entry records the slot along with the manager and `__exit__`. Each exit
+passes the slot's address or value, as `__exit__`'s parameter type says.
+
+### Compared with Python
+
+Python's reference gives `with EXPRESSION as TARGET: SUITE` as roughly:
+
+    manager = (EXPRESSION)
+    enter = type(manager).__enter__
+    exit = type(manager).__exit__
+    value = enter(manager)
+    hit_except = False
+    try:
+        TARGET = value
+        SUITE
+    except:
+        hit_except = True
+        if not exit(manager, *sys.exc_info()):
+            raise
+    finally:
+        if not hit_except:
+            exit(manager, None, None, None)
+
+`value` isn't passed to `exit`. A manager that needs state from `__enter__`
+in `__exit__` keeps it on itself, which works because a manager is a
+reference. Either each `with` gets a new manager (`open()`, a lock's
+guard, or a `@contextmanager` generator, whose frame keeps its locals from
+before the `yield` to after it), or a reusable manager keeps a stack on
+itself (`redirect_stdout` pushes onto `self._old_targets`).
+
+With the amendment, luv's `with EXPR as NAME: BODY` is as if:
+
+    manager = EXPR        # Or EXPR itself, in place, if it's an lvalue.
+    NAME = manager.__enter__()
+    BODY                  # NAME is immutable, as a parameter is.
+    manager.__exit__(NAME)  # On every way out of BODY.
+
+There are no exceptions, so there's no `except`, and `__exit__` is
+emitted at the end of the body and before each `return`, `break`, and
+`continue` that leaves it. Without `as NAME`, `NAME` is a hidden local.
+
+`with a:` on an arena, with a handle `a`, is then as if:
+
+    saved = a.__enter__()  # saved = _arena_get_current(), then makes a current.
+    BODY
+    a.__exit__(saved)      # _arena_set_current(saved)
+
+which is the save and restore that `with a.use():` did, with the saved
+value in the `with` rather than in a guard struct. In Python, `a` would be
+an object, and its `__enter__` would push the current arena onto a list
+on `a`. In luv, `a` is a value that every `with a:` shares, which has
+nowhere to keep a stack without allocating, so `r` is the stack, one
+entry per `with`, on the function's frame.
+
+`NAME` being immutable matches Python for every R. In Python, the target
+and what `__exit__` would see are the same object, and rebinding the
+target doesn't change the manager. In luv, the body can read `NAME` and
+write through pointers in it, but can't change `NAME` itself.
+
+Immutable locals already exist: parameters, and nested functions' copies
+of captured variables, are rejected as assignment targets, including
+their fields, and by `&`. `NAME` is a new local kind that's checked the
+same way, with its own error ("'with' names are immutable."), and that's
+stored in a slot like a variable.
+
+Showing R in the syntax was considered:
+
+- `with a as saved:` doesn't fit, since `as` is R for the body, and here
+  the body has no use for the saved arena.
+- A `@contextmanager` form, one method with the save before a `yield` and
+  the restore after it, puts R in sight as ordinary locals:
+
+      on Arena def __with__(self):
+          saved = _arena_get_current()
+          _arena_set_current(self)
+          yield
+          _arena_set_current(saved)
+
+  The compiler would split it at the `yield` into `__enter__` and
+  `__exit__`, with the locals that are live across the `yield` as R. It's
+  more machinery than two methods and a slot, so it isn't proposed now.
+  It could be added later as another way to write the same two methods.
+- E's `finally` shows R at each use (`with saved = ... finally ...`), but
+  that's the explicit form, not a manager.
+
+### Possibly later: `*self` managers only as temporaries
+
+Per-`with` state can be kept on the manager only when the manager is a
+new temporary, as with `Arena.scratch()` or `Arena.new_scoped()`.
+Otherwise it has to be R. An `__enter__` that takes `*self` and stores
+state on a manager that's shared, such as a named variable entered more
+than once, is the mistake this makes easy. A check could reject `with` on
+an lvalue whose `__enter__` takes `*self` ("'with' on a variable needs
+__enter__ to take self by value."). Every manager so far passes it. The
+downside is that `a = b()` then `with a:` would no longer mean the same as
+`with b():`, even though the two only differ when `a` is entered again.
+Not proposed for now.
+
+Current users of `with NAME = EXPR:` are `Scratch` (`with tmp = Scratch():`,
+which becomes `with Arena.scratch() as tmp:`),
+`arena_use.luv`, and one example in `doc/front_end_design.luv`.
