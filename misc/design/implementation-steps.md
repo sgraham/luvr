@@ -22,17 +22,18 @@ planned in detail in its own decision file.
    memory, `__str__`, and interpolation are designed together
    ([D35](D35-interpolation-formatting.md)). Dicts are printed once they
    exist.
-5. **`Dict{K, V}`** ([D23](D23-arrays-lists.md) step 10), with `in` as
+5. **Function pointers.** There are no function values yet. They need
+   function types (`def(int) int`, [D18](D18-future-syntax.md)), taking
+   a function's address, and calls through a value, which change the IL,
+   so they come before a backend. They're before `Dict` (2026-12-04),
+   since they're likely to affect the IL and backend more.
+6. **`Dict{K, V}`** ([D23](D23-arrays-lists.md) step 10), with `in` as
    `__contains__`. It's done before a backend because it needs things that
    nothing else in the front end has needed yet: `==` and hashing of a type
    parameter in an instance's body, indexing a user type (and an lvalue
    from lookup-or-insert for `d[k] += 1`), what a missing key does, and
    two loop variables. Doing it before [D23](D23-arrays-lists.md) step 9c
    accepts that a copied dict header corrupts the table.
-6. **Function pointers.** There are no function values yet. They need
-   function types (`def(int) int`, [D18](D18-future-syntax.md)), taking
-   a function's address, and calls through a value, which change the IL,
-   so they come before a backend.
 7. **Closures**, nested functions with captures used as values. They need a
    design note first. A capture block ([D12](D12-nested-functions.md)) is
    in the frame of the function that defines it, so a closure that outlives
