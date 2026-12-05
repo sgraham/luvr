@@ -1,0 +1,17 @@
+# CRET: 1
+# CERR: {self}:8:12:on Mgr def __enter__(self, int x):
+# CERR: {ssss}                 ^ error: __enter__ must take only self or *self.
+
+struct Mgr:
+    int a
+
+on Mgr def __enter__(self, int x):
+    pass
+
+on Mgr def __exit__(self):
+    pass
+
+def int main():
+    with Mgr(.a=4):
+        pass
+    return 0

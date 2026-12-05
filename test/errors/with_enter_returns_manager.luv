@@ -1,0 +1,17 @@
+# CRET: 1
+# CERR: {self}:8:16:on Mgr def Mgr __enter__(self):
+# CERR: {ssss}                     ^ error: __enter__ can't return Mgr by value. Return *Mgr.
+
+struct Mgr:
+    int a
+
+on Mgr def Mgr __enter__(self):
+    return self
+
+on Mgr def __exit__(self):
+    pass
+
+def int main():
+    with Mgr(.a=4):
+        pass
+    return 0
