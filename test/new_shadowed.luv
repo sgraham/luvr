@@ -1,0 +1,8 @@
+# OUT: 3
+# A module's own function named new hides the builtin, as for len.
+def int new(int a):
+    return a
+
+def int main():
+    print new(3)
+    return 0

@@ -5418,9 +5418,8 @@ static void emit_new_given_type(Parser* p, ExpDesc* e, TypeId t, SrcLoc at) {
 #endif
 }
 
-// new_expr -> 'new' '(' (type | expr) ')'
-static void new_expr(Parser* p, ExpDesc* e) {
-  next(p);  // 'new'
+// new_call -> 'new' '(' (type | expr) ')'
+static void new_call(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
   check(p, TK_LPAREN);
   SrcLoc operand_at = p->ls.pos.t.loc;
@@ -5638,6 +5637,10 @@ static void primary(Parser* p, ExpDesc* e) {
           len_call(p, e);
           break;
         }
+        if (name.u == p->ls.ctx->name_new.u) {
+          new_call(p, e);
+          break;
+        }
         if (name.u == p->ls.ctx->name_range.u) {
           range_call(p, e);
           break;
@@ -5718,9 +5721,6 @@ static void primary(Parser* p, ExpDesc* e) {
       break;
     case TK_LBRACE:
       dict_literal(p);
-      break;
-    case TK_NEW:
-      new_expr(p, e);
       break;
     case TK_SIZEOF:
     case TK_ALIGNOF: {
@@ -7780,6 +7780,7 @@ static void prelude_load(Ctx* ctx, Parser* p) {
   static const char* const builtins[] = {
       "len",
       "max",
+      "new",
       "range",
       "_alloc_uninit",
       "_alloc_zeroed",

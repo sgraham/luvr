@@ -1,0 +1,30 @@
+# OUT: 7
+# OUT: 5
+# OUT: 5
+# OUT: 7
+# OUT: 9
+# A static method can be called new, and new() in its body is still the
+# builtin, since a method is only found after `.`.
+struct Box:
+    *int p
+    *Box copy
+
+on Box def Box new(int v):
+    *int p = new(v)
+    *int q = new(int)
+    *q = 7
+    b = Box(.p=p)
+    b.copy = new(b)
+    print *q
+    return b
+
+on Box def *Box new_boxed(int v):
+    return new(Box.new(v))
+
+def int main():
+    b = Box.new(5)
+    print *b.p
+    print *b.copy.p
+    *Box bp = Box.new_boxed(9)
+    print *bp.p
+    return 0

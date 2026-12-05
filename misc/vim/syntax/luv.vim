@@ -22,7 +22,6 @@ syn keyword     luvKeyword       global
 syn keyword     luvKeyword       if
 syn keyword     luvKeyword       import
 syn keyword     luvKeyword       in
-syn keyword     luvKeyword       new
 syn keyword     luvKeyword       not
 syn keyword     luvKeyword       offsetof
 syn keyword     luvKeyword       on
@@ -73,7 +72,7 @@ syn match       luvType '\<_*[A-Z][A-Za-z0-9_]*[a-z][A-Za-z0-9_]*\>'
 hi def link     luvType Type
 
 " Builtin functions
-syn keyword     luvBuiltins enumerate len range reversed self
+syn keyword     luvBuiltins enumerate len new range reversed self
 syn keyword     luvBuiltins alloc
 hi def link     luvBuiltins Function
 

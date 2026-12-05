@@ -425,7 +425,6 @@ static inline u32* namemap_find(const NameMap* m, NameId name) {
   KW(IF, "if")                      \
   KW(IMPORT, "import")              \
   KW(IN, "in")                      \
-  KW(NEW, "new")                    \
   KW(NOT, "not")                    \
   KW(NULL, "null")                  \
   KW(OFFSETOF, "offsetof")          \
@@ -505,6 +504,7 @@ struct Ctx {
   // The builtins that the parser types itself, the methods that 'for' calls,
   // and the fields of prelude types that the compiler reads and writes.
   NameId name_len;
+  NameId name_new;
   NameId name_range;
   NameId name__alloc_uninit;
   NameId name__alloc_zeroed;
