@@ -513,6 +513,7 @@ struct Ctx {
   NameId name___iter__;
   NameId name___next__;
   NameId name___len__;
+  NameId name___str__;
   NameId name___eq__;
   NameId name___add__;
   NameId name___enter__;

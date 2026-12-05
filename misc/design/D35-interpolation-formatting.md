@@ -252,8 +252,8 @@ view. Until the debug view exists, only `__str__` is implemented.
 - A struct without `__str__` is an error. A view generated from a struct's
   fields needs tables or code for every type, so it will be opt-in, per
   type or with a global flag, rather than a default.
-- A `__str__` that interpolates `self` directly is an error, since it
-  would call itself forever.
+- A `__str__` that converts `self` to a `str` calls itself until the stack
+  overflows. It isn't checked, as other accidental recursion isn't.
 - A pointer is shown as its address (`0x7ffd5c3a1e40`), or `null`. It's
   never followed, so values can't form cycles, and nothing has to guard
   against them. The pointee is shown with `"\(*p)"`.

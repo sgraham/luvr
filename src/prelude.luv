@@ -447,3 +447,10 @@ on str def str clone(self):
 on str def str clone_to(self, Arena keep):
     with keep:
         return self.clone()
+
+
+# The same text as Python's range, which leaves out a step of 1.
+on Range def str __str__(self):
+    if self.step == 1:
+        return "range(\(self.start), \(self.stop))"
+    return "range(\(self.start), \(self.stop), \(self.step))"

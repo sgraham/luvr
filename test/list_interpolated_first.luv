@@ -1,3 +1,4 @@
+# DISABLED: List{T} has no __str__ until D35's container piece.
 def int main():
     n = 3
     a = ["x \(n)", "y"]

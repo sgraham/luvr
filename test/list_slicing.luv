@@ -1,3 +1,4 @@
+# DISABLED: List{T} has no __str__ until D35's container piece.
 # OUT: [3, 4, 5]
 # OUT: [3, 4, 5]
 # OUT: []

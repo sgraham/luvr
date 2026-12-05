@@ -5047,6 +5047,19 @@ static void emit_interp_value(Parser* p, const Interp* in, const ExpDesc* e, Src
 #endif
 }
 
+// Appends the text of e. A struct's text is the result of its __str__.
+static void interp_value(Parser* p, const Interp* in, ExpDesc* e, SrcLoc at) {
+  TypeId t = e->type;
+  if (t.u != TY_STR && type_is_struct(p, t)) {
+    Method method;
+    if (!method_lookup(p, t, p->ls.ctx->name___str__, at, &method)) {
+      error_at(p, at, "%s has no __str__.", type_str(p, t));
+    }
+    protocol_call(p, e, &method, at);
+  }
+  emit_interp_value(p, in, e, at);
+}
+
 // Makes e a copy of the text in the arena that was current before the
 // scratch arena, and ends the scratch arena's `with`.
 static void emit_interp_end(Parser* p, const Interp* in, ExpDesc* e, SrcLoc at) {
@@ -5069,7 +5082,7 @@ static void interp_pieces(Parser* p, const Interp* in, SrcLoc at) {
     ExpDesc piece;
     subexpr(p, -1, &piece);
     check_not_void(p, &piece, piece_at);
-    emit_interp_value(p, in, &piece, piece_at);
+    interp_value(p, in, &piece, piece_at);
     if (T(p) != TK_STRING_MID && T(p) != TK_STRING_END) {
       error_expected(p, "')' to end the string interpolation");
     }
@@ -5123,7 +5136,7 @@ static void print_stat(Parser* p) {
     ExpDesc e;
     subexpr(p, -1, &e);
     check_not_void(p, &e, at);
-    emit_interp_value(p, &in, &e, at);
+    interp_value(p, &in, &e, at);
   }
   emit_print_end(p, &in, at);
 }
@@ -6322,6 +6335,10 @@ static void check_for_special_methods(Parser* p,
   if (name.u == ctx->name___len__.u &&
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_I64)) {
     error_at(p, at, "__len__ must take only self, and return int.");
+  }
+  if (name.u == ctx->name___str__.u &&
+      (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_STR)) {
+    error_at(p, at, "__str__ must take only self, and return str.");
   }
   if (name.u == ctx->name___enter__.u && (!has_self || info->Func.num_params != 1)) {
     error_at(p, at, "__enter__ must take only self or *self.");
