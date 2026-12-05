@@ -1,0 +1,37 @@
+# RET: 3
+# OUT: exit return 10
+# OUT: exit break 20
+# OUT: exit continue 30
+# OUT: exit continue 31
+struct Mgr:
+    str how
+    int a
+
+on Mgr def int __enter__(self):
+    return self.a
+
+on Mgr def __exit__(self, int r):
+    print "exit \(self.how) \(r)"
+
+def int left_by_return():
+    with Mgr("return", 10):
+        return 1
+    return 0
+
+def left_by_break():
+    for:
+        with Mgr("break", 20):
+            break
+
+def int left_by_continue():
+    n = 0
+    for i in range(2):
+        with Mgr("continue", 30 + i):
+            n += 1
+            continue
+    return n
+
+def int main():
+    r = left_by_return()
+    left_by_break()
+    return r + left_by_continue()
