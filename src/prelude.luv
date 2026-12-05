@@ -56,7 +56,8 @@ on RangeIter def bool __next__(*self, *int out):
     return true
 
 
-#- An arena is one reserved range of addresses, committed as it's used.
+#- An arena is one reserved range of addresses, committed as it's used. Its
+#- _ArenaState is at the start of the range, and allocations start after it.
 #- Allocations bump _aligned_next, which stays 8-aligned, and _end is the
 #- committed end. _exact_next is the exact end of the last block the runtime
 #- allocated or resized. That block is at the top of the arena when
@@ -70,9 +71,9 @@ struct _ArenaState:
     *u8 _limit
 
 
-#- The runtime gives an arena a range of addresses that isn't in use, and takes
-#- it back.
-foreign luv_arena_acquire(*_ArenaState arena)
+#- The runtime makes a new arena in a range of addresses that isn't in use, and
+#- takes the range back when it's released.
+foreign *_ArenaState luv_arena_new()
 foreign luv_arena_release(*_ArenaState arena)
 
 
@@ -95,19 +96,22 @@ on _ArenaSwitch def __exit__(*self):
 # Allocations in the body of `with Arena():` are from a new arena, which is
 # released at the end of the body.
 struct Arena:
-    _ArenaState _state
+    *_ArenaState _state
     _ArenaSwitch _switch
 
 
+# Entering an Arena that's in use would lose its arena and the arena to restore.
 on Arena def __enter__(*self):
-    luv_arena_acquire(&self._state)
-    self._switch._arena = &self._state
+    check self._state == null
+    self._state = luv_arena_new()
+    self._switch._arena = self._state
     self._switch.__enter__()
 
 
 on Arena def __exit__(*self):
     self._switch.__exit__()
-    luv_arena_release(&self._state)
+    luv_arena_release(self._state)
+    self._state = null
 
 
 #- The context has two scratch arenas, and a Scratch uses the one that isn't

@@ -123,6 +123,13 @@ Every step leaves the tests passing, and each is one or more crit pieces.
      the same as any stale pointer, and is noted in the misuse list.
    - Tests: the existing arena tests, and `arena_builtin_arg`'s message if
      it changes.
+   - 4a: the runtime and prelude change together. `Arena.__enter__` checks
+     that `_state` is null, and `__exit__` sets it back to null, so that
+     `with_arena_reenter.luv` still traps.
+   - 4b: interp.py's `luv_arena_release` and allocations check that the
+     header's `_base` is its own address, and trap if it isn't, since a
+     bad address is otherwise an interpreter error and not a trap. Tests: a
+     double release, and an allocation from a released arena.
 
 5. **`Arena.new()`, `release()`, `with a:`, and `Arena.new_scoped()`.**
    - `Arena` is `*_ArenaState _state` only, and is safe to copy.
@@ -140,6 +147,11 @@ Every step leaves the tests passing, and each is one or more crit pieces.
      arena, and releases `a` unless it's one of the context's scratch
      arenas (step 6). For a new arena, putting the top back is wasted
      work, since it's released next.
+   - A separate owning type, so that only an owned arena has `release()`,
+     was considered and not used. Without implicit conversions, code that
+     passes an owned arena to something that takes an `Arena` has to name
+     the field, so calls differ by which one is held. The traps catch the
+     same mistakes.
    - `with Arena():` users move to `with Arena.new_scoped():`, and
      `with_arena_reenter.luv` becomes a test of nested `with a:`.
    - Tests: the loop from `arena_use.luv`, interleaved `a`, `b`, `a`,

@@ -516,32 +516,34 @@ def f32_str(v):
     return sign + whole + "." + (digits[exp + 1:] or "0")
 
 
-# Gives the _ArenaState at arena a range of addresses that's unused. A released
+# Returns the address of a new arena's _ArenaState, which is at the start of a
+# range of addresses that's unused. Allocations start after it. A released
 # range keeps what it had committed.
-def luv_arena_acquire(mem, arena):
-    # Entering an arena that's already in use would lose the range it has.
-    if load(mem, arena + ARENA_OFFSETOF_BASE, "i64") != 0:
-        raise Trap("luv_arena_acquire: the arena is already acquired")
+def luv_arena_new(mem):
     if mem.free_arenas:
         k = mem.free_arenas.pop()
     else:
         k = len(mem.arenas)
         mem.arenas.append(bytearray())
+    buf = mem.arenas[k]
+    if not buf:
+        buf.extend(bytes([HEAP_FILL]) * ARENA_COMMIT)
     base = HEAP_BASE + k * ARENA_SIZE
-    store(mem, arena + ARENA_OFFSETOF_ALIGNED_NEXT, "i64", base)
-    store(mem, arena + ARENA_OFFSETOF_END, "i64", base + len(mem.arenas[k]))
-    store(mem, arena + ARENA_OFFSETOF_EXACT_NEXT, "i64", base)
-    store(mem, arena + ARENA_OFFSETOF_BASE, "i64", base)
-    store(mem, arena + ARENA_OFFSETOF_LIMIT, "i64", base + ARENA_SIZE)
+    store(mem, base + ARENA_OFFSETOF_ALIGNED_NEXT, "i64", base + ARENA_SIZEOF)
+    store(mem, base + ARENA_OFFSETOF_END, "i64", base + len(buf))
+    store(mem, base + ARENA_OFFSETOF_EXACT_NEXT, "i64", base + ARENA_SIZEOF)
+    store(mem, base + ARENA_OFFSETOF_BASE, "i64", base)
+    store(mem, base + ARENA_OFFSETOF_LIMIT, "i64", base + ARENA_SIZE)
+    return base
 
 
+# The _ArenaState is filled along with the rest of the range, so using the
+# arena afterwards reads obviously wrong addresses.
 def luv_arena_release(mem, arena):
     k = (load(mem, arena + ARENA_OFFSETOF_BASE, "i64") - HEAP_BASE) // ARENA_SIZE
     buf = mem.arenas[k]
     buf[:] = bytes([HEAP_STALE_FILL]) * len(buf)
     mem.free_arenas.append(k)
-    # A released _ArenaState is the same as a new one, so it can be acquired again.
-    write(mem, arena, bytes(ARENA_SIZEOF))
 
 
 # Commits the arena at arena up to at least end. New memory is filled with
@@ -557,14 +559,12 @@ def arena_commit(mem, name, arena, end):
     store(mem, arena + ARENA_OFFSETOF_END, "i64", end)
 
 
-# The context, the arena that's current when main starts, and the two scratch
-# arenas are after the data, before the first frame.
+# The context is after the data, before the first frame. The arena that's
+# current when main starts and the two scratch arenas are new arenas.
 def context_init(mem):
     mem.context = _alloc_uninit(mem, CONTEXT_SIZEOF, 8)
     for offset in (CONTEXT_OFFSETOF_ARENA, CONTEXT_OFFSETOF_SCRATCH, CONTEXT_OFFSETOF_SCRATCH + 8):
-        arena = _alloc_uninit(mem, ARENA_SIZEOF, 8)
-        luv_arena_acquire(mem, arena)
-        store(mem, mem.context + offset, "i64", arena)
+        store(mem, mem.context + offset, "i64", luv_arena_new(mem))
 
 
 # Sets the Scratch at scratch's arena to the scratch arena that isn't current,
@@ -682,7 +682,7 @@ def luv_format(mem, dst, text):
 RUNTIME = {
     "luv_write_stdout": luv_write_stdout,
     "luv_alloc_resize": luv_alloc_resize,
-    "luv_arena_acquire": luv_arena_acquire,
+    "luv_arena_new": luv_arena_new,
     "luv_arena_release": luv_arena_release,
     "luv_scratch_begin": luv_scratch_begin,
     "luv_scratch_end": luv_scratch_end,
