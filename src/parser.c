@@ -2595,6 +2595,13 @@ static void emit_return(Parser* p, const ExpDesc* e, SrcLoc at) {
     // hidden pointer or the result registers, so the RET has the address of
     // the value.
     Ref addr = emit_agg_addr(p, e, at);
+    // An __exit__ could change the value in place, so it's copied first.
+    if (p->with) {
+      AggId agg = type_agg(p, p->ret_type);
+      Ref temp = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+      il_copy(&p->il, temp, addr, agg);
+      addr = temp;
+    }
     emit_with_exits(p, NULL);
     il_emit(&p->il, OP_RET, IT_AGG, addr, 0);
   } else {

@@ -1,0 +1,55 @@
+# RET: 0
+# OUT: exit 7
+# OUT: 7
+# OUT: exit 99
+# OUT: 5
+# OUT: exit 99
+# OUT: 5
+
+# A return's value is computed before the exits run, so it's the value from
+# before __exit__.
+struct Counter:
+    int n
+
+on Counter def int __enter__(self):
+    return self.n
+
+on Counter def __exit__(self, int r):
+    print "exit \(r)"
+
+struct Pair:
+    int x
+    int y
+
+struct Mgr:
+    int b
+    Pair pr
+
+on Mgr def *Mgr __enter__(*self):
+    return self
+
+on Mgr def __exit__(*self):
+    self.b = 99
+    self.pr.x = 99
+    print "exit \(self.b)"
+
+def int return_name():
+    with Counter(7) as r:
+        return r
+    return 0
+
+def int return_field():
+    with Mgr(5, Pair(5, 6)) as m:
+        return m.b
+    return 0
+
+def Pair return_struct_field():
+    with Mgr(5, Pair(5, 6)) as m:
+        return m.pr
+    return Pair(0, 0)
+
+def int main():
+    print return_name()
+    print return_field()
+    print return_struct_field().x
+    return 0
