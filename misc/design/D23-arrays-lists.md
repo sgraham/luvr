@@ -2288,7 +2288,12 @@ Arenas and strings, which don't depend on phase 2:
        `results` above is the arena and not the manager.
      - `a.release()` while `a` is current, or while a `with a:` is open,
        traps. Using an arena after its release is the same mistake as using
-       any value after its arena is gone.
+       any value after its arena is gone. Release fills the header, so
+       releasing or allocating from it again traps (step 4 of "Arenas and
+       `with`, revised" in [implementation-steps](implementation-steps.md)).
+       That only lasts until another arena reuses the range, after which a
+       stale handle points at a live header and allocates from the other
+       arena without a trap.
      - `Arena()` shouldn't be writable, since an `Arena` only comes from
        `new()`, `new_scoped()`, or `scratch()`. That needs a way to define an opaque
        type: a distinct type with the same representation as another, whose

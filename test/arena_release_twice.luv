@@ -1,0 +1,8 @@
+# OUT: 1
+# TRAP
+def int main():
+    arena = luv_arena_new()
+    luv_arena_release(arena)
+    print 1
+    luv_arena_release(arena)
+    return 0

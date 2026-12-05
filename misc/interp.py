@@ -540,15 +540,27 @@ def luv_arena_new(mem):
 # The _ArenaState is filled along with the rest of the range, so using the
 # arena afterwards reads obviously wrong addresses.
 def luv_arena_release(mem, arena):
-    k = (load(mem, arena + ARENA_OFFSETOF_BASE, "i64") - HEAP_BASE) // ARENA_SIZE
+    arena_check_live(mem, "luv_arena_release", arena)
+    k = (arena - HEAP_BASE) // ARENA_SIZE
     buf = mem.arenas[k]
     buf[:] = bytes([HEAP_STALE_FILL]) * len(buf)
     mem.free_arenas.append(k)
 
 
+# An arena's _ArenaState is at its own base. A released arena's has been filled,
+# so its base is wrong until the range is reused by another arena. The filled
+# _aligned_next is past the filled _end once it's aligned, so every allocation
+# from a released arena commits, and the check is only needed there, off the
+# fast path.
+def arena_check_live(mem, name, arena):
+    if load(mem, arena + ARENA_OFFSETOF_BASE, "i64") != arena:
+        raise Trap(f"{name}: the arena is released")
+
+
 # Commits the arena at arena up to at least end. New memory is filled with
 # HEAP_FILL.
 def arena_commit(mem, name, arena, end):
+    arena_check_live(mem, name, arena)
     base = load(mem, arena + ARENA_OFFSETOF_BASE, "i64")
     limit = load(mem, arena + ARENA_OFFSETOF_LIMIT, "i64")
     end = (end + ARENA_COMMIT - 1) & -ARENA_COMMIT
