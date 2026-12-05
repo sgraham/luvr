@@ -1,0 +1,19 @@
+# CRET: 1
+# CERR: {self}:17:23:    with Mgr(.a=2) as r:
+# CERR: {ssss}                             ^ error: 'r' is already defined in this function.
+
+struct Mgr:
+    int a
+
+on Mgr def int __enter__(self):
+    return self.a
+
+on Mgr def __exit__(self):
+    pass
+
+def int main():
+    with Mgr(.a=1) as r:
+        pass
+    with Mgr(.a=2) as r:
+        pass
+    return 0

@@ -131,7 +131,8 @@ typedef enum LocalKind {
   // copy made at the definition, or as the variable itself.
   LK_CAPTURE_VALUE,
   LK_CAPTURE_REF,
-  LK_FUNC,  // a nested function's name
+  LK_FUNC,     // a nested function's name
+  LK_WITH_AS,  // the name after 'as' in a 'with', which holds __enter__'s result
   // The kinds that need special handling when a name is used are last, so
   // that one comparison finds them.
   LK_CONST,
@@ -319,7 +320,7 @@ struct Local {
 #if EMIT
   // A parameter is a value, so it doesn't need a slot.
   union {
-    SlotId slot;  // LK_VAR
+    SlotId slot;  // LK_VAR and LK_WITH_AS
     Ref ref;      // LK_PARAM
     u32 offset;   // LK_CAPTURE_VALUE and LK_CAPTURE_REF, in the capture block
     struct {      // LK_FUNC
@@ -2496,7 +2497,7 @@ static void emit_local_slot(Parser* p, Local* l, SrcLoc at) {
 // separately, since it's the same in both builds.
 static void emit_local_use(Parser* p, ExpDesc* e, const Local* l, NameId name) {
 #if EMIT
-  if (l->kind == LK_VAR) {
+  if (l->kind == LK_VAR || l->kind == LK_WITH_AS) {
     e->kind = EK_LOCAL;
     e->slot = l->slot;
   } else if (l->kind == LK_PARAM && type_is_aggregate(p, l->type)) {
@@ -6896,13 +6897,17 @@ static void emit_with_exits(Parser* p, const With* until) {
 }
 #endif
 
-// Calls __enter__ on the manager e, and returns its address. The address is
-// only found once, so __exit__ runs on the same manager even if the body
-// changes what e refers to.
-static Ref emit_with_enter(Parser* p, ExpDesc* e, const Method* enter_method, SrcLoc at) {
+// Calls __enter__ on the manager e, makes result its result, and returns the
+// manager's address. The address is only found once, so __exit__ runs on the
+// same manager even if the body changes what e refers to.
+static Ref emit_with_enter(Parser* p,
+                           ExpDesc* e,
+                           const Method* enter_method,
+                           ExpDesc* result,
+                           SrcLoc at) {
 #if EMIT
   Ref manager = emit_agg_addr(p, e, at);
-  emit_with_call(p, manager, enter_method, at);
+  emit_method_call(p, result, enter_method, manager, NULL, at);
   return manager;
 #else
   return 0;
@@ -6917,12 +6922,13 @@ static void emit_with_begin(With* with, Ref manager, const Method* exit_method, 
 #endif
 }
 
-// with_header -> name '=' expr | expr
+// with_header -> (name '=' expr | expr) ['as' name]
 //
 // A bare name followed by '=' is the manager's variable, which is declared or
 // assigned as by an assignment statement. Any other name starts the manager's
-// expression, which continues from the name. Calls __enter__, and returns the
-// manager's address and its __exit__.
+// expression, which continues from the name. The name after 'as' is declared
+// with __enter__'s result, and can't already be defined in the function.
+// Calls __enter__, and returns the manager's address and its __exit__.
 static Ref with_header(Parser* p, Method* exit_method) {
   SrcLoc at = p->ls.pos.t.loc;
   ExpDesc e;
@@ -6945,6 +6951,17 @@ static Ref with_header(Parser* p, Method* exit_method) {
   } else {
     subexpr(p, -1, &e);
   }
+  bool has_as = optional(p, TK_AS);
+  NameId as_name;
+  SrcLoc as_at;
+  if (has_as) {
+    as_name = expect_name(p, "name", &as_at);
+    if (lookup_in_func(p, as_name)) {
+      const Name* n = name_of(p, as_name);
+      error_at(p, as_at, "'%.*s' is already defined in this function.", (int)n->len,
+               (const char*)n->str);
+    }
+  }
   Ctx* ctx = p->ls.ctx;
   Method enter_method;
   if (!method_lookup(p, e.type, ctx->name___enter__, at, &enter_method)) {
@@ -6960,7 +6977,20 @@ static Ref with_header(Parser* p, Method* exit_method) {
   if (method_has_star_self(p, exit_method)) {
     check_modified_in_place(p, &e, "call __exit__ on", at);
   }
-  return emit_with_enter(p, &e, &enter_method, at);
+  TypeId result_type = type_info(p, enter_method.type)->Func.ret;
+  if (has_as && result_type.u == TY_VOID) {
+    error_at(p, as_at, "Can't use 'as' because __enter__ on %s has no return type.",
+             type_str(p, e.type));
+  }
+  ExpDesc result;
+  Ref manager = emit_with_enter(p, &e, &enter_method, &result, at);
+  if (has_as) {
+    Local* l = declare_local(p, as_name, as_at, LK_WITH_AS);
+    l->type = result_type;
+    emit_local_slot(p, l, as_at);
+    emit_local_init(p, l, &result, at);
+  }
+  return manager;
 }
 
 // stat -> 'if' expr ':' suite {'elif' expr ':' suite} ['else' ':' suite]
