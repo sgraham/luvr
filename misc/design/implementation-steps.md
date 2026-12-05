@@ -22,8 +22,9 @@ planned in detail in its own decision file.
    memory, `__str__`, and interpolation are designed together
    ([D35](D35-interpolation-formatting.md)). Dicts are printed once they
    exist.
-5. **Function pointers.** There are no function values yet. They need
-   function types (`def(int) int`, [D18](D18-future-syntax.md)), taking
+5. **Function pointers** ([D42](D42-function-pointers.md), a proposal
+   written 2026-12-05). There are no function values yet. They need
+   function types (`def int(int)`, [D18](D18-future-syntax.md)), taking
    a function's address, and calls through a value, which change the IL,
    so they come before a backend. They're before `Dict` (2026-12-04),
    since they're likely to affect the IL and backend more.
