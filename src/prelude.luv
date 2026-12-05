@@ -454,3 +454,24 @@ on Range def str __str__(self):
     if self.step == 1:
         return "range(\(self.start), \(self.stop))"
     return "range(\(self.start), \(self.stop), \(self.step))"
+
+
+# Elements are shown as they would be in source, so a str element is quoted,
+# and ["a, b"] can't be mistaken for ["a", "b"].
+on Slice{T} def str __str__(self):
+    StrBuilder b
+    b.append("[")
+    for i in range(len(self)):
+        if i > 0:
+            b.append(", ")
+        b.append(_debug_str(self[i]))
+    b.append("]")
+    return b.finish()
+
+
+on MutSlice{T} def str __str__(self):
+    return self[:].__str__()
+
+
+on List{T} def str __str__(self):
+    return self[:].__str__()

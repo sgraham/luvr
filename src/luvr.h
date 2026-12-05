@@ -507,6 +507,7 @@ struct Ctx {
   NameId name_new;
   NameId name_range;
   NameId name__alloc_uninit;
+  NameId name__debug_str;
   NameId name__alloc_zeroed;
   NameId name__arena_get_current;
   NameId name__arena_set_current;
@@ -528,6 +529,7 @@ struct Ctx {
   NameId name__append_f32;
   NameId name__append_bool;
   NameId name__append_ptr;
+  NameId name__append_quoted;
   NameId name__dup_out_of;
   NameId name__write_line;
 

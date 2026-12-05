@@ -1,5 +1,4 @@
-# DISABLED: List{T} has no __str__ until D35's container piece.
-# OUT: [bob, job, mob]
+# OUT: ["bob", "job", "mob"]
 def int main():
     List{str} stuff = ["bob", "job", "mob"]
     print stuff

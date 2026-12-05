@@ -1,23 +1,21 @@
-# DISABLED: List{T} has no __str__ until D35's container piece.
 # OUT: []
 # OUT: [1, 2, 3]
-# OUT: [wee, waa, woo, bonk]
+# OUT: ["wee", "waa", "woo", "bonk"]
+# OUT: [zap 1, zap 2]
 
 struct Zap:
     int x
 
+on Zap def str __str__(self):
+    return "zap \(self.x)"
+
 def int main():
-    List{Zap} zaps
-    print zaps
+    List{int} empty
+    print empty
 
     List{int} nums_a = [1, 2, 3]
     print nums_a
 
-    # TODO: implicitly an array which isn't implemented yet
-    # nums_b = [10, 12, 14, 16]
-    # print nums_b
-
-    # TODO: not sure if we want the whole mess of __repr__ vs. __str__ or just live with the ambiguity
     List{str} stuff
     stuff.append("wee")
     stuff.append("waa")
@@ -25,4 +23,6 @@ def int main():
     stuff.append("bonk")
     print stuff
 
+    List{Zap} zaps = [Zap(1), Zap(2)]
+    print zaps
     return 0

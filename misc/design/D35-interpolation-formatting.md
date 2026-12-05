@@ -263,7 +263,10 @@ view. Until the debug view exists, only `__str__` is implemented.
   luv literal, and `"\(x)"` for every other type. A struct in a list is
   shown with its `__str__`, so one whose text contains `", "` is
   ambiguous there until it has a debug view. When the debug view exists,
-  `_debug_str` becomes it, and the containers don't change.
+  `_debug_str` becomes it, and the containers don't change. A fixed array
+  is shown through its `Slice`, since arrays can't have methods. An element
+  type without `__str__` is reported where the container is converted,
+  rather than in the prelude.
 - A `str` is quoted with `"`, and only `"`, `\`, control characters
   (C0, DEL, and C1), and invalid UTF-8 are escaped. `\(` needs nothing of
   its own, since its `\` is escaped. `\n`, `\t`, and `\r` have their

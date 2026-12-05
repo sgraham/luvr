@@ -4996,8 +4996,12 @@ static void emit_interp_str_piece(Parser* p, const Interp* in, SrcLoc at) {
 #endif
 }
 
-// Appends the text of e.
-static void emit_interp_value(Parser* p, const Interp* in, const ExpDesc* e, SrcLoc at) {
+// Appends the text of e, which is quoted and escaped if quote_str is true.
+static void emit_interp_value(Parser* p,
+                              const Interp* in,
+                              const ExpDesc* e,
+                              bool quote_str,
+                              SrcLoc at) {
 #if EMIT
   Ctx* ctx = p->ls.ctx;
   TypeId t = type_concrete(e->type);
@@ -5025,7 +5029,7 @@ static void emit_interp_value(Parser* p, const Interp* in, const ExpDesc* e, Src
       name = ctx->name__append_f64;
       break;
     case TY_STR:
-      name = ctx->name_append;
+      name = quote_str ? ctx->name__append_quoted : ctx->name_append;
       break;
     default:
       if (!type_is_pointer(p, t)) {
@@ -5047,17 +5051,44 @@ static void emit_interp_value(Parser* p, const Interp* in, const ExpDesc* e, Src
 #endif
 }
 
-// Appends the text of e. A struct's text is the result of its __str__.
-static void interp_value(Parser* p, const Interp* in, ExpDesc* e, SrcLoc at) {
+// Returns the type of the innermost elements of nested arrays, Lists, Slices,
+// and MutSlices, or t if it isn't one of them.
+static TypeId type_innermost_elem(Parser* p, TypeId t) {
+  for (;;) {
+    if (type_is_array(p, t)) {
+      t = type_info(p, t)->Arr.elem;
+    } else if (type_is_list_or_slice(p, t)) {
+      t = p->instance_args.items[type_info(p, t)->Inst.first_arg];
+    } else {
+      return t;
+    }
+  }
+}
+
+// Appends the text of e. A struct's text is the result of its __str__, and a
+// fixed array's is its Slice's, since arrays can't have methods.
+static void interp_value(Parser* p, const Interp* in, ExpDesc* e, bool quote_str, SrcLoc at) {
+  if (type_is_array(p, e->type)) {
+    slice_whole_array(p, e, at);
+  }
   TypeId t = e->type;
   if (t.u != TY_STR && type_is_struct(p, t)) {
+    // A container's elements are converted in the prelude, so an element
+    // without __str__ is reported here rather than in the prelude's body.
+    NameId name = p->ls.ctx->name___str__;
+    TypeId shown = type_innermost_elem(p, t);
     Method method;
-    if (!method_lookup(p, t, p->ls.ctx->name___str__, at, &method)) {
-      error_at(p, at, "%s has no __str__.", type_str(p, t));
+    if (shown.u != TY_STR && type_is_struct(p, shown) &&
+        !method_lookup(p, shown, name, at, &method)) {
+      error_at(p, at, "%s has no __str__.", type_str(p, shown));
     }
+    // The prelude's containers all have __str__.
+    bool found = method_lookup(p, t, name, at, &method);
+    CHECK(found);
     protocol_call(p, e, &method, at);
   }
-  emit_interp_value(p, in, e, at);
+  // Only a str is quoted, and not the result of a __str__.
+  emit_interp_value(p, in, e, quote_str && t.u == TY_STR, at);
 }
 
 // Makes e a copy of the text in the arena that was current before the
@@ -5082,7 +5113,7 @@ static void interp_pieces(Parser* p, const Interp* in, SrcLoc at) {
     ExpDesc piece;
     subexpr(p, -1, &piece);
     check_not_void(p, &piece, piece_at);
-    interp_value(p, in, &piece, piece_at);
+    interp_value(p, in, &piece, /*quote_str=*/false, piece_at);
     if (T(p) != TK_STRING_MID && T(p) != TK_STRING_END) {
       error_expected(p, "')' to end the string interpolation");
     }
@@ -5106,13 +5137,13 @@ static void interpolated_string(Parser* p, ExpDesc* e) {
   e->shape = SH_VALUE;
 }
 
-// str_call -> 'str' '(' expr ')'
+// str_call -> ('str' | '_debug_str') '(' expr ')'
 //
 // str(x) is the same as "\(x)", so x is evaluated in the scratch arena too.
-static void str_call(Parser* p, ExpDesc* e) {
+// _debug_str(x) is the same, except that a str is quoted. It's the text of an
+// element of a container, until there's a debug view.
+static void str_call(Parser* p, ExpDesc* e, bool quote_str) {
   SrcLoc at = p->ls.pos.t.loc;
-  next(p);  // 'str'
-  SrcLoc lparen_at = p->ls.pos.t.loc;
   check(p, TK_LPAREN);
   Interp in;
   emit_interp_begin(p, &in, at);
@@ -5120,8 +5151,8 @@ static void str_call(Parser* p, ExpDesc* e) {
   ExpDesc arg;
   subexpr(p, -1, &arg);
   check_not_void(p, &arg, arg_at);
-  interp_value(p, &in, &arg, arg_at);
-  check_match(p, TK_RPAREN, TK_LPAREN, lparen_at);
+  interp_value(p, &in, &arg, quote_str, arg_at);
+  check_match(p, TK_RPAREN, TK_LPAREN, at);
   emit_interp_end(p, &in, e, at);
   e->type = ty_str;
   e->shape = SH_VALUE;
@@ -5157,7 +5188,7 @@ static void print_stat(Parser* p) {
     ExpDesc e;
     subexpr(p, -1, &e);
     check_not_void(p, &e, at);
-    interp_value(p, &in, &e, at);
+    interp_value(p, &in, &e, /*quote_str=*/false, at);
   }
   emit_print_end(p, &in, at);
 }
@@ -5705,6 +5736,10 @@ static void primary(Parser* p, ExpDesc* e) {
           range_call(p, e);
           break;
         }
+        if (name.u == p->ls.ctx->name__debug_str.u) {
+          str_call(p, e, /*quote_str=*/true);
+          break;
+        }
         if (name.u == p->ls.ctx->name__alloc_uninit.u) {
           alloc_call(p, e, /*zeroed=*/false);
           break;
@@ -5831,7 +5866,8 @@ static void primary(Parser* p, ExpDesc* e) {
       break;
     }
     case TK_STR:
-      str_call(p, e);
+      next(p);
+      str_call(p, e, /*quote_str=*/false);
       break;
     case TK_CAST: {  // cast T(expr)
       next(p);
@@ -7916,6 +7952,7 @@ static void prelude_load(Ctx* ctx, Parser* p) {
       "range",
       "_alloc_uninit",
       "_alloc_zeroed",
+      "_debug_str",
       "_arena_get_current",
       "_arena_set_current",
   };

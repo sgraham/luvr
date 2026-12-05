@@ -1,4 +1,3 @@
-# DISABLED: List{T} has no __str__ until D35's container piece.
 # OUT: [1, 2, -4, 8]
 # OUT: ---in
 # OUT: false

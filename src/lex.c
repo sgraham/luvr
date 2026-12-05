@@ -169,6 +169,7 @@ bool lex_intern_init(Ctx* ctx) {
   ctx->name_new = lex_intern_safe(ctx, "new");
   ctx->name_range = lex_intern_safe(ctx, "range");
   ctx->name__alloc_uninit = lex_intern_safe(ctx, "_alloc_uninit");
+  ctx->name__debug_str = lex_intern_safe(ctx, "_debug_str");
   ctx->name__alloc_zeroed = lex_intern_safe(ctx, "_alloc_zeroed");
   ctx->name__arena_get_current = lex_intern_safe(ctx, "_arena_get_current");
   ctx->name__arena_set_current = lex_intern_safe(ctx, "_arena_set_current");
@@ -190,6 +191,7 @@ bool lex_intern_init(Ctx* ctx) {
   ctx->name__append_f32 = lex_intern_safe(ctx, "_append_f32");
   ctx->name__append_bool = lex_intern_safe(ctx, "_append_bool");
   ctx->name__append_ptr = lex_intern_safe(ctx, "_append_ptr");
+  ctx->name__append_quoted = lex_intern_safe(ctx, "_append_quoted");
   ctx->name__dup_out_of = lex_intern_safe(ctx, "_dup_out_of");
   ctx->name__write_line = lex_intern_safe(ctx, "_write_line");
   return true;
