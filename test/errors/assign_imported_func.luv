@@ -1,0 +1,10 @@
+# CRET: 1
+# CERR: {self}:10:5:    someimp.func = mine
+# CERR: {ssss}          ^ error: Can't assign to a function.
+import "someimp"
+
+def int mine():
+    return 1
+
+def main():
+    someimp.func = mine

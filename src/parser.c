@@ -5897,7 +5897,9 @@ static void primary(Parser* p, ExpDesc* e) {
           const GlobalFunc* gf = &p->global_funcs.items[member >> GLOBAL_KIND_BITS];
           e->type = gf->type;
           emit_func_use(e, gf);
-          if (func_name_is_value(p, member_at)) {
+          // A module's function can't be shadowed by assigning to it, so
+          // it's a value even when followed by '='.
+          if (T(p) != TK_LPAREN) {
             e->shape = SH_FUNC;
             emit_func_value(p, e);
           }
@@ -6201,6 +6203,9 @@ static void assign_rest(Parser* p, ExpDesc* exp, NameId name, SrcLoc at, bool to
   }
   if (exp->shape == SH_READ_ONLY_ELEMENT) {
     error_at(p, at, "Can't assign to an element of a Slice or str.");
+  }
+  if (exp->shape == SH_FUNC) {
+    error_at(p, at, "Can't assign to a function.");
   }
   if (exp->shape != SH_NAME && exp->shape != SH_LVALUE) {
     error_at(p, at, "Can't assign to this expression.");
