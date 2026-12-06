@@ -1,0 +1,5 @@
+# CRET: 1
+# CERR: {self}:4:18:def f(int a, int a):
+# CERR: {ssss}                       ^ error: 'a' is already a parameter.
+def f(int a, int a):
+    pass

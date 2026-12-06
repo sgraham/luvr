@@ -6929,6 +6929,10 @@ static u32 funcsig(Parser* p,
       if (star) {
         t = type_pointer_to(p, t);
       }
+      if (lookup_in_func(p, name)) {
+        const Name* n = name_of(p, name);
+        error_at(p, at, "'%.*s' is already a parameter.", (int)n->len, (const char*)n->str);
+      }
       declare_local(p, name, at, LK_PARAM)->type = t;
       *vec_push(p->ls.ctx, &p->pending_params) = t;
       first = false;

@@ -27,7 +27,9 @@ planned in detail in its own decision file.
    function types (`def int(int)`, [D18](D18-future-syntax.md)), taking
    a function's address, and calls through a value, which change the IL,
    so they come before a backend. They're before `Dict` (2026-12-04),
-   since they're likely to affect the IL and backend more.
+   since they're likely to affect the IL and backend more. Done
+   2026-12-06 (D42 pieces 1–4). Methods as values (piece 5) wait for
+   bound methods in item 7.
 6. **`Dict{K, V}`** ([D23](D23-arrays-lists.md) step 10), with `in` as
    `__contains__`. It's done before a backend because it needs things that
    nothing else in the front end has needed yet: `==` and hashing of a type

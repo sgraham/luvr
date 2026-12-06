@@ -560,7 +560,9 @@ takes all of them:
    - 4c. Only tests: a global, a top-level array, a field default, and a
      named constant of function type.
 5. **Methods as values.** `Box.area` as a value of type `def f64(*Box)`.
-   Optional, and can wait.
+   Deferred (2026-12-06) until bound methods, and maybe closures, are
+   done (roadmap item 7), so that `Box.area` and `box.area` are designed
+   together.
 
 Type names (`struct Handle = u32`, `alias`) wait until they're needed, and
 `foreign` function values wait for the backend.
