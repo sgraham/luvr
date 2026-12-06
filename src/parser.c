@@ -4018,7 +4018,7 @@ static void sym_name_append_args(Parser* p, TypeId inst);
 // are one token in the IL dump. Struct names are qualified by their module,
 // other than the root's, because two modules can define structs with the same
 // name. A function type's return type follows a '~' instead of a space, as in
-// def:int(int).
+// def~int(int).
 static void sym_name_append_type(Parser* p, TypeId t) {
   ASSERT(!(t.u & TY_DEPENDENT));
   const TypeInfo* info = type_info(p, t);
@@ -6748,39 +6748,46 @@ static NOINLINE void captures(Parser* p) {
   emit_capture_block(p, first, uses_at);
 }
 
-// funcsig -> [type] name '(' [param {',' param}] ')' [captures]
-// param   -> type name | ['*'] name    (bare name: a method's first parameter)
+// func_head -> [type] name
 //
 // The return type is optional, so after `def` a NAME is either the function
 // name or the start of a module.Type return type. A following '.' means it's
-// a type. A method's `self` and a module.Type parameter are distinguished the
-// same way.
+// a type.
+static void func_head(Parser* p, TypeId* ret, NameId* name, SrcLoc* at) {
+  *name = p->ls.pos.t.v.name;
+  *at = p->ls.pos.t.loc;
+  *ret = ty_void;
+  if (T(p) == TK_NAME) {
+    next(p);
+    if (!optional(p, TK_DOT)) {
+      return;
+    }
+    *ret = qualified_type_rest(p, *name, *at);
+  } else if (is_type_start(T(p))) {
+    *ret = type(p);
+  }
+  *name = expect_name(p, "function name", at);
+}
+
+// funcsig -> '(' [param {',' param}] ')' [captures]   (after func_head)
+// param   -> type name | ['*'] name    (bare name: a method's first parameter)
+//
+// A method's `self` and a module.Type parameter are distinguished in the same
+// way as func_head's NAME.
 //
 // A top-level function's name is a global, and a nested function's name is a
 // local of the enclosing function. The new function's scope is opened after
 // the name, and the return value is for func_close(). *has_self is whether
 // it's a method whose first parameter is self.
-static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at, bool* has_self) {
-  NameId name = p->ls.pos.t.v.name;
-  SrcLoc at = p->ls.pos.t.loc;
-  TypeId ret = ty_void;
-  if (T(p) == TK_NAME) {
-    next(p);
-    if (optional(p, TK_DOT)) {  // module.Type return type
-      ret = qualified_type_rest(p, name, at);
-      name = expect_name(p, "function name", &at);
-    }
-  } else {
-    if (is_type_start(T(p))) {
-      ret = type(p);
-    }
-    name = expect_name(p, "function name", &at);
+static u32 funcsig(Parser* p,
+                   bool is_method,
+                   TypeId ret,
+                   NameId func_name,
+                   SrcLoc name_at,
+                   bool* has_self) {
+  if (name_of(p, func_name)->is_const) {
+    error_at(p, name_at, "A constant can't be a function name.");
   }
-  if (name_of(p, name)->is_const) {
-    error_at(p, at, "A constant can't be a function name.");
-  }
-  *func_name = name;
-  *name_at = at;
   // The name is declared before the parameters, because a nested function's
   // name is a local of the enclosing function, and the parameters are locals
   // of the new one. The function's type is only known after its parameters.
@@ -6791,14 +6798,14 @@ static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at
     if (is_global) {
       GlobalFunc* gf = vec_push(p->ls.ctx, &p->global_funcs);
       *gf = (GlobalFunc){.type = ty_unknown};
-      emit_func_sym(p, gf, name);
-      declare_definition(p, name, at, GK_FUNC | (global_idx << GLOBAL_KIND_BITS));
+      emit_func_sym(p, gf, func_name);
+      declare_definition(p, func_name, name_at, GK_FUNC | (global_idx << GLOBAL_KIND_BITS));
     } else {
-      if (lookup_in_func(p, name)) {
-        const Name* n = name_of(p, name);
-        error_at(p, at, "'%.*s' is already declared.", (int)n->len, (const char*)n->str);
+      if (lookup_in_func(p, func_name)) {
+        const Name* n = name_of(p, func_name);
+        error_at(p, name_at, "'%.*s' is already declared.", (int)n->len, (const char*)n->str);
       }
-      nested = declare_local(p, name, at, LK_FUNC);
+      nested = declare_local(p, func_name, name_at, LK_FUNC);
       emit_nested_func_sym(p, nested);
     }
   }
@@ -6816,8 +6823,8 @@ static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at
     bool first = true;
     for (;;) {
       bool star = is_method && first && optional(p, TK_STAR);
-      name = p->ls.pos.t.v.name;
-      at = p->ls.pos.t.loc;
+      NameId name = p->ls.pos.t.v.name;
+      SrcLoc at = p->ls.pos.t.loc;
       TypeId t = ty_unknown;
       if (T(p) == TK_NAME) {
         next(p);
@@ -6865,18 +6872,20 @@ static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at
   // this point to define a generic's method which was already declared when it
   // was first encountered, so don't declare it again.
   if (is_method && p->receiver.u != TY_UNKNOWN && !p->instantiating_method) {
-    declare_method(p, p->receiver, *func_name, *name_at, ft, *has_self);
+    declare_method(p, p->receiver, func_name, name_at, ft, *has_self);
   }
   return outer;
 }
 
-// foreign_decl -> funcsig end   (after 'foreign')
+// foreign_decl -> func_head funcsig end   (after 'foreign')
 static void foreign_decl(Parser* p, bool is_method) {
   p->in_foreign = true;
+  TypeId ret;
   NameId name;
   SrcLoc name_at;
+  func_head(p, &ret, &name, &name_at);
   bool has_self;
-  func_close(p, funcsig(p, is_method, &name, &name_at, &has_self));
+  func_close(p, funcsig(p, is_method, ret, name, name_at, &has_self));
   p->in_foreign = false;
   end_of_stat(p);
 }
@@ -6983,17 +6992,19 @@ static void emit_func_end(Parser* p, Flow flow, Ref outer_capture_block) {
 #endif
 }
 
-// funcdef -> funcsig ':' suite   (after 'def')
+// funcdef -> func_head funcsig ':' suite   (after 'def')
 static void funcdef(Parser* p, bool is_method) {
   TypeId outer_ret = p->ret_type;
   Loop* outer_loop = p->loop;
   p->loop = NULL;
   With* outer_with = p->with;
   p->with = NULL;
+  TypeId ret;
   NameId name;
   SrcLoc name_at;
+  func_head(p, &ret, &name, &name_at);
   bool has_self;
-  u32 outer = funcsig(p, is_method, &name, &name_at, &has_self);
+  u32 outer = funcsig(p, is_method, ret, name, name_at, &has_self);
   // If it's a generic method, we skip over the body at the first definition
   // because we don't want to try to write code out for the "T" version. When we
   // rewind and know the real types to instantiate with (instantiating_method
@@ -7758,7 +7769,7 @@ static TypeId receiver(Parser* p, TypeId* self_type) {
   }
 }
 
-// method_def -> 'on' receiver ('def' funcdef | 'foreign' funcsig end)
+// method_def -> 'on' receiver ('def' funcdef | 'foreign' foreign_decl)
 static void method_def(Parser* p) {
   lex_mark(&p->ls, &p->method_mark);
   next(p);  // 'on'
