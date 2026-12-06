@@ -1,0 +1,21 @@
+# OUT: true
+# OUT: true
+# OUT: true
+# OUT: true
+# OUT: 3
+def(int) on_global
+
+def def int(int) pick():
+    return null
+
+def main():
+    def int(int) f = pick()
+    def(int) g
+    def def int(int)(bool) chooser
+    def int inner(int y):
+        return y
+    print(f == null)
+    print(g == null)
+    print(chooser == null)
+    print(on_global == null)
+    print(inner(3))

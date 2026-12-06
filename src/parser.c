@@ -1661,12 +1661,10 @@ static TypeId type_instance(Parser* p, TypeId generic, const TypeId* args, SrcLo
   return inst;
 }
 
-// func_type -> 'def' [type] '(' [type {',' type}] ')'
+// func_type_params -> '(' [type {',' type}] ')'
 //
-// No type starts with '(', so after 'def' it means there's no return type.
-static TypeId func_type(Parser* p) {
-  next(p);  // 'def'
-  TypeId ret = T(p) == TK_LPAREN ? ty_void : type(p);
+// Returns the function type with these parameters, which returns ret.
+static TypeId func_type_params(Parser* p, TypeId ret) {
   SrcLoc lparen = p->ls.pos.t.loc;
   check(p, TK_LPAREN);
   u32 first_param = p->pending_params.num;
@@ -1681,6 +1679,15 @@ static TypeId func_type(Parser* p) {
   }
   check_match(p, TK_RPAREN, TK_LPAREN, lparen);
   return type_func(p, ret, first_param);
+}
+
+// func_type -> 'def' [type] func_type_params
+//
+// No type starts with '(', so after 'def' it means there's no return type.
+static TypeId func_type(Parser* p) {
+  next(p);  // 'def'
+  TypeId ret = T(p) == TK_LPAREN ? ty_void : type(p);
+  return func_type_params(p, ret);
 }
 
 static TypeId type(Parser* p) {
@@ -6752,21 +6759,27 @@ static NOINLINE void captures(Parser* p) {
 //
 // The return type is optional, so after `def` a NAME is either the function
 // name or the start of a module.Type return type. A following '.' means it's
-// a type.
-static void func_head(Parser* p, TypeId* ret, NameId* name, SrcLoc* at) {
+// a type. If is_stat, a '(' in place of the name makes it a function type at
+// the start of a declaration, as in `def int(int) f`, and false is returned
+// with only *ret set.
+static bool func_head(Parser* p, bool is_stat, TypeId* ret, NameId* name, SrcLoc* at) {
   *name = p->ls.pos.t.v.name;
   *at = p->ls.pos.t.loc;
   *ret = ty_void;
   if (T(p) == TK_NAME) {
     next(p);
     if (!optional(p, TK_DOT)) {
-      return;
+      return true;
     }
     *ret = qualified_type_rest(p, *name, *at);
   } else if (is_type_start(T(p))) {
     *ret = type(p);
   }
+  if (is_stat && T(p) == TK_LPAREN) {
+    return false;
+  }
   *name = expect_name(p, "function name", at);
+  return true;
 }
 
 // funcsig -> '(' [param {',' param}] ')' [captures]   (after func_head)
@@ -6883,7 +6896,7 @@ static void foreign_decl(Parser* p, bool is_method) {
   TypeId ret;
   NameId name;
   SrcLoc name_at;
-  func_head(p, &ret, &name, &name_at);
+  func_head(p, /*is_stat=*/false, &ret, &name, &name_at);
   bool has_self;
   func_close(p, funcsig(p, is_method, ret, name, name_at, &has_self));
   p->in_foreign = false;
@@ -6992,17 +7005,13 @@ static void emit_func_end(Parser* p, Flow flow, Ref outer_capture_block) {
 #endif
 }
 
-// funcdef -> func_head funcsig ':' suite   (after 'def')
-static void funcdef(Parser* p, bool is_method) {
+// funcdef -> funcsig ':' suite   (after func_head)
+static void funcdef(Parser* p, bool is_method, TypeId ret, NameId name, SrcLoc name_at) {
   TypeId outer_ret = p->ret_type;
   Loop* outer_loop = p->loop;
   p->loop = NULL;
   With* outer_with = p->with;
   p->with = NULL;
-  TypeId ret;
-  NameId name;
-  SrcLoc name_at;
-  func_head(p, &ret, &name, &name_at);
   bool has_self;
   u32 outer = funcsig(p, is_method, ret, name, name_at, &has_self);
   // If it's a generic method, we skip over the body at the first definition
@@ -7029,6 +7038,25 @@ static void funcdef(Parser* p, bool is_method) {
   p->ret_type = outer_ret;
   p->loop = outer_loop;
   p->with = outer_with;
+}
+
+// def_stat -> 'def' func_head funcdef
+//           | 'def' [type] func_type_params decl_rest end
+//
+// A definition and a declaration with a function type are the same up to
+// the optional return type. Then a name starts a definition, and '(' starts
+// the function type's parameters, since a definition can't have '(' there.
+static void def_stat(Parser* p, bool toplevel) {
+  next(p);  // 'def'
+  TypeId ret;
+  NameId name;
+  SrcLoc name_at;
+  if (func_head(p, /*is_stat=*/true, &ret, &name, &name_at)) {
+    funcdef(p, /*is_method=*/false, ret, name, name_at);
+    return;
+  }
+  decl_rest(p, toplevel, func_type_params(p, ret));
+  end_of_stat(p);
 }
 
 // iterable is the iterator, which is __iter__'s result temporary, or the
@@ -7298,7 +7326,7 @@ static void with_header(Parser* p, With* with, SrcLoc with_at) {
 // stat -> 'if' expr ':' suite {'elif' expr ':' suite} ['else' ':' suite]
 //       | 'for' [for_header] ':' suite
 //       | 'with' with_header ':' suite
-//       | 'def' funcdef
+//       | def_stat
 //       | simple_stat end
 //
 //
@@ -7358,8 +7386,7 @@ static Flow stat(Parser* p) {
       return flow;
     }
     case TK_DEF:
-      next(p);
-      funcdef(p, /*is_method=*/false);
+      def_stat(p, /*toplevel=*/false);
       return FLOW_FALLS_THROUGH;
     default: {
       Flow flow = simple_stat_flow(T(p));
@@ -7769,7 +7796,7 @@ static TypeId receiver(Parser* p, TypeId* self_type) {
   }
 }
 
-// method_def -> 'on' receiver ('def' funcdef | 'foreign' foreign_decl)
+// method_def -> 'on' receiver ('def' func_head funcdef | 'foreign' foreign_decl)
 static void method_def(Parser* p) {
   lex_mark(&p->ls, &p->method_mark);
   next(p);  // 'on'
@@ -7778,7 +7805,11 @@ static void method_def(Parser* p) {
     foreign_decl(p, /*is_method=*/true);
   } else {
     check(p, TK_DEF);
-    funcdef(p, /*is_method=*/true);
+    TypeId ret;
+    NameId name;
+    SrcLoc name_at;
+    func_head(p, /*is_stat=*/false, &ret, &name, &name_at);
+    funcdef(p, /*is_method=*/true, ret, name, name_at);
   }
   p->type_params = 0;
 }
@@ -7844,7 +7875,7 @@ static void prelude_type_declared(Parser* p, NameId name, TypeId t) {
   }
 }
 
-// toplevel_stat -> 'def' funcdef
+// toplevel_stat -> def_stat
 //                | method_def
 //                | 'struct' TypeName [type_params] ':' struct_body
 //                | 'foreign' funcsig end
@@ -7852,8 +7883,7 @@ static void prelude_type_declared(Parser* p, NameId name, TypeId t) {
 static void toplevel_stat(Parser* p) {
   switch (T(p)) {
     case TK_DEF:
-      next(p);
-      funcdef(p, /*is_method=*/false);
+      def_stat(p, /*toplevel=*/true);
       return;
     case TK_ON:
       method_def(p);

@@ -175,6 +175,14 @@ and a method with the same name ("'count' is already a field of Stuff.").
 - `==` and `!=` compare both words, against the same type or `null`. A
   value is null if its code is null. Nothing else (no ordering, no
   arithmetic, no `cast` to or from integers or pointers, for now).
+- Dict keys need only a hash and `==`, not ordering. The hash would combine
+  both words, which matches `==` between two values, but not `== null`,
+  which only reads the code. A value with null code and a non-null
+  environment would be `== null` without being equal to an all-zero null.
+  None can be made now, but a foreign value holding a null C pointer
+  could, so before function values are keys, either the environment is
+  cleared whenever the code is null, or `==` treats two null codes as
+  equal.
 - Interpolation shows the code's address, or `null`, as for a pointer
   ([D35](D35-interpolation-formatting.md)). A name would be nicer, and the
   debug view could do that later from the symbol.
