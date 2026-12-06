@@ -184,9 +184,10 @@ typedef enum TypeKind {
 struct TypeInfo {
   TypeKind kind;
   TypeId ptr;  // *T for this T, or TY_UNKNOWN if it hasn't been created yet
-  // For TYPE_STRUCT, TYPE_INSTANCE, TYPE_ARRAY, and TYPE_FUNC. A struct's
-  // agg.u is AGG_NONE if its layout isn't known (see type_has_layout()). An
-  // array's or function type's is added by type_agg() when it's first needed.
+  // For TYPE_STRUCT, TYPE_INSTANCE and TYPE_ARRAY. A struct's agg.u is
+  // AGG_NONE if its layout isn't known (see type_has_layout()). An array's is
+  // added by type_agg() when it's first needed. Function types all have the
+  // same layout, so they share Parser.func_agg.
   AggId agg;
   // The initial value, or DATA_NONE if it's all zeros. Only set when EMIT. An
   // array only has one when its elements are structs with defaults, and it's
@@ -441,6 +442,9 @@ struct Parser {
   // The address of the current function's capture block, its first
   // parameter, or 0 if it doesn't capture anything.
   Ref capture_block;
+  // The agg of every function type, or AGG_NONE until func_agg() first needs
+  // it.
+  AggId func_agg;
 #endif
   // Each [N]T, by a hash of N and T. The slot's val is the TypeId.
   HashTable array_types;
@@ -621,6 +625,7 @@ static const Field* struct_field(Parser* p, TypeId st, NameId name);
 static DataId emit_str_data(Parser* p, const u8* s, u32 len);
 static DataId emit_global_data(Parser* p, TypeId t, const ExpDesc* v, u32 data_mark, SrcLoc at);
 static AggId type_agg(Parser* p, TypeId t);
+static AggId func_agg(Parser* p);
 static void image_extend(Parser* p, u32 size);
 static u32 image_begin(Parser* p, u32 size);
 static DataId image_end(Parser* p, u32 base, u32 align, bool writable);
@@ -1481,7 +1486,6 @@ static TypeId type_func(Parser* p, TypeId ret, u32 first_param) {
   TypeId ft = {p->types.num};
   *vec_push(p->ls.ctx, &p->types) =
       (TypeInfo){.kind = TYPE_FUNC,
-                 .agg = {AGG_NONE},
                  .image = {DATA_NONE},
                  .Func = {.ret = ret, .first_param = p->param_types.num, .num_params = num_params}};
   vec_reserve(p->ls.ctx, &p->param_types, num_params);
@@ -1910,7 +1914,8 @@ static const char* const_str(Parser* p, const ExpDesc* e) {
 // when the float constant is integral.
 static bool assignable(Parser* p, TypeId from, TypeId to) {
   return type_is_unchecked(to) || type_is_unchecked(from) ||
-         (to.u == from.u && from.u != TY_VOID) || (from.u == TY_NULL && type_is_pointer(p, to)) ||
+         (to.u == from.u && from.u != TY_VOID) ||
+         (from.u == TY_NULL && (type_is_pointer(p, to) || type_is_function(p, to))) ||
          (from.u == TY_UNTYPED_INT && (type_is_integer(to) || type_is_float(to))) ||
          (from.u == TY_UNTYPED_FLOAT && type_is_float(to));
 }
@@ -2503,6 +2508,13 @@ static Ref emit_agg_addr(Parser* p, const ExpDesc* e, SrcLoc at) {
     // used in place.
     return il_const_data(&p->il, e->data);
   }
+  if (e->type.u == TY_NULL) {
+    // null is only an aggregate as a function value, which is all zeros.
+    AggId agg = func_agg(p);
+    Ref temp = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+    il_emit(&p->il, OP_ZERO, IT_VOID, temp, agg.u);
+    return temp;
+  }
   error_at(p, at, "This expression isn't supported yet.");
 }
 #endif
@@ -2777,6 +2789,35 @@ static void emit_not(Parser* p, ExpDesc* e, SrcLoc at) {
 #endif
 }
 
+#if EMIT
+static Ref emit_load_word(Parser* p, Ref addr, u32 offset) {
+  return il_emit(&p->il, OP_LOAD, IT_I64, emit_offset_addr(p, addr, offset), 0);
+}
+
+// Makes e whether the function values e and rhs are equal, which is when both
+// their code and environment are. A value is null if its code is, so only that
+// is compared against null.
+static void emit_func_equal(Parser* p, ExpDesc* e, SrcLoc e_at, const ExpDesc* rhs, SrcLoc rhs_at) {
+  IlOp eq = il_compare_op(OPR_EQ, /*is_unsigned=*/true);
+  Ref zero = il_const_int(&p->il, IT_I64, 0);
+  if (e->type.u == TY_NULL || rhs->type.u == TY_NULL) {
+    bool left_null = e->type.u == TY_NULL;
+    Ref addr = left_null ? emit_agg_addr(p, rhs, rhs_at) : emit_agg_addr(p, e, e_at);
+    e->ref = il_emit(&p->il, eq, IT_I64, emit_load_word(p, addr, 0), zero);
+  } else {
+    Ref left = emit_agg_addr(p, e, e_at);
+    Ref right = emit_agg_addr(p, rhs, rhs_at);
+    Ref code_eq =
+        il_emit(&p->il, eq, IT_I64, emit_load_word(p, left, 0), emit_load_word(p, right, 0));
+    Ref env_eq =
+        il_emit(&p->il, eq, IT_I64, emit_load_word(p, left, 8), emit_load_word(p, right, 8));
+    e->ref = il_emit(&p->il, OP_AND, IT_I32, code_eq, env_eq);
+  }
+  e->kind = EK_REF;
+  e->type = ty_bool;
+}
+#endif
+
 // Makes e the comparison of e and rhs as t, unless they can't be compared yet.
 static void emit_compare(Parser* p,
                          BinOpr op,
@@ -2789,6 +2830,13 @@ static void emit_compare(Parser* p,
 #if EMIT
   if (t.u == TY_STR && (op == OPR_EQ || op == OPR_NE)) {
     emit_str_equal(p, e, rhs, e_at);
+    if (op == OPR_NE) {
+      emit_not(p, e, e_at);
+    }
+    return;
+  }
+  if (type_is_function(p, t)) {
+    emit_func_equal(p, e, e_at, rhs, rhs_at);
     if (op == OPR_NE) {
       emit_not(p, e, e_at);
     }
@@ -3116,6 +3164,10 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
     if (op >= OPR_EQ && op <= OPR_GE && !assignable(p, rhs.type, e->type) &&
         !assignable(p, e->type, rhs.type)) {
       error_at(p, at, "Can't compare %s and %s.", type_str(p, e->type), type_str(p, rhs.type));
+    }
+    if (op >= OPR_LT && op <= OPR_GE &&
+        (type_is_function(p, e->type) || type_is_function(p, rhs.type))) {
+      error_at(p, at, "Function values can't be ordered.");
     }
     e->shape = SH_VALUE;
     bool is_compare = op >= OPR_EQ && op <= OPR_GE;
@@ -3965,7 +4017,7 @@ static void sym_name_append_args(Parser* p, TypeId inst);
 // Appends t as it's written in source, but without spaces, so that symbols
 // are one token in the IL dump. Struct names are qualified by their module,
 // other than the root's, because two modules can define structs with the same
-// name. A function type's return type follows a ':' instead of a space, as in
+// name. A function type's return type follows a '~' instead of a space, as in
 // def:int(int).
 static void sym_name_append_type(Parser* p, TypeId t) {
   ASSERT(!(t.u & TY_DEPENDENT));
@@ -3973,7 +4025,7 @@ static void sym_name_append_type(Parser* p, TypeId t) {
   if (type_is_function(p, t)) {
     sym_name_append(p, "def", 3);
     if (info->Func.ret.u != TY_VOID) {
-      sym_name_append(p, ":", 1);
+      sym_name_append(p, "~", 1);
       sym_name_append_type(p, info->Func.ret);
     }
     sym_name_append(p, "(", 1);
@@ -7469,15 +7521,26 @@ static DataId emit_global_data(Parser* p, TypeId t, const ExpDesc* v, u32 data_m
   return image_end(p, base, align, /*writable=*/true);
 }
 
+static AggId func_agg(Parser* p) {
+  if (p->func_agg.u == AGG_NONE) {
+    AggLeaf leaves[] = {{0, IT_I64}, {8, IT_I64}};
+    p->func_agg = il_agg_add(p->ls.ctx, 16, 8, leaves, 2);
+  }
+  return p->func_agg;
+}
+
 // Returns the AggId of an aggregate type t. A struct's was added at the end of
-// its definition. An array's or function type's is added the first time it's
-// needed.
+// its definition. An array's, or the one shared by function types, is added
+// the first time it's needed.
 static AggId type_agg(Parser* p, TypeId t) {
+  if (type_is_function(p, t)) {
+    return func_agg(p);
+  }
   TypeInfo* info = type_info(p, t);
   if (info->agg.u != AGG_NONE) {
     return info->agg;
   }
-  ASSERT((info->kind == TYPE_ARRAY || info->kind == TYPE_FUNC) && type_has_layout(p, t));
+  ASSERT(info->kind == TYPE_ARRAY && type_has_layout(p, t));
   u32 size = type_size(p, t);
   AggLeaf leaves[AGG_MAX_CLASSIFIED];
   u32 num_leaves = 0;
@@ -8165,6 +8228,7 @@ void PARSE_FILE(Ctx* ctx, const char* path) {
   }
 #if EMIT
   il_init(&p->il, ctx);
+  p->func_agg = (AggId){AGG_NONE};
 #endif
   prelude_load(ctx, p);
   // The root module's canonical name is its file name, without the directory

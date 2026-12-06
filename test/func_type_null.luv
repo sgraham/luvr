@@ -1,0 +1,23 @@
+# OUT: true
+# OUT: true
+# OUT: false
+# OUT: true
+# OUT: false
+struct Handlers:
+    def int(int) on_key
+
+def def int(int) none():
+    return null
+
+def bool is_set(def int(int) f):
+    return f != null
+
+def main():
+    h = Handlers()
+    print(h.on_key == null)
+    print(null == h.on_key)
+    print(is_set(h.on_key))
+    h.on_key = none()
+    f = h.on_key
+    print(f == h.on_key)
+    print(is_set(null))
