@@ -355,6 +355,31 @@ static void test_il_call(void) {
   ctx_free(&ctx);
 }
 
+static void test_il_call_env(void) {
+  Ctx ctx;
+  CHECK(ctx_init(&ctx));
+  IlFunc f;
+  il_init_test(&f, &ctx, IT_I64);
+  il_block_start(&f, il_block_declare(&f));
+  Ref code = il_emit(&f, OP_PARAM, IT_I64, 0, 0);
+  Ref env = il_emit(&f, OP_PARAM, IT_I64, 1, 0);
+  il_call_env(&f, IT_VOID, code, env, NULL, 0);
+  Ref two_args[] = {il_const_int(&f, IT_I64, 5), il_const_int(&f, IT_I64, 6)};
+  Ref r = il_call_env(&f, IT_I64, code, env, two_args, 2);
+  il_emit(&f, OP_RET, IT_I64, r, 0);
+  expect_il_dump(&f, "",
+                 "func i64 @f\n"
+                 ":0\n"
+                 "  %1 = PARAM i64 0\n"
+                 "  %2 = PARAM i64 1\n"
+                 "  CALLENV %1 %2\n"
+                 "  %5 = CALLENV i64 %1 %2 5 6\n"
+                 "  RET i64 %5\n",
+                 "test_il_call_env");
+  il_free(&f);
+  ctx_free(&ctx);
+}
+
 static void test_il_data(void) {
   Ctx ctx;
   CHECK(ctx_init(&ctx));
@@ -535,6 +560,7 @@ int main(void) {
   test_il_alloc();
   test_il_slots();
   test_il_call();
+  test_il_call_env();
   test_il_data();
   test_il_agg_add();
   test_il_agg_slot();

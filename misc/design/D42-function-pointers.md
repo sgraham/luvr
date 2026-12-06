@@ -305,20 +305,34 @@ shifted.
 
 ## IL
 
-Decided: one `CALL`. [D26](D26-il.md) already says that "the callee is a
-`KSYM` or a computed value", and every consumer that cares about the
-difference (interp.py's dispatch, the backend's choice of `call sym` or
-`call reg`, and finding address-taken functions) already has to look at
-the operand. QBE and LLVM also have one call. Splitting it later would be
-mechanical if the backend wants it.
+Decided: one `CALL` for both a symbol and a computed callee. [D26](D26-il.md)
+already says that "the callee is a `KSYM` or a computed value", and every
+consumer that cares about the difference (interp.py's dispatch, the
+backend's choice of `call sym` or `call reg`, and finding address-taken
+functions) already has to look at the operand. QBE and LLVM also have one
+call. Splitting it later would be mechanical if the backend wants it.
+
+Revised (2026-12-06): passing an environment is a separate op, `CALLENV`,
+rather than an operand of every `CALL`, or an extra operand of a `CALL`
+with a computed callee. Whether the callee is a symbol and whether there's
+an environment are independent, so the op says which operands there are,
+and the callee's kind doesn't:
+
+| | no environment | environment |
+|---|---|---|
+| symbol | `CALL @f` (direct calls) | `CALLENV @h %block` (closures' direct calls, [later](#closures-later)) |
+| computed | `CALL %p` (a `foreign R(...)` value, [later](#later)) | `CALLENV %code %env` (a `def` value) |
+
+A separate `CALLI` for computed callees was rejected, since both later
+cases would break it.
 
 - **A function value.** A two-word aggregate slot, with the code stored
   from `il_const_sym(sym)` and the environment from zero. `il_const_sym()`
   has only been used as a `CALL`'s callee, but nothing in the IL stops it
   being stored. `EK_FUNC` in `ExpDesc` already holds the symbol.
 - **An indirect call.** The code and environment are loaded from the
-  value, and `CALL %code, n` has the environment as an extra operand, as
-  QBE's `call` takes `env` as a first argument. `ARGAGG`, `PARAMAGG`, and
+  value, and `CALLENV %code, n` has the environment as its first operand,
+  as QBE's `call` takes `env` as a first argument. `ARGAGG`, `PARAMAGG`, and
   `RESULTAGG` don't change. Each call already carries its arguments' IL
   types and aggregates, so the ABI step that [D26](D26-il.md) plans can
   lower a call without knowing which function it calls. Reading the
@@ -326,7 +340,7 @@ mechanical if the backend wants it.
   needed until closures.
 - **interp.py.** `value_of` gives a function symbol a fake address (a
   range of its own, above data and below the heap, with one address per
-  function). `CALL` with a computed callee maps the address back to the
+  function). `CALLENV` with a computed callee maps the address back to the
   function, and raises `Trap` for null or for an address that isn't a
   function. The environment is carried but nothing reads it yet.
 - **Address-taken functions.** The front end records per symbol when a
@@ -495,7 +509,7 @@ takes all of them:
    top-level, imported, and capture-free nested functions, as `{f, null}`
    aggregates, and of foreign functions as `{cfn, FOREIGN}`. The errors for
    `&f` and nested functions with captures. The IL `KSYM` operand outside
-   calls. Split for review (planned 2026-12-06):
+   calls. Done 2026-12-06, split for review as:
    - 2a. Top-level and imported functions' names as values.
      `check_function_called` no longer applies to them. A name not followed
      by `(` is a temporary `{@f, 0}`, with `il_const_sym()` stored as the
@@ -508,6 +522,9 @@ takes all of them:
      captures can't be a value." for one with a `uses` list. That's the
      last use of `check_function_called`, which is removed.
    - 2c. `&f` on a function's name is an error, with one error test.
+   - 2c2. Assigning to an imported module's function (`mod.f = g`) is an
+     error. A bare `f = g` still declares a local that shadows `f`, as for
+     other globals.
    - 2d. Foreign functions as values, `{cfn, FOREIGN}` with `FOREIGN = 1`
      (decided), since a capture block or receiver is never at address 1.
      interp.py maps the fake address back to the `RUNTIME` function.
@@ -515,8 +532,18 @@ takes all of them:
    The address-taken flag is left for the backend, which is the first thing
    that reads it.
 3. **Calls through values.** Emission of postfix calls on function-typed
-   expressions as an indirect `CALL` with the environment operand, and
+   expressions as a `CALLENV` of the code and environment, and
    interp.py's fake addresses with a trap for null. Printing the address.
+   Split for review (planned 2026-12-06):
+   - 3a. `CALLENV` in the IL, `il_call_env()`, and a unittest of its dump.
+   - 3b. Calls through values in the front end and interp.py, and a trap
+     for calling null. Tests: calls through a local, a parameter, a field,
+     a list element, a call's result, and a nested function.
+   - 3c. Aggregate arguments and results, and a foreign function, through
+     values. Probably only tests.
+   - 3d. Printing a function value, as a pointer is printed. Only `null`
+     prints the same every time, since the fake addresses depend on how
+     many functions there are.
 4. **Constant data.** Relocations to function symbols, so that global
    tables and initializers of function values work.
 5. **Methods as values.** `Box.area` as a value of type `def f64(*Box)`.

@@ -177,6 +177,15 @@ Ref il_call(IlFunc* f, IlType ty, Ref callee, const Ref* args, u32 n) {
   return call;
 }
 
+Ref il_call_env(IlFunc* f, IlType ty, Ref callee, Ref env, const Ref* args, u32 n) {
+  Ref call = il_emit(f, OP_CALLENV, ty, callee, n + 1);
+  il_emit(f, OP_EXT, IT_VOID, env, n > 0 ? args[0] : 0);
+  for (u32 i = 1; i < n; i += 2) {
+    il_emit(f, OP_EXT, IT_VOID, args[i], i + 1 < n ? args[i + 1] : 0);
+  }
+  return call;
+}
+
 void il_copy(IlFunc* f, Ref dst, Ref src, AggId agg) {
   il_emit(f, OP_COPY, IT_VOID, dst, src);
   il_emit(f, OP_EXT, IT_VOID, agg.u, 0);
@@ -373,7 +382,7 @@ void il_dump(const IlFunc* f, const u8* src, FILE* out) {
       fprintf(out, ":%u\n", ins_a(ins));
       continue;
     }
-    // An EXT's operands are printed on its CALL's or COPY's line.
+    // An EXT's operands are printed on its CALL's, CALLENV's, or COPY's line.
     if (op == OP_EXT) {
       continue;
     }
@@ -389,7 +398,7 @@ void il_dump(const IlFunc* f, const u8* src, FILE* out) {
     if (ty != IT_VOID && !is_addr) {
       fprintf(out, " %s", il_type_names[ty]);
     }
-    if (op == OP_CALL) {
+    if (op == OP_CALL || op == OP_CALLENV) {
       fputc(' ', out);
       il_dump_ref(f, ins_a(ins), out);
       for (u32 j = 0; j < ins_b(ins); ++j) {

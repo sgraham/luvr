@@ -319,15 +319,24 @@ scalar result type, or `void`. Variadic calls will need to say where the
 variadic arguments start, since they're passed differently on Apple arm64
 and Win64.
 
+`CALLENV callee, n` is a `CALL` that also passes an environment, which is
+the first of its `n` operands in extension slots, before the arguments.
+It's passed in a scratch register that isn't one of the C convention's
+arguments ([D42](D42-function-pointers.md#the-environment-register)), so a
+callee that doesn't read it is the same as for a `CALL`. A call through a
+function value is a `CALLENV` of the value's code and environment.
+
 Aggregate arguments, parameters and results are `ARGAGG`, `PARAMAGG` and
 `RESULTAGG` ([D31](D31-aggregates.md)). Before code generation, an ABI step
 for the target rewrites them, and narrow integer extensions, into what the
 convention says: which registers, which stack offsets, which aggregates go
 by hidden pointer.
 
-A nested function that captures ([D12](D12-nested-functions.md)) takes a pointer to its captured
-values as an extra first argument. That's part of its type, so a call to it
-through a function value passes it too.
+A nested function that captures ([D12](D12-nested-functions.md)) takes a
+pointer to its captured values as an extra first argument. It can't be a
+function value yet. If closures are added, the pointer would move to the
+environment, and direct calls to it would be `CALLENV`s too
+([D42](D42-function-pointers.md#closures-later)).
 
 ## The context register
 

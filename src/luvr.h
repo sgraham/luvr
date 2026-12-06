@@ -890,7 +890,13 @@ typedef enum IlOperand {
 
 // X(name, a, b, has_result), where a and b are IlOperands without OPND_.
 // EXTs hold the operands that don't fit in the instruction before them: a
-// CALL's arguments, or a COPY's AggId in a.
+// CALL's arguments, a CALLENV's environment and arguments, or a COPY's AggId
+// in a.
+//
+// CALLENV is a CALL that also passes an environment, which is its first
+// operand in the EXTs, before the arguments. It's passed in a scratch
+// register that isn't one of the C convention's arguments, so a function that
+// doesn't read it can be called with either.
 //
 // Aggregates are always addresses, and passing or returning one by value is
 // marked so that the ABI step can lower it for each target:
@@ -995,6 +1001,7 @@ typedef enum IlOperand {
   X(ARGAGG, REF, AGG, true)    \
   X(RESULTAGG, REF, AGG, true) \
   X(CALL, REF, NUM, true)      \
+  X(CALLENV, REF, NUM, true)   \
   X(CTX, NONE, NONE, true)     \
   X(ALLOC, REF, NUM, true)     \
   X(EXT, REF, REF, false)
@@ -1207,6 +1214,9 @@ DataId il_data_add_zero(Ctx* ctx, u32 len, u32 align, bool writable);
 // Emits a CALL followed by an EXT for each two of the n args. ty is IT_VOID
 // if the call has no result.
 Ref il_call(IlFunc* f, IlType ty, Ref callee, const Ref* args, u32 n);
+
+// Emits a CALLENV, which is a CALL with env before the n args in the EXTs.
+Ref il_call_env(IlFunc* f, IlType ty, Ref callee, Ref env, const Ref* args, u32 n);
 
 // Emits a COPY of the aggregate at src to dst, followed by an EXT with agg.
 void il_copy(IlFunc* f, Ref dst, Ref src, AggId agg);
