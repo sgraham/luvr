@@ -468,10 +468,13 @@ takes all of them:
    - 1b. `def R(...)` in type position, other than at the start of a
      statement, and `type_str`. Checked only, with an error test for a
      mismatched signature.
-   - 1c. Layout as a two-word aggregate, `null`, `==`, and `!=`, so that
-     parameters, fields, locals, and returns of function type are emitted.
-   - 1d. Declarations at the start of a statement.
-   - 1e. The error for function types in foreign declarations.
+   - 1c. Layout as a two-word aggregate, so that parameters, fields,
+     locals, and returns of function type are emitted.
+   - 1d. Function types as type arguments (`List{def int(int)}`), which
+     need a spelling in instance symbol names.
+   - 1e. `null`, `==`, and `!=`.
+   - 1f. Declarations at the start of a statement.
+   - 1g. The error for function types in foreign declarations.
 
    Not in piece 1: a function type that's dependent in a generic struct
    (`def T(T)` as a field of `Box{T}`). Function types aren't marked

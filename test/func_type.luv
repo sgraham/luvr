@@ -10,4 +10,6 @@ def def int(int) twice(def int(int) f):
     return same(g)
 
 def main():
-    pass
+    h = Handlers()
+    f = twice(h.on_key)
+    h.on_key = same(f)

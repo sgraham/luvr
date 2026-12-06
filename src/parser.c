@@ -184,9 +184,9 @@ typedef enum TypeKind {
 struct TypeInfo {
   TypeKind kind;
   TypeId ptr;  // *T for this T, or TY_UNKNOWN if it hasn't been created yet
-  // For TYPE_STRUCT, TYPE_INSTANCE and TYPE_ARRAY. A struct's agg.u is
-  // AGG_NONE if its layout isn't known (see type_has_layout()). An array's is
-  // added by type_agg() when it's first needed.
+  // For TYPE_STRUCT, TYPE_INSTANCE, TYPE_ARRAY, and TYPE_FUNC. A struct's
+  // agg.u is AGG_NONE if its layout isn't known (see type_has_layout()). An
+  // array's or function type's is added by type_agg() when it's first needed.
   AggId agg;
   // The initial value, or DATA_NONE if it's all zeros. Only set when EMIT. An
   // array only has one when its elements are structs with defaults, and it's
@@ -719,8 +719,9 @@ static bool type_is_array(Parser* p, TypeId t) {
   return type_is_created(t) && type_info(p, t)->kind == TYPE_ARRAY;
 }
 
+// A function value is two words, the code's address and its environment.
 static bool type_is_aggregate(Parser* p, TypeId t) {
-  return type_is_struct(p, t) || type_is_array(p, t);
+  return type_is_struct(p, t) || type_is_array(p, t) || type_is_function(p, t);
 }
 
 // Describes a type for error messages, as it would follow "not". The result
@@ -1393,6 +1394,9 @@ static void type_agg_leaves(Parser* p, TypeId t, u32 offset, AggLeaf* leaves, u3
     for (u32 i = 0; i < type_info(p, t)->Arr.count; ++i) {
       type_agg_leaves(p, elem, offset + i * elem_size, leaves, num_leaves);
     }
+  } else if (type_is_function(p, t)) {
+    leaves[(*num_leaves)++] = (AggLeaf){offset, IT_I64};
+    leaves[(*num_leaves)++] = (AggLeaf){offset + 8, IT_I64};
   } else {
     leaves[(*num_leaves)++] = (AggLeaf){offset, il_mem_type_of(p, t)};
   }
@@ -1477,6 +1481,8 @@ static TypeId type_func(Parser* p, TypeId ret, u32 first_param) {
   TypeId ft = {p->types.num};
   *vec_push(p->ls.ctx, &p->types) =
       (TypeInfo){.kind = TYPE_FUNC,
+                 .agg = {AGG_NONE},
+                 .image = {DATA_NONE},
                  .Func = {.ret = ret, .first_param = p->param_types.num, .num_params = num_params}};
   vec_reserve(p->ls.ctx, &p->param_types, num_params);
   memcpy(&p->param_types.items[p->param_types.num], params, num_params * sizeof(TypeId));
@@ -3852,7 +3858,8 @@ static bool type_has_layout(Parser* p, TypeId t) {
   if (type_is_integer(t)) {
     return !type_is_untyped(t);
   }
-  return type_is_pointer(p, t) || t.u == TY_BOOL || t.u == TY_F32 || t.u == TY_F64;
+  return type_is_pointer(p, t) || type_is_function(p, t) || t.u == TY_BOOL || t.u == TY_F32 ||
+         t.u == TY_F64;
 }
 
 static u32 type_size(Parser* p, TypeId t) {
@@ -3862,6 +3869,9 @@ static u32 type_size(Parser* p, TypeId t) {
   }
   if (type_is_pointer(p, t)) {
     return 8;
+  }
+  if (type_is_function(p, t)) {
+    return 16;
   }
   if (type_is_struct(p, t)) {
     return struct_agg(p, t)->size;
@@ -3890,6 +3900,9 @@ static u32 type_align(Parser* p, TypeId t) {
   }
   if (type_is_array(p, t)) {
     return type_align(p, type_info(p, t)->Arr.elem);
+  }
+  if (type_is_function(p, t)) {
+    return 8;
   }
   return type_size(p, t);
 }
@@ -7441,14 +7454,15 @@ static DataId emit_global_data(Parser* p, TypeId t, const ExpDesc* v, u32 data_m
   return image_end(p, base, align, /*writable=*/true);
 }
 
-// Returns the AggId of a struct or array type t. A struct's was added at the
-// end of its definition. An array's is added the first time it's needed.
+// Returns the AggId of an aggregate type t. A struct's was added at the end of
+// its definition. An array's or function type's is added the first time it's
+// needed.
 static AggId type_agg(Parser* p, TypeId t) {
   TypeInfo* info = type_info(p, t);
   if (info->agg.u != AGG_NONE) {
     return info->agg;
   }
-  ASSERT(info->kind == TYPE_ARRAY && type_has_layout(p, t));
+  ASSERT((info->kind == TYPE_ARRAY || info->kind == TYPE_FUNC) && type_has_layout(p, t));
   u32 size = type_size(p, t);
   AggLeaf leaves[AGG_MAX_CLASSIFIED];
   u32 num_leaves = 0;
