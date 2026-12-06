@@ -1,0 +1,18 @@
+# OUT: true
+# OUT: false
+# OUT: true
+def bool same(def int(int) f, def int(int) g):
+    return f == g
+
+def main():
+    def int double(int x):
+        return x * 2
+    def int negate(int x):
+        return -x
+    def bool same_inside() uses double:
+        f = double
+        return f == double
+    f = double
+    print(same(f, double))
+    print(same(f, negate))
+    print(same_inside())

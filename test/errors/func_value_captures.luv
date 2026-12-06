@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:8:9:    f = scaled
+# CERR: {ssss}             ^ error: A function with captures can't be a value.
+def main():
+    factor = 3
+    def int scaled(int x) uses factor:
+        return x * factor
+    f = scaled

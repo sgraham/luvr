@@ -316,7 +316,9 @@ struct GlobalVar {
 struct Local {
   NameId name;
   TypeId type;
-  LocalKind kind;
+  u8 kind;  // LocalKind
+  // For LK_FUNC, whether the function has a 'uses' list.
+  bool has_captures;
 #if EMIT
   // A parameter is a value, so it doesn't need a slot.
   union {
@@ -1027,6 +1029,7 @@ static Local* declare_local(Parser* p, NameId name, SrcLoc at, LocalKind kind) {
   l->type = ty_unknown;
   Name* n = name_of(p, name);
   l->kind = kind;
+  l->has_captures = false;
   l->shadowed = (Local*)n->binding;
   n->binding = l;
   return l;
@@ -2042,13 +2045,6 @@ static NOINLINE void check_captured(Parser* p, const Name* n, SrcLoc at) {
 // that shadows it, as for other globals.
 static bool func_name_is_value(Parser* p, SrcLoc at) {
   return T(p) != TK_LPAREN && T(p) != TK_EQ && !is_loop_var(p, at);
-}
-
-// Nested functions' names can't be values yet.
-static NOINLINE void check_function_called(Parser* p, SrcLoc at) {
-  if (func_name_is_value(p, at)) {
-    error_at(p, at, "A function can only be called.");
-  }
 }
 
 // Most uses of a void result are caught as type mismatches. This is for the
@@ -5959,8 +5955,11 @@ static void primary(Parser* p, ExpDesc* e) {
           }
         }
         emit_local_use(p, e, l, name);
-        if (l->kind == LK_FUNC) {
-          check_function_called(p, at);
+        if (l->kind == LK_FUNC && func_name_is_value(p, at)) {
+          if (l->has_captures) {
+            error_at(p, at, "A function with captures can't be a value.");
+          }
+          emit_func_value(p, e);
         }
       } else if (kind == GK_CONST) {
         load_named_const(p, e, &p->global_consts.items[info >> GLOBAL_KIND_BITS]);
@@ -6738,6 +6737,8 @@ static NOINLINE void captures(Parser* p) {
   }
   SrcLoc uses_at = p->ls.pos.t.loc;
   next(p);
+  // The nested function's name is the local right before its parameters.
+  p->locals[p->func_base - 1].has_captures = true;
   u32 first = p->num_locals;
   for (;;) {
     bool by_ref = optional(p, TK_AMP);
@@ -6774,7 +6775,9 @@ static NOINLINE void captures(Parser* p) {
     if (outer->kind == LK_FUNC) {
       kind = LK_FUNC;
     }
-    declare_local(p, name, at, kind)->type = outer->type;
+    Local* l = declare_local(p, name, at, kind);
+    l->type = outer->type;
+    l->has_captures = outer->has_captures;
     if (!optional(p, TK_COMMA)) {
       break;
     }
