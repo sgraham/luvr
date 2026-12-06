@@ -627,6 +627,7 @@ static void emit_alloc(Parser* p,
 static Ref emit_alloc_one(Parser* p, bool zeroed, TypeId t, SrcLoc at);
 static const Field* struct_field(Parser* p, TypeId st, NameId name);
 static DataId emit_str_data(Parser* p, const u8* s, u32 len);
+static void store_le(u8* dst, u64 bits, u32 size);
 static DataId emit_global_data(Parser* p, TypeId t, const ExpDesc* v, u32 data_mark, SrcLoc at);
 static AggId type_agg(Parser* p, TypeId t);
 static AggId func_agg(Parser* p);
@@ -2661,19 +2662,17 @@ static void emit_func_use(ExpDesc* e, const GlobalFunc* gf) {
 // whether its code is a C function.
 #define FUNC_ENV_FOREIGN 1
 
-// Makes e, a function without captures, its value {code, env} in a temporary.
-// env is null for a luv function.
+// Makes e, a function without captures, its value {code, env} as constant
+// data, as a string literal is. env is null for a luv function. Each use is
+// separate data, since a global's initializer can become its storage.
 static void emit_func_value(Parser* p, ExpDesc* e, bool is_foreign) {
 #if EMIT
-  AggId agg = func_agg(p);
-  Ref temp = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
-  Ref env = il_const_int(&p->il, IT_I64, is_foreign ? FUNC_ENV_FOREIGN : 0);
-  il_emit(&p->il, OP_STORE, IT_I64, il_const_sym(&p->il, e->sym), temp);
-  il_emit(&p->il, OP_STORE, IT_I64, env, emit_offset_addr(p, temp, 8));
-  e->kind = EK_ADDR;
-  e->base = temp;
-  e->offset = 0;
+  u8 image[16] = {0};
+  store_le(&image[8], is_foreign ? FUNC_ENV_FOREIGN : 0, 8);
+  IlReloc reloc = {.off = 0, .is_sym = true, .sym = e->sym};
+  e->data = il_data_add(p->ls.ctx, image, sizeof(image), 8, /*writable=*/false, &reloc, 1);
 #endif
+  e->kind = EK_CONST_DATA;
 }
 
 #if EMIT
