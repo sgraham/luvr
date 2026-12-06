@@ -177,10 +177,9 @@ typedef enum TypeKind {
   TYPE_ARRAY,
 } TypeKind;
 
-// A type that's created while parsing. Function types aren't interned, so
-// each function has its own, even when signatures are the same. Pointer types
-// are interned through `ptr`, and fixed-size arrays through
-// Parser.array_types, so that they can be compared by index. Each struct
+// A type that's created while parsing. Pointer types are interned through
+// `ptr`, and fixed-size arrays and function types through Parser.array_types
+// and Parser.func_types, so that they can be compared by index. Each struct
 // definition creates one type.
 struct TypeInfo {
   TypeKind kind;
@@ -395,7 +394,13 @@ struct Parser {
   VEC(GlobalFunc) global_funcs;
   VEC(GlobalVar) global_vars;
   VEC(TypeInfo) types;  // by TypeId, with unused entries for the FixedTypes
+  // The parameter types of every function type in Parser.func_types, found
+  // through TypeInfo.Func.first_param.
   VEC(TypeId) param_types;
+  // The parameter types of the function types whose parameters are being
+  // parsed, before they're interned by type_func(). Function types can nest,
+  // so it's a stack.
+  VEC(TypeId) pending_params;
   VEC(Field) fields;
   // The fields of the struct whose body is being parsed. They're added to
   // fields when the body ends, because instances made while parsing it add
@@ -442,6 +447,9 @@ struct Parser {
   // Each instance of a generic struct, by a hash of the generic and its type
   // arguments. The slot's val is the TypeId.
   HashTable instances;
+  // Each function type, by a hash of its return and parameter types. The
+  // slot's val is the TypeId.
+  HashTable func_types;
   // The prelude's globals by NameId, for names below prelude_name_end. See
   // prelude_load().
   GlobalInfo* prelude_globals;
@@ -1430,6 +1438,43 @@ static void emit_instance_image(Parser* p, TypeId inst, u32 size, u32 align) {
 #endif
 }
 
+static bool func_type_is(Parser* p, TypeId t, TypeId ret, const TypeId* params, u32 num_params) {
+  const TypeInfo* info = type_info(p, t);
+  return info->Func.ret.u == ret.u && info->Func.num_params == num_params &&
+         memcmp(&p->param_types.items[info->Func.first_param], params,
+                num_params * sizeof(TypeId)) == 0;
+}
+
+// Returns the function type with ret and the parameter types in pending_params
+// from first_param, which are popped. A function type's parameters are parsed
+// onto pending_params rather than param_types, because a parameter's type can be
+// a function type itself, whose parameters would be added in the middle.
+static TypeId type_func(Parser* p, TypeId ret, u32 first_param) {
+  const TypeId* params = &p->pending_params.items[first_param];
+  u32 num_params = p->pending_params.num - first_param;
+  u64 key = ret.u;
+  for (u32 i = 0; i < num_params; ++i) {
+    key = (key ^ params[i].u) * HASH_GOLDEN;
+  }
+  u32 tag = hashtable_tag_of_key(key);
+  HashSlot* s;
+  hashtable_find(&p->func_types, tag, s,
+                 func_type_is(p, (TypeId){s->val}, ret, params, num_params));
+  p->pending_params.num = first_param;
+  if (s->tag != 0) {
+    return (TypeId){s->val};
+  }
+  TypeId ft = {p->types.num};
+  *vec_push(p->ls.ctx, &p->types) =
+      (TypeInfo){.kind = TYPE_FUNC,
+                 .Func = {.ret = ret, .first_param = p->param_types.num, .num_params = num_params}};
+  vec_reserve(p->ls.ctx, &p->param_types, num_params);
+  memcpy(&p->param_types.items[p->param_types.num], params, num_params * sizeof(TypeId));
+  p->param_types.num += num_params;
+  hashtable_insert(p->ls.ctx, &p->func_types, s, tag, ft.u);
+  return ft;
+}
+
 // Returns t with each type parameter replaced by the type argument at its
 // position in args. at is where the instance was named, for errors.
 static TypeId substitute_types(Parser* p, TypeId t, const TypeId* args, SrcLoc at) {
@@ -1467,26 +1512,21 @@ static TypeId substitute_types(Parser* p, TypeId t, const TypeId* args, SrcLoc a
   }
 }
 
-// Returns a new function type that's ft with each type parameter replaced by
-// the type argument at its position in args. Function types aren't marked
-// dependent, so substitute_types() would return ft itself.
+// Returns ft with each type parameter replaced by the type argument at its
+// position in args. Function types aren't marked dependent, so
+// substitute_types() would return ft itself.
 static TypeId substitute_func_type(Parser* p, TypeId ft, const TypeId* args, SrcLoc at) {
   // Substituting can create types, which can reallocate the TypeInfo VEC.
   const TypeInfo* info = type_info(p, ft);
-  u32 first_param = info->Func.first_param;
+  u32 first = info->Func.first_param;
   u32 num_params = info->Func.num_params;
   TypeId ret = substitute_types(p, info->Func.ret, args, at);
-  TypeId sub = {p->types.num};
-  *vec_push(p->ls.ctx, &p->types) =
-      (TypeInfo){.kind = TYPE_FUNC,
-                 .Func = {.ret = ret, .first_param = p->param_types.num, .num_params = num_params}};
-  // substitute_types() doesn't add parameter types, so the new parameters are
-  // contiguous.
+  u32 first_param = p->pending_params.num;
   for (u32 i = 0; i < num_params; ++i) {
-    TypeId t = substitute_types(p, p->param_types.items[first_param + i], args, at);
-    *vec_push(p->ls.ctx, &p->param_types) = t;
+    TypeId t = substitute_types(p, p->param_types.items[first + i], args, at);
+    *vec_push(p->ls.ctx, &p->pending_params) = t;
   }
-  return sub;
+  return type_func(p, ret, first_param);
 }
 
 // The element type of t, through any number of arrays, or t if it isn't an
@@ -6628,26 +6668,25 @@ static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at
   }
   *func_name = name;
   *name_at = at;
-  // The type is created before the name is declared, and the parameters are
-  // added to it as they're parsed.
-  TypeId ft = {p->types.num};
-  *vec_push(p->ls.ctx, &p->types) =
-      (TypeInfo){.kind = TYPE_FUNC, .Func.ret = ret, .Func.first_param = p->param_types.num};
+  // The name is declared before the parameters, because a nested function's
+  // name is a local of the enclosing function, and the parameters are locals
+  // of the new one. The function's type is only known after its parameters.
+  bool is_global = !is_method && p->func_depth == 0;
+  u32 global_idx = p->global_funcs.num;
+  Local* nested = NULL;
   if (!is_method) {
-    if (p->func_depth == 0) {
-      u32 idx = p->global_funcs.num;
+    if (is_global) {
       GlobalFunc* gf = vec_push(p->ls.ctx, &p->global_funcs);
-      *gf = (GlobalFunc){.type = ft};
+      *gf = (GlobalFunc){.type = ty_unknown};
       emit_func_sym(p, gf, name);
-      declare_definition(p, name, at, GK_FUNC | (idx << GLOBAL_KIND_BITS));
+      declare_definition(p, name, at, GK_FUNC | (global_idx << GLOBAL_KIND_BITS));
     } else {
       if (lookup_in_func(p, name)) {
         const Name* n = name_of(p, name);
         error_at(p, at, "'%.*s' is already declared.", (int)n->len, (const char*)n->str);
       }
-      Local* l = declare_local(p, name, at, LK_FUNC);
-      l->type = ft;
-      emit_nested_func_sym(p, l);
+      nested = declare_local(p, name, at, LK_FUNC);
+      emit_nested_func_sym(p, nested);
     }
   }
   if (T(p) == TK_LBRACE) {
@@ -6659,6 +6698,7 @@ static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at
   SrcLoc lparen = p->ls.pos.t.loc;
   check(p, TK_LPAREN);
   *has_self = false;
+  u32 first_param = p->pending_params.num;
   if (T(p) != TK_RPAREN) {
     bool first = true;
     for (;;) {
@@ -6687,8 +6727,7 @@ static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at
         t = type_pointer_to(p, t);
       }
       declare_local(p, name, at, LK_PARAM)->type = t;
-      *vec_push(p->ls.ctx, &p->param_types) = t;
-      ++type_info(p, ft)->Func.num_params;
+      *vec_push(p->ls.ctx, &p->pending_params) = t;
       first = false;
       if (!optional(p, TK_COMMA)) {
         break;
@@ -6696,6 +6735,12 @@ static u32 funcsig(Parser* p, bool is_method, NameId* func_name, SrcLoc* name_at
     }
   }
   check_match(p, TK_RPAREN, TK_LPAREN, lparen);
+  TypeId ft = type_func(p, ret, first_param);
+  if (is_global) {
+    p->global_funcs.items[global_idx].type = ft;
+  } else if (nested) {
+    nested->type = ft;
+  }
   if (T(p) == TK_USES) {
     captures(p);
   }
@@ -8012,6 +8057,7 @@ static void parse_end(Parser* p) {
   free(p->global_funcs.items);
   free(p->types.items);
   free(p->param_types.items);
+  free(p->pending_params.items);
   free(p->fields.items);
   free(p->body_fields.items);
   free(p->instance_args.items);
@@ -8019,6 +8065,7 @@ static void parse_end(Parser* p) {
   free(p->methods.items);
   hashtable_free(&p->array_types);
   hashtable_free(&p->instances);
+  hashtable_free(&p->func_types);
   hashtable_free(&p->method_index);
   free(p->method_instances.items);
   free(p->method_defs.items);
@@ -8048,8 +8095,10 @@ void PARSE_FILE(Ctx* ctx, const char* path) {
   memset(p->types.items, 0, TY_NUM_FIXED * sizeof(TypeInfo));
   p->types.num = TY_NUM_FIXED;
   vec_reserve(ctx, &p->param_types, INITIAL_TYPES);
+  vec_reserve(ctx, &p->pending_params, 64);
   if (!hashtable_init(&p->array_types, 64) || !hashtable_init(&p->method_index, 64) ||
-      !hashtable_init(&p->instances, 64) || !hashtable_init(&p->method_instance_index, 64)) {
+      !hashtable_init(&p->instances, 64) || !hashtable_init(&p->method_instance_index, 64) ||
+      !hashtable_init(&p->func_types, 64)) {
     ctx_error(ctx, path, NULL, (SrcLoc){0}, "Out of memory.");
   }
 #if EMIT
