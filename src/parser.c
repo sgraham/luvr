@@ -4297,7 +4297,7 @@ typedef struct CallEmit {
   // function's capture block, if there are either. A method's self is one of
   // the arguments.
   Ref args[MAX_CALL_ARGS + 2];
-  u32 first;  // the index of the first argument in args
+  u32 first;       // the index of the first argument in args
   Ref agg_result;  // the address of an aggregate result's temporary
   // A function value's code and environment, for a call through it.
   Ref code;
@@ -5240,7 +5240,7 @@ static void emit_interp_value(Parser* p,
       name = quote_str ? ctx->name__append_quoted : ctx->name_append;
       break;
     default:
-      if (!type_is_pointer(p, t)) {
+      if (!type_is_pointer(p, t) && !type_is_function(p, t)) {
         error_at(p, at, "Converting %s to a str isn't supported yet.", type_str(p, t));
       }
       name = ctx->name__append_ptr;
@@ -5250,6 +5250,10 @@ static void emit_interp_value(Parser* p,
   if (type_is_pointer(p, t)) {
     arg = (ExpDesc){
         .type = type_pointer_to(p, ty_u8), .kind = EK_REF, .ref = emit_to_ref(p, e, t, at)};
+  } else if (type_is_function(p, t)) {
+    // A function value is shown as its code's address, as a pointer is.
+    Ref code = emit_load_word(p, emit_agg_addr(p, e, at), 0);
+    arg = (ExpDesc){.type = type_pointer_to(p, ty_u8), .kind = EK_REF, .ref = code};
   } else if (type_is_integer(t)) {
     Ref v = emit_extend_if_necessary(p, emit_to_ref(p, e, t, at), t);
     arg = (ExpDesc){.type = type_is_unsigned(t) ? ty_u64 : ty_i64, .kind = EK_REF, .ref = v};

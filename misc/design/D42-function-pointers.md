@@ -534,13 +534,16 @@ takes all of them:
 3. **Calls through values.** Emission of postfix calls on function-typed
    expressions as a `CALLENV` of the code and environment, and
    interp.py's fake addresses with a trap for null. Printing the address.
-   Split for review (planned 2026-12-06):
+   Done 2026-12-06, split for review as:
    - 3a. `CALLENV` in the IL, `il_call_env()`, and a unittest of its dump.
-   - 3b. Calls through values in the front end and interp.py, and a trap
-     for calling null. Tests: calls through a local, a parameter, a field,
-     a list element, a call's result, and a nested function.
+   - 3b1. "Can't call int." for a callee that isn't a function, which the
+     check build accepted before.
+   - 3b2. Calls through values in the front end and interp.py, and a trap
+     for calling null. The code and environment are loaded before the
+     arguments are evaluated. Tests: calls through a local, a parameter, a
+     field, a list element, a call's result, and a nested function.
    - 3c. Aggregate arguments and results, and a foreign function, through
-     values. Probably only tests.
+     values. Only tests.
    - 3d. Printing a function value, as a pointer is printed. Only `null`
      prints the same every time, since the fake addresses depend on how
      many functions there are.

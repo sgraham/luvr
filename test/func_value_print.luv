@@ -1,0 +1,15 @@
+# OUT: null
+# OUT: true
+# OUT: false
+def int double(int x):
+    return x * 2
+
+def int negate(int x):
+    return -x
+
+def main():
+    def int(int) none
+    print(none)
+    f = double
+    print("\(f)" == "\(double)")
+    print("\(f)" == "\(negate)")
