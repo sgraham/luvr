@@ -1,0 +1,25 @@
+# OUT: hi bob
+# OUT: 3, 4
+# OUT: true
+foreign i32 memcmp(*u8 a, *u8 b, u64 n)
+
+struct Point:
+    int x
+    int y
+
+def str greet(str name):
+    return "hi \(name)"
+
+def Point moved(Point p, int by):
+    return Point(p.x + by, p.y + by)
+
+def main():
+    f = greet
+    print(f("bob"))
+    g = moved
+    q = g(Point(1, 2), 2)
+    print("\(q.x), \(q.y)")
+    m = memcmp
+    [2]u8 a = [1, 2]
+    [2]u8 b = [1, 3]
+    print(m(&a[0], &b[0], 2) < 0)
