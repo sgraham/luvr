@@ -262,10 +262,11 @@ type of `Box.area` as a value, so it's interned in the same way.
   aarch64, and by pointer on Win64. It can go in locals, fields, arrays,
   Lists, and globals with no new layout rules.
 - A plain function's value is `{f, null}`.
-- Constant data ([D34](D34-constant-data.md)) needs relocations to
+- Constant data ([D34](D34-constant-data.md)) has relocations to
   function symbols, for `[3]def int(int) OPS = [add, sub, neg]` and for
-  global initializers. `IlReloc.target` is a `DataId` today. It becomes
-  either a `DataId` or a `SymId`, with a tag bit or a separate kind field.
+  global initializers. `IlReloc` has an `is_sym` flag, and a `DataId` or a
+  `SymId` (decided 2026-12-06, 12 bytes, which can be packed later if
+  there are many).
 
 16 bytes doubles the size of a table of callbacks compared with C function
 pointers, which was judged worth it to have one type for everything
@@ -326,10 +327,12 @@ and the callee's kind doesn't:
 A separate `CALLI` for computed callees was rejected, since both later
 cases would break it.
 
-- **A function value.** A two-word aggregate slot, with the code stored
-  from `il_const_sym(sym)` and the environment from zero. `il_const_sym()`
-  has only been used as a `CALL`'s callee, but nothing in the IL stops it
-  being stored. `EK_FUNC` in `ExpDesc` already holds the symbol.
+- **A function value.** Decided (2026-12-06): a function's name is always
+  constant data, `{@f, env}`, as a string literal is, so it's a constant
+  everywhere: globals, arrays, field defaults, and named constants. Each
+  use is separate data, since a global's initializer data can become its
+  storage. A closure's or bound method's environment is only known at run
+  time, so those values would be built in a temporary instead.
 - **An indirect call.** The code and environment are loaded from the
   value, and `CALLENV %code, n` has the environment as its first operand,
   as QBE's `call` takes `env` as a first argument. `ARGAGG`, `PARAMAGG`, and
@@ -548,7 +551,14 @@ takes all of them:
      prints the same every time, since the fake addresses depend on how
      many functions there are.
 4. **Constant data.** Relocations to function symbols, so that global
-   tables and initializers of function values work.
+   tables and initializers of function values work. Done 2026-12-06,
+   split for review as:
+   - 4a. `IlReloc` to a `SymId`, its dump, and interp.py giving a function
+     its fake address when its name is first found, since data can refer
+     to a function dumped after it.
+   - 4b. A function's name is constant data, replacing the temporary.
+   - 4c. Only tests: a global, a top-level array, a field default, and a
+     named constant of function type.
 5. **Methods as values.** `Box.area` as a value of type `def f64(*Box)`.
    Optional, and can wait.
 
