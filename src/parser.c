@@ -257,6 +257,7 @@ struct NamedConst {
 // A top-level function.
 struct GlobalFunc {
   TypeId type;
+  bool is_foreign;
 #if EMIT
   SymId sym;
 #endif
@@ -2655,13 +2656,20 @@ static void emit_func_use(ExpDesc* e, const GlobalFunc* gf) {
 #endif
 }
 
-// Makes e, a function without captures, its value {code, null} in a temporary.
-static void emit_func_value(Parser* p, ExpDesc* e) {
+// The environment of a foreign function's value. It's never the address of a
+// capture block or a receiver, so a value's environment is enough to tell
+// whether its code is a C function.
+#define FUNC_ENV_FOREIGN 1
+
+// Makes e, a function without captures, its value {code, env} in a temporary.
+// env is null for a luv function.
+static void emit_func_value(Parser* p, ExpDesc* e, bool is_foreign) {
 #if EMIT
   AggId agg = func_agg(p);
   Ref temp = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+  Ref env = il_const_int(&p->il, IT_I64, is_foreign ? FUNC_ENV_FOREIGN : 0);
   il_emit(&p->il, OP_STORE, IT_I64, il_const_sym(&p->il, e->sym), temp);
-  il_emit(&p->il, OP_STORE, IT_I64, il_const_int(&p->il, IT_I64, 0), emit_offset_addr(p, temp, 8));
+  il_emit(&p->il, OP_STORE, IT_I64, env, emit_offset_addr(p, temp, 8));
   e->kind = EK_ADDR;
   e->base = temp;
   e->offset = 0;
@@ -5901,7 +5909,7 @@ static void primary(Parser* p, ExpDesc* e) {
           // it's a value even when followed by '='.
           if (T(p) != TK_LPAREN) {
             e->shape = SH_FUNC;
-            emit_func_value(p, e);
+            emit_func_value(p, e, gf->is_foreign);
           }
         } else if (member_kind == GK_VAR) {
           load_global_var(p, e, member);
@@ -5972,7 +5980,7 @@ static void primary(Parser* p, ExpDesc* e) {
             error_at(p, at, "A function with captures can't be a value.");
           }
           e->shape = SH_FUNC;
-          emit_func_value(p, e);
+          emit_func_value(p, e, /*is_foreign=*/false);
         }
       } else if (kind == GK_CONST) {
         load_named_const(p, e, &p->global_consts.items[info >> GLOBAL_KIND_BITS]);
@@ -5984,7 +5992,7 @@ static void primary(Parser* p, ExpDesc* e) {
         emit_func_use(e, gf);
         if (func_name_is_value(p, at)) {
           e->shape = SH_FUNC;
-          emit_func_value(p, e);
+          emit_func_value(p, e, gf->is_foreign);
         }
       }
       break;
@@ -6851,7 +6859,7 @@ static u32 funcsig(Parser* p,
   if (!is_method) {
     if (is_global) {
       GlobalFunc* gf = vec_push(p->ls.ctx, &p->global_funcs);
-      *gf = (GlobalFunc){.type = ty_unknown};
+      *gf = (GlobalFunc){.type = ty_unknown, .is_foreign = p->in_foreign};
       emit_func_sym(p, gf, func_name);
       declare_definition(p, func_name, name_at, GK_FUNC | (global_idx << GLOBAL_KIND_BITS));
     } else {

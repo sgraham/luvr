@@ -56,8 +56,9 @@ class ReadOnly:
 HEAP_BASE = 1 << 40
 
 # Function values hold fake addresses, which are FUNC_BASE + k for the k'th
-# function. They're below HEAP_BASE and above anything the frames could
-# reach, so they can't be confused with an address in memory.
+# function, counting the luv functions, then RUNTIME's, then FOREIGN's.
+# They're below HEAP_BASE and above anything the frames could reach, so they
+# can't be confused with an address in memory.
 FUNC_BASE = 1 << 39
 
 # Each arena reserves ARENA_SIZE bytes of addresses, and arena k starts at
@@ -341,7 +342,8 @@ def parse(text):
         except (Error, ValueError, IndexError, SyntaxError) as e:
             raise Error(f"line {lineno}: {e}: {raw}")
     context_init(mem)
-    func_addrs = {name: FUNC_BASE + k for k, name in enumerate(funcs)}
+    names = [*funcs, *RUNTIME, *FOREIGN]
+    func_addrs = {name: FUNC_BASE + k for k, name in enumerate(names)}
     return Program(funcs, data, func_addrs, aggs, mem)
 
 

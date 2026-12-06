@@ -1,0 +1,13 @@
+# OUT: true
+# OUT: false
+# OUT: false
+foreign i32 memcmp(*u8 a, *u8 b, u64 n)
+
+def i32 equal(*u8 a, *u8 b, u64 n):
+    return 0
+
+def main():
+    f = memcmp
+    print(f == memcmp)
+    print(f == equal)
+    print(f == null)
