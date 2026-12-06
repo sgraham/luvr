@@ -94,8 +94,10 @@ are the options for that default.
 
 ### Nested functions can't escape
 
-Functions aren't values: there's no syntax for function types, and a
-function's name can only be called. So a nested function can only be
+Functions aren't values yet: there's no syntax for function types, and a
+function's name can only be called. [D42](D42-function-pointers.md) adds
+function values for functions that capture nothing, and [Closures as
+values](#closures-as-values-open) is about the rest. So a nested function can only be
 called while the function that encloses it is running, and can never
 outlive its frame. That's the situation of Pascal's, Ada's, and GCC's
 nested functions, which capture by reference without a garbage collector.
@@ -437,8 +439,77 @@ writes through `nonlocal` after the copy would go to the copies, not the
 frame, so the two diverge silently, which is what `Block_copy`'s moving of
 `__block` variables avoids with indirection that luv doesn't have.
 
+### Closures as values (open)
+
+Written 2026-12-05, to decide before [D42](D42-function-pointers.md)'s
+representation of function values. The lean there is two words,
+`{code, env}`, with the environment in a scratch register, so that plain
+functions, closures, and bound methods are all one type. If luv never has
+closures or bound methods as values, that costs 8 bytes per value and a
+register set per indirect call for nothing, and one word (code only) is
+right. So the question is how far luv goes, given that no closure should
+be allocated implicitly. There are four levels, each including the ones
+before it:
+
+1. **No closures as values.** Only functions that capture nothing are
+   values. Context is passed explicitly, as a `def int(*Ctx, int)` and a
+   `*Ctx` side by side, as in C (`qsort_r`), Zig, Odin, and Jai. Generic
+   code that takes a callback has to take the context separately too,
+   either as a `*u8` with casts, or as another type parameter. That's the
+   usual complaint about Zig's callbacks. One word is enough.
+2. **Downward closures.** A nested function with captures can be passed
+   to something that calls it but doesn't keep it:
+
+   ```
+   def nearest(List{Point} pts, Point target):
+       def f64 dist(Point p) uses target:
+           return (p - target).length()
+       sort_by(pts[:], dist)
+   ```
+
+   The value is `{dist, &dist's block}`, and the block is the one that's
+   already in the parent's frame (below), so nothing is allocated. This is
+   what Pascal's and Algol's procedure parameters were, and Swift's
+   closures are non-escaping unless marked. It needs two words, and the
+   nested function has to take its block in the environment register,
+   for direct calls too, so that one body works both ways (today the block
+   is a hidden first argument).
+
+   The value can't outlive the frame. That's the same rule as `&local`, and
+   D23's roots ([D23](D23-arrays-lists.md)) would check it the same way:
+   the value is rooted in the frame, so it can't be returned or stored into
+   anything that lives longer. Roots aren't implemented yet, so until they
+   are, storing such a value somewhere longer-lived is as unchecked as
+   storing `&local` is today.
+3. **Bound methods.** `box.area` is a value of type `def f64()`, holding
+   `{thunk, &box}`, rooted wherever `&box` would be. The thunk moves the
+   environment into the first argument and jumps to the method, so it's a
+   small function per method used this way. Nothing is allocated, and it
+   uses the same machinery as level 2.
+4. **Escaping closures, marked and allocated explicitly.** The
+   [exploration above](#escaping-functions-exploration): a marked
+   definition whose block is allocated in the current pool when the
+   definition is reached, as `new` allocates. It can wait, and doesn't
+   affect one word or two, since level 2 already needs two.
+
+The choice of one word or two follows from whether level 2 is wanted. If
+it is, two words pay for themselves without any allocation. If luv stays
+at level 1, one word is right.
+
+Changing from one word to two later doesn't change any source except
+`sizeof`, since `def` values never cross to C (C only sees D42's separate
+`foreign` type). The cost of changing later is in the compiler: the IL
+value goes from a scalar `KSYM` to a two-word aggregate, along with
+interp.py and constant data.
+
+Leaning (2026-12-05, not yet discussed): levels 2 and 3. Passing a nested
+function that reads a few locals to a sort or a walk is the most common
+use of closures, and it fits frames and roots with no allocation.
+
 ### Open questions
 
+- How far closures as values go (levels 1 to 4 above), which decides one
+  word or two for [D42](D42-function-pointers.md).
 - The marker's word (`uses`, `captures`), or no marker.
 - Whether nested function names have to be listed to be called (as they
   are now, `def sub() uses helper:`). Leaning no: functions can't be

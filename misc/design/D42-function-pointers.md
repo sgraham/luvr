@@ -1,8 +1,11 @@
-# D42 Function pointers (decided)
+# D42 Function pointers (open)
 
 Written 2026-12-05 as a proposal for roadmap item 5 in
-[implementation steps](implementation-steps.md), and decided the same day.
-Type names ([below](#type-names)) are tentative and not part of this item.
+[implementation steps](implementation-steps.md). Most of it was decided the
+same day ([Decisions](#decisions)), and then the representation was revised
+to two words, code and an environment, which is the lean but not yet
+confirmed. Type names ([below](#type-names)) are tentative and not part of
+this item.
 
 Functions aren't values yet. A function's name can only be called
 (`check_function_called`: "A function can only be called."), and
@@ -10,30 +13,34 @@ Functions aren't values yet. A function's name can only be called
 which this note changes to `def int(int)`, so that the return type comes
 first, as in a definition.
 Closures, nested functions with captures used as values, are roadmap item
-7 and aren't part of this note, except to make sure nothing here gets in
-their way.
+7 and aren't implemented here, but the representation is chosen so that
+they and bound methods fit in the same type later.
 
 ## Summary
 
 - A function type is `def bool(int, str)`, written in type position. A
-  value of it is one word, the address of the code. There's no separate
-  "pointer to function" type.
+  value of it is two words: the address of the code, and an environment
+  pointer that's passed in a scratch register on a call through the value.
+  For a plain function the environment is null, and the function never
+  reads the register. Later, closures and bound methods are values of the
+  same type, with their capture block or receiver as the environment.
 - A function's name used anywhere other than a call is its value:
   `handler = on_click`, `[3]def int(int) ops = [add, sub, neg]`,
-  `apply(double, 5)`. There's no `&` on functions (decided).
+  `apply(double, 5)`. There's no `&` on functions.
 - A call through a value is a postfix `(` on any expression of function
   type: `ops[i](x)`, `self.handler(e)`.
 - Function values can be null, since zero has to be a valid value of every
   type. A call through null traps in interp.py, and faults natively, as a
   null pointer dereference does.
-- Only luv functions that capture nothing can be values. That includes
-  nested functions without a `uses` list. Foreign functions can't be
-  values, and foreign declarations can't have function types, for now.
-- Function types are interned (decided).
-- The IL keeps one `CALL`, with either a symbol or a computed callee
-  (decided). What's missing is a function's address as an operand, data
-  relocations to function symbols, and interp.py support for calling
-  through an address.
+- For now only functions that capture nothing can be values: top-level
+  and nested luv functions without a `uses` list, and foreign functions.
+  Foreign declarations can't have function types until the backend, since
+  that needs a C-callable entry for luv functions.
+- Function types are interned.
+- The IL keeps one `CALL`, with either a symbol or a computed callee. What's
+  missing is a function's address as an operand, an environment argument
+  on calls, data relocations to function symbols, and interp.py support for
+  calling through an address.
 - Direct calls don't change at all, including calls to foreign functions.
   Everything here is about function values.
 
@@ -72,7 +79,7 @@ def def int(int)(bool) chooser        # chooser is a pointer to pick
 That's where an alias helps (see [Type names](#type-names)):
 
 ```
-alias IntOp = def int(int)
+uses IntOp = def int(int)
 def IntOp pick(bool double):
 ```
 
@@ -117,11 +124,12 @@ that's an assignment target, not a value.
   to a function value is a different thing (`&fp` on a local of function
   type gives a `*def int(int)`).
 - A nested function with a `uses` list is an error ("A function with
-  captures can't be a value."), since its capture block is in its parent's
-  frame ([D12](D12-nested-functions.md)). Closures (item 7) would lift this
-  with a different, explicit kind of value.
-- A foreign function is an error ("A foreign function can't be a value
-  yet."). See [Foreign code](#foreign-code).
+  captures can't be a value."). Its capture block is in its parent's frame
+  ([D12](D12-nested-functions.md)), and it's passed as a hidden first
+  argument, not in the environment register. Closures (item 7) would lift
+  this with the same type ([Closures later](#closures-later)).
+- A foreign function is a value, `{cfn, FOREIGN}` ([Foreign
+  code](#foreign-code)).
 - Builtins (`len`, `range`, `new`, `str`) aren't functions, and stay
   call-only.
 - A method named through its type (`Box.area`) is a value whose type has
@@ -130,7 +138,8 @@ that's an assignment target, not a value.
   `def f64(*Box)`, called as `f(&box)`. The receiver is passed explicitly,
   without the address being taken for it as a method call does. It's
   allowed, but uncommon, so it's the last piece and can wait. A bound
-  method (`box.area`) needs a closure, so it waits for item 7.
+  method (`box.area`) is a value of type `def f64()`, which waits for item
+  7 ([Closures later](#closures-later)).
 - Generic struct methods and a future generic function would need explicit
   instance arguments to be a value. Not in this proposal.
 
@@ -156,10 +165,10 @@ and a method with the same name ("'count' is already a field of Stuff.").
 - Assignment, passing, and returning, between exactly the same function
   type. No conversions between different signatures.
 - `null` is assignable to any function type.
-- `==` and `!=` compare addresses, against the same type or `null`.
-  Nothing else (no ordering, no arithmetic, no `cast` to or from integers
-  or pointers, for now).
-- Interpolation shows the address, or `null`, as for a pointer
+- `==` and `!=` compare both words, against the same type or `null`. A
+  value is null if its code is null. Nothing else (no ordering, no
+  arithmetic, no `cast` to or from integers or pointers, for now).
+- Interpolation shows the code's address, or `null`, as for a pointer
   ([D35](D35-interpolation-formatting.md)). A name would be nicer, and the
   debug view could do that later from the symbol.
 
@@ -171,7 +180,7 @@ named type, with different keywords so that the difference is visible:
 
 ```
 struct Handle = u32           # a new type, distinct from u32
-alias Handler = def(int)      # another name for def(int)
+uses Handler = def(int)       # another name for def(int)
 ```
 
 - **`struct Handle = u32`** is a new type with the same layout as `u32`.
@@ -181,15 +190,21 @@ alias Handler = def(int)      # another name for def(int)
   handles and IDs, and means a units-style type (`Meters`) has to define
   its arithmetic. Go, Odin, and Nim distinct types keep the underlying
   operators instead, and Rust's wrapper structs don't.
-- **`alias Handler = def(int)`** is the same type under another name, as
-  C's `typedef`, D's `alias`, and Kotlin's `typealias`. Aliases of
-  function types are where the need first shows up, but nothing limits
-  them to function types.
+- **`uses Handler = def(int)`** is the same type under another name, as
+  C's `typedef`, C++'s `using`, D's `alias`, and Kotlin's `typealias`.
+  `uses` is already a keyword for capture lists
+  ([D12](D12-nested-functions.md)), where it only follows a nested
+  function's parameters, so at the start of a statement it's free and
+  doesn't add a keyword. It reads like C++'s `using Handler = ...`. Pascal
+  and Delphi readers may expect it to import a unit. Aliases of function
+  types are where the need first shows up, but nothing limits them to
+  function types.
 - Aliases are never required. Inline function types work everywhere a
   type does.
 
-Other spellings considered: Haskell's `newtype`, Odin's and Nim's
-`distinct`, Scala's `opaque type`, and Go's single `type` keyword with
+Other spellings considered: `alias`, which is a new keyword, Haskell's
+`newtype`, Odin's and Nim's `distinct`, Scala's `opaque type`, and Go's
+single `type` keyword with
 `type A B` for distinct and `type A = B` for an alias, which was thought to
 be too subtle.
 
@@ -223,13 +238,52 @@ type of `Box.area` as a value, so it's interned in the same way.
 
 ## Storage
 
-- A function value is a pointer: 8 bytes, aligned to 8, IL type `IT_I64`
-  as pointers are ([D26](D26-il.md)), and zero is null. So it can go in
-  locals, fields, arrays, Lists, and globals with no new layout rules.
+- A function value is `{code, env}`: 16 bytes, aligned to 8, and all zero
+  is null. It's an aggregate, as `str` is ([D31](D31-aggregates.md)), so
+  it's passed and returned the way `str` is: in two registers on SysV and
+  aarch64, and by pointer on Win64. It can go in locals, fields, arrays,
+  Lists, and globals with no new layout rules.
+- A plain function's value is `{f, null}`.
 - Constant data ([D34](D34-constant-data.md)) needs relocations to
   function symbols, for `[3]def int(int) OPS = [add, sub, neg]` and for
   global initializers. `IlReloc.target` is a `DataId` today. It becomes
   either a `DataId` or a `SymId`, with a tag bit or a separate kind field.
+
+16 bytes doubles the size of a table of callbacks compared with C function
+pointers, which was judged worth it to have one type for everything
+callable from luv. One word was considered in two forms:
+
+- **Code only**, as C, Zig, and Odin. Closures and bound methods would be a
+  second, unrelated type, so that code that takes a callback has to pick
+  one or take both, which is the problem C++ has with plain functions,
+  member functions, and functors.
+- **A pointer to a `{code, captures...}` record**, as Go. One type, but a
+  plain function needs a static record, a call has an extra dependent
+  load, and a bound method needs an allocation. A value never holds a C
+  address, so a function pointer that C returns at run time would need a
+  record allocated for it.
+
+## The environment register
+
+Following QBE's `env` parameter: the environment is passed in a scratch
+register that isn't used by the C convention for arguments, so a function
+that doesn't read it is unaffected, and nothing has to be dropped or
+shifted.
+
+- QBE uses `rax` on x64, `x9` on aarch64, and `t5` on rv64. `rax` holds the
+  count of vector registers in a SysV variadic call, so QBE can't combine
+  `env` with a variadic call. A different register avoids that. Provisional
+  choices, like the context register's: `r10` on x64, which SysV names as
+  the static chain register and GCC uses for nested functions, and is
+  volatile on Win64 too. `x9` on aarch64, avoiding `x16` and `x17`, which
+  veneers and PLT stubs can clobber, and `x18`, which is reserved on macOS
+  and Windows.
+- It has to be a scratch register. A callee-saved one would have to be
+  saved and restored by every function that sets it.
+- A call through a value sets the register to `env` and calls `code`.
+  Plain luv functions and C functions never read it.
+- A function that reads its environment (later, a closure or a bound
+  method's thunk) reads the register at entry.
 
 ## IL
 
@@ -240,34 +294,46 @@ difference (interp.py's dispatch, the backend's choice of `call sym` or
 the operand. QBE and LLVM also have one call. Splitting it later would be
 mechanical if the backend wants it.
 
-- **A function's address as a value.** `il_const_sym()` already makes a
-  `KSYM` reference. It's only been used as a `CALL`'s callee, but nothing
-  in the IL stops it being stored, compared, or passed. `EK_FUNC` in
-  `ExpDesc` already holds the symbol, so turning one into a value is
-  `il_const_sym(sym)`.
-- **An indirect call.** `CALL %v, n` with `%v` an ordinary value.
-  `ARGAGG`, `PARAMAGG`, and `RESULTAGG` don't change. Each call already
-  carries its arguments' IL types and aggregates, so the ABI step that
-  [D26](D26-il.md) plans can lower a call without knowing which function
-  it calls.
+- **A function value.** A two-word aggregate slot, with the code stored
+  from `il_const_sym(sym)` and the environment from zero. `il_const_sym()`
+  has only been used as a `CALL`'s callee, but nothing in the IL stops it
+  being stored. `EK_FUNC` in `ExpDesc` already holds the symbol.
+- **An indirect call.** The code and environment are loaded from the
+  value, and `CALL %code, n` has the environment as an extra operand, as
+  QBE's `call` takes `env` as a first argument. `ARGAGG`, `PARAMAGG`, and
+  `RESULTAGG` don't change. Each call already carries its arguments' IL
+  types and aggregates, so the ABI step that [D26](D26-il.md) plans can
+  lower a call without knowing which function it calls. Reading the
+  environment in a callee is a later instruction, like `CTX`, that isn't
+  needed until closures.
 - **interp.py.** `value_of` gives a function symbol a fake address (a
   range of its own, above data and below the heap, with one address per
   function). `CALL` with a computed callee maps the address back to the
   function, and raises `Trap` for null or for an address that isn't a
-  function.
+  function. The environment is carried but nothing reads it yet.
 - **Address-taken functions.** The front end records per symbol when a
   function is used as a value, for the C entry below. Nothing uses the
   flag until the backend.
 
 ## Foreign code
 
-Direct calls to and from foreign functions don't change. For now, function
-values and foreign code don't mix:
+Direct calls to and from foreign functions don't change.
 
-- A foreign function's name used as a value is an error.
-- A function type in a foreign declaration's parameters or return type is
-  an error ("Function types in foreign declarations aren't supported
-  yet.").
+- **Foreign functions as values** work now. The value is
+  `{cfn, FOREIGN}`, where `FOREIGN` is a small constant that's never a
+  valid capture block or receiver, and a call through it is the same as
+  through any `def` value, since C preserves the context register and
+  ignores the environment register. In interp.py the fake address maps
+  back to the `RUNTIME` function, as a direct call's symbol does. The tag
+  isn't needed until the conversion to `foreign` below, but setting it from
+  the start means no value has to change meaning later. If variadic foreign
+  declarations are added, a variadic function can't be a value, since `def`
+  types aren't variadic.
+- **Function types in foreign declarations** are an error for now
+  ("Function types in foreign declarations aren't supported yet."). C
+  calling luv needs the C entry below, which only the backend can make,
+  and interp.py's foreign functions are Python, so there's nothing to call
+  back from.
 
 So `qsort` can't be declared yet. Other uses that would come up: `bsearch`,
 `atexit`, thread start functions (`pthread_create`, `CreateThread`), signal
@@ -277,39 +343,48 @@ code, since interp.py can't call C through a pointer anyway.
 
 ### Later
 
-The reason they don't mix is the context register ([D26](D26-il.md)). luv
-functions use the C convention with one callee-saved register reserved for
-the context, so:
+What makes C calling luv harder is the context register ([D26](D26-il.md)).
+luv functions use the C convention with one callee-saved register reserved
+for the context, so:
 
-- **luv calling C through a value is free.** C preserves the register.
+- **luv calling C through a value is free.** C preserves the context
+  register and ignores the environment register, so `{cfn, ...}` can be
+  called as any other `def` value.
 - **C calling luv through a value needs a second entry.** C doesn't have
   the context in the register, and expects it preserved, so a luv function
   that C calls has an entry that saves the register, loads the context,
   calls the body, and restores the register.
 
-So the address a value holds depends on who calls it. The plan is to keep
-the two apart in the type:
+Every luv function loading the context as its first instruction would
+make every normal entry callable from C, and remove the distinction. But
+each would also have to save and restore the register, which is the cost
+the pinned register was chosen to avoid.
 
-- **`def R(...)`** holds only luv functions, at their normal entry. A call
-  through it is a luv call.
-- **`foreign R(...)`** holds an address that C can call: a foreign
-  function, or a luv function's C entry. luv calls through it as a C call.
-  In type position `foreign` isn't used for anything else. At the start of
-  a statement it needs the same left-factoring as `def`.
+So the plan is two types:
+
+- **`def R(...)`** holds anything luv can call: luv functions, foreign
+  functions (`{cfn, FOREIGN}`, above), and closures and bound methods
+  later.
+- **`foreign R(...)`** is one word, an address that C can call: a foreign
+  function, or a luv function's C entry. It's what goes in a C struct of
+  callbacks or is passed to `qsort`. luv calls through it as a C call. In
+  type position `foreign` isn't used for anything else. At the start of a
+  statement it needs the same left-factoring as `def`.
 - **A function's name** converts to either, since the compiler knows both
-  entries.
-- **`foreign` to `def`** never converts, since a C address has no luv
-  entry.
+  entries. A luv function with captures can't convert to `foreign`.
+- **`foreign` to `def`** gives `{p, FOREIGN}`.
 - **`def` to `foreign`** converts with a builtin (something like
   `c_callable(f)`) at first, and maybe implicitly later, as the List to
-  Slice conversion might be.
+  Slice conversion might be. It checks the environment: null is a plain
+  luv function, giving its C entry, `FOREIGN` gives the code as is, and
+  anything else (a closure or a bound method) traps.
 
 `foreign qsort(*u8 base, u64 n, u64 size, foreign i32(*u8, *u8) cmp)` then
 takes `cmp_ints` by name directly.
 
-The `def` to `foreign` conversion works if every luv function that can be
-a value has its C entry at a fixed offset before the normal one, so the
-conversion is `p ? p - N : 0`. The entry is roughly
+Finding a plain luv function's C entry at run time works if every luv
+function that can be a value has its C entry at a fixed offset before the
+normal one, so the conversion is `code - N`. The entry is roughly
 `push ctx; load ctx; call body; pop ctx; ret`, with the context loaded
 straight from thread-local storage by code the backend emits. That revises
 D26, which has the context come from a runtime function so that the code
@@ -323,12 +398,22 @@ an error for those signatures, or need a table.
 
 ## Closures later
 
-Plain function values are one word and never carry a context. Closures
-(item 7) would be a separate kind of value (code plus capture block, two
-words), with their own type, and a plain function would convert to one by
-a small thunk or a null block. Keeping `def(...)` one word means it stays
-the same as a C function pointer, which is what foreign code needs, and
-doesn't commit item 7 to anything.
+Whether closures and bound methods are values at all, without implicit
+allocation, is in [D12](D12-nested-functions.md#closures-as-values-open),
+and decides one word or two here. If they are, they're values of the same
+`def` type, with a non-null environment, so code that takes a callback
+takes all of them:
+
+- **A closure** is `{f, &capture_block}`. D12 passes a nested function's
+  block as a hidden first argument today. For the same code to work
+  through a value and through a direct call, nested functions would take
+  their block in the environment register instead, for direct calls too.
+  The lifetime question, a block in the parent's frame outliving it, is
+  item 7's, and is the same one `&local` has.
+- **A bound method** `box.area` is `{thunk, &box}`, with a small thunk per
+  method used this way, which moves the environment into the first
+  argument and jumps to the method. That shifts every argument along, which
+  is awkward with stack arguments, but bound methods are the uncommon case.
 
 ## Possible pieces
 
@@ -339,12 +424,13 @@ doesn't commit item 7 to anything.
    declarations in each position, nested types, the statement-start case,
    mismatched signatures.
 2. **Function names as values.** `check_function_called` removed. Values of
-   top-level, imported, and capture-free nested functions. The errors for
-   `&f`, foreign functions, and nested functions with captures. The IL
-   `KSYM` operand outside calls, and the address-taken flag.
+   top-level, imported, and capture-free nested functions, as `{f, null}`
+   aggregates, and of foreign functions as `{cfn, FOREIGN}`. The errors for
+   `&f` and nested functions with captures. The IL `KSYM` operand outside calls, and the address-taken
+   flag.
 3. **Calls through values.** Emission of postfix calls on function-typed
-   expressions as an indirect `CALL`, and interp.py's fake addresses with
-   a trap for null. Printing the address.
+   expressions as an indirect `CALL` with the environment operand, and
+   interp.py's fake addresses with a trap for null. Printing the address.
 4. **Constant data.** Relocations to function symbols, so that global
    tables and initializers of function values work.
 5. **Methods as values.** `Box.area` as a value of type `def f64(*Box)`.
@@ -365,8 +451,14 @@ Type names (`struct Handle = u32`, `alias`) wait until they're needed, and
 - Interpolating a function value shows its address.
 - Methods are values through their type (`Box.area`), as an optional last
   piece.
-- No foreign function values, and no function types in foreign
-  declarations, until the backend.
+- Foreign functions are values. No function types in foreign
+  declarations until the backend.
 - Aliases are never required. `struct Handle = u32` and
-  `alias Handler = def(int)` are tentative, and not implemented until
+  `uses Handler = def(int)` are tentative, and not implemented until
   needed.
+
+Leaning, to be confirmed: two-word values, `{code, env}`, with the
+environment in a scratch register, rather than one word. That depends on
+whether downward closures or bound methods are wanted
+([D12](D12-nested-functions.md#closures-as-values-open)). If neither is,
+one word is right.
