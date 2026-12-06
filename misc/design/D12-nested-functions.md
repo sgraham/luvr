@@ -97,7 +97,7 @@ are the options for that default.
 Functions aren't values yet: there's no syntax for function types, and a
 function's name can only be called. [D42](D42-function-pointers.md) adds
 function values for functions that capture nothing, and [Closures as
-values](#closures-as-values-open) is about the rest. So a nested function can only be
+values](#closures-as-values) is about the rest. So a nested function can only be
 called while the function that encloses it is running, and can never
 outlive its frame. That's the situation of Pascal's, Ada's, and GCC's
 nested functions, which capture by reference without a garbage collector.
@@ -439,7 +439,7 @@ writes through `nonlocal` after the copy would go to the copies, not the
 frame, so the two diverge silently, which is what `Block_copy`'s moving of
 `__block` variables avoids with indirection that luv doesn't have.
 
-### Closures as values (open)
+### Closures as values
 
 Written 2026-12-05, to decide before [D42](D42-function-pointers.md)'s
 representation of function values. The lean there is two words,
@@ -502,15 +502,18 @@ Changing from one word to two later doesn't change any source except
 value goes from a scalar `KSYM` to a two-word aggregate, along with
 interp.py and constant data.
 
-Leaning (2026-12-05, not yet discussed): levels 2 and 3. Passing a nested
-function that reads a few locals to a sort or a walk is the most common
-use of closures, and it fits frames and roots with no allocation.
+Decided (2026-12-06): level 2, and very likely level 3, so function
+values are two words. Level 4 is deferred. Passing a nested function that
+reads a few locals to a sort or a walk is the most common use of closures,
+and it fits frames and roots with no allocation.
 
 ### Open questions
 
-- How far closures as values go (levels 1 to 4 above), which decides one
-  word or two for [D42](D42-function-pointers.md).
-- The marker's word (`uses`, `captures`), or no marker.
+- Whether level 4 (escaping closures) is added.
+- The marker's word (`uses`, `captures`), or no marker. If type aliases
+  are added ([D42](D42-function-pointers.md#type-names)), `uses` may
+  become `using`, for both (`def nested() using outer, &other:` and
+  `using Handler = def(int)`).
 - Whether nested function names have to be listed to be called (as they
   are now, `def sub() uses helper:`). Leaning no: functions can't be
   assigned, so there's no choice between a copy and the live variable, a

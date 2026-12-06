@@ -1,11 +1,10 @@
-# D42 Function pointers (open)
+# D42 Function pointers
 
 Written 2026-12-05 as a proposal for roadmap item 5 in
 [implementation steps](implementation-steps.md). Most of it was decided the
-same day ([Decisions](#decisions)), and then the representation was revised
-to two words, code and an environment, which is the lean but not yet
-confirmed. Type names ([below](#type-names)) are tentative and not part of
-this item.
+same day ([Decisions](#decisions)), and the two-word representation, code
+and an environment, on 2026-12-06. Type names ([below](#type-names)) are
+tentative and not part of this item.
 
 Functions aren't values yet. A function's name can only be called
 (`check_function_called`: "A function can only be called."), and
@@ -140,8 +139,16 @@ that's an assignment target, not a value.
   allowed, but uncommon, so it's the last piece and can wait. A bound
   method (`box.area`) is a value of type `def f64()`, which waits for item
   7 ([Closures later](#closures-later)).
-- Generic struct methods and a future generic function would need explicit
-  instance arguments to be a value. Not in this proposal.
+- A generic struct's method is a value through an instance,
+  `List{int}.append`, as for `Box.area`, giving `def(*List{int}, int)`.
+  `List.append` is already an error ("'List' needs type arguments."). A
+  future generic function would need explicit type arguments to be a
+  value, since there's no call to infer them from. Not in this proposal.
+
+`Type.name` already parses as a static method call (`static_call`), and
+reports "'area' isn't a static method of Box." for a method with self. So
+piece 5 is only a change to `static_call`: allowing self, and allowing no
+`(`.
 
 ### Calls through a value
 
@@ -201,6 +208,9 @@ uses Handler = def(int)       # another name for def(int)
   function types.
 - Aliases are never required. Inline function types work everywhere a
   type does.
+- If aliases are added, `uses` may become `using` in both places
+  (`def nested() using outer, &other:`), which matches C++'s alias
+  spelling exactly.
 
 Other spellings considered: `alias`, which is a new keyword, Haskell's
 `newtype`, Odin's and Nim's `distinct`, Scala's `opaque type`, and Go's
@@ -389,17 +399,46 @@ normal one, so the conversion is `code - N`. The entry is roughly
 straight from thread-local storage by code the backend emits. That revises
 D26, which has the context come from a runtime function so that the code
 generator never emits TLS. A JIT has to deal with each platform's TLS and
-register details anyway, so a call there doesn't make sense. One wrinkle:
-pushing the register and calling the body moves stack arguments 16 bytes
-from where the body expects them, so the fixed-size entry only works for
-signatures with every argument in registers. Others need an entry that
-copies them, which won't be at the fixed offset, so `c_callable` would be
-an error for those signatures, or need a table.
+register details anyway, so a call there doesn't make sense.
+
+Saving the register and calling the body moves stack arguments from where
+the body expects them, so the fixed-size entry only works for signatures
+with every argument in registers. Decided (2026-12-06): `c_callable` is
+limited to signatures that are register-only on every ABI, so that code
+that compiles on one platform doesn't fail on another. The signature is
+known statically, so anything else is a compile error at the conversion,
+not a trap. Win64 is the tightest: four slots shared by integer and float
+arguments, with a hidden result pointer taking one when the result isn't
+1, 2, 4, or 8 bytes. SysV then adds that an aggregate over 16 bytes is
+passed in memory, and that 16-byte aggregates take two of its six integer
+registers. The simplest rule inside all of them is at most four
+parameters, each a scalar or pointer, and a scalar, pointer, or no result.
+Comparators, thread start functions, `atexit`, signal handlers, and window
+procedures all fit.
+
+Two ways to lift the limit later, without changing any source:
+
+- An entry per signature that copies the stack arguments, found through a
+  pointer stored in the word before the function (`*(code - 8)`) rather
+  than at a fixed offset. That's custom argument copying per ABI for a rare
+  case.
+- Saving the register and C's return address on a separate stack in the
+  context, and calling the body with its return address in the slot C's
+  was in, so nothing moves. Unwinders can't find the return address
+  (Win64's unwind codes can't describe it), and a `longjmp` across nested
+  callbacks leaves the stack's depth wrong, so an outer entry returns
+  through an inner one's address. Rejected.
+
+C APIs with a `void*` for user data (`qsort_r`, `pthread_create`,
+`CreateThread`) can call a method on an object with no closure at all:
+`c_callable(Worker.run)` and `&worker` as the data. Plain `qsort` has no
+such pointer, so a closure can't be converted for it without generating
+code at run time, which isn't planned.
 
 ## Closures later
 
 Whether closures and bound methods are values at all, without implicit
-allocation, is in [D12](D12-nested-functions.md#closures-as-values-open),
+allocation, is in [D12](D12-nested-functions.md#closures-as-values),
 and decides one word or two here. If they are, they're values of the same
 `def` type, with a non-null environment, so code that takes a callback
 takes all of them:
@@ -457,8 +496,12 @@ Type names (`struct Handle = u32`, `alias`) wait until they're needed, and
   `uses Handler = def(int)` are tentative, and not implemented until
   needed.
 
-Leaning, to be confirmed: two-word values, `{code, env}`, with the
-environment in a scratch register, rather than one word. That depends on
-whether downward closures or bound methods are wanted
-([D12](D12-nested-functions.md#closures-as-values-open)). If neither is,
-one word is right.
+2026-12-06:
+
+- Two-word values, `{code, env}`, with the environment in a scratch
+  register, since downward closures and likely bound methods are wanted
+  ([D12](D12-nested-functions.md#closures-as-values)). Escaping closures
+  are deferred.
+- `c_callable` is limited to signatures that are register-only on every
+  ABI ([Later](#later)).
+- `uses` may become `using` if aliases are added.
