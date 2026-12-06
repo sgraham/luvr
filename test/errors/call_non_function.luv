@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:6:6:    x(4)
+# CERR: {ssss}          ^ error: Can't call int.
+def main():
+    x = 3
+    x(4)

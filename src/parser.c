@@ -5479,10 +5479,13 @@ static void postfix(Parser* p, ExpDesc* e) {
           struct_args(p, e, new_operand);
           break;
         }
+        TypeId callee = e->type;
+        if (!type_is_function(p, callee) && !type_is_unchecked(callee)) {
+          error_at(p, at, "Can't call %s.", type_str(p, callee));
+        }
         if (EMIT && e->kind != EK_FUNC) {
           error_at(p, at, "This call isn't supported yet.");
         }
-        TypeId callee = e->type;
         TypeId ret = type_is_function(p, callee) ? type_info(p, callee)->Func.ret : ty_unknown;
         CallEmit call;
         emit_call_begin(p, &call, ret);
