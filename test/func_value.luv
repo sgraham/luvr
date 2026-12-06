@@ -1,0 +1,31 @@
+# OUT: true
+# OUT: false
+# OUT: false
+# OUT: true
+# OUT: true
+# OUT: true
+import "impsub"
+
+def int double(int x):
+    return x * 2
+
+def int negate(int x):
+    return -x
+
+def def int(int) pick(bool doubling):
+    if doubling:
+        return double
+    return negate
+
+def bool is_double(def int(int) f):
+    return f == double
+
+def main():
+    f = double
+    print(f == double)
+    print(f == negate)
+    print(f == null)
+    print(is_double(pick(true)))
+    print(pick(false) != pick(true))
+    g = impsub.helper_func
+    print(g == impsub.helper_func)

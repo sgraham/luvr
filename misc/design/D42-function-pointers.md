@@ -469,7 +469,7 @@ takes all of them:
    `null`, `==`, and `!=`. Locals, fields, and parameters of function type.
    The error for function types in foreign declarations. Tests:
    declarations in each position, nested types, the statement-start case,
-   mismatched signatures. Split for review (2026-12-06):
+   mismatched signatures. Done 2026-12-06, split for review as:
    - 1a. Interned function types (`type_func`), with no change in behavior.
      Parameter types are collected on a separate stack, since a parameter's
      type can be a function type with parameters of its own.
@@ -481,8 +481,12 @@ takes all of them:
    - 1d. Function types as type arguments (`List{def int(int)}`), which
      need a spelling in instance symbol names.
    - 1e. `null`, `==`, and `!=`.
-   - 1f. Declarations at the start of a statement.
+   - 1f. Declarations at the start of a statement (1f1 `func_head` split
+     out of `funcsig`, 1f2 `def_stat`).
    - 1g. The error for function types in foreign declarations.
+
+   Instance symbols spell function types with `~` for the space,
+   `List{def~int(int)}`. All function types share one agg.
 
    Not in piece 1: a function type that's dependent in a generic struct
    (`def T(T)` as a field of `Box{T}`). Function types aren't marked
@@ -490,8 +494,26 @@ takes all of them:
 2. **Function names as values.** `check_function_called` removed. Values of
    top-level, imported, and capture-free nested functions, as `{f, null}`
    aggregates, and of foreign functions as `{cfn, FOREIGN}`. The errors for
-   `&f` and nested functions with captures. The IL `KSYM` operand outside calls, and the address-taken
-   flag.
+   `&f` and nested functions with captures. The IL `KSYM` operand outside
+   calls. Split for review (planned 2026-12-06):
+   - 2a. Top-level and imported functions' names as values.
+     `check_function_called` no longer applies to them. A name not followed
+     by `(` is a temporary `{@f, 0}`, with `il_const_sym()` stored as the
+     code. interp.py gives a function symbol a fake address when it's
+     stored, which moves that part of piece 3 here, since
+     `f = double; print(f == double)` needs it. Tests: assigning, passing,
+     returning, and `==` against the same function, a different one, and
+     `null`.
+   - 2b. Nested functions without captures as values, and "A function with
+     captures can't be a value." for one with a `uses` list. That's the
+     last use of `check_function_called`, which is removed.
+   - 2c. `&f` on a function's name is an error, with one error test.
+   - 2d. Foreign functions as values, `{cfn, FOREIGN}` with `FOREIGN = 1`
+     (decided), since a capture block or receiver is never at address 1.
+     interp.py maps the fake address back to the `RUNTIME` function.
+
+   The address-taken flag is left for the backend, which is the first thing
+   that reads it.
 3. **Calls through values.** Emission of postfix calls on function-typed
    expressions as an indirect `CALL` with the environment operand, and
    interp.py's fake addresses with a trap for null. Printing the address.
@@ -530,3 +552,7 @@ Type names (`struct Handle = u32`, `alias`) wait until they're needed, and
 - `c_callable` is limited to signatures that are register-only on every
   ABI ([Later](#later)).
 - `uses` may become `using` if aliases are added.
+- `FOREIGN = 1` for foreign function values.
+- The address-taken flag, the `foreign R(...)` type, and `c_callable`
+  wait until there's a native backend, which is the first thing that can
+  use or test them. Function pointers may stop at piece 3 or 5 until then.

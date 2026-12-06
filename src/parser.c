@@ -2038,10 +2038,15 @@ static NOINLINE void check_captured(Parser* p, const Name* n, SrcLoc at) {
   }
 }
 
-// Functions' names can't be values yet. A function's name followed by '=', or
-// as a loop variable, declares a local that shadows it, as for other globals.
+// A function's name followed by '=', or as a loop variable, declares a local
+// that shadows it, as for other globals.
+static bool func_name_is_value(Parser* p, SrcLoc at) {
+  return T(p) != TK_LPAREN && T(p) != TK_EQ && !is_loop_var(p, at);
+}
+
+// Nested functions' names can't be values yet.
 static NOINLINE void check_function_called(Parser* p, SrcLoc at) {
-  if (T(p) != TK_LPAREN && T(p) != TK_EQ && !is_loop_var(p, at)) {
+  if (func_name_is_value(p, at)) {
     error_at(p, at, "A function can only be called.");
   }
 }
@@ -2650,6 +2655,19 @@ static void emit_func_use(ExpDesc* e, const GlobalFunc* gf) {
   e->kind = EK_FUNC;
   e->sym = gf->sym;
   e->capture_block = 0;
+#endif
+}
+
+// Makes e, a function without captures, its value {code, null} in a temporary.
+static void emit_func_value(Parser* p, ExpDesc* e) {
+#if EMIT
+  AggId agg = func_agg(p);
+  Ref temp = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+  il_emit(&p->il, OP_STORE, IT_I64, il_const_sym(&p->il, e->sym), temp);
+  il_emit(&p->il, OP_STORE, IT_I64, il_const_int(&p->il, IT_I64, 0), emit_offset_addr(p, temp, 8));
+  e->kind = EK_ADDR;
+  e->base = temp;
+  e->offset = 0;
 #endif
 }
 
@@ -5879,7 +5897,9 @@ static void primary(Parser* p, ExpDesc* e) {
           const GlobalFunc* gf = &p->global_funcs.items[member >> GLOBAL_KIND_BITS];
           e->type = gf->type;
           emit_func_use(e, gf);
-          check_function_called(p, member_at);
+          if (func_name_is_value(p, member_at)) {
+            emit_func_value(p, e);
+          }
         } else if (member_kind == GK_VAR) {
           load_global_var(p, e, member);
         }
@@ -5950,7 +5970,9 @@ static void primary(Parser* p, ExpDesc* e) {
         const GlobalFunc* gf = &p->global_funcs.items[info >> GLOBAL_KIND_BITS];
         e->type = gf->type;
         emit_func_use(e, gf);
-        check_function_called(p, at);
+        if (func_name_is_value(p, at)) {
+          emit_func_value(p, e);
+        }
       }
       const Local* l = (const Local*)n->binding;
       // A captured copy and a 'with' name are immutable, as a parameter is.

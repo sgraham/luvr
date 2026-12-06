@@ -55,6 +55,11 @@ class ReadOnly:
 # could reach.
 HEAP_BASE = 1 << 40
 
+# Function values hold fake addresses, which are FUNC_BASE + k for the k'th
+# function. They're below HEAP_BASE and above anything the frames could
+# reach, so they can't be confused with an address in memory.
+FUNC_BASE = 1 << 39
+
 # Each arena reserves ARENA_SIZE bytes of addresses, and arena k starts at
 # HEAP_BASE + k * ARENA_SIZE. Native arenas reserve far more, but these only
 # run tests of the front end.
@@ -118,6 +123,7 @@ class Memory:
 class Program:
     funcs: dict  # Funcs by symbol name
     data: dict  # Addresses in mem by symbol name
+    func_addrs: dict  # Fake addresses of funcs by symbol name
     aggs: dict  # Aggs by number
     mem: Memory
 
@@ -335,7 +341,8 @@ def parse(text):
         except (Error, ValueError, IndexError, SyntaxError) as e:
             raise Error(f"line {lineno}: {e}: {raw}")
     context_init(mem)
-    return Program(funcs, data, aggs, mem)
+    func_addrs = {name: FUNC_BASE + k for k, name in enumerate(funcs)}
+    return Program(funcs, data, func_addrs, aggs, mem)
 
 
 def value_of(values, prog, operand):
@@ -345,6 +352,8 @@ def value_of(values, prog, operand):
         return values[operand.val]
     if operand.kind == "sym" and operand.val in prog.data:
         return prog.data[operand.val]
+    if operand.kind == "sym" and operand.val in prog.func_addrs:
+        return prog.func_addrs[operand.val]
     raise Error(f"can't use a {operand.kind} as a value")
 
 

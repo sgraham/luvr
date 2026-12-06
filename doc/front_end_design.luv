@@ -1772,13 +1772,6 @@ def example_flow():
 # name that isn't followed by `(` is an error, so a function can't be
 # assigned, passed, or stored.
 
-#! A function can only be called.
-#     def g():
-#         pass
-#
-#     def f():
-#         y = g
-
 #== Parameters
 
 # A parameter is immutable. It can't be assigned, have its address taken, or
