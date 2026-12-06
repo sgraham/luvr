@@ -554,6 +554,7 @@ typedef enum Shape {
   SH_CALL,            // a function or method call: valid as a statement
   SH_TYPE,            // TypeName or module.TypeName
   SH_STRUCT_LITERAL,  // Stuff(...)
+  SH_FUNC,            // a function's name as a value
 } Shape;
 
 // How control leaves a statement or block. A block's flow is its last
@@ -3133,6 +3134,9 @@ static void subexpr(Parser* p, int limit, ExpDesc* e) {
       }
       if (e->shape == SH_READ_ONLY_ELEMENT) {
         error_at(p, at, "Can't take the address of an element of a Slice or str.");
+      }
+      if (e->shape == SH_FUNC) {
+        error_at(p, at, "Can't take the address of a function.");
       }
       const Local* l = e->shape == SH_NAME ? lookup(p, name) : NULL;
       if ((e->shape != SH_NAME && e->shape != SH_LVALUE) ||
@@ -5894,6 +5898,7 @@ static void primary(Parser* p, ExpDesc* e) {
           e->type = gf->type;
           emit_func_use(e, gf);
           if (func_name_is_value(p, member_at)) {
+            e->shape = SH_FUNC;
             emit_func_value(p, e);
           }
         } else if (member_kind == GK_VAR) {
@@ -5940,8 +5945,13 @@ static void primary(Parser* p, ExpDesc* e) {
       if (!defined && T(p) != TK_EQ && !is_loop_var(p, at)) {
         error_at(p, at, "Undefined reference to '%.*s'.", (int)n->len, (const char*)n->str);
       }
-      if (n->binding) {
-        const Local* l = (const Local*)n->binding;
+      const Local* l = (const Local*)n->binding;
+      // A captured copy and a 'with' name are immutable, as a parameter is.
+      bool is_param =
+          l && (l->kind == LK_PARAM || l->kind == LK_CAPTURE_VALUE || l->kind == LK_WITH_AS) &&
+          l >= &p->locals[p->func_base];
+      e->shape = is_param ? SH_PARAM : SH_NAME;
+      if (l) {
         // Only the parameters in a generic method's signature, such as self,
         // have dependent types. They're only visible in array sizes, where
         // they're an error for not being constant, so they're unchecked until
@@ -5959,6 +5969,7 @@ static void primary(Parser* p, ExpDesc* e) {
           if (l->has_captures) {
             error_at(p, at, "A function with captures can't be a value.");
           }
+          e->shape = SH_FUNC;
           emit_func_value(p, e);
         }
       } else if (kind == GK_CONST) {
@@ -5970,15 +5981,10 @@ static void primary(Parser* p, ExpDesc* e) {
         e->type = gf->type;
         emit_func_use(e, gf);
         if (func_name_is_value(p, at)) {
+          e->shape = SH_FUNC;
           emit_func_value(p, e);
         }
       }
-      const Local* l = (const Local*)n->binding;
-      // A captured copy and a 'with' name are immutable, as a parameter is.
-      bool is_param =
-          l && (l->kind == LK_PARAM || l->kind == LK_CAPTURE_VALUE || l->kind == LK_WITH_AS) &&
-          l >= &p->locals[p->func_base];
-      e->shape = is_param ? SH_PARAM : SH_NAME;
       break;
     }
     case TK_TYPEPARAM:

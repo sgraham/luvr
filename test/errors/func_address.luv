@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:8:10:    p = &double
+# CERR: {ssss}               ^ error: Can't take the address of a function.
+def int double(int x):
+    return x * 2
+
+def main():
+    p = &double
