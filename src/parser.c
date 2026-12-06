@@ -753,7 +753,17 @@ static const char* type_str(Parser* p, TypeId t) {
     return ctx_err_str(p->ls.ctx, "%.*s", (int)n->len, (const char*)n->str);
   }
   if (type_is_function(p, t)) {
-    return "a function";
+    const TypeInfo* info = type_info(p, t);
+    const char* str = "def";
+    if (info->Func.ret.u != TY_VOID) {
+      str = ctx_err_str(p->ls.ctx, "def %s", type_str(p, info->Func.ret));
+    }
+    str = ctx_err_str(p->ls.ctx, "%s(", str);
+    for (u32 i = 0; i < info->Func.num_params; ++i) {
+      TypeId param = p->param_types.items[info->Func.first_param + i];
+      str = ctx_err_str(p->ls.ctx, "%s%s%s", str, i == 0 ? "" : ", ", type_str(p, param));
+    }
+    return ctx_err_str(p->ls.ctx, "%s)", str);
   }
   switch ((FixedType)t.u) {
     case TY_UNKNOWN:
@@ -1086,7 +1096,7 @@ static bool is_builtin_type(TokenKind kind) {
 // postfix chain first.
 static bool is_type_start(TokenKind kind) {
   return is_builtin_type(kind) || kind == TK_TYPENAME || kind == TK_TYPEPARAM || kind == TK_STAR ||
-         kind == TK_LSQUARE || kind == TK_TYPEOF;
+         kind == TK_LSQUARE || kind == TK_TYPEOF || kind == TK_DEF;
 }
 
 // A simple statement ends at a NEWLINE, which it consumes, or at a DEDENT or
@@ -1641,6 +1651,28 @@ static TypeId type_instance(Parser* p, TypeId generic, const TypeId* args, SrcLo
   return inst;
 }
 
+// func_type -> 'def' [type] '(' [type {',' type}] ')'
+//
+// No type starts with '(', so after 'def' it means there's no return type.
+static TypeId func_type(Parser* p) {
+  next(p);  // 'def'
+  TypeId ret = T(p) == TK_LPAREN ? ty_void : type(p);
+  SrcLoc lparen = p->ls.pos.t.loc;
+  check(p, TK_LPAREN);
+  u32 first_param = p->pending_params.num;
+  if (T(p) != TK_RPAREN) {
+    for (;;) {
+      TypeId t = type(p);
+      *vec_push(p->ls.ctx, &p->pending_params) = t;
+      if (!optional(p, TK_COMMA)) {
+        break;
+      }
+    }
+  }
+  check_match(p, TK_RPAREN, TK_LPAREN, lparen);
+  return type_func(p, ret, first_param);
+}
+
 static TypeId type(Parser* p) {
   SrcLoc at = p->ls.pos.t.loc;
   switch (T(p)) {
@@ -1680,6 +1712,8 @@ static TypeId type(Parser* p) {
       expr(p);
       check_match(p, TK_RPAREN, TK_LPAREN, at);
       return ty_unknown;
+    case TK_DEF:
+      return func_type(p);
     default: {
       if (!is_builtin_type(T(p))) {
         error_expected(p, "type");
@@ -1981,12 +2015,10 @@ static NOINLINE void check_captured(Parser* p, const Name* n, SrcLoc at) {
   }
 }
 
-// There's no syntax for function types, so functions can't be values. A
-// function's name followed by '=', or as a loop variable, declares a local
-// that shadows it, as for other globals. Out of line, since it's only for
-// names whose type isn't builtin.
-static NOINLINE void check_function_called(Parser* p, const ExpDesc* e, SrcLoc at) {
-  if (T(p) != TK_LPAREN && T(p) != TK_EQ && type_is_function(p, e->type) && !is_loop_var(p, at)) {
+// Functions' names can't be values yet. A function's name followed by '=', or
+// as a loop variable, declares a local that shadows it, as for other globals.
+static NOINLINE void check_function_called(Parser* p, SrcLoc at) {
+  if (T(p) != TK_LPAREN && T(p) != TK_EQ && !is_loop_var(p, at)) {
     error_at(p, at, "A function can only be called.");
   }
 }
@@ -5755,7 +5787,7 @@ static void primary(Parser* p, ExpDesc* e) {
           const GlobalFunc* gf = &p->global_funcs.items[member >> GLOBAL_KIND_BITS];
           e->type = gf->type;
           emit_func_use(e, gf);
-          check_function_called(p, e, member_at);
+          check_function_called(p, member_at);
         } else if (member_kind == GK_VAR) {
           load_global_var(p, e, member);
         }
@@ -5815,6 +5847,9 @@ static void primary(Parser* p, ExpDesc* e) {
           }
         }
         emit_local_use(p, e, l, name);
+        if (l->kind == LK_FUNC) {
+          check_function_called(p, at);
+        }
       } else if (kind == GK_CONST) {
         load_named_const(p, e, &p->global_consts.items[info >> GLOBAL_KIND_BITS]);
       } else if (kind == GK_VAR) {
@@ -5823,9 +5858,7 @@ static void primary(Parser* p, ExpDesc* e) {
         const GlobalFunc* gf = &p->global_funcs.items[info >> GLOBAL_KIND_BITS];
         e->type = gf->type;
         emit_func_use(e, gf);
-      }
-      if (type_is_created(e->type)) {
-        check_function_called(p, e, at);
+        check_function_called(p, at);
       }
       const Local* l = (const Local*)n->binding;
       // A captured copy and a 'with' name are immutable, as a parameter is.

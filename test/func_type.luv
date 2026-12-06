@@ -1,0 +1,13 @@
+struct Handlers:
+    def int(int) on_key
+    def(str, *def bool()) on_text
+
+def def int(int) same(def int(int) f):
+    return f
+
+def def int(int) twice(def int(int) f):
+    g = same(f)
+    return same(g)
+
+def main():
+    pass

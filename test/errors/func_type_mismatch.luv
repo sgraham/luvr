@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:8:10:    call(f)
+# CERR: {ssss}               ^ error: Argument 1 is def int(int), but the parameter is def(int).
+def call(def(int) f):
+    pass
+
+def g(def int(int) f):
+    call(f)
