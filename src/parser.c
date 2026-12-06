@@ -3965,11 +3965,26 @@ static void sym_name_append_args(Parser* p, TypeId inst);
 // Appends t as it's written in source, but without spaces, so that symbols
 // are one token in the IL dump. Struct names are qualified by their module,
 // other than the root's, because two modules can define structs with the same
-// name.
+// name. A function type's return type follows a ':' instead of a space, as in
+// def:int(int).
 static void sym_name_append_type(Parser* p, TypeId t) {
-  ASSERT(!(t.u & TY_DEPENDENT) && !type_is_function(p, t));
+  ASSERT(!(t.u & TY_DEPENDENT));
   const TypeInfo* info = type_info(p, t);
-  if (type_is_pointer(p, t)) {
+  if (type_is_function(p, t)) {
+    sym_name_append(p, "def", 3);
+    if (info->Func.ret.u != TY_VOID) {
+      sym_name_append(p, ":", 1);
+      sym_name_append_type(p, info->Func.ret);
+    }
+    sym_name_append(p, "(", 1);
+    for (u32 i = 0; i < info->Func.num_params; ++i) {
+      if (i > 0) {
+        sym_name_append(p, ",", 1);
+      }
+      sym_name_append_type(p, p->param_types.items[info->Func.first_param + i]);
+    }
+    sym_name_append(p, ")", 1);
+  } else if (type_is_pointer(p, t)) {
     sym_name_append(p, "*", 1);
     sym_name_append_type(p, info->Ptr.pointee);
   } else if (type_is_array(p, t)) {

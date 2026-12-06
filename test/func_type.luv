@@ -13,3 +13,6 @@ def main():
     h = Handlers()
     f = twice(h.on_key)
     h.on_key = same(f)
+    fs = [f]
+    fs.append(h.on_key)
+    check len(fs) == 2
