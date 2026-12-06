@@ -56,9 +56,10 @@ class ReadOnly:
 HEAP_BASE = 1 << 40
 
 # Function values hold fake addresses, which are FUNC_BASE + k for the k'th
-# function, counting the luv functions, then RUNTIME's, then FOREIGN's.
-# They're below HEAP_BASE and above anything the frames could reach, so they
-# can't be confused with an address in memory.
+# function to be given one. Data can refer to a function that's dumped after
+# it, so addresses are given out as names are found, not after parsing. They're
+# below HEAP_BASE and above anything the frames could reach, so they can't be
+# confused with an address in memory.
 FUNC_BASE = 1 << 39
 
 # Each arena reserves ARENA_SIZE bytes of addresses, and arena k starts at
@@ -118,14 +119,16 @@ class Memory:
     # The size of each block from realloc, by address, so that a later realloc
     # knows how much to copy.
     c_heap: dict = field(default_factory=dict)
+    # The fake address of each function that's been given one, by symbol
+    # name, and the reverse, by address - FUNC_BASE.
+    func_addrs: dict = field(default_factory=dict)
+    func_names: list = field(default_factory=list)
 
 
 @dataclass
 class Program:
     funcs: dict  # Funcs by symbol name
     data: dict  # Addresses in mem by symbol name
-    func_addrs: dict  # Fake addresses of funcs by symbol name
-    func_names: list  # Symbol names of funcs by fake address - FUNC_BASE
     aggs: dict  # Aggs by number
     mem: Memory
 
@@ -287,8 +290,11 @@ def parse(text):
                 #   data @.dat0 ro align 1 "bytes"
                 #   data @.dat1 ro align 8 01 @.dat0,
                 #       where @.dat0 is its 8-byte address
+                #   data @.dat3 ro align 8 @f 00 00 00 00 00 00 00 00,
+                #       where @f is a function's 8-byte fake address
                 #   data @.dat2 rw align 8 zero 16
-                # Data is always dumped after the data it refers to.
+                # Data is always dumped after the data it refers to, but can
+                # refer to functions that are dumped after it.
                 _, name, access, _, align, s = line.split(None, 5)
                 align = int(align)
                 b = bytearray()
@@ -299,10 +305,12 @@ def parse(text):
                     b += ast.literal_eval("b" + s)
                 else:
                     for tok in s.split():
-                        if tok.startswith("@"):
+                        if tok.startswith("@."):
                             if tok[1:] not in data:
                                 raise Error(f"{tok} isn't defined before it's used")
                             b += data[tok[1:]].to_bytes(8, "little")
+                        elif tok.startswith("@"):
+                            b += func_addr(mem, tok[1:]).to_bytes(8, "little")
                         else:
                             b.append(int(tok, 16))
                 addr = _alloc_uninit(mem, len(b), align)
@@ -343,20 +351,25 @@ def parse(text):
         except (Error, ValueError, IndexError, SyntaxError) as e:
             raise Error(f"line {lineno}: {e}: {raw}")
     context_init(mem)
-    names = [*funcs, *RUNTIME, *FOREIGN]
-    func_addrs = {name: FUNC_BASE + k for k, name in enumerate(names)}
-    return Program(funcs, data, func_addrs, names, aggs, mem)
+    return Program(funcs, data, aggs, mem)
+
+
+def func_addr(mem, name):
+    if name not in mem.func_addrs:
+        mem.func_addrs[name] = FUNC_BASE + len(mem.func_names)
+        mem.func_names.append(name)
+    return mem.func_addrs[name]
 
 
 # The symbol name of the function that a function value's code is the fake
 # address of.
-def func_at(prog, addr):
+def func_at(mem, addr):
     if addr == 0:
         raise Trap("call through null")
     k = addr - FUNC_BASE
-    if not 0 <= k < len(prog.func_names):
+    if not 0 <= k < len(mem.func_names):
         raise Trap(f"call through {addr:#x}, which isn't a function")
-    return prog.func_names[k]
+    return mem.func_names[k]
 
 
 def value_of(values, prog, operand):
@@ -366,8 +379,8 @@ def value_of(values, prog, operand):
         return values[operand.val]
     if operand.kind == "sym" and operand.val in prog.data:
         return prog.data[operand.val]
-    if operand.kind == "sym" and operand.val in prog.func_addrs:
-        return prog.func_addrs[operand.val]
+    if operand.kind == "sym":
+        return func_addr(prog.mem, operand.val)
     raise Error(f"can't use a {operand.kind} as a value")
 
 
@@ -945,7 +958,7 @@ def run(prog, f, args, result_dst):
             if ins.op == "CALLENV":
                 # Nothing reads the environment yet.
                 args.pop(0)
-                name = func_at(prog, value_of(values, prog, callee))
+                name = func_at(mem, value_of(values, prog, callee))
             dst = None
             if args and isinstance(args[0], ResultDst):
                 dst = args.pop(0).addr

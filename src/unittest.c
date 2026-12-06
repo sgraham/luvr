@@ -393,12 +393,15 @@ static void test_il_data(void) {
   static const u8 image[] = {1, 0, 0, 0, 0, 0, 0, 0};
   il_data_add(&ctx, image, 8, 8, /*writable=*/true, NULL, 0);
   static const u8 str_image[16] = {[8] = 2};
-  IlReloc str_relocs[] = {{0, hi}};
+  IlReloc str_relocs[] = {{.off = 0, .data = hi}};
   il_data_add(&ctx, str_image, 16, 8, /*writable=*/false, str_relocs, COUNTOF(str_relocs));
   static const u8 two_image[24] = {1, 2, 3, 4, 5, 6, 7, 8};
-  IlReloc two_relocs[] = {{16, hi}, {8, escaped}};
+  IlReloc two_relocs[] = {{.off = 16, .data = hi}, {.off = 8, .data = escaped}};
   il_data_add(&ctx, two_image, 24, 8, /*writable=*/false, two_relocs, COUNTOF(two_relocs));
   il_data_add_zero(&ctx, 4000, 8, /*writable=*/true);
+  static const u8 func_image[16] = {[8] = 1};
+  IlReloc func_relocs[] = {{.off = 0, .is_sym = true, .sym = sym}};
+  il_data_add(&ctx, func_image, 16, 8, /*writable=*/false, func_relocs, COUNTOF(func_relocs));
   il_block_start(&f, il_block_declare(&f));
   Ref args[] = {il_const_data(&f, escaped), il_const_int(&f, IT_I64, 6), il_const_data(&f, hi),
                 il_const_int(&f, IT_I64, 2)};
@@ -413,6 +416,7 @@ static void test_il_data(void) {
                  "data @.dat5 ro align 8 @.dat0 02 00 00 00 00 00 00 00\n"
                  "data @.dat6 ro align 8 01 02 03 04 05 06 07 08 @.dat1 @.dat0\n"
                  "data @.dat7 rw align 8 zero 4000\n"
+                 "data @.dat8 ro align 8 @g 01 00 00 00 00 00 00 00\n"
                  "func @f\n"
                  ":0\n"
                  "  CALL @g @.dat1 6 @.dat0 2\n"

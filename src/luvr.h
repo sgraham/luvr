@@ -1137,11 +1137,16 @@ struct IlData {
   bool zero;      // len zero bytes, which aren't stored in Ctx.databytes
 };
 
-// The IL_RELOC_SIZE bytes at off in an IlData are the address of target. The
-// bytes in the image are zero until the data is placed in memory.
+// The IL_RELOC_SIZE bytes at off in an IlData are the address of sym's function
+// if is_sym, and otherwise of data. The bytes in the image are zero until the
+// data is placed in memory.
 struct IlReloc {
   u32 off;
-  DataId target;
+  union {
+    DataId data;
+    SymId sym;
+  };
+  bool is_sym;
 };
 
 #define IL_RELOC_SIZE 8

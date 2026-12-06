@@ -5833,7 +5833,7 @@ static DataId emit_str_data(Parser* p, const u8* s, u32 len) {
   u8 image[16] = {0};
   ASSERT(type_size(p, ty_str) == sizeof(image));
   store_le(&image[p->str_len_offset], len, 8);
-  IlReloc reloc = {p->str_data_offset, bytes};
+  IlReloc reloc = {.off = p->str_data_offset, .data = bytes};
   return il_data_add(p->ls.ctx, image, sizeof(image), type_align(p, ty_str), /*writable=*/false,
                      &reloc, 1);
 }

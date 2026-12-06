@@ -465,6 +465,15 @@ static bool il_data_is_text(const u8* bytes, u32 len) {
   return true;
 }
 
+static void il_dump_reloc(const Ctx* ctx, const IlReloc* reloc, FILE* out) {
+  fputc(' ', out);
+  if (reloc->is_sym) {
+    il_dump_sym(ctx, reloc->sym, out);
+  } else {
+    fprintf(out, "@.dat%u", reloc->data.u);
+  }
+}
+
 // Data is a quoted string when it's all text, and otherwise hex bytes.
 void il_dump_data(const Ctx* ctx, u32 i, FILE* out) {
   const IlData* d = &ctx->data.items[i];
@@ -479,7 +488,7 @@ void il_dump_data(const Ctx* ctx, u32 i, FILE* out) {
     u32 reloc_end = reloc + d->relocs_num;
     for (u32 j = 0; j < d->len; ++j) {
       if (reloc != reloc_end && ctx->relocs.items[reloc].off == j) {
-        fprintf(out, " @.dat%u", ctx->relocs.items[reloc].target.u);
+        il_dump_reloc(ctx, &ctx->relocs.items[reloc], out);
         j += IL_RELOC_SIZE - 1;
         ++reloc;
       } else {
