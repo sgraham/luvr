@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:4:42:foreign qsort(*u8 base, u64 n, u64 size, def i32(*u8, *u8) cmp)
+# CERR: {ssss}                                               ^ error: Function types in foreign declarations aren't supported yet.
+foreign qsort(*u8 base, u64 n, u64 size, def i32(*u8, *u8) cmp)
+
+def int main():
+    return 0

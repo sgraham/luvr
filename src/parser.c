@@ -1730,6 +1730,11 @@ static TypeId type(Parser* p) {
       check_match(p, TK_RPAREN, TK_LPAREN, at);
       return ty_unknown;
     case TK_DEF:
+      // A C function pointer is one word, and C calling a luv function needs
+      // an entry that loads the context, which only the backend can make.
+      if (p->in_foreign) {
+        error_at(p, at, "Function types in foreign declarations aren't supported yet.");
+      }
       return func_type(p);
     default: {
       if (!is_builtin_type(T(p))) {
