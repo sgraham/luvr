@@ -4293,9 +4293,15 @@ static NOINLINE NORETURN void field_error(Parser* p, TypeId st, NameId name, Src
 // args[0]. It's followed by the address of the capture block, for a nested
 // function that captures, and then the arguments start at args[first].
 typedef struct CallEmit {
+  // The arguments, after the RESULTAGG of an aggregate result and a nested
+  // function's capture block, if there are either. A method's self is one of
+  // the arguments.
   Ref args[MAX_CALL_ARGS + 2];
-  u32 first;
+  u32 first;  // the index of the first argument in args
   Ref agg_result;  // the address of an aggregate result's temporary
+  // A function value's code and environment, for a call through it.
+  Ref code;
+  Ref env;
 } CallEmit;
 #else
 typedef int CallEmit;  // Unused.
@@ -4319,11 +4325,16 @@ static void emit_call_begin(Parser* p, CallEmit* call, TypeId ret) {
 #endif
 }
 
-// Passes the address of the capture block, if callee is a nested function that
-// captures. It goes before the arguments, so this is called before them.
-static void emit_capture_block_arg(CallEmit* call, const ExpDesc* callee) {
+// Loads the code and environment of callee if it's a function value, or passes
+// the address of the capture block if it's a nested function that captures.
+// Either is before the arguments, so this is called before them.
+static void emit_callee(Parser* p, CallEmit* call, const ExpDesc* callee, SrcLoc at) {
 #if EMIT
-  if (callee->capture_block) {
+  if (callee->kind != EK_FUNC) {
+    Ref value = emit_agg_addr(p, callee, at);
+    call->code = emit_load_word(p, value, 0);
+    call->env = emit_load_word(p, value, 8);
+  } else if (callee->capture_block) {
     call->args[call->first++] = callee->capture_block;
   }
 #endif
@@ -4350,14 +4361,21 @@ static void emit_arg(Parser* p, CallEmit* call, u32 index, const ExpDesc* e, Typ
 // type has already been changed to the result's.
 static void emit_call_end(Parser* p, const CallEmit* call, ExpDesc* e, u32 num_args, SrcLoc at) {
 #if EMIT
-  Ref sym = il_const_sym(&p->il, e->sym);
+  IlType ty = call->agg_result ? IT_VOID : il_type_of(p, e->type, at);
+  const Ref* args = call->args;
+  u32 n = call->first + num_args;
+  Ref result;
+  if (e->kind == EK_FUNC) {
+    result = il_call(&p->il, ty, il_const_sym(&p->il, e->sym), args, n);
+  } else {
+    result = il_call_env(&p->il, ty, call->code, call->env, args, n);
+  }
   if (call->agg_result) {
-    il_call(&p->il, IT_VOID, sym, call->args, call->first + num_args);
     e->kind = EK_ADDR;
     e->base = call->agg_result;
     e->offset = 0;
   } else {
-    e->ref = il_call(&p->il, il_type_of(p, e->type, at), sym, call->args, call->first + num_args);
+    e->ref = result;
     e->kind = EK_REF;
   }
 #else
@@ -5483,13 +5501,10 @@ static void postfix(Parser* p, ExpDesc* e) {
         if (!type_is_function(p, callee) && !type_is_unchecked(callee)) {
           error_at(p, at, "Can't call %s.", type_str(p, callee));
         }
-        if (EMIT && e->kind != EK_FUNC) {
-          error_at(p, at, "This call isn't supported yet.");
-        }
         TypeId ret = type_is_function(p, callee) ? type_info(p, callee)->Func.ret : ty_unknown;
         CallEmit call;
         emit_call_begin(p, &call, ret);
-        emit_capture_block_arg(&call, e);
+        emit_callee(p, &call, e, at);
         u32 num_args = call_args(p, callee, /*skip=*/0, &call);
         e->shape = SH_CALL;
         e->type = ret;

@@ -125,6 +125,7 @@ class Program:
     funcs: dict  # Funcs by symbol name
     data: dict  # Addresses in mem by symbol name
     func_addrs: dict  # Fake addresses of funcs by symbol name
+    func_names: list  # Symbol names of funcs by fake address - FUNC_BASE
     aggs: dict  # Aggs by number
     mem: Memory
 
@@ -344,7 +345,18 @@ def parse(text):
     context_init(mem)
     names = [*funcs, *RUNTIME, *FOREIGN]
     func_addrs = {name: FUNC_BASE + k for k, name in enumerate(names)}
-    return Program(funcs, data, func_addrs, aggs, mem)
+    return Program(funcs, data, func_addrs, names, aggs, mem)
+
+
+# The symbol name of the function that a function value's code is the fake
+# address of.
+def func_at(prog, addr):
+    if addr == 0:
+        raise Trap("call through null")
+    k = addr - FUNC_BASE
+    if not 0 <= k < len(prog.func_names):
+        raise Trap(f"call through {addr:#x}, which isn't a function")
+    return prog.func_names[k]
 
 
 def value_of(values, prog, operand):
@@ -926,20 +938,25 @@ def run(prog, f, args, result_dst):
         if ins.op == "ZEXT32":
             values[ins.result] = value_of(values, prog, ins.operands[0]) & 0xFFFFFFFF
             continue
-        if ins.op == "CALL":
+        if ins.op in ("CALL", "CALLENV"):
             callee = ins.operands[0]
             args = [value_of(values, prog, o) for o in ins.operands[1:]]
+            name = callee.val
+            if ins.op == "CALLENV":
+                # Nothing reads the environment yet.
+                args.pop(0)
+                name = func_at(prog, value_of(values, prog, callee))
             dst = None
             if args and isinstance(args[0], ResultDst):
                 dst = args.pop(0).addr
-            if callee.kind == "sym" and callee.val in prog.funcs:
-                r = run(prog, prog.funcs[callee.val], args, dst)
-            elif callee.kind == "sym" and callee.val in RUNTIME:
-                r = RUNTIME[callee.val](mem, *args)
-            elif callee.kind == "sym" and callee.val in FOREIGN:
-                r = FOREIGN[callee.val](mem, *args)
+            if name in prog.funcs:
+                r = run(prog, prog.funcs[name], args, dst)
+            elif name in RUNTIME:
+                r = RUNTIME[name](mem, *args)
+            elif name in FOREIGN:
+                r = FOREIGN[name](mem, *args)
             else:
-                raise Error(f"{f.name}: can't call {callee.val}")
+                raise Error(f"{f.name}: can't call {name}")
             if ins.result is not None:
                 values[ins.result] = r
             continue

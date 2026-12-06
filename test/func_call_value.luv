@@ -1,0 +1,50 @@
+# OUT: 10
+# OUT: -5
+# OUT: 14
+# OUT: 3
+# OUT: 12
+# OUT: 7
+# OUT: 9
+# OUT: 10
+struct Handlers:
+    def int(int) on_key
+
+def int double(int x):
+    return x * 2
+
+def int negate(int x):
+    return -x
+
+def print_int(int x):
+    print(x)
+
+def int apply(def int(int) f, int x):
+    return f(x)
+
+def int change(*Handlers h):
+    h.on_key = negate
+    return 5
+
+def def int(int) pick(bool doubling):
+    if doubling:
+        return double
+    return negate
+
+def main():
+    f = double
+    print(f(5))
+    print(apply(negate, 5))
+    h = Handlers(double)
+    print(h.on_key(7))
+    ops = [double, negate]
+    print(ops[1](-3))
+    print(pick(true)(6))
+    def int add_one(int x):
+        return x + 1
+    g = add_one
+    print(g(6))
+    def(int) show = print_int
+    show(9)
+    # The callee is evaluated before the arguments, so this is still double.
+    h.on_key = double
+    print(h.on_key(change(&h)))
