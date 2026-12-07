@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:6:14:    b = move(s[0])
+# CERR: {ssss}                   ^ error: move() needs an assignable value.
+def main():
+    s = "wee"
+    b = move(s[0])

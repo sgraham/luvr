@@ -1,0 +1,51 @@
+# OUT: []
+# OUT: [1, 2, 3]
+# OUT: 0 []
+# OUT: 7 [4, 5]
+# OUT: [[6]] [[], [7]]
+# OUT: [8]
+# OUT: [] [9]
+# OUT: 10 10
+struct Holder:
+    int tag
+    List{int} items
+
+
+def show(List{int} moved, *List{int} source):
+    print "\(*source) \(moved)"
+
+
+def int main():
+    # The source of a move is left empty.
+    xs = [1, 2, 3]
+    ys = move(xs)
+    print xs
+    print ys
+
+    # The whole value is zeroed, not only its storage pointer.
+    h = Holder(.tag=7, .items=[4, 5])
+    h2 = move(h)
+    print "\(h.tag) \(h.items)"
+    print "\(h2.tag) \(h2.items)"
+
+    # Fields and elements can be moved out of.
+    grid = [[6], [7]]
+    List{List{int}} out
+    out.append(move(grid[0]))
+    print "\(out) \(grid)"
+
+    # Moving a value into itself leaves it unchanged.
+    zs = [8]
+    zs = move(zs)
+    print zs
+
+    # The value is read before the source is zeroed, and the source is zeroed
+    # before the later arguments are evaluated.
+    ws = [9]
+    show(move(ws), &ws)
+
+    # A type that isn't owning is copied, and nothing is zeroed.
+    n = 10
+    m = move(n)
+    print "\(n) \(m)"
+    return 0

@@ -43,7 +43,9 @@ planned in detail in its own decision file.
      else changes visibly.
    - 6b. `move(x)`, emitted as a copy and a `ZERO` of the source for
      owning types, and a plain copy for others. "move() needs an
-     assignable value."
+     assignable value." Moving out of a parameter, which D23 allows except
+     for a value `self`, waits for the first piece of 6c that needs it,
+     because a value `self` can't be told apart from other parameters yet.
    - 6c. The copy check, one kind of place per piece: assignment and
      declaration, arguments, returns, literal elements, and `new`.
      Rvalues, `return local`, and `return param` are allowed. The tests

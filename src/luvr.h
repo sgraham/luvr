@@ -506,6 +506,7 @@ struct Ctx {
   // and the fields of prelude types that the compiler reads and writes.
   NameId name_len;
   NameId name_new;
+  NameId name_move;
   NameId name_range;
   NameId name__alloc_uninit;
   NameId name__debug_str;

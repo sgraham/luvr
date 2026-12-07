@@ -5760,6 +5760,44 @@ static void new_call(Parser* p, ExpDesc* e) {
   e->type = type_pointer_to(p, t);
 }
 
+// The value of e is copied to a temporary before e is zeroed, so the result
+// isn't changed by anything that's evaluated after the move.
+static void emit_move(Parser* p, ExpDesc* e, SrcLoc at) {
+#if EMIT
+  AggId agg = type_agg(p, e->type);
+  Ref src = emit_agg_addr(p, e, at);
+  Ref temp = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+  il_copy(&p->il, temp, src, agg);
+  il_emit(&p->il, OP_ZERO, IT_VOID, src, agg.u);
+  e->kind = EK_ADDR;
+  e->base = temp;
+  e->offset = 0;
+#endif
+}
+
+// move_call -> 'move' '(' expr ')'
+//
+// A moved-from value is all zeros, which for a container is empty, so it
+// can't share storage with the result. Moving a type that isn't owning
+// zeroes nothing, so generic code can move any T.
+static void move_call(Parser* p, ExpDesc* e) {
+  SrcLoc at = p->ls.pos.t.loc;
+  next(p);  // '('
+  SrcLoc arg_at = p->ls.pos.t.loc;
+  subexpr(p, -1, e);
+  check_match(p, TK_RPAREN, TK_LPAREN, at);
+  if (e->shape == SH_VALUE || e->shape == SH_CALL || e->shape == SH_STRUCT_LITERAL) {
+    error_at(p, arg_at, "move() of a value that isn't stored anywhere does nothing.");
+  }
+  if (exp_is_const(e) || exp_part_shape(e) != SH_LVALUE) {
+    error_at(p, arg_at, "move() needs an assignable value.");
+  }
+  if (type_is_owning(p, e->type)) {
+    emit_move(p, e, arg_at);
+  }
+  e->shape = SH_VALUE;
+}
+
 // alloc_call -> ('_alloc_uninit' | '_alloc_zeroed') '(' type ',' expr ')'
 static void alloc_call(Parser* p, ExpDesc* e, bool zeroed) {
   SrcLoc at = p->ls.pos.t.loc;
@@ -5963,6 +6001,10 @@ static void primary(Parser* p, ExpDesc* e) {
         }
         if (name.u == p->ls.ctx->name_range.u) {
           range_call(p, e);
+          break;
+        }
+        if (name.u == p->ls.ctx->name_move.u) {
+          move_call(p, e);
           break;
         }
         if (name.u == p->ls.ctx->name__debug_str.u) {
@@ -8253,6 +8295,7 @@ static void prelude_load(Ctx* ctx, Parser* p) {
   static const char* const builtins[] = {
       "len",
       "max",
+      "move",
       "new",
       "range",
       "_alloc_uninit",

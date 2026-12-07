@@ -1,0 +1,9 @@
+# CRET: 1
+# CERR: {self}:9:15:    ys = move(make())
+# CERR: {ssss}                    ^ error: move() of a value that isn't stored anywhere does nothing.
+def List{int} make():
+    return [1]
+
+
+def main():
+    ys = move(make())

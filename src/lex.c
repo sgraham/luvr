@@ -167,6 +167,7 @@ bool lex_intern_init(Ctx* ctx) {
   }
   ctx->name_len = lex_intern_safe(ctx, "len");
   ctx->name_new = lex_intern_safe(ctx, "new");
+  ctx->name_move = lex_intern_safe(ctx, "move");
   ctx->name_range = lex_intern_safe(ctx, "range");
   ctx->name__alloc_uninit = lex_intern_safe(ctx, "_alloc_uninit");
   ctx->name__debug_str = lex_intern_safe(ctx, "_debug_str");
