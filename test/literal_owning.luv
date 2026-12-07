@@ -1,0 +1,24 @@
+# OUT: [1, 2] []
+# OUT: [[3], [4]] [] []
+# OUT: [5] [6]
+# OUT: [[0], [0, 1], [0, 1, 2]]
+struct Holder:
+    List{int} items
+
+
+def int main():
+    # Elements and fields that are stored elsewhere are moved in.
+    xs = [1, 2]
+    h = Holder(.items=move(xs))
+    print "\(h.items) \(xs)"
+
+    a = [3]
+    b = [4]
+    grid = [move(a), move(b)]
+    print "\(grid) \(a) \(b)"
+
+    # Values that aren't stored anywhere else are used as they are.
+    [2]List{int} pair = [[5], [6]]
+    print "\(pair[0]) \(pair[1])"
+    print [[j for j in range(i + 1)] for i in range(3)]
+    return 0

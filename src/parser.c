@@ -3806,6 +3806,7 @@ static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at) {
   if (!type_is_unchecked(elem)) {
     check_assign(p, elem, v, at);
   }
+  check_not_copied(p, v, at);
   if (p->const_context && !exp_is_const(v)) {
     error_at(p, at, "Expected a constant expression.");
   }
@@ -4555,6 +4556,7 @@ static void struct_args(Parser* p, ExpDesc* e, bool in_new) {
       if (f) {
         check_const_conversion(p, f->type, &arg, arg_at);
       }
+      check_not_copied(p, &arg, arg_at);
       emit_field_store(p, &lit, f, &arg, arg_at);
       if (!optional(p, TK_COMMA)) {
         break;
