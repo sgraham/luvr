@@ -2095,12 +2095,18 @@ static bool exp_is_own_param(const ExpDesc* e, const Local* root) {
 // A value of an owning type that's stored somewhere can't be copied, because
 // both copies would refer to the same storage, and growing either one would
 // leave the other with storage it no longer owns.
+static void check_stored_not_copied(Parser* p, TypeId t, SrcLoc at) {
+  if (type_is_owning(p, t)) {
+    error_at(p, at, "Can't implicitly copy %s, because it contains an owned pointer.",
+             type_str(p, t));
+  }
+}
+
 static void check_not_copied(Parser* p, const ExpDesc* e, SrcLoc at) {
   bool is_stored = e->shape == SH_NAME || e->shape == SH_LVALUE || e->shape == SH_PARAM ||
                    e->shape == SH_READ_ONLY_ELEMENT;
-  if (is_stored && type_is_owning(p, e->type)) {
-    error_at(p, at, "Can't implicitly copy %s, because it contains an owned pointer.",
-             type_str(p, e->type));
+  if (is_stored) {
+    check_stored_not_copied(p, e->type, at);
   }
 }
 
@@ -6949,9 +6955,8 @@ static NOINLINE void captures(Parser* p) {
     if (by_ref && outer->kind == LK_FUNC) {
       error_at(p, at, "Functions can't be captured with &.");
     }
-    if (!by_ref && type_is_owning(p, outer->type)) {
-      error_at(p, at, "Can't capture '%.*s', because %s can't be implicitly copied.", (int)n->len,
-               (const char*)n->str, type_str(p, outer->type));
+    if (!by_ref) {
+      check_stored_not_copied(p, outer->type, at);
     }
     LocalKind kind = by_ref ? LK_CAPTURE_REF : LK_CAPTURE_VALUE;
     // A function can't be assigned to, so a capture of one is the same as

@@ -1,6 +1,6 @@
 # CRET: 1
 # CERR: {self}:6:21:    def show() uses xs:
-# CERR: {ssss}                          ^ error: Can't capture 'xs', because List{int} can't be implicitly copied.
+# CERR: {ssss}                          ^ error: Can't implicitly copy List{int}, because it contains an owned pointer.
 def main():
     xs = [1, 2]
     def show() uses xs:

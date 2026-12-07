@@ -1158,8 +1158,8 @@ only a sketch.
 |---|---|
 | `ys = xs`, `f(xs)`, `Stuff(.xs=xs)` | "Can't implicitly copy List{int}, because it contains an owned pointer." |
 | `return self.xs` | the same, for the field |
-| `for row in grid` | "Loop variable can't implicitly copy List{int}." |
-| capture of an owning local | "Can't capture 'xs', because List{int} can't be implicitly copied." |
+| `for row in grid` | the same, reported in the prelude's `SliceIter.__next__` (2026-12-07) |
+| capture of an owning local | the same as `ys = xs` (2026-12-07) |
 | `move(f())`, `move(1)` | "move() needs an assignable value." |
 | `copy(x)` with no `__copy__` | "Stuff can't be copied, because it has no __copy__." |
 | `own` on a field that isn't a pointer | "Only a pointer field can be own." |
