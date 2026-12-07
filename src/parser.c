@@ -7351,12 +7351,7 @@ static void emit_iterate(Parser* p,
   Ref iter = emit_agg_addr(p, iterable, at);
   SlotId outs[MAX_TARGETS];
   for (u32 i = 0; i < num_vars; ++i) {
-    TypeId t = it->types[i];
-    if (type_is_aggregate(p, t)) {
-      outs[i] = il_slot_add_agg(&p->il, type_agg(p, t), (NameId){IL_SLOT_UNNAMED});
-    } else {
-      outs[i] = il_slot_add(&p->il, il_type_of(p, t, at), (NameId){IL_SLOT_UNNAMED});
-    }
+    outs[i] = emit_slot_add(p, it->types[i], (NameId){IL_SLOT_UNNAMED}, at);
   }
   loop->head = il_block_declare(&p->il);
   il_block_start(&p->il, loop->head);

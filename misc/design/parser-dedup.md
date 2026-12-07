@@ -6,8 +6,9 @@ own small change. Sites are named by function, since line numbers drift.
 Helpers on hot paths (8, 13, and 15) should have their instruction counts
 compared before and after.
 
-Status: 1, 2, and 7 are done. 3 and 4 aren't worth it. 10 is in progress.
-The rest are not started.
+Status: 1, 2, 7, and 10 are done. 3 and 4 aren't worth it. 11 is in
+progress. 8, 13, and 15 wait for instruction counts. The rest are not
+started.
 
 ## Checks that have to agree
 
