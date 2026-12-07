@@ -78,8 +78,8 @@ syn keyword     luvBuiltins alloc
 hi def link     luvBuiltins Function
 
 " Decorator
-syn region      luvDecorator start=+@+ end=+\w\++
-hi def link     luvDecorator         Macro
+"syn region      luvDecorator start=+@+ end=+\w\++
+"hi def link     luvDecorator         Macro
 
 " Strings. Raw newlines aren't allowed in a string, including inside \( ),
 " so everything is oneline. Escapes are matched before \( so that \\( is a
