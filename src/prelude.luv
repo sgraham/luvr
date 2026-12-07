@@ -223,6 +223,16 @@ on List{T} def append(*self, T x):
     self._len += 1
 
 
+on List{T} def List{T} __copy__(self):
+    List{T} out
+    out._data = _alloc_uninit(T, self._len)
+    out._cap = self._len
+    for i in range(self._len):
+        out._data@[i] = copy(self._data@[i])
+    out._len = self._len
+    return out
+
+
 #- Part of an array or list. Elements can be read through a Slice, but not
 #- written. It doesn't own its elements, so copying it is free, and it's only
 #- valid while the storage it points into is.

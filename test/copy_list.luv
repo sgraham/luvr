@@ -1,0 +1,16 @@
+# OUT: [1, 2] [1, 2, 3]
+# OUT: [[1], [2]] [[1, 9], [2]]
+# OUT: [] []
+def int main():
+    xs = [1, 2]
+    ys = copy(xs)
+    ys.append(3)
+    print "\(xs) \(ys)"
+    # Each inner list is copied too, so appending to one only changes the copy.
+    grid = [[1], [2]]
+    grid2 = copy(grid)
+    grid2[0].append(9)
+    print "\(grid) \(grid2)"
+    List{int} empty
+    print "\(empty) \(copy(empty))"
+    return 0
