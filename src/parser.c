@@ -2079,14 +2079,6 @@ static void check_not_void(Parser* p, const ExpDesc* e, SrcLoc at) {
   }
 }
 
-// Checks that a value can be assigned to something of type `to`.
-static void check_assign(Parser* p, TypeId to, const ExpDesc* e, SrcLoc at) {
-  if (!assignable(p, e->type, to)) {
-    assign_type_error(p, e->type, to, at);
-  }
-  check_const_conversion(p, to, e, at);
-}
-
 // Returns the local that the expression about to be parsed starts with, if it
 // starts with a name, so that it can be checked once the expression is parsed.
 static const Local* lookup_operand_root(Parser* p) {
@@ -2111,6 +2103,20 @@ static void check_not_copied(Parser* p, const ExpDesc* e, SrcLoc at) {
     error_at(p, at, "Can't implicitly copy %s, because it contains an owned pointer.",
              type_str(p, e->type));
   }
+}
+
+// Checks a value that's stored as a `to`, after its type has been checked.
+static void check_store(Parser* p, TypeId to, const ExpDesc* e, SrcLoc at) {
+  check_const_conversion(p, to, e, at);
+  check_not_copied(p, e, at);
+}
+
+// Checks that a value can be stored as a `to`.
+static void check_assign(Parser* p, TypeId to, const ExpDesc* e, SrcLoc at) {
+  if (!assignable(p, e->type, to)) {
+    assign_type_error(p, e->type, to, at);
+  }
+  check_store(p, to, e, at);
 }
 
 // Error messages for arithmetic and bitwise operators, taking the left and
@@ -3808,10 +3814,11 @@ static void emit_list_literal_end(Parser* p,
 // An element of a list or array literal, checked against `elem` if it's known.
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at) {
   expr_expect(p, elem, v);
-  if (!type_is_unchecked(elem)) {
+  if (type_is_unchecked(elem)) {
+    check_not_copied(p, v, at);
+  } else {
     check_assign(p, elem, v, at);
   }
-  check_not_copied(p, v, at);
   if (p->const_context && !exp_is_const(v)) {
     error_at(p, at, "Expected a constant expression.");
   }
@@ -4475,8 +4482,7 @@ static u32 call_args(Parser* p, TypeId callee, u32 skip, CallEmit* call) {
           error_at(p, arg_at, "Argument %u is %s, but the parameter is %s.", num_args,
                    type_str(p, e.type), type_str(p, t));
         }
-        check_const_conversion(p, t, &e, arg_at);
-        check_not_copied(p, &e, arg_at);
+        check_store(p, t, &e, arg_at);
         emit_arg(p, call, skip + num_args - 1, &e, t, arg_at);
       }
       if (!optional(p, TK_COMMA)) {
@@ -4567,15 +4573,14 @@ static void struct_args(Parser* p, ExpDesc* e, bool in_new) {
       if (p->const_context && !exp_is_const(&arg)) {
         error_at(p, arg_at, "Expected a constant expression.");
       }
-      if (f && !assignable(p, arg.type, f->type)) {
-        const Name* n = name_of(p, f->name);
-        error_at(p, arg_at, "Argument %u is %s, but field '%.*s' is %s.", num_args,
-                 type_str(p, arg.type), (int)n->len, (const char*)n->str, type_str(p, f->type));
-      }
       if (f) {
-        check_const_conversion(p, f->type, &arg, arg_at);
+        if (!assignable(p, arg.type, f->type)) {
+          const Name* n = name_of(p, f->name);
+          error_at(p, arg_at, "Argument %u is %s, but field '%.*s' is %s.", num_args,
+                   type_str(p, arg.type), (int)n->len, (const char*)n->str, type_str(p, f->type));
+        }
+        check_store(p, f->type, &arg, arg_at);
       }
-      check_not_copied(p, &arg, arg_at);
       emit_field_store(p, &lit, f, &arg, arg_at);
       if (!optional(p, TK_COMMA)) {
         break;
@@ -6319,7 +6324,6 @@ static void decl_rest(Parser* p, bool toplevel, TypeId t) {
     expr_expect(p, t, &v);
     p->const_context = false;
     check_assign(p, t, &v, value_at);
-    check_not_copied(p, &v, value_at);
     if (is_const) {
       declare_const(p, name, at, toplevel, t, &v, value_at);
       return;
@@ -6424,7 +6428,7 @@ static void assign_rest(Parser* p, ExpDesc* exp, NameId name, SrcLoc at, bool to
   u32 data_mark = p->ls.ctx->data.num;
   expr_expect(p, to_existing ? exp->type : ty_unknown, &v);
   p->const_context = false;
-  if (!augmented) {
+  if (!to_existing && !augmented) {
     check_not_copied(p, &v, value_at);
   }
   if (to_existing) {
@@ -6549,13 +6553,13 @@ static void simple_stat(Parser* p) {
           error_at(p, at, "Can't return %s from a function returning %s.", type_str(p, e.type),
                    type_str(p, p->ret_type));
         }
-        check_const_conversion(p, p->ret_type, &e, at);
         // Nothing can use a local or an own parameter after it's returned, so
-        // returning one isn't a copy.
+        // returning one is a move.
         bool is_local = e.shape == SH_NAME && root && root->kind == LK_VAR;
-        if (!is_local && !exp_is_own_param(&e, root)) {
-          check_not_copied(p, &e, at);
+        if (is_local || exp_is_own_param(&e, root)) {
+          e.shape = SH_VALUE;
         }
+        check_store(p, p->ret_type, &e, at);
         emit_return(p, &e, at);
       }
       return;
