@@ -6808,14 +6808,14 @@ static void check_for_special_methods(Parser* p,
   }
   if (name.u == ctx->name___copy__.u &&
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != p->self_type.u)) {
-    error_at(p, at, "__copy__ must take only self, and return %s.", type_str(p, p->self_type));
+    error_at(p, at, "__copy__ must take only self, and return %s.", type_str(p, receiver));
   }
   if (name.u == ctx->name___enter__.u && (!has_self || info->Func.num_params != 1)) {
     error_at(p, at, "__enter__ must take only self or *self.");
   }
   // The body of a 'with' can change the manager, and a copy of it wouldn't
   // see those changes.
-  if (name.u == ctx->name___enter__.u && info->Func.ret.u == receiver.u) {
+  if (name.u == ctx->name___enter__.u && info->Func.ret.u == p->self_type.u) {
     const char* receiver_str = type_str(p, receiver);
     error_at(p, at, "__enter__ can't return %s by value. Return *%s.", receiver_str, receiver_str);
   }
