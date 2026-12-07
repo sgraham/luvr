@@ -125,7 +125,7 @@ that's an assignment target, not a value.
 - A nested function with a `uses` list is an error ("A function with
   captures can't be a value."). Its capture block is in its parent's frame
   ([D12](D12-nested-functions.md)), and it's passed as a hidden first
-  argument, not in the environment register. Closures (item 7) would lift
+  argument, not in the environment register. Closures (item 8) would lift
   this with the same type ([Closures later](#closures-later)).
 - A foreign function is a value, `{cfn, FOREIGN}` ([Foreign
   code](#foreign-code)).
@@ -473,7 +473,7 @@ takes all of them:
   through a value and through a direct call, nested functions would take
   their block in the environment register instead, for direct calls too.
   The lifetime question, a block in the parent's frame outliving it, is
-  item 7's, and is the same one `&local` has.
+  item 8's, and is the same one `&local` has.
 - **A bound method** `box.area` is `{thunk, &box}`, with a small thunk per
   method used this way, which moves the environment into the first
   argument and jumps to the method. That shifts every argument along, which
@@ -561,7 +561,7 @@ takes all of them:
      named constant of function type.
 5. **Methods as values.** `Box.area` as a value of type `def f64(*Box)`.
    Deferred (2026-12-06) until bound methods, and maybe closures, are
-   done (roadmap item 7), so that `Box.area` and `box.area` are designed
+   done (roadmap item 8), so that `Box.area` and `box.area` are designed
    together.
 
 Type names (`struct Handle = u32`, `alias`) wait until they're needed, and

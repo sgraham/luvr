@@ -29,22 +29,53 @@ planned in detail in its own decision file.
    so they come before a backend. They're before `Dict` (2026-12-04),
    since they're likely to affect the IL and backend more. Done
    2026-12-06 (D42 pieces 1–4). Methods as values (piece 5) wait for
-   bound methods in item 7.
-6. **`Dict{K, V}`** ([D23](D23-arrays-lists.md) step 10), with `in` as
+   bound methods in item 8.
+6. **Ownership** ([D23](D23-arrays-lists.md) phase 2, step 9), on the
+   `own` branch (2026-12-06, see [D43](D43-ownership-spread.md)). It's a
+   prototype: if it gets stuck, or the code it asks for is too ugly, the
+   branch is dropped and main goes on to the backend (item 9), with `Dict`
+   as a reference (D43 option C) if it's done before then. A generated
+   `__copy__` and read-only loop variables (D43 option B) are left out
+   unless the pieces below show they're needed. In pieces:
+   - 6a. `own` on pointer fields, and the owning flag on struct, array,
+     and instance types, computed with the layout. `List._data` becomes
+     `own *T`. `own` on a field that isn't a pointer is an error. Nothing
+     else changes visibly.
+   - 6b. `move(x)`, emitted as a copy and a `ZERO` of the source for
+     owning types, and a plain copy for others. "move() needs an
+     assignable value."
+   - 6c. The copy check, one kind of place per piece: assignment and
+     declaration, arguments, returns, literal elements, and `new`.
+     Rvalues, `return local`, and `return param` are allowed. The tests
+     and the prelude change to `move()` in the same pieces. This is where
+     to judge whether E1 is worth keeping.
+   - 6d. `copy(x)` and `__copy__`, with `List.__copy__` in the prelude.
+     "X can't be copied, because it has no __copy__."
+   - 6e. `for *x in xs`, a pointer to each element (D23 5f).
+   - 6f. Loop variables over owning elements are an error, so
+     `for row in grid` over a `List{List{int}}` needs `for *row in grid`.
+     `for x in xs` over a `List{int}` is unchanged. Captures of owning
+     locals are an error.
+   - 6g. `swap` and `_relocate`, and `List.pop(i)` and `insert(i, x)`
+     rewritten to use them.
+   - 6h. A note on errors inside a generic instance saying where the
+     instance came from, if 6c's errors in prelude code are hard to follow
+     without one.
+7. **`Dict{K, V}`** ([D23](D23-arrays-lists.md) step 10), with `in` as
    `__contains__`. It's done before a backend because it needs things that
    nothing else in the front end has needed yet: `==` and hashing of a type
    parameter in an instance's body, indexing a user type (and an lvalue
    from lookup-or-insert for `d[k] += 1`), what a missing key does, and
-   two loop variables. Doing it before [D23](D23-arrays-lists.md) step 9c
-   accepts that a copied dict header corrupts the table.
-7. **Closures**, nested functions with captures used as values. They need a
+   two loop variables. After item 6, it's a value with its header inline,
+   and the copy check covers it as it does `List`.
+8. **Closures**, nested functions with captures used as values. They need a
    design note first. A capture block ([D12](D12-nested-functions.md)) is
    in the frame of the function that defines it, so a closure that outlives
    that frame either has to be an error or has to have its block in an
    arena. If it's allocated, the syntax has to say so clearly where the
    closure is made, so that the allocation is never hidden and is easy to
    avoid. This may come after the backend.
-8. **Backend** ([D25](D25-backend.md), [D26](D26-il.md)), and then
+9. **Backend** ([D25](D25-backend.md), [D26](D26-il.md)), and then
    `foreign` calls, which need native code.
 
 ## Arenas and `with`, revised (2026-12-04)

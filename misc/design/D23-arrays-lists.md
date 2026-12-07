@@ -2339,7 +2339,9 @@ Arenas and strings, which don't depend on phase 2:
        `new(x)` keeps working where `new` isn't shadowed. That was its own
        piece, before the arena work.
 
-Phase 2, `own`:
+Phase 2, `own`, is prototyped as item 6 in
+[implementation steps](implementation-steps.md) (2026-12-06), where 9a–9g
+are 6a–6h, with 5f as 6e:
 
 9. Owning types and the copy check.
    - 9a. `own` on pointer fields, and the owning flag on struct, array and

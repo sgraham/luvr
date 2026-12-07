@@ -1,7 +1,12 @@
 # D43 Ownership and how far it spreads
 
-Written 2026-12-06, before starting `Dict{K, V}` (item 6 in
-[implementation steps](implementation-steps.md)). Nothing here is decided.
+Written 2026-12-06, before starting `Dict{K, V}` (item 7 in
+[implementation steps](implementation-steps.md)).
+
+**Decided (2026-12-06): prototype A (E1) on the `own` branch.** If it gets
+stuck or the code it asks for is too ugly, main goes on to the backend (E)
+and the branch is dropped. C (a reference `Dict`, as Go's maps are) is the
+fallback for Dict if E1 is dropped.
 It revisits [D23](D23-arrays-lists.md)'s phase 2 (`own`, `move()`,
 `copy()`), which was planned as a follow-on to value lists when the goal was
 to get lists and arrays working, and whose cost to code outside the
@@ -232,10 +237,10 @@ hangs into traps but doesn't make copies correct.
 
 ### E. No Dict yet
 
-Skip item 6, and start the backend (item 8) with what the front end has. A
+Skip item 7, and start the backend (item 9) with what the front end has. A
 list of pairs, or a sorted list with binary search, stands in for a dict
 in tests and examples until ownership is decided with more experience of
-real programs. Closures (item 7) don't depend on it either.
+real programs. Closures (item 8) don't depend on it either.
 
 - Defers the decision until there's more code to judge it against, and a
   native backend to measure the extra load in C.
