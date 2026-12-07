@@ -1,6 +1,7 @@
 # D44 Protocol methods
 
-Written 2026-12-07 as an open note. Nothing here is decided. The ownership
+Written 2026-12-07 as an open note, with a leaning added the same day
+([Leaning](#leaning)). Nothing here is decided. The ownership
 work ([D43](D43-ownership-spread.md), implementation-steps item 6) keeps
 `__copy__`, and the dunders stay as they are until this is settled.
 
@@ -144,12 +145,50 @@ that it's defined for the type. `impl` reads as implementing any method.
 | sigil `$` | as above. |
 
 `hook` and `proto` read best. `hook` describes what happens, and `proto`
-describes what kind of method it is.
+describes what kind of method it is. A word is better as a modifier after
+`def` than in place of it, both for the ambiguity above and because it reads
+as what it is, a kind of `def`. By the same reasoning `foreign` would be
+`def foreign`.
+
+## Leaning
+
+The sigil, with `$` part of the name rather than a prefix the parser
+reads. The lexer makes `$` followed by an identifier, or by an operator from
+the closed set, one name token, matching the longest operator first (`[]=`
+before `[]`). Two questions decide it over `hook`.
+
+**Calling a hook directly.** Generic code doesn't need to, so there's no
+wrapper like `add()`. The operator is the generic call: `a + b` in an
+instance is the builtin `+` with `T = int` and the hook with `T = Vec`, and
+`copy(x)`, `len(x)` and `hash(x)` are the builtins for the named hooks.
+Calling one directly is still useful: an iterator driven by hand, as a
+prelude `zip` would (`while a.$next(&x) and b.$next(&y)`), one hook calling
+another type's, or a hook as a function value
+([D42](D42-function-pointers.md)). As a name, `$+` is spelled the same at
+its definition, in a call (`v.$+(w)`, `it.$next(&x)`), as a value
+(`Vec.$+`), in errors ("Vec has no $+."), and in symbols (`@Vec.$+`), as
+Python's `__add__` is nameable. With `hook`, named hooks are callable as
+plain methods, but an operator has no spelling in a call, and would need
+something like `v.+(w)`.
+
+**A hook and a method with the same name.** `hook next` reads as a tag on
+`next`, so it has to share the namespace of plain methods, and a type can't
+have both. A lexer with `Token next(*self)` can't also be iterable without
+renaming one of them. In separate namespaces, there'd be two methods spelled
+`next` on one type, and `p.next()` could only reach one of them. `$next` is
+a different name from `next`, so both can exist, as `__next__` and `next` do
+in Python, and the spelling shows which one is meant.
+
+As a name token, `def $[]=(*self, int i, T v)` has no ambiguity at all,
+since a name can't start a type. Nothing modifies `def`, so the `def foreign`
+question doesn't come up. The costs are the operator set in the lexer, names
+that are harder to search for, and the odd look of `a.$+(b)`, which should
+be rare.
 
 ## Open
 
-- A, B, D, or D's sigil form. Leaning D before the name, or the sigil.
-- The word.
+- A, B, D, or D's sigil form. Leaning the sigil, as part of the name.
+- `$`, or another free character (`%`).
 - Whether `[]` returns a pointer, and what `Dict`'s reading `[]` is called.
 - Interpolation's protocol: `str` alone, or `format` with a spec
   ([D35](D35-interpolation-formatting.md)).
