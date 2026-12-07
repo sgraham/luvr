@@ -1002,14 +1002,20 @@ static void declare_global_var(Parser* p,
   declare_global(p, name, GK_VAR | (idx << GLOBAL_KIND_BITS));
 }
 
+#if EMIT
+static void exp_set_addr(ExpDesc* e, Ref base, u32 offset) {
+  e->kind = EK_ADDR;
+  e->base = base;
+  e->offset = offset;
+}
+#endif
+
 // Makes e a use of the global variable that info refers to.
 static void load_global_var(Parser* p, ExpDesc* e, GlobalInfo info) {
   const GlobalVar* g = &p->global_vars.items[info >> GLOBAL_KIND_BITS];
   e->type = g->type;
 #if EMIT
-  e->kind = EK_ADDR;
-  e->base = il_const_data(&p->il, g->data);
-  e->offset = 0;
+  exp_set_addr(e, il_const_data(&p->il, g->data), 0);
 #endif
 }
 
@@ -2739,21 +2745,15 @@ static void emit_local_use(Parser* p, ExpDesc* e, const Local* l, NameId name) {
     e->kind = EK_LOCAL;
     e->slot = l->slot;
   } else if (l->kind == LK_PARAM && type_is_aggregate(p, l->type)) {
-    e->kind = EK_ADDR;
-    e->base = l->ref;
-    e->offset = 0;
+    exp_set_addr(e, l->ref, 0);
   } else if (l->kind == LK_PARAM) {
     e->kind = EK_REF;
     e->ref = l->ref;
   } else if (l->kind == LK_CAPTURE_VALUE) {
-    e->kind = EK_ADDR;
-    e->base = p->capture_block;
-    e->offset = l->offset;
+    exp_set_addr(e, p->capture_block, l->offset);
   } else if (l->kind == LK_CAPTURE_REF) {
     Ref addr = emit_offset_addr(p, p->capture_block, l->offset);
-    e->kind = EK_ADDR;
-    e->base = il_emit(&p->il, OP_LOAD, IT_I64, addr, 0);
-    e->offset = 0;
+    exp_set_addr(e, il_emit(&p->il, OP_LOAD, IT_I64, addr, 0), 0);
   } else if (l->kind == LK_FUNC) {
     e->kind = EK_FUNC;
     e->sym = l->sym;
@@ -2877,9 +2877,7 @@ static void emit_infix(Parser* p, ExpDesc* e, SrcLoc at) {
   AggId agg = type_agg(p, e->type);
   Ref temp = emit_agg_temp(p, agg);
   il_copy(&p->il, temp, emit_agg_addr(p, e, at), agg);
-  e->kind = EK_ADDR;
-  e->base = temp;
-  e->offset = 0;
+  exp_set_addr(e, temp, 0);
 #endif
 }
 
@@ -3108,10 +3106,7 @@ static void emit_deref(Parser* p, ExpDesc* e, TypeId pointee, SrcLoc at) {
   if (!type_has_layout(p, pointee)) {
     error_at(p, at, "This expression isn't supported yet.");
   }
-  Ref ptr = emit_to_ref(p, e, e->type, at);
-  e->kind = EK_ADDR;
-  e->base = ptr;
-  e->offset = 0;
+  exp_set_addr(e, emit_to_ref(p, e, e->type, at), 0);
 #else
   exp_mark_non_const(e);
 #endif
@@ -3616,9 +3611,7 @@ static void emit_comprehension_filter(Parser* p, const Loop* loop, Ref condition
 // Makes e the comprehension's list, whose type is already in e.
 static void emit_comprehension_end(ExpDesc* e, Ref list) {
 #if EMIT
-  e->kind = EK_ADDR;
-  e->base = list;
-  e->offset = 0;
+  exp_set_addr(e, list, 0);
 #else
   exp_mark_non_const(e);
 #endif
@@ -3793,9 +3786,7 @@ static void emit_literal_end(Parser* p, const LiteralEmit* lit, ExpDesc* e, Type
   if (p->const_context) {
     e->data = image_end(p, lit->image, type_align(p, t), /*writable=*/false);
   } else {
-    e->kind = EK_ADDR;
-    e->base = lit->temp;
-    e->offset = 0;
+    exp_set_addr(e, lit->temp, 0);
   }
 #else
   if (!p->const_context) {
@@ -3859,9 +3850,7 @@ static void emit_list_literal_end(Parser* p,
   }
   AggId agg = type_agg(p, t);
   Ref list = emit_agg_temp(p, agg);
-  e->kind = EK_ADDR;
-  e->base = list;
-  e->offset = 0;
+  exp_set_addr(e, list, 0);
   // An empty literal is the zero value, which has no storage until an append.
   if (count == 0) {
     il_emit(&p->il, OP_ZERO, IT_VOID, list, agg.u);
@@ -4515,9 +4504,7 @@ static void emit_call_end(Parser* p, const CallEmit* call, ExpDesc* e, u32 num_a
     result = il_call_env(&p->il, ty, call->code, call->env, args, n);
   }
   if (call->agg_result) {
-    e->kind = EK_ADDR;
-    e->base = call->agg_result;
-    e->offset = 0;
+    exp_set_addr(e, call->agg_result, 0);
   } else {
     e->ref = result;
     e->kind = EK_REF;
@@ -4743,22 +4730,14 @@ static void emit_field(Parser* p, ExpDesc* e, const Field* f, SrcLoc at) {
     return;
   }
   if (type_is_pointer(p, e->type)) {
-    Ref ptr = emit_through_pointers(p, e, at);
-    e->kind = EK_ADDR;
-    e->base = ptr;
-    e->offset = f->offset;
+    exp_set_addr(e, emit_through_pointers(p, e, at), f->offset);
   } else if (type_is_struct(p, e->type) && e->kind == EK_LOCAL) {
     // A field of a struct local is in the local's slot, so the slot's address
     // is the base.
-    Ref slot_addr = il_slot_addr(&p->il, e->slot);
-    e->kind = EK_ADDR;
-    e->base = slot_addr;
-    e->offset = f->offset;
+    exp_set_addr(e, il_slot_addr(&p->il, e->slot), f->offset);
   } else if (type_is_struct(p, e->type) && e->kind == EK_CONST_DATA) {
     // A field of constant data is read from its image.
-    e->kind = EK_ADDR;
-    e->base = il_const_data(&p->il, e->data);
-    e->offset = f->offset;
+    exp_set_addr(e, il_const_data(&p->il, e->data), f->offset);
   } else if (type_is_struct(p, e->type) && e->kind == EK_ADDR) {
     // A field of a nested struct is in the same memory as the outer struct, so
     // only the offset changes.
@@ -4816,9 +4795,7 @@ static void emit_index(Parser* p,
     error_at(p, at, "This expression isn't supported yet.");
   }
   u32 size = type_size(p, elem->type);
-  elem->kind = EK_ADDR;
-  elem->base = base;
-  elem->offset = offset;
+  exp_set_addr(elem, base, offset);
   if (idx->kind == EK_CONST) {
     ConstInt total = offset + idx->cv.i * size;
     if (total >= 0 && total <= UINT32_MAX) {
@@ -4912,9 +4889,7 @@ static ExpDesc exp_element_count(Parser* p, TypeId t, Ref base, u32 offset) {
     count.cv.i = type_info(p, t)->Arr.count;
   } else {
     const Field* f = struct_field(p, t, p->ls.ctx->name__len);
-    count.kind = EK_ADDR;
-    count.base = base;
-    count.offset = offset + f->offset;
+    exp_set_addr(&count, base, offset + f->offset);
   }
   return count;
 }
@@ -5002,9 +4977,7 @@ static void emit_slice(Parser* p,
   Ref slice = emit_agg_temp(p, type_agg(p, e->type));
   emit_named_field_store(p, slice, e->type, p->ls.ctx->name__data, &data, at);
   emit_named_field_store(p, slice, e->type, p->ls.ctx->name__len, &len, at);
-  e->kind = EK_ADDR;
-  e->base = slice;
-  e->offset = 0;
+  exp_set_addr(e, slice, 0);
 #else
   exp_mark_non_const(e);
 #endif
@@ -5874,9 +5847,7 @@ static void emit_move(Parser* p, ExpDesc* e, SrcLoc at) {
   Ref temp = emit_agg_temp(p, agg);
   il_copy(&p->il, temp, src, agg);
   il_emit(&p->il, OP_ZERO, IT_VOID, src, agg.u);
-  e->kind = EK_ADDR;
-  e->base = temp;
-  e->offset = 0;
+  exp_set_addr(e, temp, 0);
 #endif
 }
 
