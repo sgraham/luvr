@@ -4313,6 +4313,10 @@ static void for_iter_find(Parser* p,
   for (u32 i = 0; i < num_targets; ++i) {
     it->types[i] =
         type_info(p, p->param_types.items[next_info->Func.first_param + 1 + i])->Ptr.pointee;
+    if (by_pointer && !type_is_pointer(p, it->types[i])) {
+      error_at(p, at, "%s.__iter_ptr__ returns %s, which doesn't give pointers.",
+               type_str(p, iterable), type_str(p, iter));
+    }
   }
 }
 

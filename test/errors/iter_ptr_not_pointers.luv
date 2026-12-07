@@ -1,0 +1,12 @@
+# CRET: 1
+# CERR: {self}:11:15:    for *x in t:
+# CERR: {ssss}                     ^ error: Thing.__iter_ptr__ returns SliceIter{int}, which doesn't give pointers.
+struct Thing:
+    List{int} xs
+
+on Thing def SliceIter{int} __iter_ptr__(self):
+    return self.xs.__iter__()
+
+def f(Thing t):
+    for *x in t:
+        pass
