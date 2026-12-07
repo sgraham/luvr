@@ -165,6 +165,7 @@ bool lex_intern_init(Ctx* ctx) {
     u32 len = (u32)strlen(kws[i].s);
     intern(ctx, (const u8*)kws[i].s, len, hash_ident_safe(kws[i].s, len), kws[i].kind);
   }
+  ctx->name_copy = lex_intern_safe(ctx, "copy");
   ctx->name_len = lex_intern_safe(ctx, "len");
   ctx->name_new = lex_intern_safe(ctx, "new");
   ctx->name_move = lex_intern_safe(ctx, "move");
@@ -182,6 +183,7 @@ bool lex_intern_init(Ctx* ctx) {
   ctx->name___add__ = lex_intern_safe(ctx, "__add__");
   ctx->name___enter__ = lex_intern_safe(ctx, "__enter__");
   ctx->name___exit__ = lex_intern_safe(ctx, "__exit__");
+  ctx->name___copy__ = lex_intern_safe(ctx, "__copy__");
   ctx->name__data = lex_intern_safe(ctx, "_data");
   ctx->name__len = lex_intern_safe(ctx, "_len");
   ctx->name__cap = lex_intern_safe(ctx, "_cap");

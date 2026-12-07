@@ -504,6 +504,7 @@ struct Ctx {
 
   // The builtins that the parser types itself, the methods that 'for' calls,
   // and the fields of prelude types that the compiler reads and writes.
+  NameId name_copy;
   NameId name_len;
   NameId name_new;
   NameId name_move;
@@ -521,6 +522,7 @@ struct Ctx {
   NameId name___add__;
   NameId name___enter__;
   NameId name___exit__;
+  NameId name___copy__;
   NameId name__data;
   NameId name__len;
   NameId name__cap;

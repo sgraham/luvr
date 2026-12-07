@@ -1,0 +1,27 @@
+# OUT: 4 5
+# OUT: [1] [1, 2]
+struct Point:
+    int x
+    int y
+
+
+struct Stuff:
+    List{int} xs
+
+
+on Stuff def Stuff __copy__(self):
+    Stuff out
+    for x in self.xs:
+        out.xs.append(x)
+    return out
+
+
+def int main():
+    pt = Point(4, 5)
+    q = copy(pt)
+    print "\(q.x) \(q.y)"
+    s = Stuff(.xs=[1])
+    t = copy(s)
+    t.xs.append(2)
+    print "\(s.xs) \(t.xs)"
+    return 0

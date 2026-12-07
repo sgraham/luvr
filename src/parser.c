@@ -5836,6 +5836,26 @@ static void move_call(Parser* p, ExpDesc* e) {
   e->shape = SH_VALUE;
 }
 
+// copy_call -> 'copy' '(' expr ')'
+//
+// Copying a type that isn't owning is a plain copy, so generic code can copy
+// any T. An owning type has to define how to copy its storage with __copy__.
+static void copy_call(Parser* p, ExpDesc* e) {
+  SrcLoc at = p->ls.pos.t.loc;
+  next(p);  // '('
+  SrcLoc arg_at = p->ls.pos.t.loc;
+  subexpr(p, -1, e);
+  check_match(p, TK_RPAREN, TK_LPAREN, at);
+  if (type_is_owning(p, e->type)) {
+    Method method;
+    if (!method_lookup(p, e->type, p->ls.ctx->name___copy__, arg_at, &method)) {
+      error_at(p, arg_at, "%s can't be copied, because it has no __copy__.", type_str(p, e->type));
+    }
+    protocol_call(p, e, &method, arg_at);
+  }
+  e->shape = SH_VALUE;
+}
+
 // alloc_call -> ('_alloc_uninit' | '_alloc_zeroed') '(' type ',' expr ')'
 static void alloc_call(Parser* p, ExpDesc* e, bool zeroed) {
   SrcLoc at = p->ls.pos.t.loc;
@@ -6043,6 +6063,10 @@ static void primary(Parser* p, ExpDesc* e) {
         }
         if (name.u == p->ls.ctx->name_move.u) {
           move_call(p, e);
+          break;
+        }
+        if (name.u == p->ls.ctx->name_copy.u) {
+          copy_call(p, e);
           break;
         }
         if (name.u == p->ls.ctx->name__debug_str.u) {
@@ -8344,6 +8368,7 @@ static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKin
 static void prelude_load(Ctx* ctx, Parser* p) {
   ASSERT(ctx->modules.num == MODULE_PRELUDE);
   static const char* const builtins[] = {
+      "copy",
       "len",
       "max",
       "move",
