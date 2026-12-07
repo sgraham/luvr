@@ -2291,6 +2291,13 @@ static NOINLINE void check_const_operands(Parser* p,
   check_shift_count(p, op, t, rhs, at);
 }
 
+// The value of a numeric constant as a double, for one that's used as a
+// float. An integer can be an untyped constant, which converts to any float
+// type.
+static double const_as_f64(const ExpDesc* e) {
+  return type_is_float(e->type) ? e->cv.f : (double)e->cv.i;
+}
+
 // Folds constants `e op rhs` into e for an arithmetic or bitwise op, giving a
 // value of type t. Typed results overflow at their own width, and untyped ones
 // past the range of ConstInt or double. Divisors and shift counts have already
@@ -2300,8 +2307,8 @@ static void fold_arith(Parser* p, BinOpr op, TypeId t, ExpDesc* e, const ExpDesc
   double fr = 0;
   ConstInt ir = 0;
   if (type_is_float(t)) {
-    double a = type_is_float(e->type) ? e->cv.f : (double)e->cv.i;
-    double b = type_is_float(rhs->type) ? rhs->cv.f : (double)rhs->cv.i;
+    double a = const_as_f64(e);
+    double b = const_as_f64(rhs);
     switch (op) {
       case OPR_ADD:
         fr = a + b;
@@ -2441,10 +2448,8 @@ static NOINLINE bool fold_compare(BinOpr op, const ExpDesc* a, const ExpDesc* b)
   if (a->type.u == TY_BOOL) {
     c = (int)a->cv.b - (int)b->cv.b;
   } else if (type_is_float(a->type) || type_is_float(b->type)) {
-    // An integer here can only be an untyped constant, which is converted to
-    // the float type, as in arithmetic.
-    double x = type_is_float(a->type) ? a->cv.f : (double)a->cv.i;
-    double y = type_is_float(b->type) ? b->cv.f : (double)b->cv.i;
+    double x = const_as_f64(a);
+    double y = const_as_f64(b);
     c = (x > y) - (x < y);
   } else {
     c = (a->cv.i > b->cv.i) - (a->cv.i < b->cv.i);
@@ -2609,8 +2614,7 @@ static Ref emit_to_ref(Parser* p, const ExpDesc* e, TypeId t, SrcLoc at) {
     return il_const_int(&p->il, ty, (u64)e->cv.i);
   }
   if (e->kind == EK_CONST && type_is_float(t)) {
-    double v = type_is_float(e->type) ? e->cv.f : (double)e->cv.i;
-    return il_const_float(&p->il, ty, v);
+    return il_const_float(&p->il, ty, const_as_f64(e));
   }
   if (e->kind == EK_LOCAL) {
     Ref addr = il_slot_addr(&p->il, e->slot);
@@ -7788,7 +7792,7 @@ static void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offs
   } else if (type_is_integer(t)) {
     store_le(&p->image.items[offset], (u64)defval->cv.i, type_size(p, t));
   } else if (type_is_float(t)) {
-    double v = type_is_float(defval->type) ? defval->cv.f : (double)defval->cv.i;
+    double v = const_as_f64(defval);
     store_le(&p->image.items[offset], float_bits(v, /*is_f32=*/t.u == TY_F32), type_size(p, t));
   } else if (!type_is_pointer(p, t)) {
     error_at(p, at, "This constant isn't supported yet.");
