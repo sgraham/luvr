@@ -24,6 +24,8 @@ own file, `Dnn-name.md`, linked from the decision log. The other sections
 are [grammar.md](grammar.md) (3), [lookahead.md](lookahead.md) (4),
 [lexer.md](lexer.md) (5), [implementation-steps.md](implementation-steps.md)
 (6), [ll1-rules.md](ll1-rules.md) (8) and [formatter.md](formatter.md) (9).
+[parser-dedup.md](parser-dedup.md) lists duplicated code in parser.c to
+clean up.
 
 ---
 
