@@ -6,7 +6,8 @@ own small change. Sites are named by function, since line numbers drift.
 Helpers on hot paths (8, 13, and 15) should have their instruction counts
 compared before and after.
 
-Status: 1 is done, and 2 is in progress. The rest are not started.
+Status: 1 and 2 are done. 3 and 4 aren't worth it. 7 is in progress. The
+rest are not started.
 
 ## Checks that have to agree
 
@@ -34,13 +35,15 @@ Status: 1 is done, and 2 is in progress. The rest are not started.
    `const_context` and `data_mark` around the value, report "Expected a
    constant expression." at top level, and then either
    `declare_global_var()`, or `declare_local()` followed by
-   `emit_local_slot()` and `emit_local_init()`. Fix: one function for the
-   shared part.
+   `emit_local_slot()` and `emit_local_init()`. Not worth it: a shared
+   function needed 8 parameters to save about 10 lines, and the two copies
+   are short enough to check by eye.
 
 4. **Constant expressions.** "Expected a constant expression." is reported
    in six places: `list_element()`, `struct_args()`, `decl_rest()`,
-   `assign_rest()`, `declare_const()`, and `struct_body()`. Fix:
-   `check_const_expr()`.
+   `assign_rest()`, `declare_const()`, and `struct_body()`. Not worth it:
+   four of the sites only check in a constant context or at top level, so a
+   helper would still need an `if` around it, and wouldn't shorten them.
 
 5. **Constant ranges.** "%s doesn't fit in %s." for an integer is in
    `check_const_fits()`, `fold_cast()`, and `unary_arith()`. The f32 range

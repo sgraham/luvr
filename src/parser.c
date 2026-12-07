@@ -2579,6 +2579,11 @@ static void emit_unsupported(ExpDesc* e) {
 }
 
 #if EMIT
+// Returns the address of a new unnamed slot of agg, for a temporary.
+static Ref emit_agg_temp(Parser* p, AggId agg) {
+  return il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+}
+
 static Ref emit_offset_addr(Parser* p, Ref base, u32 offset) {
   if (offset == 0) {
     return base;
@@ -2640,7 +2645,7 @@ static Ref emit_agg_addr(Parser* p, const ExpDesc* e, SrcLoc at) {
   if (e->type.u == TY_NULL) {
     // null is only an aggregate as a function value, which is all zeros.
     AggId agg = func_agg(p);
-    Ref temp = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+    Ref temp = emit_agg_temp(p, agg);
     il_emit(&p->il, OP_ZERO, IT_VOID, temp, agg.u);
     return temp;
   }
@@ -2835,7 +2840,7 @@ static void emit_return(Parser* p, const ExpDesc* e, SrcLoc at) {
     // An __exit__ could change the value in place, so it's copied first.
     if (p->with) {
       AggId agg = type_agg(p, p->ret_type);
-      Ref temp = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+      Ref temp = emit_agg_temp(p, agg);
       il_copy(&p->il, temp, addr, agg);
       addr = temp;
     }
@@ -2864,7 +2869,7 @@ static void emit_infix(Parser* p, ExpDesc* e, SrcLoc at) {
   // The right operand could change an aggregate in place, so it's copied
   // before the right operand is evaluated.
   AggId agg = type_agg(p, e->type);
-  Ref temp = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+  Ref temp = emit_agg_temp(p, agg);
   il_copy(&p->il, temp, emit_agg_addr(p, e, at), agg);
   e->kind = EK_ADDR;
   e->base = temp;
@@ -3588,7 +3593,7 @@ static bool skim_to_for(Parser* p, u32 depth) {
 static Ref emit_comprehension_begin(Parser* p) {
 #if EMIT
   AggId agg = type_agg(p, p->untyped_list);
-  Ref list = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+  Ref list = emit_agg_temp(p, agg);
   il_emit(&p->il, OP_ZERO, IT_VOID, list, agg.u);
   return list;
 #else
@@ -3712,8 +3717,7 @@ static void emit_struct_literal_begin(Parser* p,
     lit->temp = emit_alloc_one(p, /*zeroed=*/false, st, at);
     emit_agg_init(p, lit->temp, st);
   } else {
-    AggId agg = type_info(p, st)->agg;
-    lit->temp = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+    lit->temp = emit_agg_temp(p, type_info(p, st)->agg);
     emit_agg_init(p, lit->temp, st);
   }
 #endif
@@ -3730,8 +3734,7 @@ static void emit_array_literal_begin(Parser* p, LiteralEmit* lit, TypeId t, SrcL
   if (p->const_context) {
     lit->image = image_begin(p, 0);
   } else {
-    lit->temp =
-        il_slot_addr(&p->il, il_slot_add_agg(&p->il, type_agg(p, t), (NameId){IL_SLOT_UNNAMED}));
+    lit->temp = emit_agg_temp(p, type_agg(p, t));
   }
   lit->elem_size = type_size(p, type_info(p, t)->Arr.elem);
 #endif
@@ -3850,7 +3853,7 @@ static void emit_list_literal_end(Parser* p,
     return;
   }
   AggId agg = type_agg(p, t);
-  Ref list = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+  Ref list = emit_agg_temp(p, agg);
   e->kind = EK_ADDR;
   e->base = list;
   e->offset = 0;
@@ -4458,8 +4461,7 @@ static void emit_call_begin(Parser* p, CallEmit* call, TypeId ret) {
   call->agg_result = 0;
   if (type_is_aggregate(p, ret) && type_has_layout(p, ret)) {
     AggId agg = type_agg(p, ret);
-    SlotId temp = il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED});
-    call->agg_result = il_slot_addr(&p->il, temp);
+    call->agg_result = emit_agg_temp(p, agg);
     call->args[0] = il_emit(&p->il, OP_RESULTAGG, IT_I64, call->agg_result, agg.u);
     call->first = 1;
   }
@@ -4998,8 +5000,7 @@ static void emit_slice(Parser* p,
     len.kind = EK_REF;
     len.ref = il_emit(&p->il, OP_SUB, IT_I64, to, from);
   }
-  AggId agg = type_agg(p, e->type);
-  Ref slice = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+  Ref slice = emit_agg_temp(p, type_agg(p, e->type));
   emit_named_field_store(p, slice, e->type, p->ls.ctx->name__data, &data, at);
   emit_named_field_store(p, slice, e->type, p->ls.ctx->name__len, &len, at);
   e->kind = EK_ADDR;
@@ -5315,12 +5316,12 @@ typedef int Interp;  // Unused.
 static void emit_interp_begin(Parser* p, Interp* in, SrcLoc at) {
 #if EMIT
   AggId agg = type_agg(p, p->scratch);
-  in->scratch = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+  in->scratch = emit_agg_temp(p, agg);
   ExpDesc unused;
   emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name___enter__, in->scratch, NULL,
                            at);
   agg = type_agg(p, p->str_builder);
-  in->builder = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+  in->builder = emit_agg_temp(p, agg);
   il_emit(&p->il, OP_ZERO, IT_VOID, in->builder, agg.u);
 #endif
 }
@@ -5873,7 +5874,7 @@ static void emit_move(Parser* p, ExpDesc* e, SrcLoc at) {
 #if EMIT
   AggId agg = type_agg(p, e->type);
   Ref src = emit_agg_addr(p, e, at);
-  Ref temp = il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+  Ref temp = emit_agg_temp(p, agg);
   il_copy(&p->il, temp, src, agg);
   il_emit(&p->il, OP_ZERO, IT_VOID, src, agg.u);
   e->kind = EK_ADDR;
