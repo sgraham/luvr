@@ -26,6 +26,7 @@ syn keyword     luvKeyword       not
 syn keyword     luvKeyword       offsetof
 syn keyword     luvKeyword       on
 syn keyword     luvKeyword       or
+syn keyword     luvKeyword       own
 syn keyword     luvKeyword       pass
 syn keyword     luvKeyword       print
 syn keyword     luvKeyword       return

@@ -177,7 +177,7 @@ on _ScratchScope def __exit__(*self):
 
 
 struct List{T}:
-    *T _data
+    own *T _data
     int _len
     int _cap
 

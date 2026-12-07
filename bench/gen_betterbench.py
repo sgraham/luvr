@@ -67,9 +67,9 @@ NOUNS = ("header block token node entry record buffer table item value range fra
          "layout shape path name key slot queue stack tree graph edge").split()
 
 # Keywords are read from the lexer's token list so that a new keyword can't
-# make the output invalid. "own" is planned but not a keyword yet.
+# make the output invalid.
 with open(os.path.join(os.path.dirname(__file__), "..", "src", "luvr.h"), encoding="utf-8") as f:
-    KEYWORDS = set(re.findall(r'(?:KW|TY)\([A-Z_0-9]+, "([a-z_0-9]+)"\)', f.read())) | {"own"}
+    KEYWORDS = set(re.findall(r'(?:KW|TY)\([A-Z_0-9]+, "([a-z_0-9]+)"\)', f.read()))
 WORDS = [w for w in WORDS if w not in KEYWORDS]
 VERBS = [w for w in VERBS if w not in KEYWORDS]
 NOUNS = [w for w in NOUNS if w not in KEYWORDS]

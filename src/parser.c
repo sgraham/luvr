@@ -182,7 +182,12 @@ typedef enum TypeKind {
 // and Parser.func_types, so that they can be compared by index. Each struct
 // definition creates one type.
 struct TypeInfo {
-  TypeKind kind;
+  u8 kind;  // TypeKind
+  // For TYPE_STRUCT and TYPE_INSTANCE, whether it has an own field or
+  // contains an owning type. A generic's flag only covers its own fields and
+  // the fields whose types don't depend on its type parameters. Its instances
+  // start from it and add the rest.
+  bool is_owning;
   TypeId ptr;  // *T for this T, or TY_UNKNOWN if it hasn't been created yet
   // For TYPE_STRUCT, TYPE_INSTANCE and TYPE_ARRAY. A struct's agg.u is
   // AGG_NONE if its layout isn't known (see type_has_layout()). An array's is
@@ -727,6 +732,20 @@ static bool type_is_generic(Parser* p, TypeId t) {
 
 static bool type_is_array(Parser* p, TypeId t) {
   return type_is_created(t) && type_info(p, t)->kind == TYPE_ARRAY;
+}
+
+// The element type of t, through any number of arrays, or t if it isn't an
+// array.
+static TypeId type_strip_arrays(Parser* p, TypeId t) {
+  while (type_is_array(p, t)) {
+    t = type_info(p, t)->Arr.elem;
+  }
+  return t;
+}
+
+static bool type_is_owning(Parser* p, TypeId t) {
+  t = type_strip_arrays(p, t);
+  return type_is_created(t) && type_info(p, t)->is_owning;
 }
 
 // A function value is two words, the code's address and its environment.
@@ -1555,15 +1574,6 @@ static TypeId substitute_func_type(Parser* p, TypeId ft, const TypeId* args, Src
   return type_func(p, ret, first_param);
 }
 
-// The element type of t, through any number of arrays, or t if it isn't an
-// array.
-static TypeId type_strip_arrays(Parser* p, TypeId t) {
-  while (type_is_array(p, t)) {
-    t = type_info(p, t)->Arr.elem;
-  }
-  return t;
-}
-
 static bool type_is_incomplete(Parser* p, TypeId t) {
   for (u32 i = 0; i < p->incomplete.num; ++i) {
     if (p->incomplete.items[i].u == t.u) {
@@ -1586,6 +1596,7 @@ static void fill_instance_fields(Parser* p, TypeId inst, SrcLoc at) {
   }
   u32 generic_first = generic->St.first_field;
   u32 num_fields = generic->St.num_fields;
+  bool is_owning = generic->is_owning;
   TypeId args[MAX_TYPE_PARAMS];
   memcpy(args, &p->instance_args.items[info->Inst.first_arg],
          generic->Gen.num_type_params * sizeof(TypeId));
@@ -1617,7 +1628,9 @@ static void fill_instance_fields(Parser* p, TypeId inst, SrcLoc at) {
     known = known && type_has_layout(p, t);
     u32 offset = known ? struct_place_field(p, t, &size, &align, at) : 0;
     p->fields.items[first + i] = (Field){generic_field.name, t, offset};
+    is_owning |= type_is_owning(p, t);
   }
+  type_info(p, inst)->is_owning = is_owning;
   --p->incomplete.num;
   if (known) {
     size = align_up(size, align);
@@ -7711,7 +7724,7 @@ static void emit_struct_image(Parser* p, TypeInfo* info, u32 size, u32 align) {
 }
 
 // struct_body -> INDENT field {field} DEDENT
-// field       -> type name ['=' expr] end
+// field       -> ['own'] type name ['=' expr] end
 //
 // Fields are laid out as in C. A field whose layout isn't known makes the
 // whole struct's layout unknown. Defaults have to be constants, so that a
@@ -7729,10 +7742,16 @@ static void struct_body(Parser* p, TypeId st) {
   // fields depend on its type parameters.
   bool known = !type_is_generic(p, st);
   bool has_image = false;
+  bool is_owning = false;
   emit_struct_image_begin(p);
   for (;;) {
+    bool is_own = optional(p, TK_OWN);
     SrcLoc type_at = p->ls.pos.t.loc;
     TypeId t = type(p);
+    if (is_own && !type_is_pointer(p, t)) {
+      error_at(p, type_at, "Only pointer fields can be own.");
+    }
+    is_owning |= is_own || type_is_owning(p, t);
     // A field contains the struct, directly or in an array, if its type is
     // either:
     // - the struct itself, as in `struct Node: [2]Node children`, or
@@ -7790,6 +7809,7 @@ static void struct_body(Parser* p, TypeId st) {
   check(p, TK_DEDENT);
   --p->incomplete.num;
   TypeInfo* info = type_info(p, st);
+  info->is_owning = is_owning;
   info->St.first_field = p->fields.num;
   info->St.num_fields = p->body_fields.num;
   for (u32 i = 0; i < p->body_fields.num; ++i) {

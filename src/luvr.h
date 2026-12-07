@@ -430,6 +430,7 @@ static inline u32* namemap_find(const NameMap* m, NameId name) {
   KW(OFFSETOF, "offsetof")          \
   KW(ON, "on")                      \
   KW(OR, "or")                      \
+  KW(OWN, "own")                    \
   KW(PASS, "pass")                  \
   KW(PRINT, "print")                \
   KW(RETURN, "return")              \
