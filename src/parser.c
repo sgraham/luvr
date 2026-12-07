@@ -764,6 +764,13 @@ static bool type_is_aggregate(Parser* p, TypeId t) {
   return type_is_struct(p, t) || type_is_array(p, t) || type_is_function(p, t);
 }
 
+// The text of a name, for error messages. The result is only for the
+// arguments of error_at().
+static const char* name_str(Parser* p, NameId name) {
+  const Name* n = lex_name(p->ls.ctx, name);
+  return ctx_err_str(p->ls.ctx, "%.*s", (int)n->len, (const char*)n->str);
+}
+
 // Describes a type for error messages, as it would follow "not". The result
 // is only for the arguments of error_at().
 static const char* type_str(Parser* p, TypeId t) {
@@ -790,8 +797,7 @@ static const char* type_str(Parser* p, TypeId t) {
     return ctx_err_str(p->ls.ctx, "%s}", str);
   }
   if (type_is_struct(p, t) || type_is_generic(p, t)) {
-    const Name* n = lex_name(p->ls.ctx, type_info(p, t)->St.name);
-    return ctx_err_str(p->ls.ctx, "%.*s", (int)n->len, (const char*)n->str);
+    return name_str(p, type_info(p, t)->St.name);
   }
   if (type_is_function(p, t)) {
     const TypeInfo* info = type_info(p, t);
@@ -1062,10 +1068,9 @@ static NOINLINE NORETURN void error_at(Parser* p, SrcLoc at, const char* fmt, ..
   const FileBuf* src = &p->ls.src;
   if (p->instantiating_method) {
     const MethodInstance* mi = &p->method_instances.items[p->num_instantiated];
-    const Name* n = name_of(p, p->methods.items[mi->method].name);
     Diagnostic* note = &ctx->err_note;
-    snprintf(note->msg, sizeof(note->msg), "In %s.%.*s.", type_str(p, mi->inst), (int)n->len,
-             (const char*)n->str);
+    snprintf(note->msg, sizeof(note->msg), "In %s.%s.", type_str(p, mi->inst),
+             name_str(p, p->methods.items[mi->method].name));
     note->file = src->filename;
     note->src = src->buf;
     note->loc = at;
@@ -1294,16 +1299,15 @@ static const Module* imported_module(Parser* p, NameId name) {
 // Checks that the current token, which follows `mod.`, is a type or variable
 // that m defines.
 static void check_module_member(Parser* p, const Module* m, NameId mod) {
-  const Name* mn = name_of(p, mod);
-  const Name* n = name_of(p, p->ls.pos.t.v.name);
-  GlobalKind kind = module_global_kind(m, p->ls.pos.t.v.name);
+  NameId name = p->ls.pos.t.v.name;
+  GlobalKind kind = module_global_kind(m, name);
   if (T(p) == TK_TYPENAME && kind != GK_TYPE) {
-    error_at(p, p->ls.pos.t.loc, "Type '%.*s' not found in imported module '%.*s'.", (int)n->len,
-             (const char*)n->str, (int)mn->len, (const char*)mn->str);
+    error_at(p, p->ls.pos.t.loc, "Type '%s' not found in imported module '%s'.", name_str(p, name),
+             name_str(p, mod));
   }
   if (T(p) == TK_NAME && kind != GK_VAR && kind != GK_FUNC && kind != GK_CONST) {
-    error_at(p, p->ls.pos.t.loc, "Variable '%.*s' not found in imported module '%.*s'.",
-             (int)n->len, (const char*)n->str, (int)mn->len, (const char*)mn->str);
+    error_at(p, p->ls.pos.t.loc, "Variable '%s' not found in imported module '%s'.",
+             name_str(p, name), name_str(p, mod));
   }
 }
 
@@ -1316,8 +1320,7 @@ static TypeId global_type(GlobalInfo info) {
 static TypeId qualified_type_rest(Parser* p, NameId mod, SrcLoc at) {
   const Module* m = imported_module(p, mod);
   if (!m) {
-    const Name* n = name_of(p, mod);
-    error_at(p, at, "Undefined module '%.*s'.", (int)n->len, (const char*)n->str);
+    error_at(p, at, "Undefined module '%s'.", name_str(p, mod));
   }
   if (T(p) != TK_TYPENAME) {
     error_expected(p, "type name after module name");
@@ -1359,8 +1362,7 @@ static FORCE_INLINE TypeId check_type_name(Parser* p) {
   NameId name = p->ls.pos.t.v.name;
   GlobalInfo info = global_info(p, name);
   if ((info & GLOBAL_KIND_MASK) != GK_TYPE) {
-    const Name* n = name_of(p, name);
-    error_at(p, p->ls.pos.t.loc, "Undefined type '%.*s'.", (int)n->len, (const char*)n->str);
+    error_at(p, p->ls.pos.t.loc, "Undefined type '%s'.", name_str(p, name));
   }
   return global_type(info);
 }
@@ -2092,9 +2094,9 @@ static NOINLINE NORETURN void immutable_error(Parser* p, const Local* l, SrcLoc 
 // An enclosing function's variable can only be used through a capture. It
 // can still be the target of an assignment or a loop variable, which
 // declare a new local.
-static NOINLINE void check_captured(Parser* p, const Name* n, SrcLoc at) {
+static NOINLINE void check_captured(Parser* p, NameId name, SrcLoc at) {
   if (T(p) != TK_EQ && !is_loop_var(p, at)) {
-    error_at(p, at, "'%.*s' isn't captured.", (int)n->len, (const char*)n->str);
+    error_at(p, at, "'%s' isn't captured.", name_str(p, name));
   }
 }
 
@@ -3431,8 +3433,7 @@ static void check_not_global(Parser* p, NameId name, SrcLoc at) {
 // Module.globals.
 static void declare_definition(Parser* p, NameId name, SrcLoc at, GlobalInfo info) {
   if (global_kind(p, name) != GK_NONE) {
-    const Name* n = name_of(p, name);
-    error_at(p, at, "Duplicate top-level definition of '%.*s'.", (int)n->len, (const char*)n->str);
+    error_at(p, at, "Duplicate top-level definition of '%s'.", name_str(p, name));
   }
   declare_global(p, name, info);
 }
@@ -4382,9 +4383,8 @@ static void for_iter_find(Parser* p,
     iter = type_info(p, it->make.type)->Func.ret;
     it->has_next = method_lookup(p, iter, ctx->name___next__, at, &it->next);
     if (!it->has_next) {
-      const Name* n = name_of(p, make);
-      error_at(p, at, "%s.%.*s returns %s, which isn't an iterator.", type_str(p, iterable),
-               (int)n->len, (const char*)n->str, type_str(p, iter));
+      error_at(p, at, "%s.%s returns %s, which isn't an iterator.", type_str(p, iterable),
+               name_str(p, make), type_str(p, iter));
     }
   } else {
     it->has_next = method_lookup(p, iterable, ctx->name___next__, at, &it->next);
@@ -4426,14 +4426,11 @@ static u32 str_field_offset(Parser* p, NameId name) {
 }
 
 static NOINLINE NORETURN void method_error(Parser* p, TypeId receiver, NameId name, SrcLoc at) {
-  const Name* n = name_of(p, name);
-  error_at(p, at, "'%.*s' isn't a method of %s.", (int)n->len, (const char*)n->str,
-           type_str(p, receiver));
+  error_at(p, at, "'%s' isn't a method of %s.", name_str(p, name), type_str(p, receiver));
 }
 
 static NOINLINE NORETURN void field_error(Parser* p, TypeId st, NameId name, SrcLoc at) {
-  const Name* n = name_of(p, name);
-  error_at(p, at, "'%.*s' isn't a field of %s.", (int)n->len, (const char*)n->str, type_str(p, st));
+  error_at(p, at, "'%s' isn't a field of %s.", name_str(p, name), type_str(p, st));
 }
 
 #if EMIT
@@ -4631,8 +4628,7 @@ static void struct_args(Parser* p, ExpDesc* e, bool in_new) {
         }
         f = &p->fields.items[first_field + field];
         if (given[field]) {
-          const Name* n = name_of(p, f->name);
-          error_at(p, field_at, "Field '%.*s' is given twice.", (int)n->len, (const char*)n->str);
+          error_at(p, field_at, "Field '%s' is given twice.", name_str(p, f->name));
         }
         given[field] = true;
         ++field;
@@ -4649,9 +4645,8 @@ static void struct_args(Parser* p, ExpDesc* e, bool in_new) {
       }
       if (f) {
         if (!assignable(p, arg.type, f->type)) {
-          const Name* n = name_of(p, f->name);
-          error_at(p, arg_at, "Argument %u is %s, but field '%.*s' is %s.", num_args,
-                   type_str(p, arg.type), (int)n->len, (const char*)n->str, type_str(p, f->type));
+          error_at(p, arg_at, "Argument %u is %s, but field '%s' is %s.", num_args,
+                   type_str(p, arg.type), name_str(p, f->name), type_str(p, f->type));
         }
         check_store(p, f->type, &arg, arg_at);
       }
@@ -5214,9 +5209,8 @@ static bool method_has_star_self(Parser* p, const Method* method) {
 // Makes e, the receiver, the result of calling method on it.
 static void method_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc name_at) {
   if (!method->has_self) {
-    const Name* n = name_of(p, method->name);
-    error_at(p, name_at, "Static method '%.*s' can't be called on a value.", (int)n->len,
-             (const char*)n->str);
+    error_at(p, name_at, "Static method '%s' can't be called on a value.",
+             name_str(p, method->name));
   }
   if (method_has_star_self(p, method) && !type_is_pointer(p, e->type)) {
     check_modified_in_place(p, e, "call a method on", name_at);
@@ -5559,8 +5553,7 @@ static void static_call(Parser* p, ExpDesc* e) {
     method_error(p, e->type, name, name_at);
   }
   if (method.has_self) {
-    const Name* n = name_of(p, name);
-    error_at(p, name_at, "'%.*s' isn't a static method of %s.", (int)n->len, (const char*)n->str,
+    error_at(p, name_at, "'%s' isn't a static method of %s.", name_str(p, name),
              type_str(p, e->type));
   }
   if (T(p) != TK_LPAREN) {
@@ -6166,7 +6159,7 @@ static void primary(Parser* p, ExpDesc* e) {
       // if it's new. Similarly, a loop variable is declared after the
       // expression that's iterated.
       if (!defined && T(p) != TK_EQ && !is_loop_var(p, at)) {
-        error_at(p, at, "Undefined reference to '%.*s'.", (int)n->len, (const char*)n->str);
+        error_at(p, at, "Undefined reference to '%s'.", name_str(p, name));
       }
       const Local* l = (const Local*)n->binding;
       // A captured copy and a 'with' name are immutable, as a parameter is.
@@ -6182,7 +6175,7 @@ static void primary(Parser* p, ExpDesc* e) {
           if (l->kind == LK_CONST) {
             load_named_const(p, e, &p->local_consts[l - p->locals]);
           } else {
-            check_captured(p, n, at);
+            check_captured(p, name, at);
           }
         }
         emit_local_use(p, e, l, name);
@@ -6358,8 +6351,7 @@ static void decl_rest(Parser* p, bool toplevel, TypeId t) {
   if (toplevel) {
     check_not_global(p, name, T(p) == TK_EQ ? p->ls.pos.t.loc : at);
   } else if (lookup_in_func(p, name)) {
-    const Name* n = name_of(p, name);
-    error_at(p, at, "'%.*s' is already declared.", (int)n->len, (const char*)n->str);
+    error_at(p, at, "'%s' is already declared.", name_str(p, name));
   }
   bool is_const = name_of(p, name)->is_const;
   SrcLoc value_at = at;
@@ -6641,8 +6633,7 @@ static void simple_stat(Parser* p) {
         NameId name = expect_name(p, "variable name", &at);
         GlobalInfo info = visible_global_info(p, name);
         if ((GlobalKind)(info & GLOBAL_KIND_MASK) == GK_NONE) {
-          const Name* n = name_of(p, name);
-          error_at(p, at, "Undefined global '%.*s'.", (int)n->len, (const char*)n->str);
+          error_at(p, at, "Undefined global '%s'.", name_str(p, name));
         }
         Local* l = declare_local(p, name, at, LK_GLOBAL);
         if ((GlobalKind)(info & GLOBAL_KIND_MASK) == GK_VAR) {
@@ -6849,14 +6840,10 @@ static void declare_method(Parser* p,
   u32 tag = method_tag(receiver, name);
   HashSlot* slot = method_slot(p, receiver, name, tag);
   if (slot->tag != 0) {
-    const Name* n = name_of(p, name);
-    error_at(p, at, "Duplicate method '%.*s' on %s.", (int)n->len, (const char*)n->str,
-             type_str(p, receiver));
+    error_at(p, at, "Duplicate method '%s' on %s.", name_str(p, name), type_str(p, receiver));
   }
   if (struct_field(p, receiver, name)) {
-    const Name* n = name_of(p, name);
-    error_at(p, at, "'%.*s' is already a field of %s.", (int)n->len, (const char*)n->str,
-             type_str(p, receiver));
+    error_at(p, at, "'%s' is already a field of %s.", name_str(p, name), type_str(p, receiver));
   }
   check_for_special_methods(p, receiver, name, at, ft, has_self);
   u32 idx = p->methods.num;
@@ -6982,20 +6969,16 @@ static NOINLINE void captures(Parser* p) {
     SrcLoc at;
     NameId name = expect_name(p, "captured variable name", &at);
     const Local* outer = lookup(p, name);
-    const Name* n = name_of(p, name);
     if (outer && outer >= &p->locals[p->func_base]) {
-      error_at(p, at, "'%.*s' is already a parameter or capture.", (int)n->len,
-               (const char*)n->str);
+      error_at(p, at, "'%s' is already a parameter or capture.", name_str(p, name));
     }
     // An enclosing function's variable that the enclosing function didn't
     // capture itself is hidden here.
     if (outer && (outer->kind & LK_HIDDEN)) {
-      error_at(p, at, "'%.*s' isn't captured by the enclosing function.", (int)n->len,
-               (const char*)n->str);
+      error_at(p, at, "'%s' isn't captured by the enclosing function.", name_str(p, name));
     }
     if (!outer || outer->kind == LK_GLOBAL || outer->kind == LK_CONST) {
-      error_at(p, at, "'%.*s' isn't a variable of an enclosing function.", (int)n->len,
-               (const char*)n->str);
+      error_at(p, at, "'%s' isn't a variable of an enclosing function.", name_str(p, name));
     }
     // A & capture can be assigned to, so it has to refer to something that
     // the enclosing function could assign to.
@@ -7084,8 +7067,7 @@ static u32 funcsig(Parser* p,
       declare_definition(p, func_name, name_at, GK_FUNC | (global_idx << GLOBAL_KIND_BITS));
     } else {
       if (lookup_in_func(p, func_name)) {
-        const Name* n = name_of(p, func_name);
-        error_at(p, name_at, "'%.*s' is already declared.", (int)n->len, (const char*)n->str);
+        error_at(p, name_at, "'%s' is already declared.", name_str(p, func_name));
       }
       nested = declare_local(p, func_name, name_at, LK_FUNC);
       emit_nested_func_sym(p, nested);
@@ -7129,8 +7111,7 @@ static u32 funcsig(Parser* p,
         t = type_pointer_to(p, t);
       }
       if (lookup_in_func(p, name)) {
-        const Name* n = name_of(p, name);
-        error_at(p, at, "'%.*s' is already a parameter.", (int)n->len, (const char*)n->str);
+        error_at(p, at, "'%s' is already a parameter.", name_str(p, name));
       }
       Local* l = declare_local(p, name, at, LK_PARAM);
       l->type = t;
@@ -7567,9 +7548,7 @@ static void with_header(Parser* p, With* with, SrcLoc with_at) {
   if (has_as) {
     as_name = expect_name(p, "name", &as_at);
     if (lookup_in_func(p, as_name)) {
-      const Name* n = name_of(p, as_name);
-      error_at(p, as_at, "'%.*s' is already defined in this function.", (int)n->len,
-               (const char*)n->str);
+      error_at(p, as_at, "'%s' is already defined in this function.", name_str(p, as_name));
     }
   }
   Ctx* ctx = p->ls.ctx;
@@ -7976,17 +7955,14 @@ static void struct_body(Parser* p, TypeId st) {
     TypeId inner = type_strip_arrays(p, t);
     if (inner.u == st.u ||
         (type_is_instance(p, inner) && type_info(p, inner)->Inst.generic.u == st.u)) {
-      const Name* n = name_of(p, type_info(p, st)->St.name);
-      error_at(p, type_at, "'%.*s' can't contain itself.", (int)n->len, (const char*)n->str);
+      error_at(p, type_at, "'%s' can't contain itself.", name_str(p, type_info(p, st)->St.name));
     }
     NameId name = p->ls.pos.t.v.name;
     SrcLoc name_at = p->ls.pos.t.loc;
     check_name(p, "field name");
     for (u32 i = 0; i < p->body_fields.num; ++i) {
       if (p->body_fields.items[i].name.u == name.u) {
-        const Name* n = name_of(p, name);
-        error_at(p, name_at, "Duplicate struct field name '%.*s'.", (int)n->len,
-                 (const char*)n->str);
+        error_at(p, name_at, "Duplicate struct field name '%s'.", name_str(p, name));
       }
     }
     known = known && type_has_layout(p, t);
@@ -8351,8 +8327,7 @@ NORETURN static void error_import_cycle(Parser* p, u32 idx, SrcLoc at) {
                               (const char*)n->str);
     }
   }
-  const Name* n = lex_name(ctx, ctx->modules.items[idx]->name);
-  error_at(p, at, "Import cycle: %s%.*s.", chain, (int)n->len, (const char*)n->str);
+  error_at(p, at, "Import cycle: %s%s.", chain, name_str(p, ctx->modules.items[idx]->name));
 }
 
 // Returns the index in Ctx.modules of the module that path[0..len) names,
