@@ -277,6 +277,25 @@ on SliceIter{T} def bool __next__(*self, *T out):
     return true
 
 
+#- The position of a loop that gives a pointer to each element of a list.
+struct PtrIter{T}:
+    *T _data
+    int _len
+    int _i
+
+
+on List{T} def PtrIter{T} __iter_ptr__(self):
+    return PtrIter{T}(self._data, self._len, 0)
+
+
+on PtrIter{T} def bool __next__(*self, **T out):
+    if self._i == self._len:
+        return false
+    *out = &self._data@[self._i]
+    self._i += 1
+    return true
+
+
 # Passing a null pointer to these isn't valid, even with a length of 0, and a
 # str starts as a null pointer with a length of 0. So they're only called with
 # a length of at least 1.

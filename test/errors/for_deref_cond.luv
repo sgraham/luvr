@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:7:11:    for *p:
+# CERR: {ssss}                ^ error: Expected 'in', found ':'.
+def main():
+    b = true
+    p = &b
+    for *p:
+        b = false

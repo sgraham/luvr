@@ -651,7 +651,11 @@ static void emit_str_equal(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at)
 static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at);
 #endif
 static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKind kind);
-static void for_iterable(Parser* p, ExpDesc* iterable, ForIter* it, u32 num_targets);
+static void for_iterable(Parser* p,
+                         ExpDesc* iterable,
+                         ForIter* it,
+                         u32 num_targets,
+                         bool by_pointer);
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at);
 static TypeId list_elem_type_from_first(Parser* p, const ExpDesc* first, SrcLoc at);
 static void emit_list_append(Parser* p, Ref list, TypeId t, const ExpDesc* v, SrcLoc at);
@@ -3369,7 +3373,7 @@ struct Targets {
 
 // The methods that a loop calls, and the types of its loop variables.
 struct ForIter {
-  Method make;  // __iter__
+  Method make;  // __iter__ or __iter_ptr__
   Method next;
   bool has_make;  // false if the iterable is the iterator
   bool has_next;  // false if the iterable isn't a struct
@@ -3568,7 +3572,7 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
   SrcLoc iterable_at = p->ls.pos.t.loc;
   ExpDesc iterable;
   ForIter it;
-  for_iterable(p, &iterable, &it, t.num_targets);
+  for_iterable(p, &iterable, &it, t.num_targets, /*by_pointer=*/false);
   // Loop variables are always new, so they shadow any outer name.
   Local* vars[MAX_TARGETS];
   for (u32 i = 0; i < t.num_targets; ++i) {
@@ -4259,7 +4263,12 @@ static bool method_lookup(Parser* p, TypeId t, NameId name, SrcLoc at, Method* m
 
 // Finds the methods for a loop over iterable. The type of loop variable i is
 // the pointee of __next__'s out parameter i.
-static void for_iter_find(Parser* p, TypeId iterable, u32 num_targets, ForIter* it, SrcLoc at) {
+static void for_iter_find(Parser* p,
+                          TypeId iterable,
+                          u32 num_targets,
+                          bool by_pointer,
+                          ForIter* it,
+                          SrcLoc at) {
   it->has_make = false;
   it->has_next = false;
   // A str will be iterated by code point, but the type of a code point isn't
@@ -4277,13 +4286,18 @@ static void for_iter_find(Parser* p, TypeId iterable, u32 num_targets, ForIter* 
   // matter. Containers are more common than iterators, so __iter__ is first.
   Ctx* ctx = p->ls.ctx;
   TypeId iter = iterable;
-  it->has_make = method_lookup(p, iterable, ctx->name___iter__, at, &it->make);
+  NameId make = by_pointer ? ctx->name___iter_ptr__ : ctx->name___iter__;
+  it->has_make = method_lookup(p, iterable, make, at, &it->make);
+  if (by_pointer && !it->has_make) {
+    error_at(p, at, "%s can't be iterated by pointer.", type_str(p, iterable));
+  }
   if (it->has_make) {
     iter = type_info(p, it->make.type)->Func.ret;
     it->has_next = method_lookup(p, iter, ctx->name___next__, at, &it->next);
     if (!it->has_next) {
-      error_at(p, at, "%s.__iter__ returns %s, which isn't an iterator.", type_str(p, iterable),
-               type_str(p, iter));
+      const Name* n = name_of(p, make);
+      error_at(p, at, "%s.%.*s returns %s, which isn't an iterator.", type_str(p, iterable),
+               (int)n->len, (const char*)n->str, type_str(p, iter));
     }
   } else {
     it->has_next = method_lookup(p, iterable, ctx->name___next__, at, &it->next);
@@ -7313,7 +7327,11 @@ static void emit_iterate(Parser* p,
 }
 
 // Parses the expression after 'in', and finds how to iterate over it.
-static void for_iterable(Parser* p, ExpDesc* iterable, ForIter* it, u32 num_targets) {
+static void for_iterable(Parser* p,
+                         ExpDesc* iterable,
+                         ForIter* it,
+                         u32 num_targets,
+                         bool by_pointer) {
   SrcLoc iterable_at = p->ls.pos.t.loc;
   subexpr(p, -1, iterable);
   // A loop auto-dereferences any number of pointers, as '.' does. An iterator
@@ -7324,7 +7342,7 @@ static void for_iterable(Parser* p, ExpDesc* iterable, ForIter* it, u32 num_targ
   if (type_is_array(p, iterable->type)) {
     slice_whole_array(p, iterable, iterable_at);
   }
-  for_iter_find(p, iterable->type, num_targets, it, iterable_at);
+  for_iter_find(p, iterable->type, num_targets, by_pointer, it, iterable_at);
   if (it->has_next && !it->has_make) {
     check_modified_in_place(p, iterable, "iterate over", iterable_at);
   }
@@ -7347,12 +7365,46 @@ static void for_iterate(Parser* p,
   emit_iterate(p, loop, iterable, it, vars, num_vars, at);
 }
 
-// for_header -> for_targets 'in' expr | expr
+// Parses the rest of a 'for' after its loop variables, and begins the loop.
+static void for_in(Parser* p, Loop* loop, const Targets* t, bool by_pointer) {
+  check(p, TK_IN);
+  SrcLoc iterable_at = p->ls.pos.t.loc;
+  ExpDesc iterable;
+  ForIter it;
+  for_iterable(p, &iterable, &it, t->num_targets, by_pointer);
+  Local* vars[MAX_TARGETS];
+  for (u32 i = 0; i < t->num_targets; ++i) {
+    u32 num_locals = p->num_locals;
+    vars[i] = declare_if_new(p, t->name[i], t->at[i], it.types[i]);
+    if (p->num_locals != num_locals) {
+      emit_local_slot(p, vars[i], t->at[i]);
+      emit_local_init(p, vars[i], NULL, t->at[i]);
+    } else if (vars[i]->kind == LK_PARAM || vars[i]->kind == LK_CAPTURE_VALUE) {
+      immutable_error(p, vars[i], t->at[i]);
+    } else if (!assignable(p, it.types[i], vars[i]->type)) {
+      assign_type_error(p, it.types[i], vars[i]->type, t->at[i]);
+    }
+  }
+  for_iterate(p, loop, &iterable, &it, vars, t->num_targets, iterable_at);
+}
+
+// for_header -> '*' for_targets 'in' expr | for_targets 'in' expr | expr
+//
+// '*' makes the loop variable a pointer to each element. A condition can't
+// start with a dereference, so that the two can't be confused.
 //
 // A bare name followed by 'in' or ',' is a loop variable. Any other name
 // starts a condition, which continues from the name.
 static void for_header(Parser* p, Loop* loop) {
   SrcLoc at = p->ls.pos.t.loc;
+  Targets t;
+  if (optional(p, TK_STAR)) {
+    SrcLoc name_at;
+    NameId name = expect_name(p, "loop variable name", &name_at);
+    for_targets(p, &t, name, name_at);
+    for_in(p, loop, &t, /*by_pointer=*/true);
+    return;
+  }
   ExpDesc e;
   if (T(p) == TK_NAME) {
     NameId name = p->ls.pos.t.v.name;
@@ -7360,27 +7412,8 @@ static void for_header(Parser* p, Loop* loop) {
     primary(p, &e);
     p->loop_var_at = (SrcLoc){0};
     if ((e.shape == SH_NAME || e.shape == SH_PARAM) && (T(p) == TK_IN || T(p) == TK_COMMA)) {
-      Targets t;
       for_targets(p, &t, name, at);
-      check(p, TK_IN);
-      SrcLoc iterable_at = p->ls.pos.t.loc;
-      ExpDesc iterable;
-      ForIter it;
-      for_iterable(p, &iterable, &it, t.num_targets);
-      Local* vars[MAX_TARGETS];
-      for (u32 i = 0; i < t.num_targets; ++i) {
-        u32 num_locals = p->num_locals;
-        vars[i] = declare_if_new(p, t.name[i], t.at[i], it.types[i]);
-        if (p->num_locals != num_locals) {
-          emit_local_slot(p, vars[i], t.at[i]);
-          emit_local_init(p, vars[i], NULL, t.at[i]);
-        } else if (vars[i]->kind == LK_PARAM || vars[i]->kind == LK_CAPTURE_VALUE) {
-          immutable_error(p, vars[i], t.at[i]);
-        } else if (!assignable(p, it.types[i], vars[i]->type)) {
-          assign_type_error(p, it.types[i], vars[i]->type, t.at[i]);
-        }
-      }
-      for_iterate(p, loop, &iterable, &it, vars, t.num_targets, iterable_at);
+      for_in(p, loop, &t, /*by_pointer=*/false);
       return;
     }
     binop_rest(p, -1, &e, at);

@@ -515,6 +515,7 @@ struct Ctx {
   NameId name__arena_get_current;
   NameId name__arena_set_current;
   NameId name___iter__;
+  NameId name___iter_ptr__;
   NameId name___next__;
   NameId name___len__;
   NameId name___str__;

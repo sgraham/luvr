@@ -176,6 +176,7 @@ bool lex_intern_init(Ctx* ctx) {
   ctx->name__arena_get_current = lex_intern_safe(ctx, "_arena_get_current");
   ctx->name__arena_set_current = lex_intern_safe(ctx, "_arena_set_current");
   ctx->name___iter__ = lex_intern_safe(ctx, "__iter__");
+  ctx->name___iter_ptr__ = lex_intern_safe(ctx, "__iter_ptr__");
   ctx->name___next__ = lex_intern_safe(ctx, "__next__");
   ctx->name___len__ = lex_intern_safe(ctx, "__len__");
   ctx->name___str__ = lex_intern_safe(ctx, "__str__");

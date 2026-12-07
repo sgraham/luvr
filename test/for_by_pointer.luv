@@ -1,0 +1,12 @@
+# OUT: [[1, 0], [2, 3, 0]]
+# OUT: [10, 20, 30]
+def int main():
+    grid = [[1], [2, 3]]
+    for *row in grid:
+        row.append(0)
+    print grid
+    xs = [1, 2, 3]
+    for *x in xs:
+        *x *= 10
+    print xs
+    return 0
