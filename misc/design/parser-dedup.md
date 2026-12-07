@@ -6,7 +6,7 @@ own small change. Sites are named by function, since line numbers drift.
 Helpers on hot paths (8, 13, and 15) should have their instruction counts
 compared before and after.
 
-Status: 1 is in progress. The rest are not started.
+Status: 1 is done, and 2 is in progress. The rest are not started.
 
 ## Checks that have to agree
 

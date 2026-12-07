@@ -2170,6 +2170,15 @@ static TypeId check_store_inferred(Parser* p, const ExpDesc* e, SrcLoc at) {
   return t;
 }
 
+// Checks argument num, e, against its parameter's type t.
+static void check_arg(Parser* p, TypeId t, const ExpDesc* e, u32 num, SrcLoc at) {
+  if (!assignable(p, e->type, t)) {
+    error_at(p, at, "Argument %u is %s, but the parameter is %s.", num, type_str(p, e->type),
+             type_str(p, t));
+  }
+  check_store(p, t, e, at);
+}
+
 // Error messages for arithmetic and bitwise operators, taking the left and
 // right operand types in order, except for subtraction, which reads better
 // with them swapped.
@@ -4541,11 +4550,7 @@ static u32 call_args(Parser* p, TypeId callee, u32 skip, CallEmit* call) {
       expr_expect(p, t, &e);
       check_not_void(p, &e, arg_at);
       if (has_param) {
-        if (!assignable(p, e.type, t)) {
-          error_at(p, arg_at, "Argument %u is %s, but the parameter is %s.", num_args,
-                   type_str(p, e.type), type_str(p, t));
-        }
-        check_store(p, t, &e, arg_at);
+        check_arg(p, t, &e, num_args, arg_at);
         emit_arg(p, call, skip + num_args - 1, &e, t, arg_at);
       }
       if (!optional(p, TK_COMMA)) {
@@ -5715,14 +5720,11 @@ static void len_call(Parser* p, ExpDesc* e) {
   e->type = ty_i64;
 }
 
-// Parses one of range's arguments, which are ints.
-static void range_arg(Parser* p, ExpDesc* arg, u32 num) {
+// Parses argument num of a builtin, whose parameter is an int.
+static void builtin_int_arg(Parser* p, ExpDesc* arg, u32 num) {
   SrcLoc at = p->ls.pos.t.loc;
   expr_expect(p, ty_i64, arg);
-  if (!assignable(p, arg->type, ty_i64)) {
-    error_at(p, at, "Argument %u is %s, but the parameter is int.", num, type_str(p, arg->type));
-  }
-  check_const_conversion(p, ty_i64, arg, at);
+  check_arg(p, ty_i64, arg, num, at);
 }
 
 // range_call -> 'range' '(' expr [',' expr [',' expr]] ')'
@@ -5742,7 +5744,7 @@ static void range_call(Parser* p, ExpDesc* e) {
   ExpDesc zero = {.type = ty_i64, .kind = EK_CONST};
   ExpDesc one = {.type = ty_i64, .kind = EK_CONST, .cv.i = 1};
   ExpDesc arg;
-  range_arg(p, &arg, 1);
+  builtin_int_arg(p, &arg, 1);
   // The first argument is start if there's a second, and otherwise it's stop.
   if (!optional(p, TK_COMMA)) {
     emit_arg(p, &call, 0, &zero, ty_i64, at);
@@ -5750,10 +5752,10 @@ static void range_call(Parser* p, ExpDesc* e) {
     emit_arg(p, &call, 2, &one, ty_i64, at);
   } else {
     emit_arg(p, &call, 0, &arg, ty_i64, at);
-    range_arg(p, &arg, 2);
+    builtin_int_arg(p, &arg, 2);
     emit_arg(p, &call, 1, &arg, ty_i64, at);
     if (optional(p, TK_COMMA)) {
-      range_arg(p, &arg, 3);
+      builtin_int_arg(p, &arg, 3);
       emit_arg(p, &call, 2, &arg, ty_i64, at);
     } else {
       emit_arg(p, &call, 2, &one, ty_i64, at);
@@ -5787,16 +5789,6 @@ static void emit_alloc(Parser* p,
 #else
   exp_mark_non_const(e);
 #endif
-}
-
-// Parses argument num of an allocation builtin, which is a count of values.
-static void alloc_count_arg(Parser* p, ExpDesc* count, u32 num) {
-  SrcLoc at = p->ls.pos.t.loc;
-  expr_expect(p, ty_i64, count);
-  if (!assignable(p, count->type, ty_i64)) {
-    error_at(p, at, "Argument %u is %s, but the parameter is int.", num, type_str(p, count->type));
-  }
-  check_const_conversion(p, ty_i64, count, at);
 }
 
 #if EMIT
@@ -5945,7 +5937,7 @@ static void alloc_call(Parser* p, ExpDesc* e, bool zeroed) {
   check(p, TK_COMMA);
   SrcLoc count_at = p->ls.pos.t.loc;
   ExpDesc count;
-  alloc_count_arg(p, &count, 2);
+  builtin_int_arg(p, &count, 2);
   check_match(p, TK_RPAREN, TK_LPAREN, at);
   e->shape = SH_VALUE;
   e->type = type_pointer_to(p, t);
@@ -5997,10 +5989,7 @@ static void arena_call(Parser* p, ExpDesc* e, NameId name) {
   SrcLoc arg_at = p->ls.pos.t.loc;
   ExpDesc arg;
   expr_expect(p, arena_ptr, &arg);
-  if (!assignable(p, arg.type, arena_ptr)) {
-    error_at(p, arg_at, "Argument 1 is %s, but the parameter is %s.", type_str(p, arg.type),
-             type_str(p, arena_ptr));
-  }
+  check_arg(p, arena_ptr, &arg, 1, arg_at);
   check_match(p, TK_RPAREN, TK_LPAREN, at);
   e->shape = SH_CALL;
   e->type = ty_void;
