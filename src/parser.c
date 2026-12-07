@@ -1641,6 +1641,15 @@ static bool type_is_incomplete(Parser* p, TypeId t) {
   return false;
 }
 
+// Copies the type arguments of the instance inst to args. Substituting can
+// make instances, which can reallocate instance_args, so a substitution can't
+// use them in place.
+static void type_copy_args(Parser* p, TypeId inst, TypeId* args) {
+  const TypeInfo* info = type_info(p, inst);
+  memcpy(args, &p->instance_args.items[info->Inst.first_arg],
+         type_info(p, info->Inst.generic)->Gen.num_type_params * sizeof(TypeId));
+}
+
 // Fills in the fields of inst, a new instance whose type arguments are all
 // concrete, by substituting them into its generic's fields, and lays it out.
 static void fill_instance_fields(Parser* p, TypeId inst, SrcLoc at) {
@@ -1656,8 +1665,7 @@ static void fill_instance_fields(Parser* p, TypeId inst, SrcLoc at) {
   u32 num_fields = generic->St.num_fields;
   bool is_owning = generic->is_owning;
   TypeId args[MAX_TYPE_PARAMS];
-  memcpy(args, &p->instance_args.items[info->Inst.first_arg],
-         generic->Gen.num_type_params * sizeof(TypeId));
+  type_copy_args(p, inst, args);
   // The fields are reserved first, because substituting can make other
   // instances, which add their own fields.
   u32 first = p->fields.num;
@@ -4283,11 +4291,8 @@ static const MethodInstance* method_instance(Parser* p, u32 method, TypeId inst,
   if (slot->tag != 0) {
     return &p->method_instances.items[slot->val];
   }
-  // Substituting can create instances, which can reallocate instance_args.
-  const TypeInfo* info = type_info(p, inst);
   TypeId args[MAX_TYPE_PARAMS];
-  memcpy(args, &p->instance_args.items[info->Inst.first_arg],
-         type_info(p, info->Inst.generic)->Gen.num_type_params * sizeof(TypeId));
+  type_copy_args(p, inst, args);
   TypeId type = substitute_func_type(p, p->methods.items[method].type, args, at);
   const Module* used_mod = p->mod;
   SrcLoc used_at = at;
@@ -8080,9 +8085,7 @@ static void instantiate_method(Parser* p, u32 idx) {
          !p->instantiating_method);
   const MethodInstance* mi = &p->method_instances.items[idx];
   const MethodDef* def = &p->method_defs.items[p->methods.items[mi->method].def];
-  const TypeInfo* info = type_info(p, mi->inst);
-  memcpy(p->inst_args, &p->instance_args.items[info->Inst.first_arg],
-         type_info(p, info->Inst.generic)->Gen.num_type_params * sizeof(TypeId));
+  type_copy_args(p, mi->inst, p->inst_args);
   Module* mod = p->mod;
   FileBuf src = p->ls.src;
   LexPos pos;
