@@ -6964,6 +6964,10 @@ static NOINLINE void captures(Parser* p) {
     if (by_ref && outer->kind == LK_FUNC) {
       error_at(p, at, "Functions can't be captured with &.");
     }
+    if (!by_ref && type_is_owning(p, outer->type)) {
+      error_at(p, at, "Can't capture '%.*s', because %s can't be implicitly copied.", (int)n->len,
+               (const char*)n->str, type_str(p, outer->type));
+    }
     LocalKind kind = by_ref ? LK_CAPTURE_REF : LK_CAPTURE_VALUE;
     // A function can't be assigned to, so a capture of one is the same as
     // the enclosing function's name for it.

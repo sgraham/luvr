@@ -1,0 +1,8 @@
+# OUT: [1, 2, 3]
+def int main():
+    xs = [1, 2]
+    def add() uses &xs:
+        xs.append(3)
+    add()
+    print xs
+    return 0

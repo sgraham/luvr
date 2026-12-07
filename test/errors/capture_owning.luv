@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:6:21:    def show() uses xs:
+# CERR: {ssss}                          ^ error: Can't capture 'xs', because List{int} can't be implicitly copied.
+def main():
+    xs = [1, 2]
+    def show() uses xs:
+        print xs
+    show()

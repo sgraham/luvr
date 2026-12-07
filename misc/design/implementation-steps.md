@@ -54,15 +54,20 @@ planned in detail in its own decision file.
    - 6d. `copy(x)` and `__copy__`, with `List.__copy__` in the prelude.
      "X can't be copied, because it has no __copy__."
    - 6e. `for *x in xs`, a pointer to each element (D23 5f).
-   - 6f. Loop variables over owning elements are an error, so
-     `for row in grid` over a `List{List{int}}` needs `for *row in grid`.
-     `for x in xs` over a `List{int}` is unchanged. Captures of owning
-     locals are an error.
+   - 6f. Captures of owning locals are an error, and `&` captures are
+     fine. Then `for *x` in comprehensions. Loop variables over owning
+     elements were going to be an error too, but every copy of a stored
+     element happens in some `__next__`, which 6c already checks, so
+     `for row in grid` is already rejected. The error is in the prelude's
+     `SliceIter.__next__` rather than at the loop, which is acceptable for
+     now (2026-12-07). A rule on the loop variable's type would also reject
+     an iterator that makes a new value on each step.
    - 6g. `swap` and `_relocate`, and `List.pop(i)` and `insert(i, x)`
      rewritten to use them.
    - 6h. A note on errors inside a generic instance saying where the
-     instance came from, if 6c's errors in prelude code are hard to follow
-     without one.
+     instance came from. Skipped on this pass (2026-12-07). Errors from
+     `copy()` of a `List` whose elements have no `__copy__`, and from a loop
+     variable over owning elements, point into the prelude.
 7. **`Dict{K, V}`** ([D23](D23-arrays-lists.md) step 10), with `in` as
    `__contains__`. It's done before a backend because it needs things that
    nothing else in the front end has needed yet: `==` and hashing of a type
