@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:8:12:    return all_items
+# CERR: {ssss}                 ^ error: Can't implicitly copy List{int}, because it contains an owned pointer.
+List{int} all_items
+
+
+def List{int} get():
+    return all_items

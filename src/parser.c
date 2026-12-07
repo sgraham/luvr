@@ -2083,6 +2083,20 @@ static void check_assign(Parser* p, TypeId to, const ExpDesc* e, SrcLoc at) {
   check_const_conversion(p, to, e, at);
 }
 
+// Returns the local that the expression about to be parsed starts with, if it
+// starts with a name, so that it can be checked once the expression is parsed.
+static const Local* lookup_operand_root(Parser* p) {
+  return T(p) == TK_NAME ? lookup(p, p->ls.pos.t.v.name) : NULL;
+}
+
+// Whether e is all or part of a parameter that's the callee's own copy, given
+// root from lookup_operand_root(). Captured copies, 'with' names, and a value
+// self are SH_PARAM too, but they're shared with something else. SH_PARAM
+// only comes from a parameter's name, so root is the parameter.
+static bool exp_is_own_param(const ExpDesc* e, const Local* root) {
+  return e->shape == SH_PARAM && root && root->kind == LK_PARAM && !root->is_value_self;
+}
+
 // A value of an owning type that's stored somewhere can't be copied, because
 // both copies would refer to the same storage, and growing either one would
 // leave the other with storage it no longer owns.
@@ -5799,23 +5813,18 @@ static void emit_move(Parser* p, ExpDesc* e, SrcLoc at) {
 // zeroes nothing, so generic code can move any T.
 //
 // Parameters can't be assigned, but they can be moved out of, because the
-// callee has its own copy of each one. Captured copies, 'with' names, and
-// a value self are SH_PARAM too, but they're shared with something else.
-// SH_PARAM only comes from a parameter's name, so the name the operand
-// starts with is the parameter.
+// callee has its own copy of each one.
 static void move_call(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '('
   SrcLoc arg_at = p->ls.pos.t.loc;
-  const Local* root = T(p) == TK_NAME ? lookup(p, p->ls.pos.t.v.name) : NULL;
+  const Local* root = lookup_operand_root(p);
   subexpr(p, -1, e);
   check_match(p, TK_RPAREN, TK_LPAREN, at);
   if (e->shape == SH_VALUE || e->shape == SH_CALL || e->shape == SH_STRUCT_LITERAL) {
     error_at(p, arg_at, "move() of a value that isn't stored anywhere does nothing.");
   }
-  bool is_movable_param =
-      e->shape == SH_PARAM && root && root->kind == LK_PARAM && !root->is_value_self;
-  if (exp_is_const(e) || (exp_part_shape(e) != SH_LVALUE && !is_movable_param)) {
+  if (exp_is_const(e) || (exp_part_shape(e) != SH_LVALUE && !exp_is_own_param(e, root))) {
     error_at(p, arg_at, "move() needs an assignable value.");
   }
   if (type_is_owning(p, e->type)) {
@@ -6484,6 +6493,7 @@ static void simple_stat(Parser* p) {
         emit_return(p, NULL, return_at);
       } else {
         SrcLoc at = p->ls.pos.t.loc;
+        const Local* root = lookup_operand_root(p);
         ExpDesc e;
         expr_expect(p, p->ret_type, &e);
         if (p->ret_type.u == TY_VOID) {
@@ -6494,6 +6504,12 @@ static void simple_stat(Parser* p) {
                    type_str(p, p->ret_type));
         }
         check_const_conversion(p, p->ret_type, &e, at);
+        // Nothing can use a local or an own parameter after it's returned, so
+        // returning one isn't a copy.
+        bool is_local = e.shape == SH_NAME && root && root->kind == LK_VAR;
+        if (!is_local && !exp_is_own_param(&e, root)) {
+          check_not_copied(p, &e, at);
+        }
         emit_return(p, &e, at);
       }
       return;

@@ -1,0 +1,29 @@
+# OUT: [1, 2]
+# OUT: [3]
+# OUT: [4, 5] []
+struct Holder:
+    List{int} items
+
+
+def List{int} make():
+    # A local can't be used after it's returned, so returning it isn't a copy.
+    xs = [1]
+    xs.append(2)
+    return xs
+
+
+def List{int} keep(List{int} xs):
+    # Neither can a parameter, which is the callee's own copy.
+    return xs
+
+
+on Holder def List{int} drain(*self):
+    return move(self.items)
+
+
+def int main():
+    print make()
+    print keep([3])
+    h = Holder(.items=[4, 5])
+    print "\(h.drain()) \(h.items)"
+    return 0
