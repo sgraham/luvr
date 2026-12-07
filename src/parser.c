@@ -2074,7 +2074,11 @@ static bool is_loop_var(Parser* p, SrcLoc at) {
   return at.u == p->loop_var_at.u && (T(p) == TK_IN || T(p) == TK_COMMA);
 }
 
-// l is a parameter or a captured copy.
+static bool local_is_immutable(const Local* l) {
+  return l->kind == LK_PARAM || l->kind == LK_CAPTURE_VALUE || l->kind == LK_WITH_AS;
+}
+
+// l is a parameter, a captured copy, or a 'with' name.
 static NOINLINE NORETURN void immutable_error(Parser* p, const Local* l, SrcLoc at) {
   if (l->kind == LK_CAPTURE_VALUE) {
     error_at(p, at, "Captured copies are immutable.");
@@ -6172,9 +6176,7 @@ static void primary(Parser* p, ExpDesc* e) {
       }
       const Local* l = (const Local*)n->binding;
       // A captured copy and a 'with' name are immutable, as a parameter is.
-      bool is_param =
-          l && (l->kind == LK_PARAM || l->kind == LK_CAPTURE_VALUE || l->kind == LK_WITH_AS) &&
-          l >= &p->locals[p->func_base];
+      bool is_param = l && local_is_immutable(l) && l >= &p->locals[p->func_base];
       e->shape = is_param ? SH_PARAM : SH_NAME;
       if (l) {
         // Only the parameters in a generic method's signature, such as self,
@@ -7003,8 +7005,7 @@ static NOINLINE void captures(Parser* p) {
     }
     // A & capture can be assigned to, so it has to refer to something that
     // the enclosing function could assign to.
-    if (by_ref &&
-        (outer->kind == LK_PARAM || outer->kind == LK_CAPTURE_VALUE || outer->kind == LK_WITH_AS)) {
+    if (by_ref && local_is_immutable(outer)) {
       immutable_error(p, outer, at);
     }
     if (by_ref && outer->kind == LK_FUNC) {
@@ -7448,7 +7449,7 @@ static void for_in(Parser* p, Loop* loop, const Targets* t, bool by_pointer) {
     if (p->num_locals != num_locals) {
       emit_local_slot(p, vars[i], t->at[i]);
       emit_local_init(p, vars[i], NULL, t->at[i]);
-    } else if (vars[i]->kind == LK_PARAM || vars[i]->kind == LK_CAPTURE_VALUE) {
+    } else if (local_is_immutable(vars[i])) {
       immutable_error(p, vars[i], t->at[i]);
     } else if (!assignable(p, it.types[i], vars[i]->type)) {
       assign_type_error(p, it.types[i], vars[i]->type, t->at[i]);
