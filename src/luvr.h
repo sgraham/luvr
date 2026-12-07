@@ -6,6 +6,7 @@ typedef struct AggLeaf AggLeaf;
 typedef struct BlockId BlockId;
 typedef struct Ctx Ctx;
 typedef struct DataId DataId;
+typedef struct Diagnostic Diagnostic;
 typedef struct FileBuf FileBuf;
 typedef struct HashSlot HashSlot;
 typedef struct HashTable HashTable;
@@ -487,16 +488,25 @@ typedef void (*AggDoneFn)(Ctx* ctx, AggId agg);
 
 // clang-format on
 
+// A message about a location in source text. src is the text of file, and it
+// can be NULL for an error that isn't about any one location, such as a file
+// that can't be read.
+struct Diagnostic {
+  char msg[256];
+  const char* file;
+  const u8* src;
+  SrcLoc loc;
+};
+
 // Compiler context, which owns all allocations. There's one per compilation,
 // and it can't be shared between threads.
 struct Ctx {
   jmp_buf* on_error;  // must be set (via setjmp) before lexing
 
-  // Filled in before the longjmp to on_error.
-  char err_msg[256];
-  const char* err_file;
-  const u8* err_buf;
-  SrcLoc err_loc;
+  // Filled in before the longjmp to on_error. The note is a second location
+  // for the same error, if its src isn't NULL.
+  Diagnostic err;
+  Diagnostic err_note;
 
   // Strings made by ctx_err_str() for the arguments of an error message.
   char err_scratch[1024];
@@ -608,9 +618,9 @@ SymId ctx_sym_add(Ctx* ctx, NameId name, const Module* module);
 SymId ctx_method_sym_add(Ctx* ctx, NameId receiver, NameId name, const Module* module);
 SymId ctx_nested_sym_add(Ctx* ctx, SymId parent, NameId name);
 
-// Line and column are 1-based. They're found by scanning from the start of the
-// buffer, so this is only suitable for the error path.
-void ctx_error_location(const Ctx* ctx, u32* line, u32* col);
+// Line and column are 1-based, or 0 if d has no src. They're found by scanning
+// from the start of the buffer, so this is only suitable for the error path.
+void diagnostic_location(const Diagnostic* d, u32* line, u32* col);
 
 // Formats a string for use as an argument of the next ctx_error(). Errors
 // are terminal, so the strings are never freed, and the space is only reused
@@ -632,7 +642,7 @@ void float_as_str_precise_slow(char buf[FLOAT_STR_MAX], double v, bool is_f32);
 // Records the error in ctx and longjmps to ctx->on_error.
 NORETURN void ctx_error(Ctx* ctx,
                         const char* file,
-                        const u8* buf,
+                        const u8* src,
                         SrcLoc loc,
                         const char* fmt,
                         ...);
@@ -650,8 +660,8 @@ NORETURN void ctx_error_unclosed(const LexState* ls,
 // There's no backtracking and no token buffer. It only accepts or rejects.
 //
 // Returns normally if the file is syntactically valid. On the first syntax
-// error, the message and location are stored in ctx (see
-// ctx_error_location()) and it longjmps to ctx->on_error.
+// error, the message and location are stored in ctx (see Ctx.err) and it
+// longjmps to ctx->on_error.
 //
 // path is the root module of a program, which is read with ctx->load_file,
 // as imports are. Canonical module names are relative to its directory, so a

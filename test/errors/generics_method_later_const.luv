@@ -1,6 +1,8 @@
 # CRET: 1
-# CERR: {self}:10:12:    return LIMIT
-# CERR: {ssss}                  ^ error: Undefined reference to 'LIMIT'.
+# CERR: {self}:18:11:    n = b.limit()
+# CERR: {ssss}                 ^ error: Undefined reference to 'LIMIT'.
+# CERR: {self}:12:12:    return LIMIT
+# CERR: {ssss}                  ^ note: In Box{int}.limit.
 # A method's body is only parsed when it's instantiated, but it doesn't see
 # constants defined after the method.
 struct Box{T}:

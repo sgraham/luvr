@@ -682,8 +682,7 @@ static void next(Parser* p) {
   lex_next(&p->ls);
 }
 
-#define error_at(p, offset, ...) \
-  ctx_error((p)->ls.ctx, (p)->ls.src.filename, (p)->ls.src.buf, (offset), __VA_ARGS__)
+static NORETURN void error_at(Parser* p, SrcLoc at, const char* fmt, ...);
 
 // Type parameters are FixedTypes, even though they have TY_DEPENDENT set.
 static bool type_is_created(TypeId t) {
@@ -1048,6 +1047,32 @@ static Shape exp_part_shape(const ExpDesc* e) {
 
 static Name* name_of(Parser* p, NameId name) {
   return &p->ls.ctx->names.items[name.u];
+}
+
+// An error in the body of a method instance is reported where the instance was
+// used, because that's where its type arguments come from. The line in the
+// body is the note.
+static NOINLINE NORETURN void error_at(Parser* p, SrcLoc at, const char* fmt, ...) {
+  char msg[sizeof(p->ls.ctx->err.msg)];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(msg, sizeof(msg), fmt, ap);
+  va_end(ap);
+  Ctx* ctx = p->ls.ctx;
+  const FileBuf* src = &p->ls.src;
+  if (p->instantiating_method) {
+    const MethodInstance* mi = &p->method_instances.items[p->num_instantiated];
+    const Name* n = name_of(p, p->methods.items[mi->method].name);
+    Diagnostic* note = &ctx->err_note;
+    snprintf(note->msg, sizeof(note->msg), "In %s.%.*s.", type_str(p, mi->inst), (int)n->len,
+             (const char*)n->str);
+    note->file = src->filename;
+    note->src = src->buf;
+    note->loc = at;
+    src = &mi->used_mod->src;
+    at = mi->used_at;
+  }
+  ctx_error(ctx, src->filename, src->buf, at, "%s", msg);
 }
 
 static Local* lookup(Parser* p, NameId name) {

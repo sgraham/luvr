@@ -1,8 +1,11 @@
 # CRET: 1
-# CERR: {self}:14:24:    return self.second * 2
-# CERR: {ssss}                              ^ error: Can't multiply str by an integer constant.
+# CERR: {self}:25:11:    n = b.run()
+# CERR: {ssss}                 ^ error: Can't multiply str by an integer constant.
+# CERR: {self}:17:24:    return self.second * 2
+# CERR: {ssss}                              ^ note: In Pair{int, str}.double_second.
 # Pair{int, str} is only named inside an instantiated body, and its method is
-# instantiated too.
+# instantiated too. Its error is reported at b.run(), the use that isn't in a
+# generic body.
 struct Box{T}:
     T value
 

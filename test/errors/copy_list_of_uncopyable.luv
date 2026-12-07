@@ -1,0 +1,9 @@
+# CRET: 1
+# CERR: {self}:9:19:    backup = copy(*es)
+# CERR: {ssss}                        ^ error: Entity can't be copied, because it has no __copy__.
+struct Entity:
+    List{int} inventory
+
+
+def f(*List{Entity} es):
+    backup = copy(*es)

@@ -1,0 +1,10 @@
+# CRET: 1
+# CERR: {self}:9:14:    for e in es:
+# CERR: {ssss}                   ^ error: Can't implicitly copy Entity, because it contains an owned pointer.
+struct Entity:
+    List{int} inventory
+
+
+def f(*List{Entity} es):
+    for e in es:
+        pass

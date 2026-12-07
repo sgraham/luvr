@@ -1,6 +1,8 @@
 # CRET: 1
-# CERR: {self}:8:12:    global count
-# CERR: {ssss}                 ^ error: Undefined global 'count'.
+# CERR: {self}:17:7:    b.bump()
+# CERR: {ssss}            ^ error: Undefined global 'count'.
+# CERR: {self}:10:12:    global count
+# CERR: {ssss}                  ^ note: In Box{int}.bump.
 struct Box{T}:
     T value
 

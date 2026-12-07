@@ -1,6 +1,8 @@
 # CRET: 1
-# CERR: {self}:10:23:    return self.value * 2
-# CERR: {ssss}                             ^ error: Can't multiply str by an integer constant.
+# CERR: {self}:18:11:    y = b.twice()
+# CERR: {ssss}                 ^ error: Can't multiply str by an integer constant.
+# CERR: {self}:12:23:    return self.value * 2
+# CERR: {ssss}                             ^ note: In Box{str}.twice.
 # Each instance's body is checked with its own type arguments, so a body can
 # be fine for one instance and not another.
 struct Box{T}:

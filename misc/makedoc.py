@@ -880,7 +880,8 @@ def check_error(luv, out, example, failures):
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(example.lines) + "\n")
     r = subprocess.run([luv, "parse", "-q", path], capture_output=True, text=True)
-    m = re.search(r"error: (.*)$", r.stderr.rstrip())
+    # The error can be followed by a note, so it isn't always the last line.
+    m = re.search(r"\^ error: (.*)$", r.stderr, re.MULTILINE)
     got = m.group(1) if m else ""
     if r.returncode != 1 or got != example.message:
         failures.append(f"{example.loc}: expected the error: {example.message}\n"

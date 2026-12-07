@@ -160,15 +160,15 @@ void float_as_str_precise_slow(char buf[FLOAT_STR_MAX], double v, bool is_f32) {
   *out = 0;
 }
 
-void ctx_error(Ctx* ctx, const char* file, const u8* buf, SrcLoc loc, const char* fmt, ...) {
+void ctx_error(Ctx* ctx, const char* file, const u8* src, SrcLoc loc, const char* fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
-  vsnprintf(ctx->err_msg, sizeof(ctx->err_msg), fmt, ap);
+  vsnprintf(ctx->err.msg, sizeof(ctx->err.msg), fmt, ap);
   va_end(ap);
   ctx->err_scratch_used = 0;
-  ctx->err_file = file;
-  ctx->err_buf = buf;
-  ctx->err_loc = loc;
+  ctx->err.file = file;
+  ctx->err.src = src;
+  ctx->err.loc = loc;
   longjmp(*ctx->on_error, 1);
 }
 
@@ -185,12 +185,12 @@ static void src_location(const u8* buf, SrcLoc loc, u32* line, u32* col) {
   *col = (u32)(buf + loc.u - bol) + 1;
 }
 
-void ctx_error_location(const Ctx* ctx, u32* line, u32* col) {
-  if (!ctx->err_buf) {
+void diagnostic_location(const Diagnostic* d, u32* line, u32* col) {
+  if (!d->src) {
     *line = *col = 0;
     return;
   }
-  src_location(ctx->err_buf, ctx->err_loc, line, col);
+  src_location(d->src, d->loc, line, col);
 }
 
 void ctx_error_unclosed(const LexState* ls,

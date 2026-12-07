@@ -1,6 +1,8 @@
 # CRET: 1
-# CERR: {self}:9:14:    return T.zero()
-# CERR: {ssss}                   ^ error: 'zero' isn't a method of int.
+# CERR: {self}:16:14:    return b.f()
+# CERR: {ssss}                    ^ error: 'zero' isn't a method of int.
+# CERR: {self}:11:14:    return T.zero()
+# CERR: {ssss}                    ^ note: In Box{int}.f.
 struct Box{T}:
     T v
 

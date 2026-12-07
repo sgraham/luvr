@@ -1,6 +1,8 @@
 # CRET: 1
-# CERR: {self}:11:18:        return v * 2
-# CERR: {ssss}                        ^ error: Can't multiply str by an integer constant.
+# CERR: {self}:18:11:    n = b.run()
+# CERR: {ssss}                 ^ error: Can't multiply str by an integer constant.
+# CERR: {self}:13:18:        return v * 2
+# CERR: {ssss}                        ^ note: In Box{str}.run.
 # A nested function in an instantiated method sees the method's type
 # arguments.
 struct Box{T}:

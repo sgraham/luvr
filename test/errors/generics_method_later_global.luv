@@ -1,6 +1,8 @@
 # CRET: 1
-# CERR: {self}:9:12:    return count
+# CERR: {self}:17:11:    n = b.get_count()
 # CERR: {ssss}                 ^ error: Undefined reference to 'count'.
+# CERR: {self}:11:12:    return count
+# CERR: {ssss}                  ^ note: In Box{int}.get_count.
 # A method's body doesn't see global variables defined after the method.
 struct Box{T}:
     T value

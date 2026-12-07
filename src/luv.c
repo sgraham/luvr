@@ -46,6 +46,27 @@ static int usage(void) {
   return 2;
 }
 
+// Prints d's line, then a caret under its location followed by the kind and
+// message. Without its src, prints only the file, kind, and message.
+static void print_diagnostic(const Diagnostic* d, const char* file, const char* kind) {
+  u32 line, col;
+  diagnostic_location(d, &line, &col);
+  if (!line) {
+    fprintf(stderr, "%s: %s: %s\n", file, kind, d->msg);
+    return;
+  }
+  // The buffer is padded with 0s, so the scan for the end of the line stops
+  // even when the location is on the last line.
+  const u8* bol = d->src + d->loc.u - (col - 1);
+  const u8* eol = bol;
+  while (*eol != '\n' && *eol != '\r' && *eol != 0) {
+    ++eol;
+  }
+  int prefix = fprintf(stderr, "%s:%u:%u:", file, line, col);
+  fprintf(stderr, "%.*s\n", (int)(eol - bol), (const char*)bol);
+  fprintf(stderr, "%*s^ %s: %s\n", prefix + (int)col - 1, "", kind, d->msg);
+}
+
 // Each file is a separate program, so it has its own Ctx. Prints the error
 // and returns false if the file fails. Otherwise adds the size of the
 // program's modules other than the prelude to nbytes.
@@ -67,22 +88,9 @@ static bool run_file(ParseFn fn,
   ctx.on_error = &jb;
   double t0 = now_sec();
   if (setjmp(jb)) {
-    u32 line, col;
-    ctx_error_location(&ctx, &line, &col);
-    const char* file = ctx.err_file ? ctx.err_file : path;
-    if (line) {
-      // The buffer is padded with 0s, so the scan for the end of the line
-      // stops even when the error is on the last line.
-      const u8* bol = ctx.err_buf + ctx.err_loc.u - (col - 1);
-      const u8* eol = bol;
-      while (*eol != '\n' && *eol != '\r' && *eol != 0) {
-        ++eol;
-      }
-      int prefix = fprintf(stderr, "%s:%u:%u:", file, line, col);
-      fprintf(stderr, "%.*s\n", (int)(eol - bol), (const char*)bol);
-      fprintf(stderr, "%*s^ error: %s\n", prefix + (int)col - 1, "", ctx.err_msg);
-    } else {
-      fprintf(stderr, "%s: error: %s\n", file, ctx.err_msg);
+    print_diagnostic(&ctx.err, ctx.err.file ? ctx.err.file : path, "error");
+    if (ctx.err_note.src) {
+      print_diagnostic(&ctx.err_note, ctx.err_note.file, "note");
     }
     ctx_free(&ctx);
     return false;

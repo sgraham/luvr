@@ -55,7 +55,19 @@ def check_parse(luv, path, text):
     if expected is None:
         return f"{path}: missing CRET or CERR header"
     want_ret, want = expected
-    got = "\n".join(l.rstrip() for l in r.stderr.strip("\n").split("\n"))
+    got = [l.rstrip() for l in r.stderr.strip("\n").split("\n")]
+    # A note in the prelude is left out of a test's header unless it's listed,
+    # so that tests don't have to change when the prelude's line numbers do.
+    if "<prelude>" not in want:
+        kept = []
+        prev = ""
+        for l in got:
+            # A location line, or the caret line under it.
+            if not l.startswith("<prelude>:") and not prev.startswith("<prelude>:"):
+                kept.append(l)
+            prev = l
+        got = kept
+    got = "\n".join(got)
     if r.returncode != want_ret:
         return f"{path}: expected exit status {want_ret}, got {r.returncode}\n{indent(want, '  want: ')}"
     if got != want:
