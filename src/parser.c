@@ -3548,7 +3548,7 @@ static void emit_comprehension_end(ExpDesc* e, Ref list) {
 #endif
 }
 
-// comprehension -> 'for' for_targets 'in' expr {'if' expr}
+// comprehension -> 'for' ['*'] for_targets 'in' expr {'if' expr}
 //
 // The element comes before the 'for' clause that binds its names. The clauses
 // are parsed first, and then the lexer is rewound to parse the element with
@@ -3563,6 +3563,7 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
   Ref list = emit_comprehension_begin(p);
   Loop loop = {0};
   next(p);  // 'for'
+  bool by_pointer = optional(p, TK_STAR);
   Targets t;
   SrcLoc first_at;
   NameId first = expect_name(p, "loop variable name", &first_at);
@@ -3572,7 +3573,7 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
   SrcLoc iterable_at = p->ls.pos.t.loc;
   ExpDesc iterable;
   ForIter it;
-  for_iterable(p, &iterable, &it, t.num_targets, /*by_pointer=*/false);
+  for_iterable(p, &iterable, &it, t.num_targets, by_pointer);
   // Loop variables are always new, so they shadow any outer name.
   Local* vars[MAX_TARGETS];
   for (u32 i = 0; i < t.num_targets; ++i) {

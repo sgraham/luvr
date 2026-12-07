@@ -1,0 +1,8 @@
+# OUT: [1, 2]
+# OUT: [[1], [2, 3]]
+def int main():
+    grid = [[1], [2, 3]]
+    print [len(r) for *r in grid]
+    rows = [copy(*r) for *r in grid]
+    print rows
+    return 0
