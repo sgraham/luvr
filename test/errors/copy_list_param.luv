@@ -1,0 +1,9 @@
+# CRET: 1
+# CERR: {self}:9:15:    h.items = items
+# CERR: {ssss}                    ^ error: Can't implicitly copy List{int}, because it contains an owned pointer.
+struct Holder:
+    List{int} items
+
+
+def fill(*Holder h, List{int} items):
+    h.items = items

@@ -1,4 +1,3 @@
-# OUT: 99
 # OUT: 2
 # OUT: 3
 # OUT: 2
@@ -14,15 +13,6 @@ def add_two(*List{int} xs):
 
 
 def int main():
-    # A plain List{int} is a value, and a copy shares its storage. Appending
-    # to either copy isn't safe, because growing leaves the other copy with
-    # the old block.
-    List{int} xs
-    xs.append(1)
-    ys = xs
-    ys._data@[0] = 99
-    print xs._data@[0]
-
     Holder h
     h.items.append(1)
     add_two(&h.items)

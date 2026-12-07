@@ -1057,6 +1057,15 @@ the rules ask is whether bytes are being moved or duplicated.
   and it could be reduced to zeroing the owning parts if it shows up.
 - `return local`, rvalues and `_alloc_resize`'s copy of the elements don't
   zero anything, because nothing can see the source afterwards.
+- `move(x)` copies `x` to a temporary before zeroing it, which is what
+  keeps `xs = move(xs)` unchanged. When the move is the whole right side of
+  a declaration, a struct literal's field, or a `return`, the destination is
+  new and the temporary isn't needed. When it's assigned to an existing
+  lvalue, it isn't needed either if the copy and zero are skipped when the
+  two addresses are equal, since two lvalues of the same type are either the
+  same object or don't overlap. That's an optimization for when there's a
+  backend to measure it with. An argument still needs the temporary, because
+  the zero has to happen before the later arguments and the call.
 - Shifting elements (`memcpy(&ps[n], &ps[n + 1], ...)` to remove `ps[n]`)
   is a move of each element. The removed element's storage becomes garbage,
   which is all removing it needs. The vacated last slot still has the bytes
@@ -1147,10 +1156,10 @@ only a sketch.
 
 | case | error |
 |---|---|
-| `ys = xs`, `f(xs)`, `Stuff(.xs=xs)` | "List{int} owns memory, so 'xs' can't be copied." |
+| `ys = xs`, `f(xs)`, `Stuff(.xs=xs)` | "Can't implicitly copy List{int}, because it contains an owned pointer." |
 | `return self.xs` | the same, for the field |
-| `for row in grid` | "Loop variable would copy List{int}, which owns memory." |
-| capture of an owning local | "Can't capture 'xs', because List{int} owns memory." |
+| `for row in grid` | "Loop variable can't implicitly copy List{int}." |
+| capture of an owning local | "Can't capture 'xs', because List{int} can't be implicitly copied." |
 | `move(f())`, `move(1)` | "move() needs an assignable value." |
 | `copy(x)` with no `__copy__` | "Stuff can't be copied, because it has no __copy__." |
 | `own` on a field that isn't a pointer | "Only a pointer field can be own." |

@@ -1,0 +1,12 @@
+# CRET: 1
+# CERR: {self}:12:9:    e = es[0]
+# CERR: {ssss}              ^ error: Can't implicitly copy Entity, because it contains an owned pointer.
+struct Entity:
+    str name
+    List{str} inventory
+
+
+def main():
+    List{Entity} es
+    es.append(Entity(.name="bob"))
+    e = es[0]

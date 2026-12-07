@@ -6,9 +6,16 @@
 # OUT: [8]
 # OUT: [] [9]
 # OUT: 10 10
+# OUT: [11] []
 struct Holder:
     int tag
     List{int} items
+
+
+def fill(*Holder h, List{int} items):
+    # A parameter is the callee's own copy, so it can be moved out of.
+    h.items = move(items)
+    print "\(h.items) \(items)"
 
 
 def show(List{int} moved, *List{int} source):
@@ -48,4 +55,7 @@ def int main():
     n = 10
     m = move(n)
     print "\(n) \(m)"
+
+    Holder h3
+    fill(&h3, [11])
     return 0

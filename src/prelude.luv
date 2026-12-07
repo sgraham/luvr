@@ -219,7 +219,7 @@ on List{T} def _ensure_capacity(*self, int need):
 
 on List{T} def append(*self, T x):
     self._ensure_capacity(self._len + 1)
-    self._data@[self._len] = x
+    self._data@[self._len] = move(x)
     self._len += 1
 
 

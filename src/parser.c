@@ -325,6 +325,10 @@ struct Local {
   u8 kind;  // LocalKind
   // For LK_FUNC, whether the function has a 'uses' list.
   bool has_captures;
+  // For LK_PARAM, whether it's a method's self that isn't *self. It's a
+  // pointer to the caller's receiver rather than a copy, so it can't be
+  // moved out of.
+  bool is_value_self;
 #if EMIT
   // A parameter is a value, so it doesn't need a slot.
   union {
@@ -2077,6 +2081,18 @@ static void check_assign(Parser* p, TypeId to, const ExpDesc* e, SrcLoc at) {
     assign_type_error(p, e->type, to, at);
   }
   check_const_conversion(p, to, e, at);
+}
+
+// A value of an owning type that's stored somewhere can't be copied, because
+// both copies would refer to the same storage, and growing either one would
+// leave the other with storage it no longer owns.
+static void check_not_copied(Parser* p, const ExpDesc* e, SrcLoc at) {
+  bool is_stored = e->shape == SH_NAME || e->shape == SH_LVALUE || e->shape == SH_PARAM ||
+                   e->shape == SH_READ_ONLY_ELEMENT;
+  if (is_stored && type_is_owning(p, e->type)) {
+    error_at(p, at, "Can't implicitly copy %s, because it contains an owned pointer.",
+             type_str(p, e->type));
+  }
 }
 
 // Error messages for arithmetic and bitwise operators, taking the left and
@@ -5780,16 +5796,25 @@ static void emit_move(Parser* p, ExpDesc* e, SrcLoc at) {
 // A moved-from value is all zeros, which for a container is empty, so it
 // can't share storage with the result. Moving a type that isn't owning
 // zeroes nothing, so generic code can move any T.
+//
+// Parameters can't be assigned, but they can be moved out of, because the
+// callee has its own copy of each one. Captured copies, 'with' names, and
+// a value self are SH_PARAM too, but they're shared with something else.
+// SH_PARAM only comes from a parameter's name, so the name the operand
+// starts with is the parameter.
 static void move_call(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '('
   SrcLoc arg_at = p->ls.pos.t.loc;
+  const Local* root = T(p) == TK_NAME ? lookup(p, p->ls.pos.t.v.name) : NULL;
   subexpr(p, -1, e);
   check_match(p, TK_RPAREN, TK_LPAREN, at);
   if (e->shape == SH_VALUE || e->shape == SH_CALL || e->shape == SH_STRUCT_LITERAL) {
     error_at(p, arg_at, "move() of a value that isn't stored anywhere does nothing.");
   }
-  if (exp_is_const(e) || exp_part_shape(e) != SH_LVALUE) {
+  bool is_movable_param =
+      e->shape == SH_PARAM && root && root->kind == LK_PARAM && !root->is_value_self;
+  if (exp_is_const(e) || (exp_part_shape(e) != SH_LVALUE && !is_movable_param)) {
     error_at(p, arg_at, "move() needs an assignable value.");
   }
   if (type_is_owning(p, e->type)) {
@@ -6238,6 +6263,7 @@ static void decl_rest(Parser* p, bool toplevel, TypeId t) {
     expr_expect(p, t, &v);
     p->const_context = false;
     check_assign(p, t, &v, value_at);
+    check_not_copied(p, &v, value_at);
     if (is_const) {
       declare_const(p, name, at, toplevel, t, &v, value_at);
       return;
@@ -6342,6 +6368,9 @@ static void assign_rest(Parser* p, ExpDesc* exp, NameId name, SrcLoc at, bool to
   u32 data_mark = p->ls.ctx->data.num;
   expr_expect(p, to_existing ? exp->type : ty_unknown, &v);
   p->const_context = false;
+  if (!augmented) {
+    check_not_copied(p, &v, value_at);
+  }
   if (to_existing) {
     check_assign(p, exp->type, &v, value_at);
   } else if (augmented) {
@@ -6988,7 +7017,9 @@ static u32 funcsig(Parser* p,
         const Name* n = name_of(p, name);
         error_at(p, at, "'%.*s' is already a parameter.", (int)n->len, (const char*)n->str);
       }
-      declare_local(p, name, at, LK_PARAM)->type = t;
+      Local* l = declare_local(p, name, at, LK_PARAM);
+      l->type = t;
+      l->is_value_self = *has_self && first && !star;
       *vec_push(p->ls.ctx, &p->pending_params) = t;
       first = false;
       if (!optional(p, TK_COMMA)) {
