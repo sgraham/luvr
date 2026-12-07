@@ -4442,6 +4442,7 @@ static u32 call_args(Parser* p, TypeId callee, u32 skip, CallEmit* call) {
                    type_str(p, e.type), type_str(p, t));
         }
         check_const_conversion(p, t, &e, arg_at);
+        check_not_copied(p, &e, arg_at);
         emit_arg(p, call, skip + num_args - 1, &e, t, arg_at);
       }
       if (!optional(p, TK_COMMA)) {

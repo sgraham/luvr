@@ -1,0 +1,10 @@
+# CRET: 1
+# CERR: {self}:10:17:    print total(xs)
+# CERR: {ssss}                       ^ error: Can't implicitly copy List{int}, because it contains an owned pointer.
+def int total(List{int} xs):
+    return len(xs)
+
+
+def main():
+    xs = [1, 2]
+    print total(xs)

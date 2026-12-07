@@ -2,7 +2,7 @@
 # OUT: 20
 # OUT: 40
 # OUT: 60
-def int sum_list(List{int} xs):
+def int sum_list(*List{int} xs):
     int sum = 0
     for x in xs:
         sum += x
@@ -16,7 +16,7 @@ def double(MutSlice{int} ms):
 
 def int main():
     List{int} xs = [1, 2, 3]
-    print sum_list(xs)
+    print sum_list(&xs)
     List{int} ys = [10, 20, 30]
     double(&ys[:])
     return 0

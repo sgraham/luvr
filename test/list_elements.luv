@@ -39,7 +39,7 @@ def int main():
     List{List{int}} nested
     for i in range(3):
         List{int} row
-        nested.append(row)
+        nested.append(move(row))
     for i in range(20):
         nested._data@[1].append(i)
     nested._data@[2].append(12)

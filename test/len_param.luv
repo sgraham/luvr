@@ -12,5 +12,5 @@ def int main():
     Stack s
     s.items.append(1)
     s.items.append(2)
-    print count(s)
+    print count(move(s))
     return 0
