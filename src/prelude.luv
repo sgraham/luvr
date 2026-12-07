@@ -299,7 +299,7 @@ on str def str __add__(self, str other):
 # Builds a str from pieces. finish() gives back the str, and empties the
 # builder, so that later appends don't change a str that was already given out.
 struct StrBuilder:
-    *u8 _data
+    own *u8 _data
     int _len
     int _cap
 
