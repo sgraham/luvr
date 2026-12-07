@@ -6751,6 +6751,11 @@ static void check_for_special_methods(Parser* p,
   if (is_iter && (!value_self || info->Func.num_params != 1)) {
     error_at(p, at, "__iter__ must take only self.");
   }
+  // __iter_ptr__ can take *self, for a container whose elements are stored
+  // inside it, rather than in storage it points to.
+  if (name.u == ctx->name___iter_ptr__.u && (!has_self || info->Func.num_params != 1)) {
+    error_at(p, at, "__iter_ptr__ must take only self or *self.");
+  }
   if (is_next) {
     bool valid = star_self && info->Func.ret.u == TY_BOOL;
     for (u32 i = 1; i < info->Func.num_params; ++i) {
@@ -7353,6 +7358,9 @@ static void for_iterable(Parser* p,
   for_iter_find(p, iterable->type, num_targets, by_pointer, it, iterable_at);
   if (it->has_next && !it->has_make) {
     check_modified_in_place(p, iterable, "iterate over", iterable_at);
+  }
+  if (by_pointer && it->has_make && method_has_star_self(p, &it->make)) {
+    check_modified_in_place(p, iterable, "iterate by pointer over", iterable_at);
   }
   if (EMIT && !it->has_next) {
     error_at(p, iterable_at, "Iterating isn't supported yet.");

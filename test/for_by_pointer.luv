@@ -2,6 +2,16 @@
 # OUT: [10, 20, 30]
 # OUT: [2, 3, 4]
 # OUT: [10, 0, 0]
+# OUT: 5 6
+# The elements are inside a Pair, so pointers to them need *self.
+struct Pair:
+    [2]int items
+
+
+on Pair def PtrIter{int} __iter_ptr__(*self):
+    return PtrIter{int}(&self.items[0], 2, 0)
+
+
 def int main():
     grid = [[1], [2, 3]]
     for *row in grid:
@@ -19,4 +29,8 @@ def int main():
     for *x in ms:
         *x = 0
     print xs
+    pair = Pair([4, 5])
+    for *x in pair:
+        *x += 1
+    print "\(pair.items[0]) \(pair.items[1])"
     return 0
