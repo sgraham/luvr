@@ -725,6 +725,12 @@ static bool type_is_instance(Parser* p, TypeId t) {
   return type_is_created(t) && type_info(p, t)->kind == TYPE_INSTANCE;
 }
 
+// The first type argument of the instance t, which is the element type of a
+// List, Slice, or MutSlice.
+static TypeId type_first_arg(Parser* p, TypeId t) {
+  return p->instance_args.items[type_info(p, t)->Inst.first_arg];
+}
+
 static bool type_is_instance_of(Parser* p, TypeId t, TypeId generic) {
   return type_is_instance(p, t) && type_info(p, t)->Inst.generic.u == generic.u;
 }
@@ -3257,7 +3263,7 @@ static void subexpr(Parser* p, int limit, ExpDesc* e) {
       // & of a slice is write access to its elements, so it's a MutSlice of
       // them, not a pointer. The layouts are the same.
       if (e->shape == SH_MUTABLE_SLICE) {
-        TypeId elem = p->instance_args.items[type_info(p, e->type)->Inst.first_arg];
+        TypeId elem = type_first_arg(p, e->type);
         e->type = type_instance(p, p->mutslice_generic, &elem, at);
         e->shape = SH_VALUE;
         break;
@@ -3807,7 +3813,7 @@ static TypeId type_list_elem(Parser* p, TypeId t) {
   if (!type_is_instance(p, t) || type_info(p, t)->Inst.generic.u != p->list_generic.u) {
     return ty_unknown;
   }
-  return p->instance_args.items[type_info(p, t)->Inst.first_arg];
+  return type_first_arg(p, t);
 }
 
 // The storage is allocated once, with no spare capacity, and each element is
@@ -4854,7 +4860,7 @@ static TypeId slice_type(Parser* p, TypeId t, SrcLoc at) {
   if (type_is_array(p, t)) {
     elem = type_info(p, t)->Arr.elem;
   } else if (type_is_list_or_slice(p, t)) {
-    elem = p->instance_args.items[type_info(p, t)->Inst.first_arg];
+    elem = type_first_arg(p, t);
   } else {
     error_at(p, at, "Can't slice %s.", type_str(p, t));
   }
@@ -4946,8 +4952,7 @@ static void emit_slice(Parser* p,
     exp_mark_unsupported(e);
     return;
   }
-  TypeId elem =
-      t.u == TY_STR ? ty_u8 : p->instance_args.items[type_info(p, e->type)->Inst.first_arg];
+  TypeId elem = t.u == TY_STR ? ty_u8 : type_first_arg(p, e->type);
   // The elements are at elems + elems_offset, and there are count of them.
   // The _len of a list, slice, or str is only loaded if it's needed.
   Ref elems = base;
@@ -5092,7 +5097,7 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
     result = info->Arr.elem;
     shape = exp_part_shape(e);
   } else if (is_list_or_slice) {
-    result = p->instance_args.items[type_info(p, e->type)->Inst.first_arg];
+    result = type_first_arg(p, e->type);
     if (!type_is_instance_of(p, e->type, p->slice_generic)) {
       shape = SH_LVALUE;
     }
@@ -5383,7 +5388,7 @@ static TypeId type_innermost_elem(Parser* p, TypeId t) {
     if (type_is_array(p, t)) {
       t = type_info(p, t)->Arr.elem;
     } else if (type_is_list_or_slice(p, t)) {
-      t = p->instance_args.items[type_info(p, t)->Inst.first_arg];
+      t = type_first_arg(p, t);
     } else {
       return t;
     }
@@ -7344,7 +7349,7 @@ static void for_iterable(Parser* p,
     }
     slice_whole_array(p, iterable, iterable_at);
     if (by_pointer) {
-      TypeId elem = p->instance_args.items[type_info(p, iterable->type)->Inst.first_arg];
+      TypeId elem = type_first_arg(p, iterable->type);
       iterable->type = type_instance(p, p->mutslice_generic, &elem, iterable_at);
     }
   }
