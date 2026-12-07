@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:7:18:on Stuff def int __copy__(self):
+# CERR: {ssss}                       ^ error: __copy__ must take only self, and return Stuff.
+struct Stuff:
+    List{int} xs
+
+on Stuff def int __copy__(self):
+    return 0

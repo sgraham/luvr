@@ -6754,6 +6754,10 @@ static void check_for_special_methods(Parser* p,
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_STR)) {
     error_at(p, at, "__str__ must take only self, and return str.");
   }
+  if (name.u == ctx->name___copy__.u &&
+      (!value_self || info->Func.num_params != 1 || info->Func.ret.u != p->self_type.u)) {
+    error_at(p, at, "__copy__ must take only self, and return %s.", type_str(p, p->self_type));
+  }
   if (name.u == ctx->name___enter__.u && (!has_self || info->Func.num_params != 1)) {
     error_at(p, at, "__enter__ must take only self or *self.");
   }
