@@ -754,6 +754,13 @@ static TypeId type_strip_arrays(Parser* p, TypeId t) {
   return t;
 }
 
+static TypeId type_strip_pointers(Parser* p, TypeId t) {
+  while (type_is_pointer(p, t)) {
+    t = type_info(p, t)->Ptr.pointee;
+  }
+  return t;
+}
+
 static bool type_is_owning(Parser* p, TypeId t) {
   t = type_strip_arrays(p, t);
   return type_is_created(t) && type_info(p, t)->is_owning;
@@ -5007,10 +5014,7 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
   // the pointer itself is '@['. A pointer to something that can't be indexed
   // is left as it is for the errors below.
   if (type_is_pointer(p, e->type)) {
-    TypeId t = e->type;
-    while (type_is_pointer(p, t)) {
-      t = type_info(p, t)->Ptr.pointee;
-    }
+    TypeId t = type_strip_pointers(p, e->type);
     if (type_is_unchecked(t) || type_is_indexable(p, t)) {
       while (type_is_pointer(p, e->type)) {
         deref(p, e, at);
@@ -5561,10 +5565,7 @@ static void postfix(Parser* p, ExpDesc* e) {
         }
         // '.' auto-dereferences any number of pointers. That's never ambiguous,
         // because there are no methods on pointers.
-        TypeId base = e->type;
-        while (type_is_pointer(p, base)) {
-          base = type_info(p, base)->Ptr.pointee;
-        }
+        TypeId base = type_strip_pointers(p, e->type);
         next(p);
         if (T(p) == TK_TYPENAME) {
           // module.TypeName is handled by primary().
@@ -5670,10 +5671,7 @@ static void len_call(Parser* p, ExpDesc* e) {
   subexpr(p, -1, &arg);
   check_match(p, TK_RPAREN, TK_LPAREN, at);
   // len auto-dereferences any number of pointers, as '.' does.
-  TypeId t = arg.type;
-  while (type_is_pointer(p, t)) {
-    t = type_info(p, t)->Ptr.pointee;
-  }
+  TypeId t = type_strip_pointers(p, arg.type);
   Method method;
   if (type_is_array(p, t)) {
     e->kind = EK_CONST;
@@ -7748,9 +7746,7 @@ static void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offs
 // with an image. Images are only built for these, so that large zeroed types
 // don't need large buffers.
 static bool type_has_image(Parser* p, TypeId t) {
-  while (type_is_array(p, t)) {
-    t = type_info(p, t)->Arr.elem;
-  }
+  t = type_strip_arrays(p, t);
   return type_is_struct(p, t) && type_info(p, t)->image.u != DATA_NONE;
 }
 
