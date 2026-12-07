@@ -277,7 +277,8 @@ on SliceIter{T} def bool __next__(*self, *T out):
     return true
 
 
-#- The position of a loop that gives a pointer to each element of a list.
+#- The position of a loop that gives a pointer to each element of a List or
+#- MutSlice.
 struct PtrIter{T}:
     *T _data
     int _len
@@ -285,6 +286,10 @@ struct PtrIter{T}:
 
 
 on List{T} def PtrIter{T} __iter_ptr__(self):
+    return PtrIter{T}(self._data, self._len, 0)
+
+
+on MutSlice{T} def PtrIter{T} __iter_ptr__(self):
     return PtrIter{T}(self._data, self._len, 0)
 
 

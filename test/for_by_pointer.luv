@@ -1,5 +1,7 @@
 # OUT: [[1, 0], [2, 3, 0]]
 # OUT: [10, 20, 30]
+# OUT: [2, 3, 4]
+# OUT: [10, 0, 0]
 def int main():
     grid = [[1], [2, 3]]
     for *row in grid:
@@ -8,5 +10,13 @@ def int main():
     xs = [1, 2, 3]
     for *x in xs:
         *x *= 10
+    print xs
+    [3]int a = [1, 2, 3]
+    for *x in a:
+        *x += 1
+    print a
+    ms = &xs[1:]
+    for *x in ms:
+        *x = 0
     print xs
     return 0

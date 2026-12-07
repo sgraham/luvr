@@ -7340,7 +7340,15 @@ static void for_iterable(Parser* p,
     deref(p, iterable, iterable_at);
   }
   if (type_is_array(p, iterable->type)) {
+    // The elements can be changed through the loop variable.
+    if (by_pointer) {
+      check_modified_in_place(p, iterable, "iterate by pointer over", iterable_at);
+    }
     slice_whole_array(p, iterable, iterable_at);
+    if (by_pointer) {
+      TypeId elem = p->instance_args.items[type_info(p, iterable->type)->Inst.first_arg];
+      iterable->type = type_instance(p, p->mutslice_generic, &elem, iterable_at);
+    }
   }
   for_iter_find(p, iterable->type, num_targets, by_pointer, it, iterable_at);
   if (it->has_next && !it->has_make) {

@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:15:    for *x in s:
+# CERR: {ssss}                    ^ error: Slice{int} can't be iterated by pointer.
+def f(Slice{int} s):
+    for *x in s:
+        pass

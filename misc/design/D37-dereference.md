@@ -162,6 +162,16 @@ pointer always dereferences it, through any number of pointers, so `xs[4]`
 on a `*[5]int` indexes the array, as in Go. Indexing the pointer itself is
 `p@[i]`, and a single value is `*p` rather than `p[0]`.
 
+## Pointer loop variables
+
+Decided 2026-12-07, with `for *x in xs` ([D23](D23-arrays-lists.md) 5f).
+In a `for` header, a leading `*` always starts a pointer loop variable, so
+a loop condition can't start with a dereference. It's written `for (*p):`
+instead. Telling the two apart after the operand was possible, but it
+needed the dereference applied by hand on two paths, and `for *p:` meaning
+a condition is more likely to be confused with a loop variable now that
+both exist.
+
 ## Open questions
 
 - Whether to make unary `^` the complement, freeing `~`.
