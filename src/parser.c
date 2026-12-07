@@ -8243,30 +8243,21 @@ static u8* module_name_buf(Ctx* ctx, Parser* p, u32 len) {
   return p->module_name.items;
 }
 
-// Adds a module to ctx. Its source isn't set yet.
+// Adds a module to ctx. Its source isn't set yet, and it can't be imported
+// until it's added to Ctx.module_ids.
 static Module* module_new(Ctx* ctx, NameId name) {
-  Module* m = (Module*)calloc(1, sizeof(Module));
-  if (!m) {
-    ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
-  }
+  Module* m = (Module*)ctx_calloc(ctx, 1, sizeof(Module));
   *vec_push(ctx, &ctx->modules) = m;
   m->name = name;
   m->index = ctx->modules.num - 1;
   m->loading = true;
-  if (!namemap_init(&m->imports, 16)) {
-    ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
-  }
-  namemap_set(ctx, &ctx->module_ids, name, ctx->modules.num - 1);
+  namemap_init(ctx, &m->imports, 16);
   return m;
 }
 
 // Returns len bytes for a filename, plus one for the terminating NUL.
 static char* filename_new(Ctx* ctx, size_t len) {
-  char* filename = (char*)malloc(len + 1);
-  if (!filename) {
-    ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
-  }
-  return filename;
+  return (char*)ctx_realloc(ctx, NULL, len + 1);
 }
 
 // Reads m's source from filename, which m takes ownership of. Returns false if
@@ -8288,9 +8279,7 @@ static bool module_read(Ctx* ctx, Module* m, char* filename) {
   while (cap < size / 32) {
     cap *= 2;
   }
-  if (!namemap_init(&m->globals, cap)) {
-    ctx_error(ctx, filename, NULL, (SrcLoc){0}, "Out of memory.");
-  }
+  namemap_init(ctx, &m->globals, cap);
   return true;
 }
 
@@ -8366,6 +8355,7 @@ static u32 import_module(Parser* p, const u8* path, u32 len, SrcLoc at) {
     return *idx;
   }
   Module* m = module_new(ctx, name);
+  namemap_set(ctx, &ctx->module_ids, name, m->index);
   // Modules that m imports are added after it.
   u32 m_idx = ctx->modules.num - 1;
   // Files are found relative to the root module's directory.
@@ -8451,19 +8441,10 @@ static void prelude_load(Ctx* ctx, Parser* p) {
       "_arena_get_current",
       "_arena_set_current",
   };
-  Module* m = (Module*)calloc(1, sizeof(Module));
-  if (!m) {
-    ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
-  }
-  *vec_push(ctx, &ctx->modules) = m;
   // It isn't in Ctx.module_ids, so it can't be imported.
-  m->name = lex_intern_safe(ctx, "prelude");
-  m->index = MODULE_PRELUDE;
+  Module* m = module_new(ctx, lex_intern_safe(ctx, "prelude"));
   m->src = (FileBuf){"<prelude>", prelude_src, prelude_src + PRELUDE_LEN, /*is_static=*/true};
-  m->loading = true;
-  if (!namemap_init(&m->globals, MIN_GLOBALS) || !namemap_init(&m->imports, 16)) {
-    ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
-  }
+  namemap_init(ctx, &m->globals, MIN_GLOBALS);
   p->mod = m;
   // The builtins are globals of the prelude, so that its own functions can
   // call them.
@@ -8474,10 +8455,7 @@ static void prelude_load(Ctx* ctx, Parser* p) {
   parse_module(p);
   m->loading = false;
   u32 end = ctx->names.num;
-  p->prelude_globals = (GlobalInfo*)malloc(end * sizeof(GlobalInfo));
-  if (!p->prelude_globals) {
-    ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
-  }
+  p->prelude_globals = (GlobalInfo*)ctx_realloc(ctx, NULL, end * sizeof(GlobalInfo));
   for (u32 i = 0; i < end; ++i) {
     p->prelude_globals[i] = module_global_info(m, (NameId){i});
   }
@@ -8527,10 +8505,7 @@ void PARSE_FILE(Ctx* ctx, const char* path) {
   ASSERT(ctx->modules.num == 0);
   // The Parser isn't a local, so that it's still valid after a longjmp. All of
   // its fields start as zero, including those that are freed by parse_end().
-  Parser* p = (Parser*)calloc(1, sizeof(Parser));
-  if (!p) {
-    ctx_error(ctx, path, NULL, (SrcLoc){0}, "Out of memory.");
-  }
+  Parser* p = (Parser*)ctx_calloc(ctx, 1, sizeof(Parser));
   // Names are shared by all files parsed with ctx, so this file's bindings
   // are undone at the end, including after an error.
   jmp_buf* outer = ctx->on_error;
@@ -8546,11 +8521,11 @@ void PARSE_FILE(Ctx* ctx, const char* path) {
   p->types.num = TY_NUM_FIXED;
   vec_reserve(ctx, &p->param_types, INITIAL_TYPES);
   vec_reserve(ctx, &p->pending_params, 64);
-  if (!hashtable_init(&p->array_types, 64) || !hashtable_init(&p->method_index, 64) ||
-      !hashtable_init(&p->instances, 64) || !hashtable_init(&p->method_instance_index, 64) ||
-      !hashtable_init(&p->func_types, 64)) {
-    ctx_error(ctx, path, NULL, (SrcLoc){0}, "Out of memory.");
-  }
+  hashtable_init(ctx, &p->array_types, 64);
+  hashtable_init(ctx, &p->method_index, 64);
+  hashtable_init(ctx, &p->instances, 64);
+  hashtable_init(ctx, &p->method_instance_index, 64);
+  hashtable_init(ctx, &p->func_types, 64);
 #if EMIT
   il_init(&p->il, ctx);
   p->func_agg = (AggId){AGG_NONE};
@@ -8563,6 +8538,7 @@ void PARSE_FILE(Ctx* ctx, const char* path) {
   u8* name_buf = module_name_buf(ctx, p, len);
   memcpy(name_buf, name, len);
   p->mod = module_new(ctx, lex_intern_copy(ctx, name_buf, len));
+  namemap_set(ctx, &ctx->module_ids, p->mod->name, p->mod->index);
   size_t path_len = strlen(path);
   char* filename = filename_new(ctx, path_len);
   memcpy(filename, path, path_len + 1);

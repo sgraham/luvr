@@ -6,8 +6,8 @@ own small change. Sites are named by function, since line numbers drift.
 Helpers on hot paths (8, 13, and 15) should have their instruction counts
 compared before and after.
 
-Status: 1, 2, 7, 10, and 11 are done. 3 and 4 aren't worth it. 17 is in
-progress. 8, 13, and 15 wait for instruction counts. The rest are not
+Status: 1, 2, 7, 10, 11, and 17 are done. 3, 4, and 12 aren't worth it.
+18 is in progress. 8, 13, and 15 wait for instruction counts. The rest are not
 started.
 
 ## Checks that have to agree
@@ -81,7 +81,9 @@ started.
 12. **Uses of globals.** In `primary()`, the `module.member` branch and the
     branch for the module's own globals both handle `GK_CONST`, `GK_VAR`,
     and `GK_FUNC`. They differ in one way that has to be kept: a module's
-    function is a value even when it's followed by '='.
+    function is a value even when it's followed by '='. Not worth it: a
+    shared function cost 0.3 to 0.9% more instructions and up to 2% more
+    cycles, because it changed how `primary()` was compiled.
 
 ## Types
 

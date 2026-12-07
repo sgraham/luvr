@@ -141,13 +141,9 @@ static u32 intern(Ctx* ctx, const u8* s, u32 len, u64 h, TokenKind kind_if_new) 
 
 // Context
 
-bool lex_intern_init(Ctx* ctx) {
-  bool table_ok = hashtable_init(&ctx->name_table, 1u << 12);
-  ctx->names.cap = 1u << 10;
-  ctx->names.items = (Name*)malloc(ctx->names.cap * sizeof(Name));
-  if (!table_ok || !ctx->names.items) {
-    return false;
-  }
+void lex_intern_init(Ctx* ctx) {
+  hashtable_init(ctx, &ctx->name_table, 1u << 12);
+  vec_reserve(ctx, &ctx->names, 1u << 10);
   // Keywords and builtin types are in the same table, so one lookup is
   // enough to get both whether it's reserved and the Name. The table
   // is initialized with enough capacity that this can't rehash or grow.
@@ -198,7 +194,6 @@ bool lex_intern_init(Ctx* ctx) {
   ctx->name__append_quoted = lex_intern_safe(ctx, "_append_quoted");
   ctx->name__dup_out_of = lex_intern_safe(ctx, "_dup_out_of");
   ctx->name__write_line = lex_intern_safe(ctx, "_write_line");
-  return true;
 }
 
 NameId lex_intern_padded(Ctx* ctx, const u8* s, u32 len) {
@@ -209,10 +204,7 @@ NameId lex_intern_copy(Ctx* ctx, const u8* s, u32 len) {
   u32 idx = intern(ctx, s, len, hash_ident(s, len), 0);
   Name* n = &ctx->names.items[idx];
   if (n->str == s) {
-    u8* copy = (u8*)calloc(len + LEX_PADDING, 1);
-    if (!copy) {
-      ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
-    }
+    u8* copy = (u8*)ctx_calloc(ctx, len + LEX_PADDING, 1);
     memcpy(copy, s, len);
     *vec_push(ctx, &ctx->name_bufs) = copy;
     n->str = copy;

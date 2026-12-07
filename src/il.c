@@ -36,9 +36,7 @@ static const char* const il_type_names[] = {
 void il_init(IlFunc* f, Ctx* ctx) {
   memset(f, 0, sizeof(*f));
   f->ctx = ctx;
-  if (!hashtable_init(&f->const_map, 64)) {
-    ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
-  }
+  hashtable_init(ctx, &f->const_map, 64);
 }
 
 void il_free(IlFunc* f) {

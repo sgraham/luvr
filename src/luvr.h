@@ -229,6 +229,11 @@ static inline u64 float_bits(double v, bool is_f32) {
 // Appends an uninitialized element to vec, and returns a pointer to it.
 #define vec_push(ctx, vec) (vec_reserve((ctx), (vec), 1), &(vec)->items[(vec)->num++])
 
+// calloc() and realloc(), except that running out of memory is an error, so
+// they never return NULL. All of the compiler's allocations go through them.
+void* ctx_calloc(Ctx* ctx, size_t num, size_t size);
+void* ctx_realloc(Ctx* ctx, void* mem, size_t size);
+
 // Grows *cap to at least need, and returns v reallocated to match. Running out
 // of memory, or needing more than 2^32 elements, is an error.
 void* vec_grow_(Ctx* ctx, void* v, u32* cap, size_t need, size_t elem_size);
@@ -251,7 +256,7 @@ struct HashSlot {
 };
 
 // cap must be a power of 2. Returns false if allocation fails.
-bool hashtable_init(HashTable* t, u32 cap);
+void hashtable_init(Ctx* ctx, HashTable* t, u32 cap);
 void hashtable_free(HashTable* t);
 
 // Empties t, keeping its allocation.
@@ -333,8 +338,8 @@ struct NameMap {
 };
 
 // cap must be a power of 2. Returns false if allocation fails.
-static inline bool namemap_init(NameMap* m, u32 cap) {
-  return hashtable_init(&m->table, cap);
+static inline void namemap_init(Ctx* ctx, NameMap* m, u32 cap) {
+  hashtable_init(ctx, &m->table, cap);
 }
 
 static inline void namemap_free(NameMap* m) {
@@ -845,7 +850,7 @@ const char* tok_kind_name(TokenKind kind);
 
 // Allocates the intern table and interns the keywords. Returns false if
 // allocation fails.
-bool lex_intern_init(Ctx* ctx);
+void lex_intern_init(Ctx* ctx);
 
 // Interns s, which must be followed by at least 7 readable bytes (as source
 // text is, because of LEX_PADDING). The Name points to s, so s has to live as

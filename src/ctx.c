@@ -2,10 +2,17 @@
 
 bool ctx_init(Ctx* ctx) {
   memset(ctx, 0, sizeof(*ctx));
-  if (!lex_intern_init(ctx) || !namemap_init(&ctx->module_ids, 16)) {
+  // Running out of memory is reported with ctx_error(), which needs somewhere
+  // to return to before the caller sets on_error.
+  jmp_buf jb;
+  ctx->on_error = &jb;
+  if (setjmp(jb)) {
     ctx_free(ctx);
     return false;
   }
+  lex_intern_init(ctx);
+  namemap_init(ctx, &ctx->module_ids, 16);
+  ctx->on_error = NULL;
   return true;
 }
 
@@ -172,6 +179,26 @@ void ctx_error(Ctx* ctx, const char* file, const u8* src, SrcLoc loc, const char
   longjmp(*ctx->on_error, 1);
 }
 
+static NORETURN void ctx_out_of_memory(Ctx* ctx) {
+  ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
+}
+
+void* ctx_calloc(Ctx* ctx, size_t num, size_t size) {
+  void* mem = calloc(num, size);
+  if (!mem) {
+    ctx_out_of_memory(ctx);
+  }
+  return mem;
+}
+
+void* ctx_realloc(Ctx* ctx, void* mem, size_t size) {
+  mem = realloc(mem, size);
+  if (!mem) {
+    ctx_out_of_memory(ctx);
+  }
+  return mem;
+}
+
 static void src_location(const u8* buf, SrcLoc loc, u32* line, u32* col) {
   u32 ln = 1;
   const u8* bol = buf;
@@ -210,11 +237,10 @@ void ctx_error_unclosed(const LexState* ls,
             tok_kind_name(who), who_line, found);
 }
 
-bool hashtable_init(HashTable* t, u32 cap) {
-  t->slots = (HashSlot*)calloc(cap, sizeof(HashSlot));
+void hashtable_init(Ctx* ctx, HashTable* t, u32 cap) {
+  t->slots = (HashSlot*)ctx_calloc(ctx, cap, sizeof(HashSlot));
   t->num = 0;
   t->mask = cap - 1;
-  return t->slots != NULL;
 }
 
 void hashtable_free(HashTable* t) {
@@ -232,10 +258,7 @@ static void hashtable_grow(Ctx* ctx, HashTable* t) {
   // Testing whether each slot is empty is unpredictable at half load. Instead,
   // empty slots are all copied to an extra slot after the end, which stays
   // empty.
-  HashSlot* grown = (HashSlot*)calloc((size_t)mask + 2, sizeof(HashSlot));
-  if (!grown) {
-    ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
-  }
+  HashSlot* grown = (HashSlot*)ctx_calloc(ctx, (size_t)mask + 2, sizeof(HashSlot));
   for (u32 j = 0; j <= t->mask; ++j) {
     HashSlot s = t->slots[j];
     u32 i = s.tag != 0 ? s.tag & mask : mask + 1;
@@ -275,14 +298,10 @@ void* vec_grow_(Ctx* ctx, void* v, u32* cap, size_t need, size_t elem_size) {
   }
   if (c > UINT32_MAX) {
     if (need > UINT32_MAX) {
-      ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
+      ctx_out_of_memory(ctx);
     }
     c = UINT32_MAX;
   }
-  v = realloc(v, c * elem_size);
-  if (!v) {
-    ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Out of memory.");
-  }
   *cap = (u32)c;
-  return v;
+  return ctx_realloc(ctx, v, c * elem_size);
 }
