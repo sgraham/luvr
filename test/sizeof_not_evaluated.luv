@@ -1,0 +1,14 @@
+# OUT: 8
+# OUT: 1
+# OUT: 3
+
+def int f():
+    print "called"
+    return 1
+
+def int main():
+    print sizeof(f())
+    xs = [1, 2, 3]
+    print alignof(f() == 1 and xs[5] == 2)
+    print xs[2]
+    return 0

@@ -12,6 +12,7 @@ typedef struct HashSlot HashSlot;
 typedef struct HashTable HashTable;
 typedef struct IlData IlData;
 typedef struct IlFunc IlFunc;
+typedef struct IlMark IlMark;
 typedef struct IlReloc IlReloc;
 typedef struct IlSlot IlSlot;
 typedef struct IlSourcePos IlSourcePos;
@@ -1112,6 +1113,15 @@ struct IlSourcePos {
   SrcLoc loc;  // of the statement
 };
 
+// The number of instructions, blocks, slots, and source positions in an
+// IlFunc at some point, which il_rewind() goes back to.
+struct IlMark {
+  u32 ins;
+  u32 blocks;
+  u32 slots;
+  u32 source_pos;
+};
+
 struct IlFunc {
   Ctx* ctx;
   SymId sym;
@@ -1280,6 +1290,31 @@ Ref il_slot_addr(IlFunc* f, SlotId slot);
 // Records that a statement at loc in the source starts at the next
 // instruction.
 void il_source_pos(IlFunc* f, SrcLoc loc);
+
+IlMark il_mark(const IlFunc* f);
+
+// Removes the instructions, blocks, slots, and source positions added since m,
+// for code that's parsed only for its type, and must not run. Refs, BlockIds,
+// and SlotIds are indexes, so the ones that are removed are given out again by
+// whatever is emitted next. Using one after il_rewind() isn't detected, and
+// silently refers to the new instruction, block, or slot instead. So it's only
+// correct if:
+//
+// - Nothing created after m is used after il_rewind(). A single expression
+//   meets this, because everything it creates is used and finished within it.
+// - Nothing is created lazily for the whole function, such as a value that's
+//   loaded on its first use and reused after that, because the first use
+//   could be between m and il_rewind().
+// - No block declared before m is started after it, which is checked in debug
+//   builds. A single expression meets this, because the only blocks that are
+//   started away from where they're declared are those of loops and ifs,
+//   which are statements, and the trap block, which is started at the end of
+//   the function. Blocks declared after m don't have to be started.
+//
+// Refs, BlockIds, and SlotIds created before m are unaffected, and the next
+// instruction is in the block that was current at m. Constants and data added
+// since m are kept, unused.
+void il_rewind(IlFunc* f, IlMark m);
 
 // Writes the text form of f's instructions. src is the source that the
 // locations in f->source_pos are in.

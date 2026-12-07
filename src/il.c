@@ -269,6 +269,29 @@ void il_source_pos(IlFunc* f, SrcLoc loc) {
   p->loc = loc;
 }
 
+IlMark il_mark(const IlFunc* f) {
+  return (IlMark){.ins = f->ins.num,
+                  .blocks = f->block_starts.num,
+                  .slots = f->slots.num,
+                  .source_pos = f->source_pos.num};
+}
+
+void il_rewind(IlFunc* f, IlMark m) {
+#if BUILD_DEBUG
+  for (u32 i = 0; i < m.blocks; ++i) {
+    u32 start = f->block_starts.items[i];
+    ASSERT((start == IL_BLOCK_UNSTARTED || start < m.ins) && "block started after the mark");
+  }
+#endif
+  f->ins.num = m.ins;
+  f->block_starts.num = m.blocks;
+  f->slots.num = m.slots;
+  f->source_pos.num = m.source_pos;
+  if (f->trap_block.u >= m.blocks) {
+    f->trap_block = (BlockId){0};
+  }
+}
+
 // Writes the line of src that contains loc.
 static void il_dump_source_line(const u8* src, SrcLoc loc, FILE* out) {
   const u8* start = src + loc.u;

@@ -4008,9 +4008,26 @@ static bool type_or_expr(Parser* p, ExpDesc* e) {
   return false;
 }
 
+static IlMark emit_mark(Parser* p) {
+#if EMIT
+  return il_mark(&p->il);
+#else
+  return (IlMark){0};
+#endif
+}
+
+static void emit_rewind(Parser* p, IlMark m) {
+#if EMIT
+  il_rewind(&p->il, m);
+#endif
+}
+
+// Only the operand's type is used, so it's not evaluated, as in C.
 static TypeId sizeof_operand(Parser* p) {
+  IlMark mark = emit_mark(p);
   ExpDesc e;
   type_or_expr(p, &e);
+  emit_rewind(p, mark);
   return e.type;
 }
 
