@@ -657,7 +657,6 @@ static void for_iterable(Parser* p,
                          u32 num_targets,
                          bool by_pointer);
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at);
-static TypeId list_elem_type_from_first(Parser* p, const ExpDesc* first, SrcLoc at);
 static void emit_list_append(Parser* p, Ref list, TypeId t, const ExpDesc* v, SrcLoc at);
 static void for_iterate(Parser* p,
                         Loop* loop,
@@ -2117,6 +2116,18 @@ static void check_assign(Parser* p, TypeId to, const ExpDesc* e, SrcLoc at) {
     assign_type_error(p, e->type, to, at);
   }
   check_store(p, to, e, at);
+}
+
+// Checks a value that's stored with a type given by the value itself, and
+// returns that type.
+static TypeId check_store_inferred(Parser* p, const ExpDesc* e, SrcLoc at) {
+  check_not_void(p, e, at);
+  if (e->type.u == TY_NULL) {
+    error_at(p, at, "Can't infer a type from null.");
+  }
+  TypeId t = type_concrete(e->type);
+  check_store(p, t, e, at);
+  return t;
 }
 
 // Error messages for arithmetic and bitwise operators, taking the left and
@@ -3603,7 +3614,7 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
   ExpDesc v;
   list_element(p, elem_type, &v, elem_at);
   if (type_is_unchecked(elem_type)) {
-    elem_type = list_elem_type_from_first(p, &v, elem_at);
+    elem_type = check_store_inferred(p, &v, elem_at);
   }
   e->type = type_instance(p, p->list_generic, &elem_type, at);
   emit_list_append(p, list, e->type, &v, elem_at);
@@ -3814,25 +3825,12 @@ static void emit_list_literal_end(Parser* p,
 // An element of a list or array literal, checked against `elem` if it's known.
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at) {
   expr_expect(p, elem, v);
-  if (type_is_unchecked(elem)) {
-    check_not_copied(p, v, at);
-  } else {
+  if (!type_is_unchecked(elem)) {
     check_assign(p, elem, v, at);
   }
   if (p->const_context && !exp_is_const(v)) {
     error_at(p, at, "Expected a constant expression.");
   }
-}
-
-// Returns the element type of a list whose type is given by its first element.
-static TypeId list_elem_type_from_first(Parser* p, const ExpDesc* first, SrcLoc at) {
-  check_not_void(p, first, at);
-  if (first->type.u == TY_NULL) {
-    error_at(p, at, "Can't infer a type from null.");
-  }
-  TypeId t = type_concrete(first->type);
-  check_const_conversion(p, t, first, at);
-  return t;
 }
 
 // '[' ']' | '[' expr comprehension ']' | '[' expr {',' expr} [','] ']'
@@ -3878,7 +3876,7 @@ static void list_literal(Parser* p, ExpDesc* e) {
     ExpDesc v;
     list_element(p, elem_type, &v, elem_at);
     if (elem_type_from_first) {
-      elem_type = list_elem_type_from_first(p, &v, elem_at);
+      elem_type = check_store_inferred(p, &v, elem_at);
     }
     if (!is_array) {
       emit_list_literal_begin(p, &lit, elem_type, at);
@@ -5805,13 +5803,7 @@ static void new_call(Parser* p, ExpDesc* e) {
     t = e->type;
     emit_new_given_type(p, e, t, operand_at);
   } else {
-    check_not_void(p, e, operand_at);
-    if (e->type.u == TY_NULL) {
-      error_at(p, operand_at, "Can't infer a type from null.");
-    }
-    check_not_copied(p, e, operand_at);
-    t = type_concrete(e->type);
-    check_const_conversion(p, t, e, operand_at);
+    t = check_store_inferred(p, e, operand_at);
     emit_new_given_value(p, e, t, operand_at);
   }
   e->shape = SH_VALUE;
@@ -6428,9 +6420,6 @@ static void assign_rest(Parser* p, ExpDesc* exp, NameId name, SrcLoc at, bool to
   u32 data_mark = p->ls.ctx->data.num;
   expr_expect(p, to_existing ? exp->type : ty_unknown, &v);
   p->const_context = false;
-  if (!to_existing && !augmented) {
-    check_not_copied(p, &v, value_at);
-  }
   if (to_existing) {
     check_assign(p, exp->type, &v, value_at);
   } else if (augmented) {
@@ -6445,27 +6434,18 @@ static void assign_rest(Parser* p, ExpDesc* exp, NameId name, SrcLoc at, bool to
   if (declares && name_of(p, name)->is_const) {
     // A constant keeps the type of its initializer, which can be untyped.
     declare_const(p, name, at, toplevel, v.type, &v, value_at);
-  } else if (declares) {
-    check_not_void(p, &v, value_at);
-    if (v.type.u == TY_NULL && (toplevel || !loc)) {
-      error_at(p, value_at, "Can't infer a type from null.");
-    }
-    TypeId t = type_concrete(v.type);
-    check_const_conversion(p, t, &v, value_at);
+  } else if (!to_existing && !augmented) {
+    TypeId t = check_store_inferred(p, &v, value_at);
     if (toplevel && !exp_is_const(&v)) {
       error_at(p, value_at, "Expected a constant expression.");
     }
     if (toplevel) {
       declare_global_var(p, name, t, &v, data_mark, value_at);
     } else {
-      if (loc) {
-        emit_assign(p, exp, &v, value_at);
-      } else {
-        loc = declare_local(p, name, at, LK_VAR);
-        loc->type = t;
-        emit_local_slot(p, loc, at);
-        emit_local_init(p, loc, &v, value_at);
-      }
+      loc = declare_local(p, name, at, LK_VAR);
+      loc->type = t;
+      emit_local_slot(p, loc, at);
+      emit_local_init(p, loc, &v, value_at);
     }
   } else if (augmented) {
     emit_arith(p, op, exp->type, &cur, at, &v, value_at, op_at);
