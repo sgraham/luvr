@@ -2029,6 +2029,21 @@ static bool castable(Parser* p, TypeId from, TypeId to) {
          (to_ptr && from.u == TY_U64);
 }
 
+// An untyped integer can hold any ConstInt.
+static void check_int_fits(Parser* p, ConstInt v, TypeId t, SrcLoc at) {
+  if (!type_is_untyped(t) && !const_fits_in_type(v, t)) {
+    error_at(p, at, "%s doesn't fit in %s.", int_str(p, v), type_str(p, t));
+  }
+}
+
+// Floats are rounded, and are only out of range if they round to infinity.
+static void check_f32_fits(Parser* p, double v, SrcLoc at) {
+  float f = (float)v;
+  if (f > FLT_MAX || f < -FLT_MAX) {
+    error_at(p, at, "%s doesn't fit in f32.", float_str(p, v));
+  }
+}
+
 // Integer constants have to be exactly representable as a float, since
 // unlike decimal fractions they can be, and rounding one is likely a mistake.
 // The bound keeps the conversion back to ConstInt in range when v rounds up
@@ -2039,16 +2054,14 @@ static bool const_exact_in_float(ConstInt v, TypeId t) {
 }
 
 // Out of line, since check_const_conversion() handles nearly all constants
-// without it. Float constants are rounded, and are only out of range if they
-// round to infinity.
+// without it.
 static NOINLINE void check_const_fits(Parser* p, const ExpDesc* e, TypeId t, SrcLoc at) {
   if (!type_is_integer(e->type)) {
-    float f = (float)e->cv.f;
-    if (t.u == TY_F32 && (f > FLT_MAX || f < -FLT_MAX)) {
-      error_at(p, at, "%s doesn't fit in f32.", float_str(p, e->cv.f));
+    if (t.u == TY_F32) {
+      check_f32_fits(p, e->cv.f, at);
     }
-  } else if (type_is_integer(t) && !type_is_untyped(t) && !const_fits_in_type(e->cv.i, t)) {
-    error_at(p, at, "%s doesn't fit in %s.", int_str(p, e->cv.i), type_str(p, t));
+  } else if (type_is_integer(t)) {
+    check_int_fits(p, e->cv.i, t, at);
   } else if ((t.u == TY_F32 || t.u == TY_F64) && !const_exact_in_float(e->cv.i, t)) {
     error_at(p, at, "%s can't be represented exactly in %s.", int_str(p, e->cv.i), type_str(p, t));
   }
@@ -2441,12 +2454,11 @@ static NOINLINE void fold_cast(Parser* p, ExpDesc* e, TypeId t, SrcLoc at) {
     if (type_is_integer(e->type)) {
       // Every ConstInt is in range of f32.
       d = t.u == TY_F32 ? (double)(float)e->cv.i : (double)e->cv.i;
+    } else if (t.u == TY_F32) {
+      check_f32_fits(p, e->cv.f, at);
+      d = (double)(float)e->cv.f;
     } else {
-      float f = (float)e->cv.f;
-      if (t.u == TY_F32 && (f > FLT_MAX || f < -FLT_MAX)) {
-        error_at(p, at, "%s doesn't fit in f32.", float_str(p, e->cv.f));
-      }
-      d = t.u == TY_F32 ? (double)f : e->cv.f;
+      d = e->cv.f;
     }
     e->cv.f = d;
     return;
@@ -2465,9 +2477,7 @@ static NOINLINE void fold_cast(Parser* p, ExpDesc* e, TypeId t, SrcLoc at) {
     e->cv.i = (ConstInt)d;
     return;
   }
-  if (!const_fits_in_type(e->cv.i, t)) {
-    error_at(p, at, "%s doesn't fit in %s.", int_str(p, e->cv.i), type_str(p, t));
-  }
+  check_int_fits(p, e->cv.i, t, at);
 }
 
 // The value of a comparison of two numeric or bool constants. NaN can't be
@@ -3217,9 +3227,7 @@ static void unary_arith(Parser* p, bool neg, ExpDesc* e, SrcLoc at) {
   } else if (__builtin_sub_overflow((ConstInt)0, e->cv.i, &r)) {
     error_at(p, at, "Constant overflows.");
   }
-  if (!type_is_untyped(t) && !const_fits_in_type(r, t)) {
-    error_at(p, at, "%s doesn't fit in %s.", int_str(p, r), type_str(p, t));
-  }
+  check_int_fits(p, r, t, at);
   e->cv.i = r;
 }
 
