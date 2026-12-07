@@ -5785,6 +5785,7 @@ static void new_call(Parser* p, ExpDesc* e) {
     if (e->type.u == TY_NULL) {
       error_at(p, operand_at, "Can't infer a type from null.");
     }
+    check_not_copied(p, e, operand_at);
     t = type_concrete(e->type);
     check_const_conversion(p, t, e, operand_at);
     emit_new_given_value(p, e, t, operand_at);

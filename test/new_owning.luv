@@ -1,0 +1,15 @@
+# OUT: [1, 2] []
+# OUT: [3]
+struct Holder:
+    List{int} items
+
+
+def int main():
+    # A new value that's stored elsewhere is moved in, and one that isn't is
+    # used as it is.
+    xs = [1, 2]
+    p = new(move(xs))
+    print "\(*p) \(xs)"
+    h = new(Holder(.items=[3]))
+    print h.items
+    return 0
