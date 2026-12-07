@@ -304,6 +304,11 @@ struct MethodInstance {
   u32 method;  // in Parser.methods
   TypeId inst;
   TypeId type;
+  // Where the instance was first used, for errors in its body. When that use
+  // is in the body of another instance, this is the other instance's use
+  // instead, so that it's never inside a generic body.
+  const Module* used_mod;
+  SrcLoc used_at;
 #if EMIT
   SymId sym;
 #endif
@@ -4219,10 +4224,18 @@ static const MethodInstance* method_instance(Parser* p, u32 method, TypeId inst,
   memcpy(args, &p->instance_args.items[info->Inst.first_arg],
          type_info(p, info->Inst.generic)->Gen.num_type_params * sizeof(TypeId));
   TypeId type = substitute_func_type(p, p->methods.items[method].type, args, at);
+  const Module* used_mod = p->mod;
+  SrcLoc used_at = at;
+  if (p->instantiating_method) {
+    const MethodInstance* user = &p->method_instances.items[p->num_instantiated];
+    used_mod = user->used_mod;
+    used_at = user->used_at;
+  }
   // Substituting doesn't add entries, so slot is still where this one goes.
   u32 idx = p->method_instances.num;
   MethodInstance* mi = vec_push(p->ls.ctx, &p->method_instances);
-  *mi = (MethodInstance){.method = method, .inst = inst, .type = type};
+  *mi = (MethodInstance){
+      .method = method, .inst = inst, .type = type, .used_mod = used_mod, .used_at = used_at};
   emit_method_instance_sym(p, mi);
   hashtable_insert(p->ls.ctx, &p->method_instance_index, slot, tag, idx);
   return mi;
