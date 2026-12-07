@@ -95,7 +95,7 @@ struct Entity:
 
 | What the user writes | C mode (today) | E1 |
 |---|---|---|
-| `e = entities[i]` to look at one | stale copy if `entities[i]` grows later | error: use `*e = &entities[i]` |
+| `e = entities[i]` to look at one | stale copy if `entities[i]` grows later | error: use `e = &entities[i]` |
 | `for e in entities: print(e.name)` | fine | error (D23 9e): `for *e in entities` |
 | `spawn = template` | shares `inventory`, both go stale on growth | error: `spawn = copy(template)`, and `Entity` needs a hand-written `__copy__` |
 | `entities.append(e)` | shares with `e` | error: `entities.append(move(e))` |
@@ -145,8 +145,10 @@ appear, since every node is owning.
 - Code that puts containers inside its own types pays everywhere those
   types are used, including code that doesn't care about the container.
 - What E1 catches is real (shared growth, a getter's copy that's then
-  changed, the dict corruption above), but for lists the consequence it
-  prevents is stale values, and for dicts it's corruption and hangs.
+  changed, the dict corruption above). For lists the symptom is stale
+  values, and for dicts it's corruption and hangs, but both are wrong
+  programs, and neither mistake is obvious when writing it. The difference
+  is only in how far from the cause the symptom appears.
 
 ## Options
 
@@ -194,9 +196,9 @@ slots, and updates the header's pointer to them, which every copy sees.
 
 - Nothing spreads. A struct with a `Dict` field copies freely, and the
   copies share the dict, which is what a Python user expects.
-- Lists keep today's hazard: a copy goes stale when the other grows. That's
-  bounded (wrong values, not corruption), and interp.py's fill makes it
-  visible in tests. A debug native build could poison grown-out-of blocks
+- Lists keep today's hazard: a copy goes stale when the other grows. The
+  symptom is wrong values rather than corruption, and interp.py's fill
+  makes it visible in tests. A debug native build could poison grown-out-of blocks
   the same way (D23 step 12).
 - One more load per dict operation, to reach the header, and one more small
   allocation per dict, for the header. The header can't share a block with
@@ -242,23 +244,185 @@ real programs. Closures (item 7) don't depend on it either.
   hashing on a type parameter, indexing a user type, two loop variables)
   wait with it.
 
+### F. Views, with costs only at stores
+
+This extends the rule that parameters and captures already follow, instead
+of making types owning everywhere they're used. The aim is that code using
+containers as temporaries (locals, comprehensions, and passing them to
+functions) is unchanged, and the cost only appears when a container is put
+somewhere permanent, such as a field of a user's struct.
+
+A type is owning, as in E1, if it is a `List` or `Dict` or contains one.
+Every place that holds a value of an owning type is either an owner or a
+view:
+
+- Owners are struct fields, list and array elements, globals, the target of
+  a `*T`, and locals initialized from an rvalue (a literal, a
+  comprehension, a struct literal, or a call's result).
+- Views are by-value parameters (as now), captures (as now), loop
+  variables, and locals initialized from an lvalue (`ys = xs`,
+  `e = entities[i]`).
+
+There are two rules:
+
+1. A view is immutable, as a parameter is now ("Function parameters are
+   immutable."). It can't be assigned to, have its fields assigned, or be
+   the receiver of a method that takes `*self`, and neither can anything
+   inside it.
+2. Storing a value of an owning type into an owner from an lvalue needs
+   `move(x)` or `copy(x)`. Stores are assignment to an owner, a struct
+   literal's field, `return`, and an argument to an `own` parameter (below).
+   Returning a local and storing an rvalue need neither.
+
+`move(x)` is D23's: copy, then zero the source, so a later use of `x` sees
+an empty container rather than one that shares. `copy(x)` calls
+`__copy__`, which is generated for a struct when every field can be copied
+or has a `__copy__`, and is written by hand only for the containers.
+
+#### `own` parameters
+
+Because a by-value parameter is a view, the callee can't store it. A
+function that does, such as `append`, marks the parameter `own`:
+
+```
+on _List{T} def append(*self, own T x):
+    ...
+    self._data[self._len] = x    # x is an owner, so this is a move
+```
+
+A caller passes an rvalue or `move(x)` to an `own` parameter. For a `T`
+that isn't owning, `own` changes nothing, so `xs.append(n)` on a
+`List{int}` is the same as now. In user code, `own` is only needed by
+functions that take a container (or a struct containing one) and keep it,
+such as a constructor-like function that stores an argument in a field.
+
+#### Why `Dict` can stay a value
+
+The corruption described above needs two copies that both change the
+table. Under F only one of them can change it, because every other copy
+is a view. A view of a dict can be stale: its count may be out of date,
+or it may point at slots the owner has since grown out of. But a lookup
+through it still ends, because the owner keeps the shared slots under
+the load limit for their mask, and slots it has grown out of are no
+longer changed. So `Dict` can be a value with its header inline, without
+C's reference header, extra load, or null-dict rule.
+
+#### The examples under F
+
+Local lists, the two failures from "Where things are now":
+
+```
+xs = [1]
+ys = xs             # ys is a view
+ys.append(2)        # error: ys is a view
+
+grid = [[1], [2]]
+for row in grid:
+    row.append(0)   # error: row is a view
+for *row in grid:
+    row.append(0)   # fine
+```
+
+Word counting is unchanged. `counts` is an owner, `return counts` returns
+a local, and a function that reads it can take `Dict{str, int}` by value
+(a view) or `*Dict{str, int}`.
+
+Entities:
+
+| What the user writes | C mode (today) | E1 | F |
+|---|---|---|---|
+| `e = entities[i]` to look at one | stale copy if `entities[i]` grows later | error: use `e = &entities[i]` | fine, `e` is a view |
+| `for e in entities: print(e.name)` | fine | error: `for *e in entities` | fine, `e` is a view |
+| `e.pos = p` on that `e` | changes a copy | error | error: `e` is a view, use `&entities[i]` |
+| `spawn = template` | shares `inventory` | error: `copy(template)`, hand-written `__copy__` | fine as a view. To change or store it: `spawn = copy(template)`, generated `__copy__` |
+| `entities.append(e)` | shares with `e` | error: `move(e)` | error: `move(e)`, or fine if `e` is an rvalue, `entities.append(make(...))` |
+| `Entity(.name=n, .inventory=inv)` | shares with `inv` | error: `move(inv)` | error: `move(inv)`, or fine if `inv` is an rvalue (a literal or comprehension) |
+| `def Entity make(...)`, `return e` | fine | fine (a local) | fine (a local) |
+| `return self.player` from a getter | shares | error: return `*Entity` | error: return `*Entity`, or `copy(self.player)` |
+| sorting `entities` by swapping | fine | needs `swap()` | needs `swap()` or `move()`, since `tmp = entities[i]` is a view |
+
+The spread isn't gone: adding `inventory` to `Entity` still changes the
+rows that store an `Entity` or change a copy of one. The rows that only
+read one are unchanged.
+
+The tree:
+
+```
+root = leaf("root")
+child = leaf("a")                   # an owner, initialized from a call
+child.children.append(leaf("a1"))   # an rvalue to an own parameter
+root.children.append(move(child))   # an lvalue to an own parameter
+for c in root.children:             # c is a view
+    walk(c)                         # walk(Node n) reads it
+```
+
+The classic mistake (changing `child` after appending it) can't happen,
+because `child` is empty after the move.
+
+#### What F doesn't catch
+
+A view that's read after its owner grows:
+
+```
+v = xs
+xs.append(1)
+print(v[0])         # reads the block xs grew out of
+```
+
+This is iterator invalidation, and `for x in xs: xs.append(x)` is the same
+case. Go's slices and C++'s vectors have it too. Catching it at compile
+time needs a borrow checker, which this doesn't try to be. A debug build
+that poisons grown-out-of blocks (D23 step 12) makes it visible. Element
+pointers (`&xs[i]`) have the same problem under every option.
+
+#### Summary
+
+- Code that uses containers as temporaries is unchanged, except that a
+  copy can't be changed, which is the mistake.
+- `move()`, `copy()`, and `own` appear only where an owning value is
+  stored.
+- New concepts: views (which generalize the parameter rule), `own`
+  parameters, `move`, `copy`, and generated `__copy__`. That's about as
+  many as B, but they apply in fewer places.
+- Dict is a value, and copies of it are either the one owner or views.
+- Owner or view is decided once per local, at its declaration, so a
+  single pass is enough and no flow analysis is needed. `move()` zeroes
+  the source instead of making a later use an error, for the same reason.
+
+#### Open questions for F
+
+- Whether a view's non-container fields could be changed
+  (`spawn.pos.x += 1`). It's safe, since the view's bytes are its own, and
+  it would reduce the spread further. But then a view is no longer simply
+  immutable like a parameter, and rule 1 becomes "nothing inside it that's
+  a container can be changed".
+- Generic bodies. `_List{T}` code that copies a `T` out of `_data` (a
+  `get` returning `T`, or `tmp = self._data[i]` while sorting) is a view
+  or a store from an lvalue when `T` is owning. Either those bodies are
+  checked per instance, and only fail for owning `T`, or the prelude is
+  written to avoid them (return `*T`, use `swap()`).
+- Whether a local view can be reassigned. Saying no keeps it the same as
+  a parameter.
+- Whether `own` is worth allowing outside the prelude, or user code that
+  stores an argument should take `*T` and `copy()` from it.
+
 ## Comparison
 
-| | A | B | C | D | E |
-|---|---|---|---|---|---|
-| Dict copies | error | error | shared, coherent | corrupt | no Dict |
-| List copies | error | error | stale | stale | stale |
-| Spreads to user types | yes | yes, less to write | no | no | no |
-| New concepts | own, move, copy, `__copy__` | the same, plus implicit moves | null-dict rule | none | none |
-| Work before Dict | 9a–9g and `for *x` | more than A | Dict only | Dict only | none |
+| | A | B | C | D | E | F |
+|---|---|---|---|---|---|---|
+| Dict copies | error | error | shared, coherent | corrupt | no Dict | views, read-only |
+| List copies | error | error | stale | stale | stale | views, read-only |
+| Spreads to user types | yes | yes, less to write | no | no | no | only at stores and changed copies |
+| New concepts | own, move, copy, `__copy__` | the same, plus implicit moves | null-dict rule | none | none | views, `own` parameters, move, copy, generated `__copy__` |
+| Work before Dict | 9a–9g and `for *x` | more than A | Dict only | Dict only | none | views, `own`, move, copy, and `for *x` |
 
 ## Notes for deciding
 
 - The loop variable case (`for row in grid: row.append(0)` changing a
-  copy) is a mistake under every option except A and B. It could be fixed
-  on its own, as parameters are, by making a by-value loop variable unable
-  to be the receiver of a method that changes it. That's small, and is
-  independent of the rest.
+  copy) is a mistake under every option except A, B, and F. It could be
+  fixed on its own, as parameters are, by making a by-value loop variable
+  unable to be the receiver of a method that changes it. That's small, and
+  is independent of the rest. It's also the first piece of F.
 - C and E don't rule out A later. If real programs show lists being copied
   by mistake often, `own` can still be added, and C's `Dict` would become
   a value then, or stay a reference.
