@@ -1,0 +1,12 @@
+# OUT: {}
+# OUT: {1: [1, 2], 2: []}
+# OUT: {1: {"x": 5}}
+def int main():
+    Dict{int, int} empty
+    print empty
+    # Values that own storage are printed in place, not copied.
+    print {1: [1, 2], 2: []}
+    Dict{int, Dict{str, int}} nested
+    nested[1]["x"] = 5
+    print nested
+    return 0

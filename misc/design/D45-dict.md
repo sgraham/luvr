@@ -304,8 +304,12 @@ Each one is a crit review. Error tests are added one at a time.
    (`luv_dict_next`, `DictIter`, and `__iter__`), 5b (the two tests,
    rewritten without literals), and 5c (`dict_iterate_only_one_iter`).
 6. Literals, then the four literal error tests one at a time (key
-   mismatch, value mismatch, `{}` with no type, `{}` with the wrong type).
-7. `Dict.__str__`, enabling `dict_literal` and `dict_simple`.
+   mismatch, value mismatch, `{}` with no type, `{}` with the wrong type). Done 2026-12-08 as 6a
+   (declared type), 6b (inferred from the first pair), and 6c-6f (tests).
+7. `Dict.__str__`, enabling `dict_literal` and `dict_simple`. Done 2026-12-08.
+   It reads entries in place with `luv_dict_next`, so values that own
+   storage can be printed. The two tests expect the current insertion order,
+   which is fine until the hash or table changes.
 8. `own` on `_t`, and `Dict.__copy__`.
 8.5. Struct keys (2026-12-08). `==` and `!=` on structs call `__eq__`, then
    `__eq__`'s signature, and a struct with no `__eq__` is an error ("X has no
