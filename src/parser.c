@@ -7416,9 +7416,6 @@ static void emit_swap_il(Parser* p) {
 // to emit_func_end().
 static Ref emit_func_begin(Parser* p, NameId name, bool is_method, bool has_self, SrcLoc name_at) {
 #if EMIT
-  if (is_method && p->receiver.u == TY_UNKNOWN) {
-    error_at(p, name_at, "Methods of builtin types aren't supported yet.");
-  }
   SymId sym;
   TypeId ft;
   bool has_captures = false;
@@ -8266,13 +8263,11 @@ static TypeId receiver_param(Parser* p, u32 position) {
   return type_param(p, position);
 }
 
-// Returns the type that the method is recorded under, or ty_unknown for
-// builtin receivers other than str, which aren't recorded yet. self_type is
-// set to the type of self, which for a generic receiver is the instance with
-// the receiver's own type parameters as its arguments.
+// Returns the type that the method is recorded under. self_type is set to
+// the type of self, which for a generic receiver is the instance with the
+// receiver's own type parameters as its arguments.
 static TypeId receiver(Parser* p, TypeId* self_type) {
   SrcLoc at = p->ls.pos.t.loc;
-  *self_type = ty_unknown;
   switch (T(p)) {
     case TK_TYPENAME: {
       TypeId t = check_type_name(p);
@@ -8309,11 +8304,10 @@ static TypeId receiver(Parser* p, TypeId* self_type) {
       *self_type = ty_str;
       return ty_str;
     default:
-      if (!is_builtin_type(T(p))) {
-        error_expected(p, "type to define methods on");
+      if (is_builtin_type(T(p))) {
+        error_at(p, at, "Methods can't be defined on %s.", tok_kind_name(T(p)));
       }
-      next(p);
-      return ty_unknown;
+      error_expected(p, "type to define methods on");
   }
 }
 

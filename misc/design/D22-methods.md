@@ -75,6 +75,11 @@ so on, in the prelude. `a.min(b)` and `(3).min(b)` parse already. The
 static form `int.min(a, b)` doesn't, because a builtin type can't start an
 expression.
 
+For now (2026-12-08), `str` is the only builtin receiver, in any module.
+Others are an error ("Methods can't be defined on int."), because their
+methods were never recorded. Recording them, and the prelude-only rule,
+come with the first prelude method that needs one.
+
 ## When methods are typed
 
 Noted 2026-11-25 ([D34](D34-constant-data.md) step 6b). A field of a

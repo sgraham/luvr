@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:4:4:on int def int twice(self):
+# CERR: {ssss}        ^ error: Methods can't be defined on int.
+on int def int twice(self):
+    return self * 2
+
+def int main():
+    return 0

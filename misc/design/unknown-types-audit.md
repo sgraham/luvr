@@ -39,9 +39,9 @@ Everything that reached an unknown type came from one of these.
 4. **Methods on builtin types other than str** (`on int def ...`). The
    receiver is unknown, and emitting it errors with "Methods of builtin
    types aren't supported yet." Neither the prelude nor any test defines
-   one, since `hash()` dispatches integers in the compiler. Proposed: make
-   `on <builtin type>` an error for everything except str ("Methods can't be
-   defined on int."), which removes the unknown receiver.
+   one, since `hash()` dispatches integers in the compiler. `on <builtin
+   type>` is now an error for everything except str ("Methods can't be
+   defined on int."), which removes the unknown receiver. Done.
 5. **Builtin function names that aren't called.** `x = range`, `print len`,
    and `range > 3` all give an unknown type, since the builtins are only
    recognized when followed by `(`. This was the largest source in the
