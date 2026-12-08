@@ -1004,6 +1004,12 @@ def memcpy(mem, dst, src, n):
     return dst
 
 
+def memchr(mem, s, c, n):
+    check_not_null("memchr", s)
+    i = read(mem, s, n).find(bytes([c & 0xff]))
+    return 0 if i < 0 else s + i
+
+
 # Blocks are allocated from the current arena, and never reused.
 def realloc(mem, old, n):
     new, _ = arena_alloc(mem, "realloc", n, 1, 16)
@@ -1022,6 +1028,7 @@ def free(mem, addr):
 # passed the Memory first.
 FOREIGN = {
     "free": free,
+    "memchr": memchr,
     "memcmp": memcmp,
     "memcpy": memcpy,
     "realloc": realloc,

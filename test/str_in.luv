@@ -1,0 +1,9 @@
+# OUT: true true false
+# OUT: true true false
+# OUT: true false true
+def int main():
+    print "\("ab" in "abcd") \("cd" in "abcd") \("cdef" in "abcd")"
+    print "\("abcd" in "abcd") \("bc" not in "abd") \("b" not in "abc")"
+    # An empty str is part of every str, even an empty one.
+    print "\("" in "") \("a" in "") \("" in "abc")"
+    return 0

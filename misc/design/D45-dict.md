@@ -324,6 +324,11 @@ Each one is a crit review. Error tests are added one at a time.
 9. `__contains__` for `List`, then arrays, then `Range`, then `str`, each
    enabling its `*_in` test. Last, so that the pieces before it are only
    about `Dict` (2026-12-07).
+   Done 2026-12-08 as 9a (`Slice.__contains__`, with `List` and `MutSlice`
+   through `self[:]`), 9b (arrays sliced first, as `for` does), 9c
+   (`Range.__contains__`, with unsigned distances), and 9d
+   (`str.__contains__`, a substring search). `str_in_str` stays disabled
+   until a str can be iterated.
 
 `dict_collect_and_join` also needs `List.sort`, so it stays disabled.
 

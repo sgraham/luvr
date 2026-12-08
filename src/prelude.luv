@@ -338,6 +338,7 @@ on List{T} def bool __contains__(self, T x):
 # Passing a null pointer to these isn't valid, even with a length of 0, and a
 # str starts as a null pointer with a length of 0. So they're only called with
 # a length of at least 1.
+foreign *u8 memchr(*u8 s, i32 c, u64 n)
 foreign i32 memcmp(*u8 a, *u8 b, u64 n)
 foreign *u8 memcpy(*u8 dst, *u8 src, u64 n)
 
@@ -349,6 +350,25 @@ on str def bool __eq__(self, str other):
     if len(self) == 0:
         return true
     return memcmp(self._data, other._data, cast u64(len(self))) == 0
+
+
+# Whether sub is part of self.
+on str def bool __contains__(self, str sub):
+    if len(sub) == 0:
+        return true
+    # memchr finds the next place that sub could start, which is usually much
+    # faster than comparing sub at every offset.
+    first = cast i32(sub._data@[0])
+    last = len(self) - len(sub)
+    int i = 0
+    for i <= last:
+        found = memchr(&self._data@[i], first, cast u64(last - i + 1))
+        if found == null:
+            return false
+        if memcmp(found, sub._data, cast u64(len(sub))) == 0:
+            return true
+        i = cast int(cast u64(found) - cast u64(self._data)) + 1
+    return false
 
 
 #- FNV-1a, which is slow for long strings, since it takes one byte at a time.
