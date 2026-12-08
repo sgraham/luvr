@@ -56,7 +56,7 @@ struct TypeId {
 #define MAX_INSTANCE_DEPTH 64
 
 typedef enum FixedType {
-  TY_UNKNOWN,        // Not inferred yet. Checks against it always pass.
+  TY_INVALID,        // No type yet, such as before inference. Never checked.
   TY_UNTYPED_INT,    // An integer constant that hasn't been given a type yet.
   TY_UNTYPED_FLOAT,  // Similarly, a float constant.
   TY_VOID,           // The return type of a function without one.
@@ -98,7 +98,7 @@ typedef enum FixedType {
 // TypeInfo.
 #define TY_DEPENDENT 0x80000000u
 
-static const TypeId ty_unknown = {TY_UNKNOWN};
+static const TypeId ty_invalid = {TY_INVALID};
 static const TypeId ty_untyped_int = {TY_UNTYPED_INT};
 static const TypeId ty_untyped_float = {TY_UNTYPED_FLOAT};
 static const TypeId ty_void = {TY_VOID};
@@ -191,7 +191,7 @@ struct TypeInfo {
   // the fields whose types don't depend on its type parameters. Its instances
   // start from it and add the rest.
   bool is_owning;
-  TypeId ptr;  // *T for this T, or TY_UNKNOWN if it hasn't been created yet
+  TypeId ptr;  // *T for this T, or TY_INVALID if it hasn't been created yet
   // For TYPE_STRUCT, TYPE_INSTANCE and TYPE_ARRAY. A struct's agg.u is
   // AGG_NONE if its layout isn't known (see type_has_layout()). An array's is
   // added by type_agg() when it's first needed. Function types all have the
@@ -502,10 +502,9 @@ struct Parser {
   // entries before num_instantiated have had their bodies instantiated, and
   // the rest are waiting for the end of the current top-level item.
   u32 num_instantiated;
-  // The current method's receiver, and the type of a bare self. Both are
-  // ty_unknown for builtin receivers other than str, which aren't recorded
-  // yet. A bare self is a value, and *self is a pointer to it. method_mark is
-  // where the method's definition starts.
+  // The current method's receiver, and the type of a bare self. A bare self
+  // is a value, and *self is a pointer to it. method_mark is where the
+  // method's definition starts.
   TypeId receiver;
   TypeId self_type;
   LexPos method_mark;
@@ -701,14 +700,6 @@ static bool type_is_created(TypeId t) {
   return (t.u & ~TY_DEPENDENT) >= TY_NUM_FIXED;
 }
 
-// Checks always pass for types that can't be checked yet. Dependent types are
-// only in the signatures of generic methods and the fields of generic structs.
-// Their bodies are only parsed when instantiated, so checks never see them.
-static bool type_is_unchecked(TypeId t) {
-  ASSERT(!(t.u & TY_DEPENDENT));
-  return t.u == TY_UNKNOWN;
-}
-
 static TypeInfo* type_info(Parser* p, TypeId t) {
   return &p->types.items[t.u & ~TY_DEPENDENT];
 }
@@ -799,8 +790,9 @@ static const char* name_str(Parser* p, NameId name) {
 // Describes a type for error messages, as it would follow "not". The result
 // is only for the arguments of error_at().
 static const char* type_str(Parser* p, TypeId t) {
-  // Errors are never about dependent types, for the same reason as in
-  // type_is_unchecked().
+  // Dependent types are only in the signatures of generic methods and the
+  // fields of generic structs. Their bodies are only parsed when instantiated,
+  // so errors are never about them.
   ASSERT(!(t.u & TY_DEPENDENT));
   if (type_is_pointer(p, t)) {
     return ctx_err_str(p->ls.ctx, "*%s", type_str(p, type_info(p, t)->Ptr.pointee));
@@ -838,12 +830,13 @@ static const char* type_str(Parser* p, TypeId t) {
     return ctx_err_str(p->ls.ctx, "%s)", str);
   }
   switch ((FixedType)t.u) {
-    case TY_UNKNOWN:
+    case TY_INVALID:
     case TY_STR:               // a struct, so it's described above
     case TY_FIRST_TYPE_PARAM:  // always dependent
     case TY_LAST_TYPE_PARAM:
     case TY_NUM_FIXED:
-      break;
+      ASSERT(false && "type without a description");
+      return "";
     case TY_UNTYPED_INT:
       return "an integer constant";
     case TY_UNTYPED_FLOAT:
@@ -877,7 +870,8 @@ static const char* type_str(Parser* p, TypeId t) {
     case TY_CODEPOINT:
       return "codepoint";
   }
-  return "an unknown type";
+  ASSERT(false && "type without a description");
+  return "";
 }
 
 // Describes the current token for error messages. The result is only for the
@@ -1120,7 +1114,7 @@ static Local* declare_local(Parser* p, NameId name, SrcLoc at, LocalKind kind) {
   }
   Local* l = &p->locals[p->num_locals++];
   l->name = name;
-  l->type = ty_unknown;
+  l->type = ty_invalid;
   Name* n = name_of(p, name);
   l->kind = kind;
   l->has_captures = false;
@@ -1420,13 +1414,14 @@ static TypeId builtin_type(TokenKind kind) {
     case TK_CODEPOINT:
       return ty_codepoint;
     default:
-      return ty_unknown;
+      ASSERT(false && "not a builtin type");
+      return ty_invalid;
   }
 }
 
 // A pointer to a dependent type is dependent.
 static TypeId type_pointer_to(Parser* p, TypeId t) {
-  if (type_info(p, t)->ptr.u == TY_UNKNOWN) {
+  if (type_info(p, t)->ptr.u == TY_INVALID) {
     TypeId pt = {p->types.num | (t.u & TY_DEPENDENT)};
     *vec_push(p->ls.ctx, &p->types) = (TypeInfo){.kind = TYPE_PTR, .Ptr.pointee = t};
     type_info(p, t)->ptr = pt;
@@ -1640,10 +1635,10 @@ static bool type_is_incomplete(Parser* p, TypeId t) {
   return false;
 }
 
-// A function's type is only known at the end of its signature, and is unknown
+// A function's type is only known at the end of its signature, and is invalid
 // until then.
 static void check_not_in_own_signature(Parser* p, TypeId t, NameId name, SrcLoc at) {
-  if (t.u == TY_UNKNOWN) {
+  if (t.u == TY_INVALID) {
     error_at(p, at, "'%s' can't be used in its own signature.", name_str(p, name));
   }
 }
@@ -2617,15 +2612,7 @@ static IlOp il_compare_op(BinOpr op, bool is_unsigned) {
 }
 #endif
 
-#if EMIT
-// A value that isn't emitted yet. Its ref is 0, which isn't a valid Ref, so
-// that emit_to_ref() ASSERTs if it's used, rather than using whatever e was
-// before.
-static void exp_mark_unsupported(ExpDesc* e) {
-  e->kind = EK_REF;
-  e->ref = 0;
-}
-#else
+#if !EMIT
 // A value that's only known at run time. The checking build only
 // distinguishes constants from everything else, so the kind is EK_REF even
 // though there's no ref.
@@ -2633,16 +2620,6 @@ static void exp_mark_non_const(ExpDesc* e) {
   e->kind = EK_REF;
 }
 #endif
-
-// A value whose emission isn't supported yet, which isn't a constant in either
-// build.
-static void emit_unsupported(ExpDesc* e) {
-#if EMIT
-  exp_mark_unsupported(e);
-#else
-  exp_mark_non_const(e);
-#endif
-}
 
 #if EMIT
 // Returns the address of a new unnamed slot of agg, for a temporary.
@@ -3686,7 +3663,7 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
   SrcLoc elem_at = p->ls.pos.t.loc;
   ExpDesc v;
   list_element(p, elem_type, &v, elem_at);
-  if (type_is_unchecked(elem_type)) {
+  if (elem_type.u == TY_INVALID) {
     elem_type = check_store_inferred(p, &v, elem_at);
   }
   e->type = type_instance(p, p->list_generic, &elem_type, at);
@@ -3802,10 +3779,10 @@ static void emit_literal_end(Parser* p, const LiteralEmit* lit, ExpDesc* e, Type
 #endif
 }
 
-// Returns T if t is List{T}, and otherwise ty_unknown.
+// Returns T if t is List{T}, and otherwise ty_invalid.
 static TypeId type_list_elem(Parser* p, TypeId t) {
   if (!type_is_instance(p, t) || type_info(p, t)->Inst.generic.u != p->list_generic.u) {
-    return ty_unknown;
+    return ty_invalid;
   }
   return type_first_arg(p, t);
 }
@@ -3870,7 +3847,7 @@ static void emit_list_literal_end(Parser* p,
 // checked against `elem` if it's known.
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at) {
   expr_expect(p, elem, v);
-  if (!type_is_unchecked(elem)) {
+  if (elem.u != TY_INVALID) {
     check_assign(p, elem, v, at);
   }
   if (p->const_context && !exp_is_const(v)) {
@@ -3886,15 +3863,15 @@ static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at) {
 // doesn't apply to later literals.
 static void list_literal(Parser* p, ExpDesc* e) {
   TypeId expected = p->literal_expected;
-  p->literal_expected = ty_unknown;
+  p->literal_expected = ty_invalid;
   SrcLoc at = p->ls.pos.t.loc;
   u32 depth = p->ls.pos.bracket_depth;
   e->shape = SH_VALUE;
-  e->type = ty_unknown;
+  e->type = ty_invalid;
   next(p);
   bool is_array = type_is_array(p, expected);
   TypeId elem_type = is_array ? type_info(p, expected)->Arr.elem : type_list_elem(p, expected);
-  bool elem_type_from_first = !is_array && type_is_unchecked(elem_type);
+  bool elem_type_from_first = !is_array && elem_type.u == TY_INVALID;
   if (p->const_context && !is_array) {
     error_at(p, at, "A list can't be a constant yet.");
   }
@@ -3945,7 +3922,7 @@ static void list_literal(Parser* p, ExpDesc* e) {
       error_at(p, at, "Expected %u element%s, not %u.", want, want == 1 ? "" : "s", count);
     }
     e->type = expected;
-  } else if (count == 0 && type_is_unchecked(elem_type)) {
+  } else if (count == 0 && elem_type.u == TY_INVALID) {
     error_at(p, at, "Can't infer a type from an empty list.");
   } else {
     e->type = type_instance(p, p->list_generic, &elem_type, at);
@@ -4006,7 +3983,7 @@ static void dict_pair(Parser* p, const TypeId* args, DictPair* pair) {
 // the first pair's key and value types.
 static void dict_literal(Parser* p, ExpDesc* e) {
   TypeId expected = p->literal_expected;
-  p->literal_expected = ty_unknown;
+  p->literal_expected = ty_invalid;
   SrcLoc at = p->ls.pos.t.loc;
   next(p);
   if (p->const_context) {
@@ -4014,7 +3991,7 @@ static void dict_literal(Parser* p, ExpDesc* e) {
   }
   e->shape = SH_VALUE;
   e->type = expected;
-  TypeId args[2] = {ty_unknown, ty_unknown};  // K and V
+  TypeId args[2] = {ty_invalid, ty_invalid};  // K and V
   bool types_from_first = !type_is_instance_of(p, expected, p->dict_generic);
   if (!types_from_first) {
     u32 first_arg = type_info(p, expected)->Inst.first_arg;
@@ -4588,7 +4565,7 @@ static u32 call_args(Parser* p, TypeId callee, u32 skip, CallEmit* call) {
         error_at(p, p->ls.pos.t.loc, "Trailing commas aren't allowed in calls.");
       }
       bool has_param = num_args <= num_params;
-      TypeId t = has_param ? p->param_types.items[first_param + num_args - 1] : ty_unknown;
+      TypeId t = has_param ? p->param_types.items[first_param + num_args - 1] : ty_invalid;
       SrcLoc arg_at = p->ls.pos.t.loc;
       ExpDesc e;
       expr_expect(p, t, &e);
@@ -6194,8 +6171,13 @@ static void emit_str_literal(Parser* p, ExpDesc* e) {
 static void primary(Parser* p, ExpDesc* e, NameUse use) {
   SrcLoc at = p->ls.pos.t.loc;
   e->shape = SH_VALUE;
-  e->type = ty_unknown;
-  emit_unsupported(e);
+  // Every case sets the type and value. The ref is 0, which isn't a valid Ref,
+  // so emit_to_ref() ASSERTs if a case doesn't.
+  e->type = ty_invalid;
+  e->kind = EK_REF;
+#if EMIT
+  e->ref = 0;
+#endif
   switch (T(p)) {
     case TK_INTLIT:
       e->type = literal_type(p);
@@ -6649,7 +6631,7 @@ static void assign_rest(Parser* p, ExpDesc* exp, NameId name, SrcLoc at, bool to
   ExpDesc v;
   p->const_context = toplevel || (declares && name_of(p, name)->is_const);
   u32 data_mark = p->ls.ctx->data.num;
-  expr_expect(p, to_existing ? exp->type : ty_unknown, &v);
+  expr_expect(p, to_existing ? exp->type : ty_invalid, &v);
   p->const_context = false;
   if (to_existing) {
     check_assign(p, exp->type, &v, value_at);
@@ -7289,7 +7271,7 @@ static u32 funcsig(Parser* p,
   if (!is_method) {
     if (is_global) {
       GlobalFunc* gf = vec_push(p->ls.ctx, &p->global_funcs);
-      *gf = (GlobalFunc){.type = ty_unknown, .is_foreign = p->in_foreign};
+      *gf = (GlobalFunc){.type = ty_invalid, .is_foreign = p->in_foreign};
       emit_func_sym(p, gf, func_name);
       declare_definition(p, func_name, name_at, GK_FUNC | (global_idx << GLOBAL_KIND_BITS));
       if (p->mod->index == MODULE_PRELUDE) {
@@ -7319,7 +7301,7 @@ static u32 funcsig(Parser* p,
       bool star = is_method && first && optional(p, TK_STAR);
       NameId name = p->ls.pos.t.v.name;
       SrcLoc at = p->ls.pos.t.loc;
-      TypeId t = ty_unknown;
+      TypeId t = ty_invalid;
       if (T(p) == TK_NAME) {
         next(p);
         if (optional(p, TK_DOT)) {  // module.Type param
@@ -7370,7 +7352,7 @@ static u32 funcsig(Parser* p,
   // depends on its first one. If we're instantiating, then we've come back to
   // this point to define a generic's method which was already declared when it
   // was first encountered, so don't declare it again.
-  if (is_method && p->receiver.u != TY_UNKNOWN && !p->instantiating_method) {
+  if (is_method && !p->instantiating_method) {
     declare_method(p, p->receiver, func_name, name_at, ft, *has_self);
   }
   return outer;

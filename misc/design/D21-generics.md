@@ -121,8 +121,10 @@ signatures and fields.
 Array sizes in signatures and fields are the only expressions that are
 parsed in a generic definition. A type parameter in one is an error
 ("Array sizes can't depend on type parameters."). A parameter with a
-dependent type, such as `self`, is `TY_UNKNOWN` when it's referenced, so
-it's an error for not being constant.
+dependent type, such as `self`, is an error for not being constant where
+it's referenced. `TY_UNKNOWN` and `type_is_unchecked()` were removed
+2026-12-08. `TY_INVALID` is only a "no type yet" placeholder that no check
+accepts.
 
 **Methods of generic structs.** A method on `on Pair{A, B}` is recorded
 under the generic struct, with its signature as dependent types (`A`, and

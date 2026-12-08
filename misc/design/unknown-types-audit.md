@@ -285,12 +285,15 @@ Each is one crit review.
     - 13b: remove the unreachable `type_is_unchecked` branches in type
       checks and type construction, which changes no behaviour. Done.
     - 13c: the unreachable emission fallbacks and "isn't supported yet"
-      errors become ASSERTs. Done. The `at` parameters that only
-      served those errors are kept, with `(void)at` in the four functions
-      where nothing else uses it. Removing them cascades through most of the
-      emitters, so that's a separate mechanical change.
+      errors become ASSERTs. Done. The `at` parameters that only served
+      those errors were then removed from the emitters.
 14. Group C's sentinels move to a "no type yet" value, and then `TY_UNKNOWN`
-    and `type_is_unchecked` are removed.
+    and `type_is_unchecked` are removed. Done 2026-12-08, in two pieces:
+    - 14a: a reference to a dependent parameter is the array size error
+      itself, so field access never sees an unknown base.
+    - 14b: `TY_UNKNOWN` becomes `TY_INVALID`, which no check accepts.
+      `type_is_unchecked` becomes explicit `== TY_INVALID` tests in the
+      list code, and `primary`'s placeholder replaces `emit_unsupported`.
 
 `List.sort` (for `dict_collect_and_join`) is separate, since it doesn't
 involve unknown types.
