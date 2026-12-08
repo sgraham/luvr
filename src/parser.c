@@ -20,6 +20,7 @@
 #endif
 
 typedef union ConstValue ConstValue;
+typedef struct DictPair DictPair;
 typedef struct ExpDesc ExpDesc;
 typedef struct Field Field;
 typedef struct ForIter ForIter;
@@ -674,12 +675,7 @@ static void for_iterable(Parser* p,
                          bool by_pointer);
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at);
 static void emit_list_append(Parser* p, Ref list, TypeId t, const ExpDesc* v, SrcLoc at);
-static void emit_dict_store(Parser* p,
-                            Ref dict,
-                            TypeId t,
-                            const ExpDesc* key,
-                            const ExpDesc* value,
-                            SrcLoc at);
+static void emit_dict_store(Parser* p, Ref dict, TypeId t, const DictPair* pair);
 static void for_iterate(Parser* p,
                         Loop* loop,
                         ExpDesc* iterable,
@@ -4032,21 +4028,29 @@ static void emit_dict_literal_end(ExpDesc* e, Ref dict) {
 #endif
 }
 
-// expr ':' expr, which is added to the Dict t at dict.
-static void dict_pair(Parser* p, Ref dict, TypeId t, TypeId key_type, TypeId value_type) {
-  SrcLoc key_at = p->ls.pos.t.loc;
+// A key and value of a dict literal, which are parsed before they're added,
+// since the first pair can decide the literal's type.
+struct DictPair {
   ExpDesc key;
-  list_element(p, key_type, &key, key_at);
-  check(p, TK_COLON);
-  SrcLoc value_at = p->ls.pos.t.loc;
   ExpDesc value;
-  list_element(p, value_type, &value, value_at);
-  emit_dict_store(p, dict, t, &key, &value, value_at);
+  SrcLoc key_at;
+  SrcLoc value_at;
+};
+
+// expr ':' expr, checked against the key and value types in args if they're
+// known.
+static void dict_pair(Parser* p, const TypeId* args, DictPair* pair) {
+  pair->key_at = p->ls.pos.t.loc;
+  list_element(p, args[0], &pair->key, pair->key_at);
+  check(p, TK_COLON);
+  pair->value_at = p->ls.pos.t.loc;
+  list_element(p, args[1], &pair->value, pair->value_at);
 }
 
 // '{' '}' | '{' expr ':' expr {',' expr ':' expr} [','] '}'
 //
-// The literal's type is Parser.literal_expected if it's a Dict.
+// The literal's type is Parser.literal_expected if it's a Dict, and otherwise
+// the first pair's key and value types.
 static void dict_literal(Parser* p, ExpDesc* e) {
   TypeId expected = p->literal_expected;
   p->literal_expected = ty_unknown;
@@ -4055,17 +4059,30 @@ static void dict_literal(Parser* p, ExpDesc* e) {
   if (p->const_context) {
     error_at(p, at, "A dict can't be a constant yet.");
   }
-  if (!type_is_instance_of(p, expected, p->dict_generic)) {
-    error_at(p, at, "A dict literal without a declared type isn't supported yet.");
-  }
   e->shape = SH_VALUE;
   e->type = expected;
-  u32 first_arg = type_info(p, expected)->Inst.first_arg;
-  TypeId key_type = p->instance_args.items[first_arg];
-  TypeId value_type = p->instance_args.items[first_arg + 1];
+  TypeId args[2] = {ty_unknown, ty_unknown};  // K and V
+  bool types_from_first = !type_is_instance_of(p, expected, p->dict_generic);
+  if (!types_from_first) {
+    u32 first_arg = type_info(p, expected)->Inst.first_arg;
+    args[0] = p->instance_args.items[first_arg];
+    args[1] = p->instance_args.items[first_arg + 1];
+  }
+  bool has_first = T(p) != TK_RBRACE;
+  DictPair pair;
+  if (has_first) {
+    dict_pair(p, args, &pair);
+    if (types_from_first) {
+      args[0] = check_store_inferred(p, &pair.key, pair.key_at);
+      args[1] = check_store_inferred(p, &pair.value, pair.value_at);
+      e->type = type_instance(p, p->dict_generic, args, at);
+    }
+  } else if (types_from_first) {
+    error_at(p, at, "Can't infer a type from an empty dict.");
+  }
   Ref dict = emit_dict_literal_begin(p, e->type);
-  if (T(p) != TK_RBRACE) {
-    dict_pair(p, dict, e->type, key_type, value_type);
+  if (has_first) {
+    emit_dict_store(p, dict, e->type, &pair);
     if (T(p) == TK_FOR) {
       error_at(p, p->ls.pos.t.loc, "Dict comprehensions aren't supported yet.");
     }
@@ -4073,7 +4090,8 @@ static void dict_literal(Parser* p, ExpDesc* e) {
       if (T(p) == TK_RBRACE) {
         break;  // trailing comma
       }
-      dict_pair(p, dict, e->type, key_type, value_type);
+      dict_pair(p, args, &pair);
+      emit_dict_store(p, dict, e->type, &pair);
     }
   }
   check_match(p, TK_RBRACE, TK_LBRACE, at);
@@ -5411,19 +5429,14 @@ static void emit_list_append(Parser* p, Ref list, TypeId t, const ExpDesc* v, Sr
 #endif
 }
 
-// Adds key and value to the Dict t at dict with its __index__, as d[key] =
-// value does.
-static void emit_dict_store(Parser* p,
-                            Ref dict,
-                            TypeId t,
-                            const ExpDesc* key,
-                            const ExpDesc* value,
-                            SrcLoc at) {
+// Adds pair to the Dict t at dict with its __index__, as d[key] = value does.
+static void emit_dict_store(Parser* p, Ref dict, TypeId t, const DictPair* pair) {
 #if EMIT
+  SrcLoc at = pair->value_at;
   ExpDesc dst;
-  emit_prelude_method_call(p, &dst, t, p->ls.ctx->name___index__, dict, key, at);
+  emit_prelude_method_call(p, &dst, t, p->ls.ctx->name___index__, dict, &pair->key, at);
   deref(p, &dst, at);
-  emit_assign_to_addr(p, &dst, value, at);
+  emit_assign_to_addr(p, &dst, &pair->value, at);
 #endif
 }
 

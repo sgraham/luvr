@@ -1,0 +1,10 @@
+# OUT: 2 2.0 0.5
+# OUT: 2 [3, 4]
+def int main():
+    # The value type is the first value's, so 96 is a float.
+    d = {"x": 2.0, "y": 96}
+    print "\(len(d)) \(d["x"]) \(d["y"] / 192)"
+
+    lists = {1: [1, 2], 2: [3, 4]}
+    print "\(len(lists)) \(lists[2])"
+    return 0
