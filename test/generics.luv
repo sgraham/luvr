@@ -1,3 +1,4 @@
+# OUT: 1
 import "mod"
 
 struct Pair{A, B}:

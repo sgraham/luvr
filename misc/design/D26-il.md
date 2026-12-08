@@ -276,9 +276,9 @@ expression typing.
 
 | Group | Operations |
 |---|---|
-| Integer arithmetic | `ADD SUB MUL DIV UDIV REM UREM NEG` |
+| Integer arithmetic | `ADD SUB MUL DIV UDIV REM UREM NEG MAX MIN UMAX UMIN` |
 | Bitwise | `AND OR XOR NOT SHL SHR SAR` |
-| Float arithmetic | `FADD FSUB FMUL FDIV FNEG` |
+| Float arithmetic | `FADD FSUB FMUL FDIV FNEG FMAX FMIN` (`FMAX` and `FMIN` are IEEE 754-2019's `maximum` and `minimum`) |
 | Integer compare, result `i32` 0 or 1 | `EQ NE LT LE GT GE ULT ULE UGT UGE` |
 | Float compare | `FEQ FNE FLT FLE FGT FGE` |
 | Width | `SEXT8 SEXT16 SEXT32 ZEXT8 ZEXT16 ZEXT32 TRUNC` |

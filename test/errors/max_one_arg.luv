@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:16:    print max(1)
+# CERR: {ssss}                     ^ error: Expected ',', found ')'.
+def int main():
+    print max(1)
+    return 0

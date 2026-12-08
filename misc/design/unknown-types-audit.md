@@ -30,9 +30,9 @@ Everything that reached an unknown type came from one of these.
    supported yet."), `new(codept)`, a struct field, `*codept` through
    `type_pointer_to`, and `sizeof(codept)`. Tests: `sizeof_basic` (il
    todo), `str_iterate` and `str_in_str` (disabled).
-2. **`max()` and `min()`.** The callee is unknown, so the call result is
-   too, and then `assignable`, `type_for_arith`, and emission all see it.
-   Test: `generics.luv` (il todo).
+2. **`max()` and `min()`.** The callee was unknown, so the call result was
+   too. They're now builtins of two or more numbers (D7), each pair an IL
+   `MAX`/`MIN`, with NaN winning for floats. Done.
 3. **`typeof(x)`.** A parsed stub that returned unknown. Removed from the
    language (2026-12-08), keyword included. It may come back with
    `__debug__` and related features. Done.

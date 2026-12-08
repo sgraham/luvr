@@ -451,6 +451,10 @@ ARITH = {
     "SHL": lambda n, a, b: a << (b & (n - 1)),
     "SHR": lambda n, a, b: unsigned(n, a) >> (b & (n - 1)),
     "SAR": lambda n, a, b: a >> (b & (n - 1)),
+    "MAX": lambda n, a, b: max(a, b),
+    "MIN": lambda n, a, b: min(a, b),
+    "UMAX": lambda n, a, b: a if unsigned(n, a) >= unsigned(n, b) else b,
+    "UMIN": lambda n, a, b: a if unsigned(n, a) <= unsigned(n, b) else b,
 }
 
 
@@ -463,11 +467,31 @@ def float_div(a, b):
     return math.copysign(math.inf, a) * math.copysign(1, b)
 
 
+# IEEE 754-2019's maximum and minimum: a NaN operand gives NaN, and 0.0 is
+# greater than -0.0.
+def float_max(a, b):
+    if math.isnan(a) or math.isnan(b):
+        return math.nan
+    if a == b:
+        return b if math.copysign(1, a) < 0 else a
+    return max(a, b)
+
+
+def float_min(a, b):
+    if math.isnan(a) or math.isnan(b):
+        return math.nan
+    if a == b:
+        return a if math.copysign(1, a) < 0 else b
+    return min(a, b)
+
+
 FLOAT_ARITH = {
     "ADD": lambda a, b: a + b,
     "SUB": lambda a, b: a - b,
     "MUL": lambda a, b: a * b,
     "DIV": float_div,
+    "MAX": float_max,
+    "MIN": float_min,
 }
 
 

@@ -1,0 +1,38 @@
+# max and min take two or more numbers of the same type. A NaN argument gives
+# NaN, and 0.0 is greater than -0.0.
+# OUT: 7
+# OUT: -3
+# OUT: 200
+# OUT: 4
+# OUT: 9
+# OUT: 2
+# OUT: 2.5
+# OUT: nan
+# OUT: nan
+# OUT: 0.0
+# OUT: -0.0
+# OUT: 0.0
+# OUT: -0.0
+def int main():
+    a = 7
+    b = -3
+    print max(a, b)
+    print min(a, b)
+    u8 c = 200
+    u8 d = 4
+    print max(c, d)
+    print min(c, d)
+    print max(a, 9, b)
+    print min(max(1, 2), 3)
+    f64 x = 2.5
+    f64 zero = 0.0
+    f64 nan = zero / zero
+    print max(x, 1)
+    print max(x, nan)
+    print min(nan, x)
+    f64 neg_zero = -zero
+    print max(neg_zero, zero)
+    print min(zero, neg_zero)
+    print max(-0.0, 0.0)
+    print min(0.0, -0.0)
+    return 0

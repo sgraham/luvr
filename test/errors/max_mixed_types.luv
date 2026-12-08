@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:7:18:    print max(n, c)
+# CERR: {ssss}                       ^ error: Can't take the max of int and u8.
+def int main():
+    u8 c = 200
+    int n = 3
+    print max(n, c)
+    return 0

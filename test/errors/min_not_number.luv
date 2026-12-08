@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:20:    print min("a", "b")
+# CERR: {ssss}                         ^ error: Can't take the min of str and str.
+def int main():
+    print min("a", "b")
+    return 0

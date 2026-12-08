@@ -6131,6 +6131,98 @@ static void hash_call(Parser* p, ExpDesc* e) {
   emit_call_end(p, &call, e, 1, at);
 }
 
+// The type of max or min of a and b, which are numbers of the same type,
+// apart from untyped constants.
+static TypeId minmax_type(Parser* p, bool is_max, TypeId a, TypeId b, SrcLoc at) {
+  bool numbers =
+      (type_is_integer(a) || type_is_float(a)) && (type_is_integer(b) || type_is_float(b));
+  if (!numbers || (!assignable(p, a, b) && !assignable(p, b, a))) {
+    error_at(p, at, "Can't take the %s of %s and %s.", is_max ? "max" : "min", type_str(p, a),
+             type_str(p, b));
+  }
+  if (!type_is_untyped(a)) {
+    return a;
+  }
+  // Two constants give a float constant if either is one.
+  return type_is_untyped(b) && a.u == TY_UNTYPED_FLOAT ? a : b;
+}
+
+// Folds max or min of two constants into e, with the same rules as OP_MAX and
+// OP_MIN.
+static void fold_minmax(bool is_max, ExpDesc* e, const ExpDesc* rhs, TypeId t) {
+  if (type_is_float(t)) {
+    double a = const_as_f64(e);
+    double b = const_as_f64(rhs);
+    double v;
+    if (isnan(a) || isnan(b)) {
+      v = NAN;
+    } else if (a == b) {
+      // Only 0.0 and -0.0 are equal and different, and 0.0 is greater.
+      v = (signbit(a) != 0) == is_max ? b : a;
+    } else {
+      v = (a > b) == is_max ? a : b;
+    }
+    e->cv.f = v;
+  } else if ((e->cv.i > rhs->cv.i) != is_max) {
+    e->cv.i = rhs->cv.i;
+  }
+  e->type = t;
+}
+
+// Makes e max or min of e and rhs, which aren't both constants.
+static void emit_minmax(Parser* p,
+                        bool is_max,
+                        TypeId t,
+                        ExpDesc* e,
+                        SrcLoc e_at,
+                        const ExpDesc* rhs,
+                        SrcLoc rhs_at,
+                        SrcLoc at) {
+#if EMIT
+  Ref a = emit_to_ref(p, e, t, e_at);
+  Ref b = emit_to_ref(p, rhs, t, rhs_at);
+  IlOp op = is_max ? OP_MAX : OP_MIN;
+  if (type_is_unsigned(t)) {
+    op = is_max ? OP_UMAX : OP_UMIN;
+  }
+  e->ref = il_emit(&p->il, op, il_type_of(p, t, at), a, b);
+  e->kind = EK_REF;
+#else
+  exp_mark_non_const(e);
+#endif
+}
+
+// minmax_call -> ('max' | 'min') '(' expr ',' expr {',' expr} ')'
+//
+// Each argument after the first is combined with the result so far, as a
+// binary operator would be.
+static void minmax_call(Parser* p, ExpDesc* e, bool is_max) {
+  SrcLoc at = p->ls.pos.t.loc;
+  next(p);  // '('
+  SrcLoc e_at = p->ls.pos.t.loc;
+  subexpr(p, -1, e);
+  check(p, TK_COMMA);
+  for (;;) {
+    SrcLoc rhs_at = p->ls.pos.t.loc;
+    ExpDesc rhs;
+    subexpr(p, -1, &rhs);
+    TypeId t = minmax_type(p, is_max, e->type, rhs.type, rhs_at);
+    check_const_conversion(p, t, e, e_at);
+    check_const_conversion(p, t, &rhs, rhs_at);
+    if (e->kind == EK_CONST && rhs.kind == EK_CONST) {
+      fold_minmax(is_max, e, &rhs, t);
+    } else {
+      emit_minmax(p, is_max, t, e, e_at, &rhs, rhs_at, at);
+      e->type = t;
+    }
+    if (!optional(p, TK_COMMA)) {
+      break;
+    }
+  }
+  check_match(p, TK_RPAREN, TK_LPAREN, at);
+  e->shape = SH_VALUE;
+}
+
 // alloc_call -> ('_alloc_uninit' | '_alloc_zeroed') '(' type ',' expr ')'
 static void alloc_call(Parser* p, ExpDesc* e, bool zeroed) {
   SrcLoc at = p->ls.pos.t.loc;
@@ -6347,6 +6439,10 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
         }
         if (name.u == p->ls.ctx->name_hash.u) {
           hash_call(p, e);
+          break;
+        }
+        if (name.u == p->ls.ctx->name_max.u || name.u == p->ls.ctx->name_min.u) {
+          minmax_call(p, e, /*is_max=*/name.u == p->ls.ctx->name_max.u);
           break;
         }
         if (name.u == p->ls.ctx->name__debug_str.u) {
@@ -8669,6 +8765,7 @@ static void prelude_load(Ctx* ctx, Parser* p) {
       "hash",
       "len",
       "max",
+      "min",
       "move",
       "new",
       "range",

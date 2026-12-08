@@ -164,6 +164,8 @@ void lex_intern_init(Ctx* ctx) {
   ctx->name_copy = lex_intern_safe(ctx, "copy");
   ctx->name_hash = lex_intern_safe(ctx, "hash");
   ctx->name_len = lex_intern_safe(ctx, "len");
+  ctx->name_max = lex_intern_safe(ctx, "max");
+  ctx->name_min = lex_intern_safe(ctx, "min");
   ctx->name_new = lex_intern_safe(ctx, "new");
   ctx->name_move = lex_intern_safe(ctx, "move");
   ctx->name_range = lex_intern_safe(ctx, "range");

@@ -522,6 +522,8 @@ struct Ctx {
   NameId name_copy;
   NameId name_hash;
   NameId name_len;
+  NameId name_max;
+  NameId name_min;
   NameId name_new;
   NameId name_move;
   NameId name_range;
@@ -986,6 +988,10 @@ typedef enum IlOperand {
   X(SHL, REF, REF, true)       \
   X(SHR, REF, REF, true)       \
   X(SAR, REF, REF, true)       \
+  X(MAX, REF, REF, true)       \
+  X(MIN, REF, REF, true)       \
+  X(UMAX, REF, REF, true)      \
+  X(UMIN, REF, REF, true)      \
   X(EQ, REF, REF, true)        \
   X(NE, REF, REF, true)        \
   X(LT, REF, REF, true)        \
