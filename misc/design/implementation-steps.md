@@ -68,7 +68,7 @@ planned in detail in its own decision file.
      first use outside any generic body, with the line in the body as a
      note (2026-12-07). Done, after a prototype showed loop errors in the
      prelude's `SliceIter.__next__` were hard to find.
-7. **`Dict{K, V}`** ([D23](D23-arrays-lists.md) step 10), with `in` as
+7. **`Dict{K, V}`** ([D45](D45-dict.md), [D23](D23-arrays-lists.md) step 10), with `in` as
    `__contains__`. It's done before a backend because it needs things that
    nothing else in the front end has needed yet: `==` and hashing of a type
    parameter in an instance's body, indexing a user type (and an lvalue
