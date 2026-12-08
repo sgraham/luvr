@@ -74,6 +74,7 @@ typedef enum FixedType {
   TY_U64,
   TY_F32,
   TY_F64,
+  TY_CODEPOINT,
   // The type parameters, by their position in their list, from
   // TY_FIRST_TYPE_PARAM to TY_LAST_TYPE_PARAM. Their TypeIds always have
   // TY_DEPENDENT set.
@@ -114,6 +115,7 @@ static const TypeId ty_u32 = {TY_U32};
 static const TypeId ty_u64 = {TY_U64};
 static const TypeId ty_f32 = {TY_F32};
 static const TypeId ty_f64 = {TY_F64};
+static const TypeId ty_codepoint = {TY_CODEPOINT};
 
 // Locals that can be in scope at once, including those of enclosing functions.
 #define MAX_LOCALS 1024
@@ -878,6 +880,8 @@ static const char* type_str(Parser* p, TypeId t) {
       return "f32";
     case TY_F64:
       return "f64";
+    case TY_CODEPOINT:
+      return "codepoint";
   }
   return "an unknown type";
 }
@@ -1428,6 +1432,8 @@ static TypeId builtin_type(TokenKind kind) {
       return ty_f32;
     case TK_F64:
       return ty_f64;
+    case TK_CODEPOINT:
+      return ty_codepoint;
     default:
       return ty_unknown;
   }
@@ -1982,6 +1988,11 @@ static bool type_is_unsigned(TypeId t) {
   return t.u >= TY_U8 && t.u <= TY_U64;
 }
 
+// A codepoint has u32's representation, and converts as one.
+static TypeId codepoint_as_u32(TypeId t) {
+  return t.u == TY_CODEPOINT ? ty_u32 : t;
+}
+
 // The integer types are ordered by width, signed and then unsigned.
 static int type_int_bits(TypeId t) {
   return 8 << ((t.u - TY_I8) & 3);
@@ -2037,20 +2048,23 @@ static bool assignable(Parser* p, TypeId from, TypeId to) {
 }
 
 // Whether `cast to(...)` accepts a value of type `from`. Numbers can be cast
-// to any numeric type, and pointers to other pointers or to u64.
+// to any numeric type, codepoints to and from integers, and pointers to other
+// pointers or to u64.
 static bool castable(Parser* p, TypeId from, TypeId to) {
   bool from_num = type_is_integer(from) || type_is_float(from);
   bool to_num = type_is_integer(to) || type_is_float(to);
   bool from_ptr = type_is_pointer(p, from);
   bool to_ptr = type_is_pointer(p, to);
+  bool codepoint_int = (from.u == TY_CODEPOINT && type_is_integer(to)) ||
+                       (to.u == TY_CODEPOINT && type_is_integer(from));
   return type_is_unchecked(to) || type_is_unchecked(from) || to.u == from.u ||
-         (from_num && to_num) || (from_ptr && (to_ptr || to.u == TY_U64)) ||
+         (from_num && to_num) || codepoint_int || (from_ptr && (to_ptr || to.u == TY_U64)) ||
          (to_ptr && from.u == TY_U64);
 }
 
 // An untyped integer can hold any ConstInt.
 static void check_int_fits(Parser* p, ConstInt v, TypeId t, SrcLoc at) {
-  if (!type_is_untyped(t) && !const_fits_in_type(v, t)) {
+  if (!type_is_untyped(t) && !const_fits_in_type(v, codepoint_as_u32(t))) {
     error_at(p, at, "%s doesn't fit in %s.", int_str(p, v), type_str(p, t));
   }
 }
@@ -2555,6 +2569,7 @@ static IlType il_type_of(Parser* p, TypeId t, SrcLoc at) {
     case TY_U8:
     case TY_U16:
     case TY_U32:
+    case TY_CODEPOINT:
       return IT_I32;
     case TY_I64:
     case TY_U64:
@@ -2674,7 +2689,7 @@ static Ref emit_to_ref(Parser* p, const ExpDesc* e, TypeId t, SrcLoc at) {
   if (e->kind == EK_CONST && t.u == TY_BOOL) {
     return il_const_int(&p->il, ty, e->cv.b);
   }
-  if (e->kind == EK_CONST && (type_is_integer(t) || type_is_pointer(p, t))) {
+  if (e->kind == EK_CONST && (type_is_integer(t) || t.u == TY_CODEPOINT || type_is_pointer(p, t))) {
     return il_const_int(&p->il, ty, (u64)e->cv.i);
   }
   if (e->kind == EK_CONST && type_is_float(t)) {
@@ -3048,13 +3063,14 @@ static void emit_compare(Parser* p,
     return;
   }
   bool is_pointer = type_is_pointer(p, t);
-  if (t.u != TY_BOOL && !type_is_integer(t) && !type_is_float(t) && !is_pointer) {
+  bool is_codepoint = t.u == TY_CODEPOINT;
+  if (t.u != TY_BOOL && !type_is_integer(t) && !type_is_float(t) && !is_pointer && !is_codepoint) {
     exp_mark_unsupported(e);
     return;
   }
   Ref left = emit_to_ref(p, e, t, e_at);
   Ref right = emit_to_ref(p, rhs, t, rhs_at);
-  IlOp cmp = il_compare_op(op, type_is_unsigned(t) || is_pointer);
+  IlOp cmp = il_compare_op(op, type_is_unsigned(t) || is_pointer || is_codepoint);
   e->kind = EK_REF;
   e->ref = il_emit(&p->il, cmp, il_type_of(p, t, at), left, right);
 #else
@@ -3389,7 +3405,8 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
       bool folded = false;
       if (e->kind == EK_CONST || rhs.kind == EK_CONST) {
         check_const_operands(p, op, t, e, start, &rhs, rhs_at, at);
-        bool foldable = t.u == TY_BOOL || t.u == TY_NULL || type_is_integer(t) || type_is_float(t);
+        bool foldable = t.u == TY_BOOL || t.u == TY_NULL || t.u == TY_CODEPOINT ||
+                        type_is_integer(t) || type_is_float(t);
         if (e->kind == EK_CONST && rhs.kind == EK_CONST && foldable) {
           e->cv.b = fold_compare(op, e, &rhs);
           folded = true;
@@ -4176,8 +4193,8 @@ static const AggInfo* struct_agg(Parser* p, TypeId st) {
 
 // Whether a type's size and alignment are known. They're not for a struct
 // until the end of its definition, or for a struct with a field whose layout
-// isn't known, as with an instance whose type argument is unknown
-// (List{codept}). An array has a layout if its element type does. Dependent
+// isn't known, as with an instance whose type argument is unknown. An array
+// has a layout if its element type does. Dependent
 // types don't have layouts, not even pointers, because generic definitions
 // are never laid out or emitted.
 static bool type_has_layout(Parser* p, TypeId t) {
@@ -4194,7 +4211,7 @@ static bool type_has_layout(Parser* p, TypeId t) {
     return !type_is_untyped(t);
   }
   return type_is_pointer(p, t) || type_is_function(p, t) || t.u == TY_BOOL || t.u == TY_F32 ||
-         t.u == TY_F64;
+         t.u == TY_F64 || t.u == TY_CODEPOINT;
 }
 
 static u32 type_size(Parser* p, TypeId t) {
@@ -4218,6 +4235,7 @@ static u32 type_size(Parser* p, TypeId t) {
     case TY_BOOL:
       return 1;
     case TY_F32:
+    case TY_CODEPOINT:
       return 4;
     case TY_F64:
       return 8;
@@ -4800,7 +4818,8 @@ static Ref emit_int_cast(Parser* p, Ref v, TypeId from, TypeId t) {
 // Makes e the cast of e to t. A cast between pointers and u64 doesn't change e.
 static void emit_cast(Parser* p, ExpDesc* e, TypeId t, bool is_bitcast, SrcLoc at) {
 #if EMIT
-  TypeId from = e->type;
+  TypeId from = codepoint_as_u32(e->type);
+  t = codepoint_as_u32(t);
   if (is_bitcast || from.u == t.u) {
     return;
   }
@@ -6106,7 +6125,7 @@ static void hash_call(Parser* p, ExpDesc* e) {
   ExpDesc arg;
   subexpr(p, -1, &arg);
   check_match(p, TK_RPAREN, TK_LPAREN, at);
-  TypeId t = check_store_inferred(p, &arg, arg_at);
+  TypeId t = codepoint_as_u32(check_store_inferred(p, &arg, arg_at));
   if (!type_is_integer(t)) {
     Method method;
     if (!method_lookup(p, t, p->ls.ctx->name___hash__, arg_at, &method)) {
@@ -6602,8 +6621,10 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
       // the value.
       bool is_bitcast = (type_is_pointer(p, e->type) || e->type.u == TY_U64) &&
                         (type_is_pointer(p, t) || t.u == TY_U64);
-      if (e->kind == EK_CONST && (type_is_integer(t) || type_is_float(t)) &&
-          (type_is_integer(e->type) || type_is_float(e->type))) {
+      bool to_num = type_is_integer(t) || type_is_float(t) || t.u == TY_CODEPOINT;
+      bool from_num =
+          type_is_integer(e->type) || type_is_float(e->type) || e->type.u == TY_CODEPOINT;
+      if (e->kind == EK_CONST && to_num && from_num) {
         fold_cast(p, e, t, value_at);
       } else {
         emit_cast(p, e, t, is_bitcast, value_at);
@@ -8121,7 +8142,7 @@ static void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offs
     image_add_data(p, defval->data, offset);
   } else if (t.u == TY_BOOL) {
     p->image.items[offset] = defval->cv.b;
-  } else if (type_is_integer(t)) {
+  } else if (type_is_integer(t) || t.u == TY_CODEPOINT) {
     store_le(&p->image.items[offset], (u64)defval->cv.i, type_size(p, t));
   } else if (type_is_float(t)) {
     double v = const_as_f64(defval);

@@ -1,5 +1,5 @@
 # DISABLED: Iterating a str needs a code point type.
-# OUT: -- codept loop
+# OUT: -- codepoint loop
 # OUT: false
 # OUT: false
 # OUT: true
@@ -9,7 +9,7 @@
 # OUT: true
 # OUT: false
 def int main():
-    print "-- codept loop"
+    print "-- codepoint loop"
     for x in "abcd":
         print x in "cdef"
 

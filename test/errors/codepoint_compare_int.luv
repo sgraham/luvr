@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:6:11:    x = c == 97
+# CERR: {ssss}                ^ error: Can't compare codepoint and an integer constant.
+def int main():
+    c = cast codepoint(97)
+    x = c == 97
+    return 0

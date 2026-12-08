@@ -29,7 +29,7 @@ struct Stuff:
 
 def int main():
     print sizeof(bool)
-    print sizeof(codept)
+    print sizeof(codepoint)
     print sizeof(int)
     print "---"
     print sizeof(u8)

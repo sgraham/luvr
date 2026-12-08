@@ -447,7 +447,7 @@ static inline u32* namemap_find(const NameMap* m, NameId name) {
   KW(USES, "uses")                  \
   KW(WITH, "with")                  \
   TY(BOOL, "bool")                  \
-  TY(CODEPT, "codept")              \
+  TY(CODEPOINT, "codepoint")        \
   TY(F32, "f32")                    \
   TY(F64, "f64")                    \
   TY(I8, "i8")                      \

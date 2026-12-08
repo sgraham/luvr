@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:6:24:    x = cast codepoint(-1)
+# CERR: {ssss}                             ^ error: -1 doesn't fit in codepoint.
+def int main():
+    c = cast codepoint(97)
+    x = cast codepoint(-1)
+    return 0

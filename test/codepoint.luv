@@ -1,0 +1,49 @@
+# OUT: 4
+# OUT: 8
+# OUT: true
+# OUT: false
+# OUT: true
+# OUT: true
+# OUT: 98
+# OUT: 4294967295
+# OUT: -1
+# OUT: 66
+# OUT: 1114111
+# OUT: true
+# OUT: true
+
+struct Glyph:
+    codepoint c
+    u8 width
+
+LETTER_A = cast codepoint(65)
+MAX_CP = cast codepoint(0x10FFFF)
+
+g_cp = cast codepoint(97)
+
+def codepoint next_cp(codepoint c):
+    return cast codepoint(cast u32(c) + 1)
+
+def int main():
+    print sizeof(codepoint)
+    print sizeof(Glyph)
+
+    a = cast codepoint(97)
+    b = next_cp(a)
+    print a < b
+    print a == b
+    print a != b
+    print g_cp == a
+    print cast int(b)
+
+    big = cast codepoint(0xFFFFFFFFu32)
+    print cast u32(big)
+    print cast i32(big)
+
+    glyph = Glyph(next_cp(LETTER_A), 1)
+    print cast u8(glyph.c)
+    print cast int(MAX_CP)
+
+    print LETTER_A < MAX_CP
+    print hash(a) == hash(cast codepoint(97))
+    return 0

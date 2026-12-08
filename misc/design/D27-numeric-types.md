@@ -41,9 +41,13 @@ or `float` and `double` (`f32` and `f64`). `f16` is removed too until
 there's something to do with it. SIMD types like a 4-wide float vector or a
 4x4 matrix are more likely to come first.
 
-`codept` stays as it is for now. It's meant to be a code point type that's
-distinct from the integers, like Go's `rune`, and is mostly unused until
-strings are settled ([D23](D23-arrays-lists.md)).
+`codepoint` is a code point type that's distinct from the integers, like
+Go's `rune` (2026-12-08, piece 12 of the unknown-types audit). It was
+`codept`, shortened long ago to fit a keyword length limit that no longer
+exists. `rune` is too odd, and `char` is a byte to C programmers and isn't
+a character in the grapheme cluster sense either. The values iteration
+gives are Unicode scalar values, but `unicodescalar` is long, and
+`codepoint` is the term people know.
 
 There's no `void` type in luv code. A function without a return type
 returns nothing, and an untyped pointer is `*u8`. The parser's `TY_VOID` is

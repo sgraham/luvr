@@ -24,11 +24,11 @@ by function, since line numbers drift.
 
 Everything that reached an unknown type came from one of these.
 
-1. **`codept`.** `builtin_type` returns unknown for it. Every "no layout"
+1. **`codepoint`.** `builtin_type` returns unknown for it. Every "no layout"
    guard that was reached, was reached through it: `il_type_of` ("an
    unknown type isn't supported yet."), a global ("This global isn't
-   supported yet."), `new(codept)`, a struct field, `*codept` through
-   `type_pointer_to`, and `sizeof(codept)`. Tests: `sizeof_basic` (il
+   supported yet."), `new(codepoint)`, a struct field, `*codepoint` through
+   `type_pointer_to`, and `sizeof(codepoint)`. Tests: `sizeof_basic` (il
    todo), `str_iterate` and `str_in_str` (disabled).
 2. **`max()` and `min()`.** The callee was unknown, so the call result was
    too. They're now builtins of two or more numbers (D7), each pair an IL
@@ -160,7 +160,7 @@ Each is one crit review.
 10. The incomplete-struct errors in D.
 11. `max()` and `min()` (A2). This needs a short design first: builtins like
     `len`, or generic prelude functions.
-12. `codept` (A1), in three parts. This is the minimum for code that walks a
+12. `codepoint` (A1), in three parts. This is the minimum for code that walks a
     str's characters, and leaves the rest of UTF-8 handling until programs
     that handle text need it. Proposed 2026-12-08, for review.
 
@@ -183,65 +183,68 @@ Each is one crit review.
 
     **12a. The type.** In two pieces: 12a1 is everything except printing,
     and 12a2 is printing.
-    - `codept` is 4 bytes, with `u32`'s layout and alignment. It's a new
-      `TY_CODEPT` that `builtin_type` returns, so it's no longer unknown,
-      and `sizeof(codept)` is 4. In the IL it's an `i32`, as `u32` is.
+    12a1 done 2026-12-08. Casting a constant to codepoint folds, range checked
+    as u32, so codepoint constants and their folding in comparisons came with
+    it rather than with 12b.
+    - `codepoint` is 4 bytes, with `u32`'s layout and alignment. It's a new
+      `TY_CODEPOINT` that `builtin_type` returns, so it's no longer unknown,
+      and `sizeof(codepoint)` is 4. In the IL it's an `i32`, as `u32` is.
     - It's distinct from the integers (D27): `type_is_integer` is false for
       it, so there's no arithmetic, and it doesn't mix with integers in
       comparisons or assignments.
     - `==`, `!=`, `<`, `<=`, `>`, and `>=` compare code point values,
-      unsigned, between two codepts.
-    - `cast` converts between `codept` and every integer type, as an
-      integer conversion of its `u32` value. Casting an integer to codept
+      unsigned, between two codepoints.
+    - `cast` converts between `codepoint` and every integer type, as an
+      integer conversion of its `u32` value. Casting an integer to codepoint
       doesn't check that it's a valid code point, as Go's `rune(n)`
       doesn't.
     - `print c`, `"\(c)"`, and `str(c)` give the character, encoded as
-      UTF-8, through a new `StrBuilder._append_codept` in the prelude. A
+      UTF-8, through a new `StrBuilder._append_codepoint` in the prelude. A
       value that isn't a valid code point (above 0x10FFFF, or a surrogate)
       prints as U+FFFD. Until 12b, `_debug_str` gives the same, so a
-      `List{codept}` prints as `[b, l, o, r, p]`.
+      `List{codepoint}` prints as `[b, l, o, r, p]`.
     - `hash(c)` works as for integers.
     - Arithmetic isn't allowed for now, so `c - '0'` needs casts. If text
       code finds that painful, the loosening would be affine, as for
-      pointers: `codept + int` and `codept - int` give a codept, and
-      `codept - codept` gives an int, while `c * 2` stays an error.
-    - `sizeof_basic` then passes in IL. A codept struct field, global, and
-      `new(codept)` work like any 4-byte type, which removes the "no
+      pointers: `codepoint + int` and `codepoint - int` give a codepoint, and
+      `codepoint - codepoint` gives an int, while `c * 2` stays an error.
+    - `sizeof_basic` then passes in IL. A codepoint struct field, global, and
+      `new(codepoint)` work like any 4-byte type, which removes the "no
       layout" reachability through A1.
 
     **12b. Literals.** In two pieces: 12b1 is the literals, and 12b2 is the
     debug form.
-    - `'x'` is a `codept` constant. The `'` was left free for this in D13.
+    - `'x'` is a `codepoint` constant. The `'` was left free for this in D13.
     - It holds exactly one code point, which can be multi-byte UTF-8, with
       the same escapes as strings (`\n \t \\ \0 \xHH \u{...}`), plus `\'`.
       `\u{...}` is already validated by the lexer. An empty literal, or more
       than one code point, is an error.
     - The constant is typed, not untyped as in Go, so `'a' + 1` is an error
       rather than an `int`, and `int n = 'a'` needs a cast.
-    - A codept constant folds in comparisons, and works as a constant
+    - A codepoint constant folds in comparisons, and works as a constant
       initializer and field default.
     - 12b2: `_debug_str` gives a value as its literal, as it does for a str
-      (`["a", "b"]`), so a codept's debug form becomes `'b'`, and a
-      `List{codept}` prints as `['b', 'l', 'o', 'r', 'p']`.
+      (`["a", "b"]`), so a codepoint's debug form becomes `'b'`, and a
+      `List{codepoint}` prints as `['b', 'l', 'o', 'r', 'p']`.
 
     **12c. Iterating a str.** In three pieces: 12c1 decodes valid UTF-8 and
     re-enables `str_iterate`, 12c2 is invalid sequences with tests of
     malformed input, and 12c3 is `str_in_str`.
-    - `for c in s` gives each code point as a `codept`, decoding UTF-8 as
+    - `for c in s` gives each code point as a `codepoint`, decoding UTF-8 as
       Go does. A byte that doesn't start a valid sequence, including an
       overlong form or a surrogate, gives U+FFFD and advances one byte. A
       `str` should always be valid UTF-8 (D23), so that only matters for
       strs made from unchecked bytes.
     - In the prelude: `str.__iter__` returns a `StrIter` (`{str _s, int
-      _i}`), and its `__next__(*self, *codept out)` decodes at `_i` and
+      _i}`), and its `__next__(*self, *codepoint out)` decodes at `_i` and
       advances it, like `RangeIter`. Comprehensions over a str work through
       the same protocol.
     - `s[i]` and slices stay bytes (D23). Iterating the bytes would be a
       later `s.bytes()` giving a `Slice{u8}`, and a code point's byte index
       (Odin's `for r, i in s`) is left until something needs it.
-    - `codept in str` is a type error, because `str.__contains__` takes a
+    - `codepoint in str` is a type error, because `str.__contains__` takes a
       `str` (a substring), and a method can't be overloaded by argument
-      type. `str(c) in s` is the way to write it. An implicit codept to
+      type. `str(c) in s` is the way to write it. An implicit codepoint to
       str conversion was considered and rejected: it would allocate
       silently, it's an implicit conversion between unrelated types (D27),
       and limiting it to `in` would be a special case.
@@ -252,8 +255,8 @@ Each is one crit review.
       iterating when a type has no `__contains__`. The typed form: when the
       left operand doesn't fit `__contains__`'s parameter but does fit
       what `__iter__` gives, `in` iterates and compares with `==`. Once a
-      str iterates as codepts, `c in s` works with nothing specific to str
-      or codept, and the same applies to any iterable. (b) is the better
+      str iterates as codepoints, `c in s` works with nothing specific to str
+      or codepoint, and the same applies to any iterable. (b) is the better
       fit, as a small piece after 12c, or when something needs it.
     - Re-enables `str_iterate` (12c1, with the quoted list output from
       12b2), and `str_in_str` (12c3) with its loop changed to
