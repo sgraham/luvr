@@ -1,0 +1,14 @@
+# OUT: 3 -1
+# OUT: 1
+# OUT: one none
+def int main():
+    Dict{int, int} d
+    *d.__index__(5) = 3
+    print "\(d.get(5, -1)) \(d.get(6, -1))"
+    # get doesn't add the key.
+    print d._t._count
+
+    Dict{str, str} names
+    *names.__index__("1") = "one"
+    print "\(names.get("1", "none")) \(names.get("2", "none"))"
+    return 0

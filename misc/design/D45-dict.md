@@ -284,23 +284,27 @@ without changing any luv code that uses `Dict`.
 
 Each one is a crit review. Error tests are added one at a time.
 
-1. `hash(x)`, `_hash_int`, and `str.__hash__`. A test that prints some
-   hashes, to fix their values.
-2. The table: `_DictTable`, `_DictEntry`, `Dict` with `__index__` and
-   `get`, and the runtime's find and insert (B), without growing the
-   index. Tested by calling `__index__` as a method.
-3. Growing the index, with a test that inserts a few hundred keys.
-4. `in` through `__contains__`, with `Dict.__contains__`.
-5. `__contains__` for `List`, then arrays, then `Range`, then `str`, each
-   enabling its `*_in` test.
-6. `d[k]` through `__index__` on a user struct, then
+1. Hashing. Done 2026-12-07 as 1a (`_range`, and then `_hash_int`, recorded
+   as they're declared in the prelude, so that the prelude can call `range()`
+   and `hash()` anywhere), 1b (`hash(x)` for integers), 1c (`str.__hash__`,
+   and `hash()` calling `__hash__`), and 1d (`__hash__`'s signature).
+2. The table: `_DictTable`, `_DictEntry`, `Dict`, and the runtime's find and
+   insert (B), in pieces: 2a (`__index__`, with a fixed 16-slot index,
+   tested by calling `__index__` as a method), 2b (growing the index, with a
+   test that inserts a few hundred keys), 2c (`get`, sharing `_find` with
+   `__index__`), and 2d (`__len__`).
+3. `in` through `__contains__`, with `Dict.__contains__`.
+4. `d[k]` through `__index__` on a user struct, then
    `dict_subscript_wrong_type` and `dict_wrong_value_type`, one at a time.
-7. Iteration: `__iter__` and `DictIter`, enabling `dict_iterate` and
+5. Iteration: `__iter__` and `DictIter`, enabling `dict_iterate` and
    `dict_iter_break` with their output sorted.
-8. Literals, then the four literal error tests one at a time (key
+6. Literals, then the four literal error tests one at a time (key
    mismatch, value mismatch, `{}` with no type, `{}` with the wrong type).
-9. `Dict.__str__`, enabling `dict_literal` and `dict_simple`.
-10. `own` on `_t`, and `Dict.__copy__`.
+7. `Dict.__str__`, enabling `dict_literal` and `dict_simple`.
+8. `own` on `_t`, and `Dict.__copy__`.
+9. `__contains__` for `List`, then arrays, then `Range`, then `str`, each
+   enabling its `*_in` test. Last, so that the pieces before it are only
+   about `Dict` (2026-12-07).
 
 `dict_collect_and_join` also needs `List.sort`, so it stays disabled.
 

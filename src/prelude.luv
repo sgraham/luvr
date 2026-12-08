@@ -560,19 +560,33 @@ foreign *u8 luv_dict_insert(**_DictTable t, u64 hash, i64 entry_size,
                             i64 entry_align)
 
 
-# Returns a pointer to key's value, after adding key with a zero value if it
-# isn't there.
-on Dict{K, V} def *V __index__(*self, K key):
-    h = hash(key)
+#- Returns key's entry, or null if it isn't there. h is hash(key), which is
+#- passed in because __index__ needs it again to insert.
+on Dict{K, V} def *_DictEntry{K, V} _find(self, K key, u64 h):
     size = sizeof(_DictEntry{K, V})
     i64 cursor = 0
     for:
         e = cast *_DictEntry{K, V}(luv_dict_find(self._t, h, &cursor, size))
-        if e == null:
-            break
-        if e._key == key:
-            return &e._value
-    align = alignof(_DictEntry{K, V})
-    e = cast *_DictEntry{K, V}(luv_dict_insert(&self._t, h, size, align))
-    e._key = move(key)
+        if e == null or e._key == key:
+            return e
+
+
+# Returns a pointer to key's value, after adding key with a zero value if it
+# isn't there.
+on Dict{K, V} def *V __index__(*self, K key):
+    h = hash(key)
+    e = self._find(key, h)
+    if e == null:
+        size = sizeof(_DictEntry{K, V})
+        align = alignof(_DictEntry{K, V})
+        e = cast *_DictEntry{K, V}(luv_dict_insert(&self._t, h, size, align))
+        e._key = move(key)
     return &e._value
+
+
+# Returns a copy of key's value, or default if key isn't there.
+on Dict{K, V} def V get(self, K key, V default):
+    e = self._find(key, hash(key))
+    if e == null:
+        return default
+    return copy(e._value)
