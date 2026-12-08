@@ -662,13 +662,7 @@ static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at);
 #endif
 static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKind kind);
 static void index_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc at);
-static bool eq_method_lookup(Parser* p, TypeId t, SrcLoc at, Method* method);
-static void eq_call(Parser* p,
-                    ExpDesc* e,
-                    SrcLoc e_at,
-                    const Method* method,
-                    const ExpDesc* rhs,
-                    SrcLoc rhs_at);
+static void eq_call(Parser* p, ExpDesc* e, SrcLoc e_at, const ExpDesc* rhs, SrcLoc rhs_at);
 static void contains_call(Parser* p,
                           ExpDesc* e,
                           SrcLoc e_at,
@@ -3369,9 +3363,8 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
     e->shape = SH_VALUE;
     bool is_compare = op >= OPR_EQ && op <= OPR_GE;
     bool is_arith = op >= OPR_BOR && op <= OPR_MOD;
-    Method eq;
-    if ((op == OPR_EQ || op == OPR_NE) && eq_method_lookup(p, e->type, at, &eq)) {
-      eq_call(p, e, start, &eq, &rhs, rhs_at);
+    if ((op == OPR_EQ || op == OPR_NE) && type_is_struct(p, e->type)) {
+      eq_call(p, e, start, &rhs, rhs_at);
       if (op == OPR_NE) {
         emit_not(p, e, at);
       }
@@ -5303,24 +5296,18 @@ static bool method_has_star_self(Parser* p, const Method* method) {
   return type_is_pointer(p, self_type);
 }
 
-// Returns whether t's == and != call its __eq__.
-static bool eq_method_lookup(Parser* p, TypeId t, SrcLoc at, Method* method) {
-  return method_lookup(p, t, p->ls.ctx->name___eq__, at, method);
-}
-
 // Makes e, the left operand of == or !=, the result of calling its __eq__ with
 // rhs.
-static void eq_call(Parser* p,
-                    ExpDesc* e,
-                    SrcLoc e_at,
-                    const Method* method,
-                    const ExpDesc* rhs,
-                    SrcLoc rhs_at) {
-  TypeId param = p->param_types.items[type_info(p, method->type)->Func.first_param + 1];
+static void eq_call(Parser* p, ExpDesc* e, SrcLoc e_at, const ExpDesc* rhs, SrcLoc rhs_at) {
+  Method method;
+  if (!method_lookup(p, e->type, p->ls.ctx->name___eq__, e_at, &method)) {
+    error_at(p, e_at, "%s has no __eq__.", type_str(p, e->type));
+  }
+  TypeId param = p->param_types.items[type_info(p, method.type)->Func.first_param + 1];
   check_arg(p, param, rhs, 1, rhs_at);
   CallEmit call;
   emit_call_begin(p, &call, ty_bool);
-  emit_self_arg(p, &call, e, method, e_at);
+  emit_self_arg(p, &call, e, &method, e_at);
   emit_arg(p, &call, 1, rhs, param, rhs_at);
   e->type = ty_bool;
   emit_call_end(p, &call, e, 2, e_at);
