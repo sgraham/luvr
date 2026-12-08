@@ -209,9 +209,9 @@ struct _DictTable:
 struct Dict{K, V}:
     own *_DictTable _t
 
-# Returns the next entry after *cursor whose hash is hash, or null. t can be
-# null.
-foreign *u8 luv_dict_find(*_DictTable t, u64 hash, *u64 cursor)
+# Returns the next entry whose hash is hash, or null. *cursor is the number
+# of slots already probed. t can be null.
+foreign *u8 luv_dict_find(*_DictTable t, u64 hash, *i64 cursor, i64 size)
 # Appends a zeroed entry with hash, puts it in the index and returns it.
 # *t is replaced when the index grows, and allocated if it's null.
 foreign *u8 luv_dict_insert(**_DictTable t, u64 hash, i64 size, i64 align)
@@ -225,9 +225,9 @@ struct _DictEntry{K, V}:
 
 on Dict{K, V} def *V __index__(*self, K key):
     h = hash(key)
-    u64 cursor
+    i64 cursor = 0
     for:
-        e = cast *_DictEntry{K, V}(luv_dict_find(self._t, h, &cursor))
+        e = cast *_DictEntry{K, V}(luv_dict_find(self._t, h, &cursor, size))
         if e == null:
             break
         if e._key == key:

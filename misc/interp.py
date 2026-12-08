@@ -85,6 +85,25 @@ CONTEXT_OFFSETOF_ARENA = 0
 CONTEXT_OFFSETOF_SCRATCH = 8
 CONTEXT_SIZEOF = 24
 
+# The layout of a dict's table, which starts with the prelude's _DictTable. The
+# index's u32 slots follow the header. A slot holds 0 if it's empty, or an entry
+# number plus 1. Entry n is in segment s = log2((n >> 6) + 1), which holds
+# 64 << s entries. In C:
+#
+#   typedef struct DictTable {
+#     int64_t count;
+#     int64_t mask;
+#     uint8_t* segments[26];
+#     uint32_t index[];
+#   } DictTable;
+DICT_OFFSETOF_COUNT = 0
+DICT_OFFSETOF_MASK = 8
+DICT_OFFSETOF_SEGMENTS = 16
+DICT_NUM_SEGMENTS = 26
+DICT_OFFSETOF_INDEX = DICT_OFFSETOF_SEGMENTS + 8 * DICT_NUM_SEGMENTS
+DICT_FIRST_SEGMENT = 64
+DICT_INDEX_SLOTS = 16
+
 # Newly committed arena memory is filled with this, so that code that relies on
 # allocations being zeroed fails.
 HEAP_FILL = 0xA5
@@ -770,6 +789,109 @@ def luv_format_quoted(mem, dst, src, n):
     return luv_format(mem, dst, "".join(out))
 
 
+# Returns the address of entry n of the table at t, whose entries are size
+# bytes each. In C:
+#
+#   uint8_t* dict_entry(DictTable* t, int64_t n, int64_t size) {
+#     int s = 63 - __builtin_clzll((uint64_t)(n >> 6) + 1);
+#     return t->segments[s] + (n - ((int64_t)64 << s) + 64) * size;
+#   }
+def dict_entry(mem, t, n, size):
+    s = ((n >> 6) + 1).bit_length() - 1
+    segment = load(mem, t + DICT_OFFSETOF_SEGMENTS + 8 * s, "i64")
+    return segment + (n - (DICT_FIRST_SEGMENT << s) + DICT_FIRST_SEGMENT) * size
+
+
+# Returns the next entry whose hash is h, or 0 if there's none. The cursor at
+# cursor_addr is the number of slots already probed, starting from h's own
+# slot, and starts at 0. In C:
+#
+#   uint8_t* luv_dict_find(DictTable* t, uint64_t h, int64_t* cursor, int64_t size) {
+#     if (!t) {
+#       return NULL;
+#     }
+#     for (int64_t probed = *cursor;;) {
+#       uint32_t slot = t->index[(h + probed) & t->mask];
+#       if (slot == 0) {
+#         return NULL;
+#       }
+#       ++probed;
+#       uint8_t* e = dict_entry(t, slot - 1, size);
+#       if (*(uint64_t*)e == h) {
+#         *cursor = probed;
+#         return e;
+#       }
+#     }
+#   }
+def luv_dict_find(mem, t, h, cursor_addr, size):
+    if t == 0:
+        return 0
+    mask = load(mem, t + DICT_OFFSETOF_MASK, "i64")
+    probed = load(mem, cursor_addr, "i64")
+    while True:
+        i = (h + probed) & mask
+        slot = load(mem, t + DICT_OFFSETOF_INDEX + 4 * i, "i32") & 0xFFFFFFFF
+        if slot == 0:
+            return 0
+        probed += 1
+        e = dict_entry(mem, t, slot - 1, size)
+        if load(mem, e, "i64") == h:
+            store(mem, cursor_addr, "i64", probed)
+            return e
+
+
+# Adds a zeroed entry with hash h to the table at *table_addr, puts it in the
+# index, and returns it. The caller has already found that its key isn't in
+# the table. A null table is allocated first. In C, with arena_alloc_zeroed()
+# allocating in the current arena:
+#
+#   uint8_t* luv_dict_insert(DictTable** table, uint64_t h, int64_t size, int64_t align) {
+#     DictTable* t = *table;
+#     if (!t) {
+#       t = arena_alloc_zeroed(sizeof(DictTable) + 16 * sizeof(uint32_t), 8);
+#       t->mask = 15;
+#       *table = t;
+#     }
+#     int64_t count = t->count;
+#     int s = 63 - __builtin_clzll((uint64_t)(count >> 6) + 1);
+#     if (count == ((int64_t)64 << s) - 64) {
+#       t->segments[s] = arena_alloc_zeroed(((int64_t)64 << s) * size, align);
+#     }
+#     uint8_t* e = dict_entry(t, count, size);
+#     *(uint64_t*)e = h;
+#     uint64_t i = h & t->mask;
+#     while (t->index[i] != 0) {
+#       i = (i + 1) & t->mask;
+#     }
+#     t->index[i] = (uint32_t)(count + 1);
+#     t->count = count + 1;
+#     return e;
+#   }
+def luv_dict_insert(mem, table_addr, h, size, align):
+    t = load(mem, table_addr, "i64")
+    if t == 0:
+        n = DICT_OFFSETOF_INDEX + 4 * DICT_INDEX_SLOTS
+        t, _ = arena_alloc(mem, "luv_dict_insert", n, 1, 8)
+        write(mem, t, bytes(n))
+        store(mem, t + DICT_OFFSETOF_MASK, "i64", DICT_INDEX_SLOTS - 1)
+        store(mem, table_addr, "i64", t)
+    count = load(mem, t + DICT_OFFSETOF_COUNT, "i64")
+    s = ((count >> 6) + 1).bit_length() - 1
+    if count == (DICT_FIRST_SEGMENT << s) - DICT_FIRST_SEGMENT:
+        segment, n = arena_alloc(mem, "luv_dict_insert", DICT_FIRST_SEGMENT << s, size, align)
+        write(mem, segment, bytes(n))
+        store(mem, t + DICT_OFFSETOF_SEGMENTS + 8 * s, "i64", segment)
+    e = dict_entry(mem, t, count, size)
+    store(mem, e, "i64", h)
+    mask = load(mem, t + DICT_OFFSETOF_MASK, "i64")
+    i = h & mask
+    while load(mem, t + DICT_OFFSETOF_INDEX + 4 * i, "i32") != 0:
+        i = (i + 1) & mask
+    store(mem, t + DICT_OFFSETOF_INDEX + 4 * i, "i32", count + 1)
+    store(mem, t + DICT_OFFSETOF_COUNT, "i64", count + 1)
+    return e
+
+
 # The runtime's functions, by symbol name. Each is passed the Memory first.
 RUNTIME = {
     "luv_write_stdout": luv_write_stdout,
@@ -778,6 +900,8 @@ RUNTIME = {
     "luv_arena_release": luv_arena_release,
     "luv_scratch_arena": luv_scratch_arena,
     "luv_arena_reset_top": luv_arena_reset_top,
+    "luv_dict_find": luv_dict_find,
+    "luv_dict_insert": luv_dict_insert,
     "luv_format_i64": lambda mem, dst, v: luv_format(mem, dst, str(v)),
     "luv_format_u64": lambda mem, dst, v: luv_format(mem, dst, str(v & ((1 << 64) - 1))),
     "luv_format_f64": lambda mem, dst, v: luv_format(mem, dst, repr(v)),

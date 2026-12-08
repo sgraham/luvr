@@ -1,0 +1,24 @@
+# OUT: 3
+# OUT: 1
+# OUT: 1
+# OUT: 0
+# OUT: seven
+# OUT: eight
+def int main():
+    Dict{str, int} counts
+    for w in ["a", "b", "a", "c", "a"]:
+        *counts.__index__(w) += 1
+    print *counts.__index__("a")
+    print *counts.__index__("b")
+    print *counts.__index__("c")
+    print *counts.__index__("d")
+
+    # A pointer to a value stays valid as other keys are added.
+    Dict{int, str} names
+    *names.__index__(7) = "seven"
+    seven = names.__index__(7)
+    *names.__index__(8) = "eight"
+    *names.__index__(9) = "nine"
+    print *seven
+    print *names.__index__(8)
+    return 0

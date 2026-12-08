@@ -525,3 +525,54 @@ on MutSlice{T} def str __str__(self):
 
 on List{T} def str __str__(self):
     return self[:].__str__()
+
+
+#- The start of a dict's table in the runtime. The rest of its header and
+#- its index follow, and only the runtime reads them. The whole table is:
+#-
+#-     i64 _count
+#-     i64 _mask              # the number of index slots - 1
+#-     [26]*u8 _segments      # segment s holds 64 << s entries
+#-     [_mask + 1]u32 _index  # 0 if empty, or an entry number + 1
+struct _DictTable:
+    i64 _count
+
+
+#- An entry never moves once it's added, so a pointer to its value stays
+#- valid as more keys are added.
+struct _DictEntry{K, V}:
+    u64 _hash
+    K _key
+    V _value
+
+
+# A hash table. Its zero value is empty.
+struct Dict{K, V}:
+    *_DictTable _t
+
+
+#- Returns the next entry whose hash is hash, or null if there are no more.
+#- *cursor starts at 0, and is advanced past the entry that's returned.
+foreign *u8 luv_dict_find(*_DictTable t, u64 hash, *i64 cursor, i64 entry_size)
+#- Adds a zeroed entry with hash, and returns it. *t is allocated if it's
+#- null.
+foreign *u8 luv_dict_insert(**_DictTable t, u64 hash, i64 entry_size,
+                            i64 entry_align)
+
+
+# Returns a pointer to key's value, after adding key with a zero value if it
+# isn't there.
+on Dict{K, V} def *V __index__(*self, K key):
+    h = hash(key)
+    size = sizeof(_DictEntry{K, V})
+    i64 cursor = 0
+    for:
+        e = cast *_DictEntry{K, V}(luv_dict_find(self._t, h, &cursor, size))
+        if e == null:
+            break
+        if e._key == key:
+            return &e._value
+    align = alignof(_DictEntry{K, V})
+    e = cast *_DictEntry{K, V}(luv_dict_insert(&self._t, h, size, align))
+    e._key = move(key)
+    return &e._value
