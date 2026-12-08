@@ -1,0 +1,34 @@
+# OUT: é
+# OUT: true
+# OUT: true
+# OUT: 128512
+# OUT: true
+# OUT: '
+# OUT: "
+# OUT: \
+# OUT: €
+# OUT: A
+# OUT: k
+# OUT: match
+
+LETTER = 'a'
+
+struct Key:
+    codepoint c = 'k'
+
+def int main():
+    c = 'é'
+    print c
+    print 'a' < 'b'
+    print LETTER == 'a'
+    print cast u32('😀')
+    print '\n' == cast codepoint(10)
+    print '\''
+    print '"'
+    print '\\'
+    print '\u{20AC}'
+    print '\x41'
+    print Key().c
+    if c == 'é':
+        print "match"
+    return 0

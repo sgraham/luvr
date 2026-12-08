@@ -74,6 +74,15 @@ WORDS = [w for w in WORDS if w not in KEYWORDS]
 VERBS = [w for w in VERBS if w not in KEYWORDS]
 NOUNS = [w for w in NOUNS if w not in KEYWORDS]
 
+# Codepoint literals' contents: ASCII, multi-byte UTF-8, and escapes.
+CODEPOINTS = [
+    "a", "z", "_", " ", "0", "é", "€", "😀", "\\n", "\\t", "\\'", "\\\\", "\\u{3B1}", "\\x41"
+]
+
+
+def codepoint_literal():
+    return "'" + rnd.choice(CODEPOINTS) + "'"
+
 
 def pick_weighted(choices):
     total = sum(w for _, w in choices)
@@ -439,7 +448,8 @@ def bool_expr(sc, depth):
             return E(rnd.choice(names), "bool")
         return leaf("bool", sc, depth)
     if r < 0.65:
-        t = rnd.choice([vt for _, vt in sc.vars if is_num(vt) or vt == "str"] or ["int"])
+        t = rnd.choice([vt for _, vt in sc.vars if is_num(vt) or vt in ("str", "codepoint")]
+                       or ["int"])
         a = expr(t, sc, depth + 1)
         b = expr(t, sc, depth + 1)
         ops = ("==", "!=") if t == "str" else ("==", "!=", "<", "<=", ">", ">=")
@@ -468,7 +478,7 @@ def str_expr(sc, depth):
         parts = []
         for _ in range(rnd.randint(1, 3)):
             parts.append(rnd.choice(WORDS))
-            vs = [n for n, vt in sc.vars if is_num(vt) or vt in ("str", "bool")]
+            vs = [n for n, vt in sc.vars if is_num(vt) or vt in ("str", "bool", "codepoint")]
             if vs:
                 parts.append(f"\\({rnd.choice(vs)})")
         return E('"' + " ".join(parts) + '"', "str")
@@ -482,6 +492,11 @@ def expr(t, sc, depth=0):
         return bool_expr(sc, depth)
     if t == "str":
         return str_expr(sc, depth)
+    if t == "codepoint":
+        names = sc.of_type(t)
+        if names and rnd.random() < 0.6:
+            return E(rnd.choice(names), t)
+        return E(codepoint_literal(), t)
     if is_num(t):
         return numeric_expr(t, sc, depth)
     for s in structs:
@@ -535,7 +550,7 @@ def gen_stat(b, ind, depth, in_loop, last):
         if any(vt.startswith("{") for _, vt in sc.vars):
             choices.append(("fordict", 1))
     choices += [("print", 1), ("list", 2), ("dict", 1), ("compr", 1), ("struct", 2),
-                ("fieldset", 2), ("check", 0.3)]
+                ("fieldset", 2), ("check", 0.3), ("codepoint", 1)]
     if depth == 0:
         choices.append(("nested", 0.3))
     if in_loop and last:
@@ -561,7 +576,7 @@ def gen_stat(b, ind, depth, in_loop, last):
         sc.vars.append((name, default_type(e, t)))
     elif kind == "assign":
         targets = [(n, vt) for n, vt in sc.vars
-                   if (is_num(vt) or vt in ("bool", "str")) and n not in sc.ro]
+                   if (is_num(vt) or vt in ("bool", "str", "codepoint")) and n not in sc.ro]
         if not targets:
             return gen_stat(b, ind, depth, in_loop, last)
         n, t = rnd.choice(targets)
@@ -634,6 +649,11 @@ def gen_stat(b, ind, depth, in_loop, last):
         sc.vars.remove((v, vt))
     elif kind == "print":
         b.line(f"print {str_expr(sc, 0).text}", ind)
+    elif kind == "codepoint":
+        name = sc.fresh()
+        decl = "codepoint " if rnd.random() < 0.3 else ""
+        b.line(f"{decl}{name} = {expr('codepoint', sc).text}", ind)
+        sc.vars.append((name, "codepoint"))
     elif kind == "list" and sc.of_type("[]int") and rnd.random() < 0.2:
         name = sc.fresh("part")
         lo = rnd.choice(("1", "", "2"))
@@ -795,7 +815,11 @@ for i in range(nfuncs):
     sc.vars = list(params) + globals_
     sc.ro = set(n for n, _ in sc.vars)
     ret = ret_type()
+    # Some words are both VERBS and WORDS, so a function can clash with a
+    # global of the same index.
     name = f"{rnd.choice(VERBS)}_{rnd.choice(NOUNS)}_{i}"
+    while any(name == g for g, _ in globals_):
+        name = f"{rnd.choice(VERBS)}_{rnd.choice(NOUNS)}_{i}"
     out += gen_func(name, params, ret, sc, "")
     funcs.append(Func(name, params, ret))
     # Calls go to recent functions, as they mostly would in a real file.

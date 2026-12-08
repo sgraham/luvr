@@ -85,12 +85,14 @@ hi def link     luvBuiltins Function
 " backslash followed by a plain '('. Any other backslash is an error.
 syn region      luvString            start=/"/ end=/"/ oneline contains=luvEscapeError,luvEscape,luvInterpolation
 syn match       luvEscapeError       /\\./ contained
-syn match       luvEscape            /\\[ntr\\"0]\|\\x\x\x\|\\u{\x\{1,6}}/ contained
+syn match       luvEscape            /\\[ntr\\"'0]\|\\x\x\x\|\\u{\x\{1,6}}/ contained
+syn region      luvCodepoint         start=/'/ skip=/\\./ end=/'/ oneline contains=luvEscapeError,luvEscape
 syn region      luvInterpolation     matchgroup=luvInterpolationDelim start=/\\(/ end=/)/ oneline contained contains=@luvExpr
 syn region      luvParens            start=/(/ end=/)/ oneline contained transparent contains=@luvExpr
-syn cluster     luvExpr              contains=luvKeyword,luvConst,luvDec,luvHex,luvOct,luvBin,luvFloat,luvConstVar,luvType,luvBuiltins,luvString,luvParens
+syn cluster     luvExpr              contains=luvKeyword,luvConst,luvDec,luvHex,luvOct,luvBin,luvFloat,luvConstVar,luvType,luvBuiltins,luvString,luvCodepoint,luvParens
 
 hi def link     luvString            String
+hi def link     luvCodepoint         Character
 hi def link     luvEscape            SpecialChar
 hi def link     luvEscapeError       Error
 hi def link     luvInterpolationDelim Delimiter

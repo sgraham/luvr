@@ -373,6 +373,7 @@ static inline u32* namemap_find(const NameMap* m, NameId name) {
   X(TYPEPARAM, "<typeparam>")       \
   X(INTLIT, "<int>")                \
   X(FLOATLIT, "<float>")            \
+  X(CODEPOINTLIT, "<codepoint>")    \
   X(STRING, "<string>")             \
   X(STRING_BEGIN, "<string-begin>") \
   X(STRING_MID, "<string-mid>")     \
@@ -751,7 +752,7 @@ struct Token {
   SrcLoc loc;
 
   union {
-    u64 i;        // kind=INTLIT (always unsigned, sign comes from unary minus)
+    u64 i;        // kind=INTLIT (always unsigned, sign comes from unary minus), CODEPOINTLIT
     double f;     // kind=FLOATLIT
     NameId name;  // kind=NAME/TYPENAME/TYPEPARAM/keywords
     u32 len;      // kind=STRING* and flags !TF_ESCAPED: byte length of content slice

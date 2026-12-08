@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:13:    int x = 'a'
+# CERR: {ssss}                  ^ error: Can't assign codepoint to int.
+def int main():
+    int x = 'a'
+    return 0

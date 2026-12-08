@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:9:    x = '\xff'
+# CERR: {ssss}             ^ error: Codepoint literal isn't valid UTF-8.
+def int main():
+    x = '\xff'
+    return 0

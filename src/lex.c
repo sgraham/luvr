@@ -515,7 +515,7 @@ static void utf8_append(Ctx* ctx, u32 cp) {
 
 // q points at a backslash that is not `\(`. Appends the decoded escape and
 // returns the position after it.
-static const u8* decode_escape(LexState* ls, const u8* q) {
+static FORCE_INLINE const u8* decode_escape(LexState* ls, const u8* q) {
   Ctx* ctx = ls->ctx;
   u8 c = q[1];
   u8 out;
@@ -534,6 +534,9 @@ static const u8* decode_escape(LexState* ls, const u8* q) {
       break;
     case '"':
       out = '"';
+      break;
+    case '\'':
+      out = '\'';
       break;
     case '0':
       out = 0;
@@ -626,6 +629,84 @@ static const u8* lex_string(LexState* ls, Token* t, const u8* delim, bool cont) 
   ++ls->pos.bracket_depth;
   t->kind = cont ? TK_STRING_MID : TK_STRING_BEGIN;
   return q + 2;
+}
+
+// Returns the length of the valid UTF-8 sequence of one code point at s, which
+// has len bytes, and sets *cp to it. Returns 0 if there isn't one, including
+// for overlong forms and surrogates.
+static u32 utf8_decode(const u8* s, u32 len, u32* cp) {
+  u8 c = s[0];
+  u32 n;
+  u32 v;
+  u32 min;
+  if (c < 0x80) {
+    *cp = c;
+    return 1;
+  } else if ((c & 0xe0) == 0xc0) {
+    n = 2;
+    v = c & 0x1f;
+    min = 0x80;
+  } else if ((c & 0xf0) == 0xe0) {
+    n = 3;
+    v = c & 0x0f;
+    min = 0x800;
+  } else if ((c & 0xf8) == 0xf0) {
+    n = 4;
+    v = c & 0x07;
+    min = 0x10000;
+  } else {
+    return 0;
+  }
+  if (len < n) {
+    return 0;
+  }
+  for (u32 i = 1; i < n; ++i) {
+    if ((s[i] & 0xc0) != 0x80) {
+      return 0;
+    }
+    v = v << 6 | (s[i] & 0x3f);
+  }
+  if (v < min || v > 0x10ffff || (v >= 0xd800 && v <= 0xdfff)) {
+    return 0;
+  }
+  *cp = v;
+  return n;
+}
+
+// q points at the opening '\''. The literal's bytes, with escapes decoded,
+// are collected in strbytes and then removed, since only the code point is
+// kept.
+static const u8* lex_codepoint(LexState* ls, Token* t, const u8* q) {
+  Ctx* ctx = ls->ctx;
+  const u8* open = q++;
+  u32 bstart = ctx->strbytes.num;
+  t->loc = lex_loc(ls, open);
+  while (*q != '\'') {
+    if (*q == '\n' || (*q == 0 && q >= ls->src.end)) {
+      lex_error(ls, open, "Unterminated codepoint literal.");
+    }
+    if (*q == '\\') {
+      q = decode_escape(ls, q);
+    } else {
+      strbytes_append(ctx, q++, 1);
+    }
+  }
+  u32 len = ctx->strbytes.num - bstart;
+  if (len == 0) {
+    lex_error(ls, open, "Empty codepoint literal.");
+  }
+  u32 cp;
+  u32 n = utf8_decode(&ctx->strbytes.items[bstart], len, &cp);
+  if (n == 0) {
+    lex_error(ls, open, "Codepoint literal isn't valid UTF-8.");
+  }
+  if (n != len) {
+    lex_error(ls, open, "Codepoint literal has more than one code point.");
+  }
+  ctx->strbytes.num = bstart;
+  t->kind = TK_CODEPOINTLIT;
+  t->v.i = cp;
+  return q + 1;
 }
 
 // Main lexer
@@ -828,6 +909,10 @@ void lex_next(LexState* ls) {
         ls->pos.p = lex_string(ls, t, p, /*cont=*/false);
         return;
 
+      case '\'':
+        ls->pos.p = lex_codepoint(ls, t, p);
+        return;
+
       case '0':
       case '1':
       case '2':
@@ -904,6 +989,7 @@ bool lex_same_pos_for_testing(const LexState* ls, const LexPos* a, const LexPos*
       return ta->v.name.u == tb->v.name.u;
     case TK_INTLIT:
     case TK_FLOATLIT:
+    case TK_CODEPOINTLIT:
       return ta->v.i == tb->v.i;
     case TK_STRING:
     case TK_STRING_BEGIN:

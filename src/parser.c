@@ -901,6 +901,8 @@ static const char* token_str(Parser* p) {
     case TK_INTLIT:
     case TK_FLOATLIT:
       return "number";
+    case TK_CODEPOINTLIT:
+      return "codepoint";
     case TK_STRING:
     case TK_STRING_BEGIN:
       return "string";
@@ -1006,7 +1008,7 @@ static GlobalInfo visible_global_info(Parser* p, NameId name) {
 // Looks for a name that's used, which is in the module's own globals or the
 // prelude. Definitions only check the module's globals, so they can shadow
 // the prelude.
-static GlobalInfo global_info(Parser* p, NameId name) {
+static FORCE_INLINE GlobalInfo global_info(Parser* p, NameId name) {
   GlobalInfo info = visible_global_info(p, name);
   if (info == GK_NONE && name.u < p->prelude_name_end) {
     info = p->prelude_globals[name.u];
@@ -6371,6 +6373,12 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
       if (!type_is_untyped(e->type)) {
         check_const_fits(p, e, e->type, at);
       }
+      next(p);
+      break;
+    case TK_CODEPOINTLIT:
+      e->type = ty_codepoint;
+      e->kind = EK_CONST;
+      e->cv.i = (ConstInt)p->ls.pos.t.v.i;
       next(p);
       break;
     case TK_STRING:
