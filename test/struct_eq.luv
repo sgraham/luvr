@@ -1,0 +1,22 @@
+# OUT: true false
+# OUT: false true
+# OUT: true
+struct Point:
+    int x
+    int y
+
+on Point def bool __eq__(self, Point other):
+    return self.x == other.x and self.y == other.y
+
+def Point make(int x):
+    return Point(x, 2)
+
+def int main():
+    a = Point(1, 2)
+    b = Point(1, 2)
+    c = Point(3, 4)
+    print "\(a == b) \(a == c)"
+    print "\(a != b) \(a != c)"
+    # The operands can be any expressions, including calls.
+    print make(1) == a
+    return 0
