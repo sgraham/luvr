@@ -1,0 +1,15 @@
+# OUT: true false
+# OUT: true true
+# OUT: true false
+# OUT: false
+def int main():
+    lo = -9223372036854775807 - 1
+    hi = 9223372036854775807
+    # x - start and stop - start overflow int here, so the distances have to be
+    # unsigned.
+    print "\(hi - 1 in range(lo, hi)) \(hi in range(lo, hi))"
+    print "\(lo in range(lo, hi, hi)) \(-1 in range(lo, hi, hi))"
+    # A step of lo can't be negated as an int.
+    print "\(hi in range(hi, lo, lo)) \(lo + 1 in range(hi, lo, lo))"
+    print 0 in range(0, 5, -1)
+    return 0

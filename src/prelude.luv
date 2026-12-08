@@ -64,6 +64,15 @@ on RangeIter def bool __next__(*self, *int out):
     return true
 
 
+on Range def bool __contains__(self, int x):
+    # The distances are unsigned for the same reason as in __iter__.
+    if self.step > 0 and self.start <= x and x < self.stop:
+        return (cast u64(x) - cast u64(self.start)) % cast u64(self.step) == 0
+    if self.step < 0 and self.stop < x and x <= self.start:
+        return (cast u64(self.start) - cast u64(x)) % (~cast u64(self.step) + 1) == 0
+    return false
+
+
 #- An arena is one reserved range of addresses, committed as it's used. Its
 #- _ArenaState is at the start of the range, and allocations start after it.
 #- Allocations bump _aligned_next, which stays 8-aligned, and _end is the

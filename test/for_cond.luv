@@ -1,4 +1,3 @@
-# DISABLED: Range has no __contains__ yet (D45 piece 9).
 # OUT: 1
 # OUT: 3
 # OUT: 5
