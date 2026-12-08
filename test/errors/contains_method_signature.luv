@@ -1,0 +1,9 @@
+# CRET: 1
+# CERR: {self}:8:17:on Bag def bool __contains__(self):
+# CERR: {ssss}                      ^ error: __contains__ must take self and one argument, and return bool.
+
+struct Bag:
+    int count
+
+on Bag def bool __contains__(self):
+    return false

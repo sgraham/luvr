@@ -6863,6 +6863,10 @@ static void check_for_special_methods(Parser* p,
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_U64)) {
     error_at(p, at, "__hash__ must take only self, and return u64.");
   }
+  if (name.u == ctx->name___contains__.u &&
+      (!value_self || info->Func.num_params != 2 || info->Func.ret.u != TY_BOOL)) {
+    error_at(p, at, "__contains__ must take self and one argument, and return bool.");
+  }
   if (name.u == ctx->name___str__.u &&
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_STR)) {
     error_at(p, at, "__str__ must take only self, and return str.");
