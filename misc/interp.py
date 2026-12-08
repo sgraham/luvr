@@ -655,8 +655,9 @@ def context_init(mem):
 
 
 def context_scratch_arenas(mem):
-    return (load(mem, mem.context + CONTEXT_OFFSETOF_SCRATCH,
-                 "i64"), load(mem, mem.context + CONTEXT_OFFSETOF_SCRATCH + 8, "i64"))
+    first = load(mem, mem.context + CONTEXT_OFFSETOF_SCRATCH, "i64")
+    second = load(mem, mem.context + CONTEXT_OFFSETOF_SCRATCH + 8, "i64")
+    return first, second
 
 
 def luv_scratch_arena(mem):
