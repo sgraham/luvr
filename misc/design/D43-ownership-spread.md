@@ -237,7 +237,7 @@ hangs into traps but doesn't make copies correct.
 
 ### E. No Dict yet
 
-Skip item 7, and start the backend (item 9) with what the front end has. A
+Skip item 7, and start the backend (item 10) with what the front end has. A
 list of pairs, or a sorted list with binary search, stands in for a dict
 in tests and examples until ownership is decided with more experience of
 real programs. Closures (item 8) don't depend on it either.

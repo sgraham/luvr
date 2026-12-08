@@ -29,11 +29,11 @@ planned in detail in its own decision file.
    so they come before a backend. They're before `Dict` (2026-12-04),
    since they're likely to affect the IL and backend more. Done
    2026-12-06 (D42 pieces 1–4). Methods as values (piece 5) wait for
-   bound methods in item 8.
+   bound methods in item 9.
 6. **Ownership** ([D23](D23-arrays-lists.md) phase 2, step 9), on the
    `own` branch (2026-12-06, see [D43](D43-ownership-spread.md)). It's a
    prototype: if it gets stuck, or the code it asks for is too ugly, the
-   branch is dropped and main goes on to the backend (item 9), with `Dict`
+   branch is dropped and main goes on to the backend (item 10), with `Dict`
    as a reference (D43 option C) if it's done before then. A generated
    `__copy__` and read-only loop variables (D43 option B) are left out
    unless the pieces below show they're needed. In pieces:
@@ -75,14 +75,26 @@ planned in detail in its own decision file.
    from lookup-or-insert for `d[k] += 1`), what a missing key does, and
    two loop variables. After item 6, it's a value with its header inline,
    and the copy check covers it as it does `List`.
-8. **Closures**, nested functions with captures used as values. They need a
+8. **Split `parser.c`** into separate translation units. It was over 300KB
+   on 2026-12-07, which made it unwieldy while `Dict` was being written.
+   Parts that are mostly separate from parsing, such as type management and
+   emission, go in their own files. The goal is files that are separate
+   logically, not one file split up and `#include`d back into a single TU,
+   which is only a fallback if real TUs turn out not to work. Each part
+   needs a small API to be worth separating. The split mustn't make the
+   parser slower, so cross-TU inlining will likely need LTO. LTO wasn't
+   worth it when it was measured on 2026-11-29, so it has to be measured
+   again, with and without the split. The module boundaries and their APIs
+   are proposed before any code moves. The eventual single-header bundle
+   still works, since it concatenates the files.
+9. **Closures**, nested functions with captures used as values. They need a
    design note first. A capture block ([D12](D12-nested-functions.md)) is
    in the frame of the function that defines it, so a closure that outlives
    that frame either has to be an error or has to have its block in an
    arena. If it's allocated, the syntax has to say so clearly where the
    closure is made, so that the allocation is never hidden and is easy to
    avoid. This may come after the backend.
-9. **Backend** ([D25](D25-backend.md), [D26](D26-il.md)), and then
+10. **Backend** ([D25](D25-backend.md), [D26](D26-il.md)), and then
    `foreign` calls, which need native code.
 
 ## Arenas and `with`, revised (2026-12-04)
