@@ -605,6 +605,27 @@ on Dict{K, V} def V get(self, K key, V default):
     return copy(e._value)
 
 
+# Keys and values are shown as they would be in source, as a List's elements
+# are. The order isn't specified. Entries are read in place, since copying a
+# value that owns storage is an error.
+on Dict{K, V} def str __str__(self):
+    StrBuilder b
+    b.append("{")
+    size = sizeof(_DictEntry{K, V})
+    i64 cursor = 0
+    for:
+        e = cast *_DictEntry{K, V}(luv_dict_next(self._t, &cursor, size))
+        if e == null:
+            break
+        if cursor > 1:
+            b.append(", ")
+        b.append(_debug_str(e._key))
+        b.append(": ")
+        b.append(_debug_str(e._value))
+    b.append("}")
+    return b.finish()
+
+
 # Iterates over a dict's keys and values. The order isn't specified.
 struct DictIter{K, V}:
     *_DictTable _t
