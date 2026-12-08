@@ -6345,9 +6345,14 @@ static void primary(Parser* p, ExpDesc* e) {
       }
       // A name followed by '=' is an assignment target, which declares the name
       // if it's new. Similarly, a loop variable is declared after the
-      // expression that's iterated.
-      if (!defined && T(p) != TK_EQ && !is_loop_var(p, at)) {
-        error_at(p, at, "Undefined reference to '%s'.", name_str(p, name));
+      // expression that's iterated. Both can shadow a builtin.
+      if (T(p) != TK_EQ && !is_loop_var(p, at)) {
+        if (!defined) {
+          error_at(p, at, "Undefined reference to '%s'.", name_str(p, name));
+        }
+        if (kind == GK_BUILTIN && !n->binding && T(p) != TK_LPAREN) {
+          error_at(p, at, "'%s' must be called.", name_str(p, name));
+        }
       }
       const Local* l = (const Local*)n->binding;
       // A captured copy and a 'with' name are immutable, as a parameter is.

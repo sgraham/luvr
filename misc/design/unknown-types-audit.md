@@ -45,8 +45,8 @@ Everything that reached an unknown type came from one of these.
 5. **Builtin function names that aren't called.** `x = range`, `print len`,
    and `range > 3` all give an unknown type, since the builtins are only
    recognized when followed by `(`. This was the largest source in the
-   corpus, mostly from mangled `range(...)`. Proposed: an error, "range
-   must be called.", until function values of builtins are wanted.
+   corpus, mostly from mangled `range(...)`. It's now an error, "'range'
+   must be called.", until function values of builtins are wanted. Done.
 6. **An undefined name followed by `=`, anywhere.** `primary` gives an
    undefined name an unknown type when `=` follows, so that an assignment
    statement can declare it. It doesn't check that the name starts a

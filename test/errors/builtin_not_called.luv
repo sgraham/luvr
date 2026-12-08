@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:9:    r = range
+# CERR: {ssss}             ^ error: 'range' must be called.
+def int main():
+    r = range
+    return 0

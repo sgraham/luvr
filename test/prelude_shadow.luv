@@ -1,8 +1,10 @@
 # Builtins and prelude names can be shadowed by a module's own definitions,
-# parameters, and locals.
+# parameters, locals, and loop variables.
 # OUT: 7
 # OUT: 3
 # OUT: 5
+# OUT: 1
+# OUT: 2
 def int max(int a, int b):
     if a > b:
         return a
@@ -16,4 +18,6 @@ def int main():
     print max(7, 2)
     print twice(1) + 1
     print range
+    for len in [1, 2]:
+        print len
     return 0
