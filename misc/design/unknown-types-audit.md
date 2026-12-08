@@ -74,11 +74,12 @@ Everything that reached an unknown type came from one of these.
     the size of the type a declaration would give it, as in 7. Done.
 11. **`"\(null)"`.** "Converting null to a str isn't supported yet." It
     now prints `null`, as a null pointer does. Done.
-12. **`print "a\(x)" + "b"`.** `print` builds an interpolated string
-    directly into its output, and anything after the string is "This
-    expression isn't supported yet." The checking build accepts it.
-    Proposed: `print` takes the direct path only when the string is the
-    whole expression, and otherwise parses a normal expression.
+12. **`print "a\(x)" + "b"`.** `print` built an interpolated string
+    directly into its output, and anything after the string was "This
+    expression isn't supported yet." The special case is removed, so print
+    always parses a normal expression. An interpolated string is built in a
+    nested scratch scope and copied into print's, which is still freed at
+    the end of the statement. Done.
 13. **Dict comprehensions.** "Dict comprehensions aren't supported yet." is
     a planned feature (D45 Later), but the error is only reached when the
     key doesn't use a loop variable. `{x: x for x in xs}` fails first with

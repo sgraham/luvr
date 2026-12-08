@@ -5692,26 +5692,16 @@ static void emit_print_end(Parser* p, const Interp* in, SrcLoc at) {
 
 // print_stat -> 'print' expr
 //
-// print's text is built in the same way as an interpolated string's. If the
-// expression is an interpolated string, its pieces are appended to print's
-// own builder, rather than being built and then copied, so the string has to
-// be the whole expression.
+// print's text is built in the same way as an interpolated string's.
 static void print_stat(Parser* p) {
   next(p);  // 'print'
   SrcLoc at = p->ls.pos.t.loc;
   Interp in;
   emit_interp_begin(p, &in, at);
-  if (EMIT && T(p) == TK_STRING_BEGIN) {
-    interp_pieces(p, &in, at);
-    if (T(p) != TK_NEWLINE && !block_follow(T(p))) {
-      error_at(p, p->ls.pos.t.loc, "This expression isn't supported yet.");
-    }
-  } else {
-    ExpDesc e;
-    subexpr(p, -1, &e);
-    check_not_void(p, &e, at);
-    interp_value(p, &in, &e, /*quote_str=*/false, at);
-  }
+  ExpDesc e;
+  subexpr(p, -1, &e);
+  check_not_void(p, &e, at);
+  interp_value(p, &in, &e, /*quote_str=*/false, at);
   emit_print_end(p, &in, at);
 }
 

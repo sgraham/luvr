@@ -1,0 +1,10 @@
+# An interpolated string can be part of a larger expression in print.
+# OUT: a1b
+# OUT: true
+# OUT: 2
+def int main():
+    x = 1
+    print "a\(x)" + "b"
+    print "\(x)" == "1"
+    print len("\(x)\(x)")
+    return 0
