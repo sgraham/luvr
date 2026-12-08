@@ -4,21 +4,21 @@ def int main():
     # Enough keys to grow the index several times, and to fill three
     # segments of entries.
     Dict{int, int} squares
-    zero = squares.__index__(0)
+    zero = &squares[0]
     for i in range(1, 300):
-        *squares.__index__(i) = i * i
+        squares[i] = i * i
     # zero was taken before the index grew, and still points at 0's value.
     *zero = 7
     total = 0
     for i in range(300):
-        total += *squares.__index__(i)
+        total += squares[i]
     print "\(len(squares)) \(total)"
 
     Dict{str, int} named
     for i in range(300):
-        *named.__index__("k\(i)") = i
+        named["k\(i)"] = i
     total = 0
     for i in range(300):
-        total += *named.__index__("k\(i)")
+        total += named["k\(i)"]
     print "\(len(named)) \(total)"
     return 0

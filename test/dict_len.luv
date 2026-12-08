@@ -3,8 +3,8 @@
 def int main():
     Dict{str, int} d
     print len(d)
-    *d.__index__("a") = 1
-    *d.__index__("b") = 2
-    *d.__index__("a") = 3
+    d["a"] = 1
+    d["b"] = 2
+    d["a"] = 3
     print len(d)
     return 0

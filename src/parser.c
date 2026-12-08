@@ -659,6 +659,7 @@ static void emit_str_equal(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at)
 static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at);
 #endif
 static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKind kind);
+static void index_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc at);
 static void contains_call(Parser* p,
                           ExpDesc* e,
                           SrcLoc e_at,
@@ -5050,6 +5051,12 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
       }
     }
   }
+  Method method;
+  if (type_is_struct(p, e->type) && !type_is_indexable(p, e->type) &&
+      method_lookup(p, e->type, p->ls.ctx->name___index__, at, &method)) {
+    index_call(p, e, &method, at);
+    return;
+  }
   bool is_array = type_is_array(p, e->type);
   // The address of what's indexed is found before the index is evaluated,
   // like the left operand of a binary operator.
@@ -5234,6 +5241,28 @@ static void contains_call(Parser* p,
   container->type = ty_bool;
   emit_call_end(p, &call, container, 2, container_at);
   *e = *container;
+}
+
+// '[' expr ']' on a type with __index__, which makes e the value that
+// __index__'s result points to.
+static void index_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc at) {
+  check_modified_in_place(p, e, "index", at);
+  TypeId ret = type_info(p, method->type)->Func.ret;
+  CallEmit call;
+  emit_call_begin(p, &call, ret);
+  emit_self_arg(p, &call, e, method, at);
+  next(p);  // '['
+  SrcLoc key_at = p->ls.pos.t.loc;
+  ExpDesc key;
+  subexpr(p, -1, &key);
+  check_match(p, TK_RSQUARE, TK_LSQUARE, at);
+  // The key can make new types, which can move the TypeInfos, so the method's
+  // is looked up again.
+  TypeId param = p->param_types.items[type_info(p, method->type)->Func.first_param + 1];
+  emit_arg(p, &call, 1, &key, param, key_at);
+  e->type = ret;
+  emit_call_end(p, &call, e, 2, at);
+  deref(p, e, at);
 }
 
 // Makes e, the receiver, the result of calling method on it.
