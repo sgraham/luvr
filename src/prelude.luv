@@ -325,6 +325,14 @@ on str def bool __eq__(self, str other):
     return memcmp(self._data, other._data, cast u64(len(self))) == 0
 
 
+#- FNV-1a, which is slow for long strings, since it takes one byte at a time.
+on str def u64 __hash__(self):
+    u64 h = 0xCBF29CE484222325
+    for i in range(len(self)):
+        h = (h ^ cast u64(self[i])) * 0x100000001B3
+    return h
+
+
 # Returns self followed by other. self's bytes are grown in place if they end
 # at the top of the current arena, and copied there otherwise.
 on str def str __add__(self, str other):

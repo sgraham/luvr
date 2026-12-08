@@ -1,0 +1,11 @@
+# OUT: 14695981039346656037
+# OUT: 12638187200555641996
+# OUT: 11831194018420276491
+# OUT: true
+def int main():
+    print hash("")
+    print hash("a")
+    print hash("hello")
+    s = "hel" + "lo"
+    print hash(s) == hash("hello")
+    return 0

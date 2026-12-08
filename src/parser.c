@@ -5920,7 +5920,7 @@ static void copy_call(Parser* p, ExpDesc* e) {
 // hash_call -> 'hash' '(' expr ')'
 //
 // Every integer type is hashed by the prelude's _hash_int, so that each
-// one doesn't need a method.
+// one doesn't need a method. Other types are hashed by their __hash__.
 static void hash_call(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '('
@@ -5930,7 +5930,14 @@ static void hash_call(Parser* p, ExpDesc* e) {
   check_match(p, TK_RPAREN, TK_LPAREN, at);
   TypeId t = check_store_inferred(p, &arg, arg_at);
   if (!type_is_integer(t)) {
-    error_at(p, arg_at, "%s has no __hash__.", type_str(p, t));
+    Method method;
+    if (!method_lookup(p, t, p->ls.ctx->name___hash__, arg_at, &method)) {
+      error_at(p, arg_at, "%s has no __hash__.", type_str(p, t));
+    }
+    *e = arg;
+    protocol_call(p, e, &method, arg_at);
+    e->shape = SH_VALUE;
+    return;
   }
   // An untyped constant has its default type, so that a negative one is
   // widened as that type would be.
