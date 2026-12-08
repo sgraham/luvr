@@ -2,10 +2,7 @@
 # OUT: KEY bloop -> VALUE 100
 # OUT: KEY zippy -> VALUE 500
 def int main():
-    Dict{str, int} things
-    things["zippy"] = 500
-    things["blah"] = 1
-    things["bloop"] = 100
+    Dict{str, int} things = {"zippy": 500, "blah": 1, "bloop": 100}
     # The order isn't specified, so the entries are sorted by value, with an
     # insertion sort as they're added.
     List{str} keys

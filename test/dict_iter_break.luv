@@ -1,10 +1,7 @@
 # OUT: found blah
 # OUT: 1
 def int main():
-    Dict{int, str} things
-    things[1] = "blah"
-    things[100] = "bloop"
-    things[500] = "zippy"
+    things = {1: "blah", 100: "bloop", 500: "zippy"}
     # The order isn't specified, so only what's found is printed. The loop
     # variable keeps the key it had at the break.
     for k, v in things:
