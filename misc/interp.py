@@ -803,8 +803,8 @@ def dict_entry(mem, t, n, size):
 
 
 # Returns the next entry whose hash is h, or 0 if there's none. The cursor at
-# cursor_addr is the number of slots already probed, starting from h's own
-# slot, and starts at 0. In C:
+# cursor_addr is the number of slots already probed, starting at slot
+# h & mask, and starts at 0. In C:
 #
 #   uint8_t* luv_dict_find(DictTable* t, uint64_t h, int64_t* cursor, int64_t size) {
 #     if (!t) {
@@ -840,17 +840,76 @@ def luv_dict_find(mem, t, h, cursor_addr, size):
             return e
 
 
+# Returns a new table with slots index slots, which are all empty, and the
+# rest of its header zeroed. In C, with arena_alloc_zeroed() allocating in the
+# current arena:
+#
+#   DictTable* dict_alloc_table(int64_t slots) {
+#     DictTable* t = arena_alloc_zeroed(sizeof(DictTable) + slots * sizeof(uint32_t), 8);
+#     t->mask = slots - 1;
+#     return t;
+#   }
+def dict_alloc_table(mem, slots):
+    n = DICT_OFFSETOF_INDEX + 4 * slots
+    t, _ = arena_alloc(mem, "luv_dict_insert", n, 1, 8)
+    write(mem, t, bytes(n))
+    store(mem, t + DICT_OFFSETOF_MASK, "i64", slots - 1)
+    return t
+
+
+# Puts entry n, whose hash is h, in the first empty slot at or after slot
+# h & mask, wrapping around. In C:
+#
+#   void dict_index_add(DictTable* t, uint64_t h, int64_t n) {
+#     uint64_t i = h & t->mask;
+#     while (t->index[i] != 0) {
+#       i = (i + 1) & t->mask;
+#     }
+#     t->index[i] = (uint32_t)(n + 1);
+#   }
+def dict_index_add(mem, t, h, n):
+    mask = load(mem, t + DICT_OFFSETOF_MASK, "i64")
+    i = h & mask
+    while load(mem, t + DICT_OFFSETOF_INDEX + 4 * i, "i32") != 0:
+        i = (i + 1) & mask
+    store(mem, t + DICT_OFFSETOF_INDEX + 4 * i, "i32", n + 1)
+
+
+# Returns a copy of the table at t with twice as many index slots, refilled
+# from the hashes stored in the entries, which don't move. interp.py is a
+# debug runtime, so it fills the old table. In C:
+#
+#   DictTable* dict_grow(DictTable* t, int64_t size) {
+#     DictTable* grown = dict_alloc_table(2 * (t->mask + 1));
+#     grown->count = t->count;
+#     memcpy(grown->segments, t->segments, sizeof(t->segments));
+#     for (int64_t n = 0; n < t->count; ++n) {
+#       dict_index_add(grown, *(uint64_t*)dict_entry(grown, n, size), n);
+#     }
+#     return grown;
+#   }
+def dict_grow(mem, t, size):
+    mask = load(mem, t + DICT_OFFSETOF_MASK, "i64")
+    count = load(mem, t + DICT_OFFSETOF_COUNT, "i64")
+    grown = dict_alloc_table(mem, 2 * (mask + 1))
+    store(mem, grown + DICT_OFFSETOF_COUNT, "i64", count)
+    segments = 8 * DICT_NUM_SEGMENTS
+    write(mem, grown + DICT_OFFSETOF_SEGMENTS, read(mem, t + DICT_OFFSETOF_SEGMENTS, segments))
+    for n in range(count):
+        dict_index_add(mem, grown, load(mem, dict_entry(mem, grown, n, size), "i64"), n)
+    write(mem, t, bytes([HEAP_STALE_FILL]) * (DICT_OFFSETOF_INDEX + 4 * (mask + 1)))
+    return grown
+
+
 # Adds a zeroed entry with hash h to the table at *table_addr, puts it in the
 # index, and returns it. The caller has already found that its key isn't in
-# the table. A null table is allocated first. In C, with arena_alloc_zeroed()
-# allocating in the current arena:
+# the table. A null table is allocated first. The index is grown to keep it
+# at most 2/3 full, which replaces *table_addr. In C:
 #
 #   uint8_t* luv_dict_insert(DictTable** table, uint64_t h, int64_t size, int64_t align) {
 #     DictTable* t = *table;
 #     if (!t) {
-#       t = arena_alloc_zeroed(sizeof(DictTable) + 16 * sizeof(uint32_t), 8);
-#       t->mask = 15;
-#       *table = t;
+#       t = dict_alloc_table(16);
 #     }
 #     int64_t count = t->count;
 #     int s = 63 - __builtin_clzll((uint64_t)(count >> 6) + 1);
@@ -859,22 +918,18 @@ def luv_dict_find(mem, t, h, cursor_addr, size):
 #     }
 #     uint8_t* e = dict_entry(t, count, size);
 #     *(uint64_t*)e = h;
-#     uint64_t i = h & t->mask;
-#     while (t->index[i] != 0) {
-#       i = (i + 1) & t->mask;
-#     }
-#     t->index[i] = (uint32_t)(count + 1);
+#     dict_index_add(t, h, count);
 #     t->count = count + 1;
+#     if (3 * t->count > 2 * (t->mask + 1)) {
+#       t = dict_grow(t, size);
+#     }
+#     *table = t;
 #     return e;
 #   }
 def luv_dict_insert(mem, table_addr, h, size, align):
     t = load(mem, table_addr, "i64")
     if t == 0:
-        n = DICT_OFFSETOF_INDEX + 4 * DICT_INDEX_SLOTS
-        t, _ = arena_alloc(mem, "luv_dict_insert", n, 1, 8)
-        write(mem, t, bytes(n))
-        store(mem, t + DICT_OFFSETOF_MASK, "i64", DICT_INDEX_SLOTS - 1)
-        store(mem, table_addr, "i64", t)
+        t = dict_alloc_table(mem, DICT_INDEX_SLOTS)
     count = load(mem, t + DICT_OFFSETOF_COUNT, "i64")
     s = ((count >> 6) + 1).bit_length() - 1
     if count == (DICT_FIRST_SEGMENT << s) - DICT_FIRST_SEGMENT:
@@ -883,12 +938,12 @@ def luv_dict_insert(mem, table_addr, h, size, align):
         store(mem, t + DICT_OFFSETOF_SEGMENTS + 8 * s, "i64", segment)
     e = dict_entry(mem, t, count, size)
     store(mem, e, "i64", h)
-    mask = load(mem, t + DICT_OFFSETOF_MASK, "i64")
-    i = h & mask
-    while load(mem, t + DICT_OFFSETOF_INDEX + 4 * i, "i32") != 0:
-        i = (i + 1) & mask
-    store(mem, t + DICT_OFFSETOF_INDEX + 4 * i, "i32", count + 1)
+    dict_index_add(mem, t, h, count)
     store(mem, t + DICT_OFFSETOF_COUNT, "i64", count + 1)
+    mask = load(mem, t + DICT_OFFSETOF_MASK, "i64")
+    if 3 * (count + 1) > 2 * (mask + 1):
+        t = dict_grow(mem, t, size)
+    store(mem, table_addr, "i64", t)
     return e
 
 
