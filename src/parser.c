@@ -4494,11 +4494,6 @@ static void for_iter_find(Parser* p,
                           SrcLoc at) {
   it->has_make = false;
   it->has_next = false;
-  // A str will be iterated by code point, but the type of a code point isn't
-  // decided yet.
-  if (iterable.u == TY_STR) {
-    error_at(p, at, "Can't iterate over str yet.");
-  }
   if (type_is_unchecked(iterable)) {
     for (u32 i = 0; i < num_targets; ++i) {
       it->types[i] = ty_unknown;

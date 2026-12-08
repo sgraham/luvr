@@ -367,6 +367,38 @@ on str def bool __contains__(self, str sub):
     return false
 
 
+struct StrIter:
+    str _s
+    int _i
+
+
+on str def StrIter __iter__(self):
+    return StrIter(self, 0)
+
+
+# The lead byte of a UTF-8 sequence gives its length.
+on StrIter def bool __next__(*self, *codepoint out):
+    i = self._i
+    if i == len(self._s):
+        return false
+    c = cast u32(self._s[i])
+    if c < 0x80:
+        self._i = i + 1
+    elif c < 0xE0:
+        c = (c & 0x1F) << 6 | (cast u32(self._s[i + 1]) & 0x3F)
+        self._i = i + 2
+    elif c < 0xF0:
+        c = ((c & 0x0F) << 12 | (cast u32(self._s[i + 1]) & 0x3F) << 6 |
+             (cast u32(self._s[i + 2]) & 0x3F))
+        self._i = i + 3
+    else:
+        c = ((c & 0x07) << 18 | (cast u32(self._s[i + 1]) & 0x3F) << 12 |
+             (cast u32(self._s[i + 2]) & 0x3F) << 6 | (cast u32(self._s[i + 3]) & 0x3F))
+        self._i = i + 4
+    *out = cast codepoint(c)
+    return true
+
+
 #- FNV-1a, which is slow for long strings, since it takes one byte at a time.
 on str def u64 __hash__(self):
     u64 h = 0xCBF29CE484222325

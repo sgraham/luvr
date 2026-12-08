@@ -1,0 +1,17 @@
+# OUT: a 97
+# OUT: é 233
+# OUT: € 8364
+# OUT: 😀 128512
+# OUT: z 122
+# OUT: 5 code points in 11 bytes
+# OUT: ['h', 'é', '!']
+
+def int main():
+    s = "aé€😀z"
+    int n = 0
+    for c in s:
+        print "\(c) \(cast u32(c))"
+        n += 1
+    print "\(n) code points in \(len(s)) bytes"
+    print [c for c in "hé!"]
+    return 0

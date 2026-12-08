@@ -36,6 +36,10 @@ iterable uses, with fast integer loops added later as an optimization.
   in Python) and keeps the last element. If the loop doesn't run, it keeps
   the value it had before, which is zero for a variable that the loop
   declares.
+- **A str is iterated by code point** (2026-12-08), giving `codepoint`s
+  decoded from its UTF-8 through the prelude's `StrIter`, as in Go and
+  Odin. Indexing and slicing a str are still by byte
+  ([D23](D23-arrays-lists.md)).
 
 ## Leanings so far
 

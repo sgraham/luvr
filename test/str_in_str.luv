@@ -1,4 +1,4 @@
-# DISABLED: Iterating a str needs a code point type.
+# DISABLED: `codepoint in str` is an error, so this needs str(x) (12c3).
 # OUT: -- codepoint loop
 # OUT: false
 # OUT: false
