@@ -548,7 +548,7 @@ struct _DictEntry{K, V}:
 
 # A hash table. Its zero value is empty.
 struct Dict{K, V}:
-    *_DictTable _t
+    own *_DictTable _t
 
 
 #- Returns the next entry whose hash is hash, or null if there are no more.
