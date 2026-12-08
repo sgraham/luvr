@@ -493,6 +493,16 @@ on StrBuilder def _append_quoted(*self, str s):
     self._len += luv_format_quoted(&self._data@[self._len], s._data, len(s))
 
 
+# The runtime writes c as a quoted and escaped luv codepoint literal, and
+# returns its length, which is at most 12 bytes ('\u{10ffff}').
+foreign i64 luv_format_quoted_codepoint(*u8 dst, codepoint c)
+
+
+on StrBuilder def _append_quoted_codepoint(*self, codepoint c):
+    self._ensure_capacity(self._len + 12)
+    self._len += luv_format_quoted_codepoint(&self._data@[self._len], c)
+
+
 on StrBuilder def str finish(*self):
     # Shrinking gives the bytes past the str back to the arena if the builder
     # is at the top, so that the str is at the top, and can grow in place.

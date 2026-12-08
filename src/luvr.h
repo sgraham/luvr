@@ -556,6 +556,7 @@ struct Ctx {
   NameId name__append_f32;
   NameId name__append_bool;
   NameId name__append_codepoint;
+  NameId name__append_quoted_codepoint;
   NameId name__append_ptr;
   NameId name__append_quoted;
   NameId name__dup_out_of;

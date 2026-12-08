@@ -6,7 +6,7 @@
 # OUT: [�]
 # OUT: [�]
 # OUT: x=a, len 2
-# OUT: [a, é]
+# OUT: ['a', 'é']
 
 def int main():
     print cast codepoint(0x61)

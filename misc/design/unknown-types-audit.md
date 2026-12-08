@@ -215,7 +215,7 @@ Each is one crit review.
       layout" reachability through A1.
 
     **12b. Literals.** In two pieces: 12b1 is the literals, and 12b2 is the
-    debug form. 12b1 done 2026-12-08.
+    debug form. 12b1 and 12b2 done 2026-12-08.
     - `'x'` is a `codepoint` constant. The `'` was left free for this in D13.
     - It holds exactly one code point, which can be multi-byte UTF-8, with
       the same escapes as strings (`\n \t \\ \0 \xHH \u{...}`), plus `\'`.

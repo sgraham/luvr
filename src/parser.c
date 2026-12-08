@@ -5561,7 +5561,7 @@ static void emit_interp_value(Parser* p,
       name = ctx->name__append_bool;
       break;
     case TY_CODEPOINT:
-      name = ctx->name__append_codepoint;
+      name = quote_str ? ctx->name__append_quoted_codepoint : ctx->name__append_codepoint;
       break;
     case TY_I8:
     case TY_I16:
@@ -5644,8 +5644,8 @@ static void interp_value(Parser* p, const Interp* in, ExpDesc* e, bool quote_str
     CHECK(found);
     protocol_call(p, e, &method, at);
   }
-  // Only a str is quoted, and not the result of a __str__.
-  emit_interp_value(p, in, e, quote_str && t.u == TY_STR, at);
+  // Only a str or a codepoint is quoted, and not the result of a __str__.
+  emit_interp_value(p, in, e, quote_str && (t.u == TY_STR || t.u == TY_CODEPOINT), at);
 }
 
 // Makes e a copy of the text in the arena that was current before the

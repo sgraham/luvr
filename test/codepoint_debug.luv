@@ -1,0 +1,16 @@
+# OUT: ['a', 'é', '😀']
+# OUT: ['\n', '\t', '\r', '\x00', '\x7f', '\u{85}']
+# OUT: ['\'', '"', '\\']
+# OUT: ['�']
+# OUT: ["it's", "a\"b"]
+
+def int main():
+    print ['a', 'é', '😀']
+    # Control characters are escaped, as in strings.
+    print ['\n', '\t', '\r', '\0', '\x7f', '\u{85}']
+    # Only the codepoint quote is escaped.
+    print ['\'', '"', '\\']
+    # Values that aren't Unicode scalar values are U+FFFD, as when printed.
+    print [cast codepoint(0xD800)]
+    print ["it's", "a\"b"]
+    return 0

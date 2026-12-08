@@ -197,6 +197,7 @@ void lex_intern_init(Ctx* ctx) {
   ctx->name__append_f32 = lex_intern_safe(ctx, "_append_f32");
   ctx->name__append_bool = lex_intern_safe(ctx, "_append_bool");
   ctx->name__append_codepoint = lex_intern_safe(ctx, "_append_codepoint");
+  ctx->name__append_quoted_codepoint = lex_intern_safe(ctx, "_append_quoted_codepoint");
   ctx->name__append_ptr = lex_intern_safe(ctx, "_append_ptr");
   ctx->name__append_quoted = lex_intern_safe(ctx, "_append_quoted");
   ctx->name__dup_out_of = lex_intern_safe(ctx, "_dup_out_of");

@@ -9,7 +9,7 @@
 # OUT: b
 # OUT: c
 # OUT: (none)
-# OUT: [b, l, o, r, p]
+# OUT: ['b', 'l', 'o', 'r', 'p']
 # OUT: done
 
 def int main():

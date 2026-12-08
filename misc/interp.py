@@ -655,8 +655,8 @@ def context_init(mem):
 
 
 def context_scratch_arenas(mem):
-    return (load(mem, mem.context + CONTEXT_OFFSETOF_SCRATCH, "i64"),
-            load(mem, mem.context + CONTEXT_OFFSETOF_SCRATCH + 8, "i64"))
+    return (load(mem, mem.context + CONTEXT_OFFSETOF_SCRATCH,
+                 "i64"), load(mem, mem.context + CONTEXT_OFFSETOF_SCRATCH + 8, "i64"))
 
 
 def luv_scratch_arena(mem):
@@ -768,23 +768,20 @@ def utf8_seq_len(b, i):
     return n
 
 
-NAMED_ESCAPES = {
-    ord('"'): '\\"',
-    ord("\\"): "\\\\",
-    ord("\n"): "\\n",
-    ord("\t"): "\\t",
-    ord("\r"): "\\r"
-}
+NAMED_ESCAPES = {ord("\\"): "\\\\", ord("\n"): "\\n", ord("\t"): "\\t", ord("\r"): "\\r"}
 
 
 def luv_format_ptr(mem, dst, v):
     return luv_format(mem, dst, hex(v) if v else "null")
 
 
-# Returns the literal text for the character at b[i], and its length in bytes.
-# Control characters and invalid UTF-8 are escaped.
-def quoted_char(b, i):
+# Returns the literal text for the character at b[i], and its length in bytes,
+# in a literal quoted by quote. Control characters and invalid UTF-8 are
+# escaped.
+def quoted_char(b, i, quote='"'):
     c = b[i]
+    if c == ord(quote):
+        return "\\" + quote, 1
     if c in NAMED_ESCAPES:
         return NAMED_ESCAPES[c], 1
     if c < 0x20 or c == 0x7f:
@@ -811,6 +808,16 @@ def luv_format_quoted(mem, dst, src, n):
         i += width
     out.append('"')
     return luv_format(mem, dst, "".join(out))
+
+
+# Writes the code point c as a quoted luv codepoint literal. A value that isn't
+# a Unicode scalar value is written as U+FFFD, as it's printed.
+def luv_format_quoted_codepoint(mem, dst, c):
+    c &= 0xffffffff
+    if c > 0x10ffff or 0xd800 <= c <= 0xdfff:
+        c = 0xfffd
+    text, _ = quoted_char(chr(c).encode("utf-8"), 0, "'")
+    return luv_format(mem, dst, "'" + text + "'")
 
 
 # Returns the address of entry n of the table at t, whose entries are size
@@ -1006,6 +1013,7 @@ RUNTIME = {
     "luv_format_bool": lambda mem, dst, v: luv_format(mem, dst, "true" if v else "false"),
     "luv_format_ptr": luv_format_ptr,
     "luv_format_quoted": luv_format_quoted,
+    "luv_format_quoted_codepoint": luv_format_quoted_codepoint,
 }
 
 
