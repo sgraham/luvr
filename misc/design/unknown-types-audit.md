@@ -57,6 +57,15 @@ Everything that reached an unknown type came from one of these.
    emission fails. Now only a statement's first name can be declared this
    way, and anywhere else it's "Undefined reference". Done.
 
+7. **A function used in its own signature** (`def int f([f()]int x)`),
+   found by the rerun in piece 13. A function's type is unknown until the
+   end of its signature, so a call in an array size gave an unknown result.
+   `luv parse` then reported "Array size must be a constant integer.", but
+   `luv il` reached `il_type_of`'s "an unknown type isn't supported yet.".
+   It accounted for every site that only the fuzz corpus reached. It's now
+   "'f' can't be used in its own signature.", for top-level and nested
+   functions. Done.
+
 ## B. Gaps in valid code (the checker accepts, emission fails)
 
 7. **`1 << n` with n not constant.** An untyped constant shifted by a
@@ -269,7 +278,14 @@ Each is one crit review.
       12b2), and `str_in_str` (12c3) with its loop changed to
       `print str(x) in "cdef"`.
 13. Rerun the instrumentation, then remove or ASSERT the sites in E and the
-    ones that are no longer reachable.
+    ones that are no longer reachable. Rerun 2026-12-08: of 70 sites, 13 are
+    reached, all group C sentinels, the dependent `self` case, and the two
+    deliberate foreign errors, once A7 is fixed. In three pieces:
+    - 13a: A7. Done.
+    - 13b: remove the unreachable `type_is_unchecked` branches in type
+      checks and type construction, which changes no behaviour.
+    - 13c: the unreachable emission fallbacks and "isn't supported yet"
+      errors become ASSERTs.
 14. Group C's sentinels move to a "no type yet" value, and then `TY_UNKNOWN`
     and `type_is_unchecked` are removed.
 

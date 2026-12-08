@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:4:12:def int f([f()]int x):
+# CERR: {ssss}                 ^ error: 'f' can't be used in its own signature.
+def int f([f()]int x):
+    return 0
+
+def int main():
+    return 0

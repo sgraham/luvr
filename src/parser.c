@@ -1664,6 +1664,14 @@ static bool type_is_incomplete(Parser* p, TypeId t) {
   return false;
 }
 
+// A function's type is only known at the end of its signature, and is unknown
+// until then.
+static void check_not_in_own_signature(Parser* p, TypeId t, NameId name, SrcLoc at) {
+  if (t.u == TY_UNKNOWN) {
+    error_at(p, at, "'%s' can't be used in its own signature.", name_str(p, name));
+  }
+}
+
 // A struct's layout is only known at the end of its definition, so its own
 // field defaults can't use its size or make one.
 static void check_complete(Parser* p, TypeId t, SrcLoc at) {
@@ -6513,6 +6521,9 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
             check_captured(p, name, at, use);
           }
         }
+        if (l->kind == LK_FUNC) {
+          check_not_in_own_signature(p, l->type, name, at);
+        }
         emit_local_use(p, e, l, name);
         if (l->kind == LK_FUNC && func_name_is_value(p, use)) {
           if (l->has_captures) {
@@ -6527,6 +6538,7 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
         load_global_var(p, e, info);
       } else if (kind == GK_FUNC) {
         const GlobalFunc* gf = &p->global_funcs.items[info >> GLOBAL_KIND_BITS];
+        check_not_in_own_signature(p, gf->type, name, at);
         e->type = gf->type;
         emit_func_use(e, gf);
         if (func_name_is_value(p, use)) {
