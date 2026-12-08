@@ -3360,6 +3360,9 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
         (type_is_function(p, e->type) || type_is_function(p, rhs.type))) {
       error_at(p, at, "Function values can't be ordered.");
     }
+    if (op >= OPR_LT && op <= OPR_GE && type_is_struct(p, e->type)) {
+      error_at(p, at, "Can't order %s.", type_str(p, e->type));
+    }
     e->shape = SH_VALUE;
     bool is_compare = op >= OPR_EQ && op <= OPR_GE;
     bool is_arith = op >= OPR_BOR && op <= OPR_MOD;

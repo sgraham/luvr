@@ -316,6 +316,11 @@ Each one is a crit review. Error tests are added one at a time.
    `__eq__`'s signature, and a struct with no `__eq__` is an error ("X has no
    __eq__."), as a missing `__str__` is. No `__eq__` is generated. Then a
    dict test with a struct key that has `__eq__` and `__hash__`.
+   Done 2026-12-08 as 8.5a (`==`/`!=` call `__eq__`), 8.5f (str's `==`
+   through the same path), 8.5b (no `__eq__`), 8.5c (`__eq__(self, X other)`
+   returning bool), 8.5d (`dict_struct_key`), and 8.5e ("Can't order X." for
+   `<`, `<=`, `>`, and `>=` on structs and str, until `__lt__` is added for
+   `List.sort`).
 9. `__contains__` for `List`, then arrays, then `Range`, then `str`, each
    enabling its `*_in` test. Last, so that the pieces before it are only
    about `Dict` (2026-12-07).

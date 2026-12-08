@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:8:14:    return a < b
+# CERR: {ssss}                   ^ error: Can't order Point.
+struct Point:
+    int x
+
+def bool before(Point a, Point b):
+    return a < b
