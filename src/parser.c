@@ -6836,6 +6836,10 @@ static void check_for_special_methods(Parser* p,
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_I64)) {
     error_at(p, at, "__len__ must take only self, and return int.");
   }
+  if (name.u == ctx->name___hash__.u &&
+      (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_U64)) {
+    error_at(p, at, "__hash__ must take only self, and return u64.");
+  }
   if (name.u == ctx->name___str__.u &&
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_STR)) {
     error_at(p, at, "__str__ must take only self, and return str.");
