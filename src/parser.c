@@ -510,10 +510,6 @@ struct Parser {
   TypeId ret_type;  // of the current function
   Loop* loop;       // the current function's innermost loop, or NULL
   With* with;       // the current function's innermost 'with', or NULL
-  // The first name in the current for header. It's a loop variable if it's
-  // followed by 'in' or ','. Names can't be at offset 0 after 'for', so 0 is
-  // none.
-  SrcLoc loop_var_at;
   // The type that the next list or dict literal gets, set by expr_expect().
   // It's a field rather than a parameter so that primary() is the only caller
   // of postfix(), which keeps it inlined there.
@@ -578,6 +574,14 @@ typedef enum Shape {
   SH_FUNC,            // a function's name as a value
 } Shape;
 
+// Where primary() is called from. A name at the start of a statement or a
+// for header can be declared, which is only known from the token after it.
+typedef enum NameUse {
+  NU_EXPR,
+  NU_STAT_START,  // the start of a statement, which declares before '='
+  NU_LOOP_VAR,    // a for header, which declares before 'in' or ','
+} NameUse;
+
 // How control leaves a statement or block. A block's flow is its last
 // statement's, since a return, break or continue has to be last.
 typedef enum Flow {
@@ -632,7 +636,7 @@ static_assert(offsetof(TypeInfo, St.name) == offsetof(TypeInfo, Gen.name) &&
 
 static void subexpr(Parser* p, int limit, ExpDesc* e);
 static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start);
-static void primary(Parser* p, ExpDesc* e);
+static void primary(Parser* p, ExpDesc* e, NameUse use);
 static TypeId type(Parser* p);
 static u32 array_size(Parser* p);
 static IlType il_mem_type_of(Parser* p, TypeId t);
@@ -2114,10 +2118,15 @@ static u32 array_size(Parser* p) {
   return (u32)e.cv.i;
 }
 
-// Loop variables are only checked for in the error paths, so that primary()
-// doesn't need to know about for headers.
-static bool is_loop_var(Parser* p, SrcLoc at) {
-  return at.u == p->loop_var_at.u && (T(p) == TK_IN || T(p) == TK_COMMA);
+// Whether a name that primary() has just parsed is being declared. A
+// statement's first name followed by '=' is an assignment target, which
+// declares the name if it's new. A loop variable is declared after the
+// expression that's iterated. Both can shadow any other name.
+static bool name_declares(Parser* p, NameUse use) {
+  if (use == NU_STAT_START) {
+    return T(p) == TK_EQ;
+  }
+  return use == NU_LOOP_VAR && (T(p) == TK_IN || T(p) == TK_COMMA);
 }
 
 static bool local_is_immutable(const Local* l) {
@@ -2136,18 +2145,17 @@ static NOINLINE NORETURN void immutable_error(Parser* p, const Local* l, SrcLoc 
 }
 
 // An enclosing function's variable can only be used through a capture. It
-// can still be the target of an assignment or a loop variable, which
-// declare a new local.
-static NOINLINE void check_captured(Parser* p, NameId name, SrcLoc at) {
-  if (T(p) != TK_EQ && !is_loop_var(p, at)) {
+// can still be declared again as a new local.
+static NOINLINE void check_captured(Parser* p, NameId name, SrcLoc at, NameUse use) {
+  if (!name_declares(p, use)) {
     error_at(p, at, "'%s' isn't captured.", name_str(p, name));
   }
 }
 
-// A function's name followed by '=', or as a loop variable, declares a local
-// that shadows it, as for other globals.
-static bool func_name_is_value(Parser* p, SrcLoc at) {
-  return T(p) != TK_LPAREN && T(p) != TK_EQ && !is_loop_var(p, at);
+// A function's name can be declared again as a local that shadows it, as for
+// other globals.
+static bool func_name_is_value(Parser* p, NameUse use) {
+  return T(p) != TK_LPAREN && !name_declares(p, use);
 }
 
 // Most uses of a void result are caught as type mismatches. This is for the
@@ -3175,7 +3183,7 @@ static bool star_operand(Parser* p, ExpDesc* e, TypeId* t) {
   if (k != TK_NAME && k != TK_TYPENAME && k != TK_TYPEPARAM && is_type_start(k)) {
     *t = type(p);
   } else {
-    primary(p, e);
+    primary(p, e, NU_EXPR);
     if (e->shape != SH_TYPE) {
       for (u32 i = 0; i < stars; ++i) {
         deref(p, e, at);
@@ -3304,7 +3312,7 @@ static void subexpr(Parser* p, int limit, ExpDesc* e) {
       break;
     }
     default:
-      primary(p, e);
+      primary(p, e, NU_EXPR);
       // Declarations and sizeof call primary() themselves to accept types.
       if (e->shape == SH_TYPE) {
         error_at(p, start, "A type isn't a value.");
@@ -4108,7 +4116,7 @@ static bool type_or_expr(Parser* p, ExpDesc* e) {
     }
     binop_rest(p, -1, e, start);
   } else if (k == TK_NAME || k == TK_TYPENAME || k == TK_TYPEPARAM) {
-    primary(p, e);
+    primary(p, e, NU_EXPR);
     if (e->shape == SH_TYPE) {
       return true;
     }
@@ -6211,7 +6219,9 @@ static void emit_str_literal(Parser* p, ExpDesc* e) {
 // primary -> literal | string | name | TypeName | '(' expr ')'
 //          | list | dict | sizeof | alignof | offsetof | cast | len_call
 //          followed by postfix
-static void primary(Parser* p, ExpDesc* e) {
+//
+// use says whether a name that starts it can be declared.
+static void primary(Parser* p, ExpDesc* e, NameUse use) {
   SrcLoc at = p->ls.pos.t.loc;
   e->shape = SH_VALUE;
   e->type = ty_unknown;
@@ -6343,10 +6353,7 @@ static void primary(Parser* p, ExpDesc* e) {
           break;
         }
       }
-      // A name followed by '=' is an assignment target, which declares the name
-      // if it's new. Similarly, a loop variable is declared after the
-      // expression that's iterated. Both can shadow a builtin.
-      if (T(p) != TK_EQ && !is_loop_var(p, at)) {
+      if (!name_declares(p, use)) {
         if (!defined) {
           error_at(p, at, "Undefined reference to '%s'.", name_str(p, name));
         }
@@ -6368,11 +6375,11 @@ static void primary(Parser* p, ExpDesc* e) {
           if (l->kind == LK_CONST) {
             load_named_const(p, e, &p->local_consts[l - p->locals]);
           } else {
-            check_captured(p, name, at);
+            check_captured(p, name, at, use);
           }
         }
         emit_local_use(p, e, l, name);
-        if (l->kind == LK_FUNC && func_name_is_value(p, at)) {
+        if (l->kind == LK_FUNC && func_name_is_value(p, use)) {
           if (l->has_captures) {
             error_at(p, at, "A function with captures can't be a value.");
           }
@@ -6387,7 +6394,7 @@ static void primary(Parser* p, ExpDesc* e) {
         const GlobalFunc* gf = &p->global_funcs.items[info >> GLOBAL_KIND_BITS];
         e->type = gf->type;
         emit_func_use(e, gf);
-        if (func_name_is_value(p, at)) {
+        if (func_name_is_value(p, use)) {
           e->shape = SH_FUNC;
           emit_func_value(p, e, gf->is_foreign);
         }
@@ -6718,7 +6725,7 @@ static void decl_or_expr_stat(Parser* p, bool toplevel) {
         return;
       }
     } else {
-      primary(p, &exp);
+      primary(p, &exp, NU_STAT_START);
       if (exp.shape == SH_TYPE) {
         decl_rest(p, toplevel, exp.type);
         return;
@@ -7690,9 +7697,7 @@ static void for_header(Parser* p, Loop* loop) {
   ExpDesc e;
   if (T(p) == TK_NAME) {
     NameId name = p->ls.pos.t.v.name;
-    p->loop_var_at = at;
-    primary(p, &e);
-    p->loop_var_at = (SrcLoc){0};
+    primary(p, &e, NU_LOOP_VAR);
     if ((e.shape == SH_NAME || e.shape == SH_PARAM) && (T(p) == TK_IN || T(p) == TK_COMMA)) {
       for_targets(p, &t, name, at);
       for_in(p, loop, &t, /*by_pointer=*/false);

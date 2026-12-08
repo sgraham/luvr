@@ -1,6 +1,6 @@
 # CRET: 1
-# CERR: {self}:14:12:    with m = Mgr():
-# CERR: {ssss}                  ^ error: Expected ':', found '='.
+# CERR: {self}:14:10:    with m = Mgr():
+# CERR: {ssss}                ^ error: Undefined reference to 'm'.
 struct Mgr:
     int n
 

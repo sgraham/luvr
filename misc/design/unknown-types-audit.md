@@ -52,9 +52,8 @@ Everything that reached an unknown type came from one of these.
    statement can declare it. It doesn't check that the name starts a
    statement, so `print a = 10`, `n = m = 3`, `*p = x` (with p undefined),
    `not a = 1`, and `for i = x` all carry the unknown type on until
-   emission fails. Proposed: only allow it for the first name of an
-   expression statement, and report "Undefined reference" everywhere
-   else.
+   emission fails. Now only a statement's first name can be declared this
+   way, and anywhere else it's "Undefined reference". Done.
 
 ## B. Gaps in valid code (the checker accepts, emission fails)
 

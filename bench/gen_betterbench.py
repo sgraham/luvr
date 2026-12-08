@@ -651,7 +651,10 @@ def gen_stat(b, ind, depth, in_loop, last):
         name = sc.fresh("table")
         elems = ", ".join(f'"{rnd.choice(WORDS)}{i}": {expr(vt, sc, 1).text}'
                           for i in range(rnd.randint(1, 4)))
-        b.line(f"{name} = {{{elems}}}", ind)
+        # An untyped dict takes its types from the first pair, which only
+        # works if the first value has vt's type.
+        decl = f"Dict{{str, {vt}}} " if vt == "f64" or rnd.random() < 0.5 else ""
+        b.line(f"{decl}{name} = {{{elems}}}", ind)
         sc.vars.append((name, "{str}" + vt))
     elif kind == "compr":
         lists = sc.of_type("[]int")
