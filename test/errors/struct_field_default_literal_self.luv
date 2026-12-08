@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:7:25:    *Stuff next = &Stuff(1)
+# CERR: {ssss}                              ^ error: Stuff can't be used in its own definition, except as a pointer.
+
+struct Stuff:
+    int x
+    *Stuff next = &Stuff(1)

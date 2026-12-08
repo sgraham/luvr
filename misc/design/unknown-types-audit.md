@@ -114,12 +114,11 @@ replaced.
 
 ## D. Reached only by code that's already an error
 
-- `new(Stuff)` and `_alloc_uninit(Stuff, n)` in a default of Stuff's own
-  fields reach `emit_alloc` before Stuff has a layout. The default isn't
-  constant, so it's an error regardless.
-- `In(.x=4)` in a default of In's own fields reaches "This struct literal
-  isn't supported yet." (`emit_struct_literal_begin`). This should be an
-  error about the struct not being complete yet.
+- A struct used in its own field defaults: `new(Stuff)`,
+  `_alloc_uninit(Stuff, n)`, `Stuff(...)`, and `sizeof(Stuff)` reached the
+  "no layout" fallbacks, and then a misleading error. `check_complete` now
+  reports "Stuff can't be used in its own definition, except as a pointer."
+  at each use that needs the layout, including through arrays. Done.
 - "Function types in foreign declarations aren't supported yet." is
   deliberate (D42). It could be reworded as permanent until foreign
   function values are designed.

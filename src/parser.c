@@ -1656,6 +1656,17 @@ static bool type_is_incomplete(Parser* p, TypeId t) {
   return false;
 }
 
+// A struct's layout is only known at the end of its definition, so its own
+// field defaults can't use its size or make one.
+static void check_complete(Parser* p, TypeId t, SrcLoc at) {
+  while (type_is_array(p, t)) {
+    t = type_info(p, t)->Arr.elem;
+  }
+  if (type_is_incomplete(p, t)) {
+    error_at(p, at, "%s can't be used in its own definition, except as a pointer.", type_str(p, t));
+  }
+}
+
 // Copies the type arguments of the instance inst to args. Substituting can
 // make instances, which can reallocate instance_args, so a substitution can't
 // use them in place.
@@ -4150,10 +4161,12 @@ static void emit_rewind(Parser* p, IlMark m) {
 // Only the operand's type is used, so it's not evaluated, as in C. A constant
 // has the type that a declaration would give it.
 static TypeId sizeof_operand(Parser* p) {
+  SrcLoc at = p->ls.pos.t.loc;
   IlMark mark = emit_mark(p);
   ExpDesc e;
   type_or_expr(p, &e);
   emit_rewind(p, mark);
+  check_complete(p, e.type, at);
   return type_concrete(e.type);
 }
 
@@ -4686,6 +4699,7 @@ static void struct_args(Parser* p, ExpDesc* e, bool in_new) {
   // types.
   bool has_fields = !type_is_unchecked(st);
   ASSERT(!has_fields || type_is_struct(p, st));
+  check_complete(p, st, at);
   // In a constant context, the literal is built as an image in p->image.
   LiteralEmit lit = {0};
   emit_struct_literal_begin(p, &lit, st, in_new, at);
@@ -6011,6 +6025,7 @@ static void new_call(Parser* p, ExpDesc* e) {
   TypeId t;
   if (is_type) {
     t = e->type;
+    check_complete(p, t, operand_at);
     emit_new_given_type(p, e, t, operand_at);
   } else {
     t = check_store_inferred(p, e, operand_at);
@@ -6120,7 +6135,9 @@ static void hash_call(Parser* p, ExpDesc* e) {
 static void alloc_call(Parser* p, ExpDesc* e, bool zeroed) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '('
+  SrcLoc type_at = p->ls.pos.t.loc;
   TypeId t = type(p);
+  check_complete(p, t, type_at);
   check(p, TK_COMMA);
   SrcLoc count_at = p->ls.pos.t.loc;
   ExpDesc count;
@@ -6447,6 +6464,7 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
       check(p, TK_LPAREN);
       SrcLoc type_at = p->ls.pos.t.loc;
       TypeId t = type(p);
+      check_complete(p, t, type_at);
       check(p, TK_COMMA);
       NameId name = p->ls.pos.t.v.name;
       SrcLoc name_at = p->ls.pos.t.loc;

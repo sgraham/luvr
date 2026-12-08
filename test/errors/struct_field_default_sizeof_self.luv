@@ -1,6 +1,6 @@
 # CRET: 1
-# CERR: {self}:6:13:    int s = sizeof(Stuff)
-# CERR: {ssss}                  ^ error: Expected a constant expression.
+# CERR: {self}:6:20:    int s = sizeof(Stuff)
+# CERR: {ssss}                         ^ error: Stuff can't be used in its own definition, except as a pointer.
 
 struct Stuff:
     int s = sizeof(Stuff)
