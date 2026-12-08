@@ -4421,8 +4421,9 @@ static void for_iter_find(Parser* p,
   }
   const TypeInfo* next_info = type_info(p, it->next.type);
   if (next_info->Func.num_params - 1 != num_targets) {
-    error_at(p, at, "The loop has %u variable%s, but %s.__next__ gives %u.", num_targets,
-             num_targets == 1 ? "" : "s", type_str(p, iter), next_info->Func.num_params - 1);
+    error_at(p, at, "The loop has %u variable%s, but %s.__next__ has %u out parameter%s.",
+             num_targets, num_targets == 1 ? "" : "s", type_str(p, iter),
+             next_info->Func.num_params - 1, next_info->Func.num_params == 2 ? "" : "s");
   }
   for (u32 i = 0; i < num_targets; ++i) {
     it->types[i] =

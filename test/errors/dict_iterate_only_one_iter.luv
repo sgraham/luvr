@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:6:14:    for x in d:
+# CERR: {ssss}                   ^ error: The loop has 1 variable, but DictIter{int, int}.__next__ has 2 out parameters.
+def int main():
+    Dict{int, int} d
+    for x in d:
+        print x
+    return 0
