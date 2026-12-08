@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:11:    print 'a' in "abc"
+# CERR: {ssss}                ^ error: Argument 1 is codepoint, but the parameter is str.
+def int main():
+    print 'a' in "abc"
+    return 0

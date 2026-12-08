@@ -1,4 +1,3 @@
-# DISABLED: `codepoint in str` is an error, so this needs str(x) (12c3).
 # OUT: -- codepoint loop
 # OUT: false
 # OUT: false
@@ -11,7 +10,7 @@
 def int main():
     print "-- codepoint loop"
     for x in "abcd":
-        print x in "cdef"
+        print str(x) in "cdef"
 
     print "-- literals"
     print "ab" in "abcd"

@@ -30,6 +30,8 @@ Everything that reached an unknown type came from one of these.
    supported yet."), `new(codepoint)`, a struct field, `*codepoint` through
    `type_pointer_to`, and `sizeof(codepoint)`. Tests: `sizeof_basic` (il
    todo), `str_iterate` and `str_in_str` (disabled).
+   It's now a type of its own, with literals and str iteration (piece 12).
+   Done.
 2. **`max()` and `min()`.** The callee was unknown, so the call result was
    too. They're now builtins of two or more numbers (D7), each pair an IL
    `MAX`/`MIN`, with NaN winning for floats. Done.
@@ -231,7 +233,8 @@ Each is one crit review.
 
     **12c. Iterating a str.** In three pieces: 12c1 decodes valid UTF-8 and
     re-enables `str_iterate`, 12c2 is invalid sequences with tests of
-    malformed input, and 12c3 is `str_in_str`. 12c1 and 12c2 done 2026-12-08.
+    malformed input, and 12c3 is `str_in_str`. 12c1, 12c2, and 12c3 done
+    2026-12-08, which finishes piece 12 and A1.
     12c2 follows Go: a str isn't required to be valid UTF-8, `\xHH` is a raw
     byte, and source files aren't validated (left to a formatter or lint).
     - `for c in s` gives each code point as a `codepoint`, decoding UTF-8 as
