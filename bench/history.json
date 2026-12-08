@@ -107162,6 +107162,936 @@
      }
     }
    ]
+  },
+  {
+   "commit": "3807a6bc95c5e31db8b289622c5e77b51ac098ff",
+   "short": "3807a6b",
+   "date": "2026-12-08T09:32:00-07:00",
+   "subject": "update bench",
+   "measured_at": "2026-12-08T17:06:53+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770548,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "setarch -R {luv} parse -q {input}",
+     "il": "setarch -R {luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "62071845aaabe9f6be6968ac46544540",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:737:33:    if true and bits1 + cur2 in items3:\n                                                                                       ^ error: List{int} has no __contains__.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "62071845aaabe9f6be6968ac46544540",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:5:    table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                         ^ error: an unknown type isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 293880,
+     "temp_c_before": 43.125,
+     "temp_c_after": 40.625,
+     "perf": {
+      "instructions": {
+       "value": 9322401911.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3688307645.0,
+       "unit": "",
+       "stddev_pct": 0.28
+      },
+      "branches": {
+       "value": 1774184408.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 16504757.0,
+       "unit": "",
+       "stddev_pct": 0.02
+      },
+      "task-clock": {
+       "value": 1128.43,
+       "unit": "msec",
+       "stddev_pct": 0.28
+      },
+      "page-faults": {
+       "value": 98159.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.1149766179,
+      "stddev_s": 0.029199394419747955,
+      "median_s": 1.1080269724999998,
+      "min_s": 1.103495092,
+      "max_s": 1.238329968,
+      "user_s": 0.8186585,
+      "system_s": 0.29591614999999993
+     },
+     "derived": {
+      "mb_per_s": 186.10258338046177,
+      "lines_per_s": 8968799.73934743,
+      "ipc": 2.5275554016319046,
+      "ghz": 3.268530298733639
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 432436,
+     "temp_c_before": 41.5,
+     "temp_c_after": 41.75,
+     "perf": {
+      "instructions": {
+       "value": 128062785354.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37462016607.0,
+       "unit": "",
+       "stddev_pct": 0.08
+      },
+      "branches": {
+       "value": 25259821878.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 62278549.0,
+       "unit": "",
+       "stddev_pct": 0.09
+      },
+      "task-clock": {
+       "value": 11461.27,
+       "unit": "msec",
+       "stddev_pct": 0.08
+      },
+      "page-faults": {
+       "value": 134953.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.460108836049999,
+      "stddev_s": 0.03616574123552622,
+      "median_s": 11.4574351295,
+      "min_s": 11.416595158,
+      "max_s": 11.554325014,
+      "user_s": 10.964512150000001,
+      "system_s": 0.4931674000000001
+     },
+     "derived": {
+      "mb_per_s": 18.106287817029134,
+      "lines_per_s": 872592.236518998,
+      "ipc": 3.418470145306345,
+      "ghz": 3.2685746524599804
+     }
+    }
+   ]
+  },
+  {
+   "commit": "01ea2c96b828aba039062f9e586679cf6f3f8274",
+   "short": "01ea2c9",
+   "date": "2026-12-08T09:38:28-07:00",
+   "subject": "dict: literals with declared type",
+   "measured_at": "2026-12-08T17:14:16+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770548,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "setarch -R {luv} parse -q {input}",
+     "il": "setarch -R {luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "62071845aaabe9f6be6968ac46544540",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:14:    table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                                   ^ error: A dict literal without a declared type isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "62071845aaabe9f6be6968ac46544540",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:61:14:    table4 = {\"flags0\": 2.0, \"tmp1\": 96, \"node2\": 1.0, \"width3\": 0.25}\n                                                                   ^ error: A dict literal without a declared type isn't supported yet.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 293560,
+     "temp_c_before": 41.125,
+     "temp_c_after": 41.0,
+     "perf": {
+      "instructions": {
+       "value": 9335054393.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3700367798.0,
+       "unit": "",
+       "stddev_pct": 0.15
+      },
+      "branches": {
+       "value": 1779206783.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 16445834.0,
+       "unit": "",
+       "stddev_pct": 0.02
+      },
+      "task-clock": {
+       "value": 1132.12,
+       "unit": "msec",
+       "stddev_pct": 0.15
+      },
+      "page-faults": {
+       "value": 98159.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.1277728762,
+      "stddev_s": 0.009392865254711603,
+      "median_s": 1.1269497105,
+      "min_s": 1.117430174,
+      "max_s": 1.159201773,
+      "user_s": 0.8328935,
+      "system_s": 0.2944593
+     },
+     "derived": {
+      "mb_per_s": 183.99097316399886,
+      "lines_per_s": 8867035.385435704,
+      "ipc": 2.5227369014630043,
+      "ghz": 3.2685296594000635
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 432112,
+     "temp_c_before": 41.5,
+     "temp_c_after": 41.875,
+     "perf": {
+      "instructions": {
+       "value": 128060929543.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37383223305.0,
+       "unit": "",
+       "stddev_pct": 0.05
+      },
+      "branches": {
+       "value": 25266039090.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 62473223.0,
+       "unit": "",
+       "stddev_pct": 0.14
+      },
+      "task-clock": {
+       "value": 11437.14,
+       "unit": "msec",
+       "stddev_pct": 0.05
+      },
+      "page-faults": {
+       "value": 134953.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.447087759250001,
+      "stddev_s": 0.043270058078487446,
+      "median_s": 11.4396735985,
+      "min_s": 11.403245899,
+      "max_s": 11.587685564000001,
+      "user_s": 10.9508398,
+      "system_s": 0.4937708999999999
+     },
+     "derived": {
+      "mb_per_s": 18.126883742314835,
+      "lines_per_s": 873584.8112913556,
+      "ipc": 3.425625674334826,
+      "ghz": 3.268581420267654
+     }
+    }
+   ]
+  },
+  {
+   "commit": "44a24e3ceff1022aa55e091b1cb5383a340aaafd",
+   "short": "44a24e3",
+   "date": "2026-12-08T10:03:16-07:00",
+   "subject": "dict: infer literal type from first pair",
+   "measured_at": "2026-12-08T17:21:40+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770548,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "setarch -R {luv} parse -q {input}",
+     "il": "setarch -R {luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "62071845aaabe9f6be6968ac46544540",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:264:42:        table13 = {\"item0\": 44, \"item1\": 1e-06}\n                                                                                                ^ error: Can't assign a float constant to int.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "62071845aaabe9f6be6968ac46544540",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:264:42:        table13 = {\"item0\": 44, \"item1\": 1e-06}\n                                                                                                ^ error: Can't assign a float constant to int.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 293768,
+     "temp_c_before": 41.25,
+     "temp_c_after": 41.0,
+     "perf": {
+      "instructions": {
+       "value": 9344528442.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3735784468.0,
+       "unit": "",
+       "stddev_pct": 0.16
+      },
+      "branches": {
+       "value": 1781970683.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 17189687.0,
+       "unit": "",
+       "stddev_pct": 0.01
+      },
+      "task-clock": {
+       "value": 1142.96,
+       "unit": "msec",
+       "stddev_pct": 0.16
+      },
+      "page-faults": {
+       "value": 98158.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.14092041945,
+      "stddev_s": 0.011125519470443398,
+      "median_s": 1.138813513,
+      "min_s": 1.129576547,
+      "max_s": 1.183347979,
+      "user_s": 0.84641795,
+      "system_s": 0.29410435
+     },
+     "derived": {
+      "mb_per_s": 181.8707295115543,
+      "lines_per_s": 8764854.962294977,
+      "ipc": 2.50135641444077,
+      "ghz": 3.2685172429481346
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 431692,
+     "temp_c_before": 42.25,
+     "temp_c_after": 42.0,
+     "perf": {
+      "instructions": {
+       "value": 128069202334.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37653389175.0,
+       "unit": "",
+       "stddev_pct": 0.05
+      },
+      "branches": {
+       "value": 25268097372.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 63321092.0,
+       "unit": "",
+       "stddev_pct": 0.07
+      },
+      "task-clock": {
+       "value": 11519.71,
+       "unit": "msec",
+       "stddev_pct": 0.05
+      },
+      "page-faults": {
+       "value": 134953.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.52413542875,
+      "stddev_s": 0.047786896967979726,
+      "median_s": 11.519087897,
+      "min_s": 11.458332341,
+      "max_s": 11.680832234,
+      "user_s": 11.031133549999998,
+      "system_s": 0.49062600000000006
+     },
+     "derived": {
+      "mb_per_s": 18.005691644540757,
+      "lines_per_s": 867744.2279142566,
+      "ipc": 3.4012662642074103,
+      "ghz": 3.2686056484928874
+     }
+    }
+   ]
+  },
+  {
+   "commit": "e183cc26f6dd020b972175511f2d9b3cae97af75",
+   "short": "e183cc2",
+   "date": "2026-12-08T10:05:16-07:00",
+   "subject": "dict: dict_key_not_match fixed",
+   "measured_at": "2026-12-08T17:29:07+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770548,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "setarch -R {luv} parse -q {input}",
+     "il": "setarch -R {luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "62071845aaabe9f6be6968ac46544540",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:264:42:        table13 = {\"item0\": 44, \"item1\": 1e-06}\n                                                                                                ^ error: Can't assign a float constant to int.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "62071845aaabe9f6be6968ac46544540",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:264:42:        table13 = {\"item0\": 44, \"item1\": 1e-06}\n                                                                                                ^ error: Can't assign a float constant to int.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 294216,
+     "temp_c_before": 41.25,
+     "temp_c_after": 40.875,
+     "perf": {
+      "instructions": {
+       "value": 9344914394.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3703325253.0,
+       "unit": "",
+       "stddev_pct": 0.07
+      },
+      "branches": {
+       "value": 1782040262.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 17188309.0,
+       "unit": "",
+       "stddev_pct": 0.03
+      },
+      "task-clock": {
+       "value": 1133.01,
+       "unit": "msec",
+       "stddev_pct": 0.07
+      },
+      "page-faults": {
+       "value": 98158.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.1278150505999998,
+      "stddev_s": 0.004520882340766889,
+      "median_s": 1.127745477,
+      "min_s": 1.119240095,
+      "max_s": 1.134646552,
+      "user_s": 0.8347754500000001,
+      "system_s": 0.29263735
+     },
+     "derived": {
+      "mb_per_s": 183.9840928613336,
+      "lines_per_s": 8866703.804564392,
+      "ipc": 2.5233847300962413,
+      "ghz": 3.268572433606058
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 432720,
+     "temp_c_before": 41.75,
+     "temp_c_after": 41.75,
+     "perf": {
+      "instructions": {
+       "value": 128067980457.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37663782739.0,
+       "unit": "",
+       "stddev_pct": 0.05
+      },
+      "branches": {
+       "value": 25267862211.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 63323700.0,
+       "unit": "",
+       "stddev_pct": 0.27
+      },
+      "task-clock": {
+       "value": 11522.89,
+       "unit": "msec",
+       "stddev_pct": 0.05
+      },
+      "page-faults": {
+       "value": 134952.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.520648685,
+      "stddev_s": 0.026758003361607236,
+      "median_s": 11.511984939000001,
+      "min_s": 11.484106882,
+      "max_s": 11.576833957,
+      "user_s": 11.0271569,
+      "system_s": 0.49103054999999995
+     },
+     "derived": {
+      "mb_per_s": 18.01114109747719,
+      "lines_per_s": 868006.8521679776,
+      "ipc": 3.4002952211273376,
+      "ghz": 3.2686055962523293
+     }
+    }
+   ]
+  },
+  {
+   "commit": "929a1ef8bfdc6cd3a4e40f1d400f9e32b2662ab8",
+   "short": "929a1ef",
+   "date": "2026-12-08T10:06:35-07:00",
+   "subject": "dict: fix dict_value_not_match",
+   "measured_at": "2026-12-08T17:36:33+00:00",
+   "machine": {
+    "cpu_model": "AMD Ryzen 9 5900XT 16-Core Processor",
+    "logical_cpus": "32",
+    "threads_per_core": "2",
+    "cpu_max_mhz": "3301.0000",
+    "cpu_min_mhz": "570.1730",
+    "scaling_driver": "amd-pstate-epp",
+    "governor": "powersave",
+    "energy_performance_preference": "performance",
+    "boost": "0",
+    "perf_event_paranoid": "1",
+    "nmi_watchdog": "0",
+    "mem_total_kb": 32770548,
+    "kernel": "7.0.0-44-generic",
+    "os": "Linux Mint 22.3"
+   },
+   "toolchain": {
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "perf": "perf version 7.0.14",
+    "hyperfine": "hyperfine 1.18.0",
+    "python": "3.12.3"
+   },
+   "settings": {
+    "cpu": 6,
+    "perf_runs": 10,
+    "hyperfine_runs": 20,
+    "hyperfine_warmup": 3,
+    "modes": {
+     "parse": "setarch -R {luv} parse -q {input}",
+     "il": "setarch -R {luv} il {input}"
+    }
+   },
+   "build_ok": true,
+   "build_error": "",
+   "cflags": "-g -std=c11 -Wall -Wextra -Werror -Wpedantic -Wimplicit-fallthrough -Iout/lr/gen -O2 -DBUILD_DEBUG=0 -falign-functions=64",
+   "benches": [
+    {
+     "input": "betterbench",
+     "input_md5": "62071845aaabe9f6be6968ac46544540",
+     "mode": "parse",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:264:42:        table13 = {\"item0\": 44, \"item1\": 1e-06}\n                                                                                                ^ error: Can't assign a float constant to int.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "betterbench",
+     "input_md5": "62071845aaabe9f6be6968ac46544540",
+     "mode": "il",
+     "ok": false,
+     "error": "/home/scott/luvr/scratch/inputs/betterbench.luv:264:42:        table13 = {\"item0\": 44, \"item1\": 1e-06}\n                                                                                                ^ error: Can't assign a float constant to int.",
+     "max_rss_kb": 0,
+     "temp_c_before": 0,
+     "temp_c_after": 0,
+     "perf": {},
+     "times": null,
+     "derived": {}
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "parse",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 293996,
+     "temp_c_before": 41.25,
+     "temp_c_after": 42.0,
+     "perf": {
+      "instructions": {
+       "value": 9344431822.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 3712808622.0,
+       "unit": "",
+       "stddev_pct": 0.22
+      },
+      "branches": {
+       "value": 1781955116.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 17187636.0,
+       "unit": "",
+       "stddev_pct": 0.02
+      },
+      "task-clock": {
+       "value": 1135.93,
+       "unit": "msec",
+       "stddev_pct": 0.22
+      },
+      "page-faults": {
+       "value": 98159.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 1.1375932698,
+      "stddev_s": 0.02978033139637461,
+      "median_s": 1.1272821474999999,
+      "min_s": 1.118908116,
+      "max_s": 1.245178261,
+      "user_s": 0.84087,
+      "system_s": 0.29632255
+     },
+     "derived": {
+      "mb_per_s": 182.4026517284869,
+      "lines_per_s": 8790489.76947455,
+      "ipc": 2.516809448951985,
+      "ghz": 3.2685188541547454
+     }
+    },
+    {
+     "input": "dumbbench",
+     "input_md5": "17840a6d237f958fefcc04449d8e9411",
+     "mode": "il",
+     "ok": true,
+     "error": "",
+     "max_rss_kb": 432216,
+     "temp_c_before": 42.875,
+     "temp_c_after": 42.125,
+     "perf": {
+      "instructions": {
+       "value": 128070606595.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "cycles": {
+       "value": 37727377571.0,
+       "unit": "",
+       "stddev_pct": 0.18
+      },
+      "branches": {
+       "value": 25268525231.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      },
+      "branch-misses": {
+       "value": 63394089.0,
+       "unit": "",
+       "stddev_pct": 0.07
+      },
+      "task-clock": {
+       "value": 11542.38,
+       "unit": "msec",
+       "stddev_pct": 0.18
+      },
+      "page-faults": {
+       "value": 134953.0,
+       "unit": "",
+       "stddev_pct": 0.0
+      }
+     },
+     "times": {
+      "runs": 20,
+      "mean_s": 11.511627597949998,
+      "stddev_s": 0.026905202378617758,
+      "median_s": 11.50222196,
+      "min_s": 11.477392601,
+      "max_s": 11.571664004,
+      "user_s": 11.0145139,
+      "system_s": 0.4947107999999999
+     },
+     "derived": {
+      "mb_per_s": 18.025255528327882,
+      "lines_per_s": 868687.0657439275,
+      "ipc": 3.3946331507929766,
+      "ghz": 3.268596040937831
+     }
+    }
+   ]
   }
  ]
 }
