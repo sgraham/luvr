@@ -301,3 +301,35 @@ involve unknown types.
 The instrumentation script is small enough to recreate. It wraps each site
 with a call that prints a tag to stderr, and `type_is_unchecked` with a
 macro that prints its caller's line.
+
+## Remaining TY_INVALID uses (2026-12-08)
+
+After piece 14 there are 18 uses of `ty_invalid`. Good enough for now, but
+these are options for reducing them later, perhaps with the parser split.
+
+1. Initial values that are always overwritten, which could be removed with no
+   change in behaviour:
+   - `declare_local`'s `l->type`;
+   - `primary`'s starting `e->type`;
+   - `list_literal`'s `e->type`;
+   - `funcsig`'s `GlobalFunc.type` and parameter `t`;
+   - `builtin_type`'s ASSERTed default.
+
+   `TY_INVALID` would then only be what zeroed memory reads as.
+2. "No expected type", which is really an optional type:
+   - `literal_expected`, reset by `list_literal` and `dict_literal`;
+   - `expr_expect` for a new name in `assign_rest`;
+   - a call argument past the last parameter;
+   - `type_list_elem`'s "not a List" result;
+   - the list or comprehension element type, and dict K/V, before the
+     first element.
+
+   Options are an explicit flag, separate paths (an `expr_expect` only used
+   when there's a type), or checking a call's argument count before parsing
+   the extra arguments.
+3. Real sentinels:
+   - `TypeInfo.ptr`, for a pointer type that hasn't been created yet;
+   - `check_not_in_own_signature`, for a function used before its
+     signature ends.
+
+   Removing these would need a separate flag, which doesn't seem worth it.
