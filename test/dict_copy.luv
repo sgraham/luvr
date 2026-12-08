@@ -1,0 +1,13 @@
+# OUT: {"a": [1, 2], "b": []}
+# OUT: {"a": [1, 2, 3], "b": [], "c": [4]}
+# OUT: 2 [1, 2] true
+def int main():
+    d = {"a": [1, 2], "b": []}
+    e = copy(d)
+    # The copy has its own table and its own lists.
+    d["a"].append(3)
+    d["c"].append(4)
+    print e
+    print d
+    print "\(len(e)) \(e["a"]) \("b" in e)"
+    return 0

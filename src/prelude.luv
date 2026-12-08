@@ -605,6 +605,22 @@ on Dict{K, V} def V get(self, K key, V default):
     return copy(e._value)
 
 
+# Keys are already distinct, so each entry is added with its stored hash,
+# without hashing or looking up its key again.
+on Dict{K, V} def Dict{K, V} __copy__(self):
+    Dict{K, V} out
+    size = sizeof(_DictEntry{K, V})
+    align = alignof(_DictEntry{K, V})
+    i64 cursor = 0
+    for:
+        e = cast *_DictEntry{K, V}(luv_dict_next(self._t, &cursor, size))
+        if e == null:
+            return out
+        added = cast *_DictEntry{K, V}(luv_dict_insert(&out._t, e._hash, size, align))
+        added._key = copy(e._key)
+        added._value = copy(e._value)
+
+
 # Keys and values are shown as they would be in source, as a List's elements
 # are. The order isn't specified. Entries are read in place, since copying a
 # value that owns storage is an error.

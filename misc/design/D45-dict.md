@@ -310,7 +310,8 @@ Each one is a crit review. Error tests are added one at a time.
    It reads entries in place with `luv_dict_next`, so values that own
    storage can be printed. The two tests expect the current insertion order,
    which is fine until the hash or table changes.
-8. `own` on `_t`, and `Dict.__copy__`.
+8. `own` on `_t`, and `Dict.__copy__`. Done 2026-12-08 as 8a (`own`) and
+   8b (`__copy__`, adding each entry with its stored hash).
 8.5. Struct keys (2026-12-08). `==` and `!=` on structs call `__eq__`, then
    `__eq__`'s signature, and a struct with no `__eq__` is an error ("X has no
    __eq__."), as a missing `__str__` is. No `__eq__` is generated. Then a
