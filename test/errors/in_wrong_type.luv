@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:6:11:    print "a" in d
+# CERR: {ssss}                ^ error: Argument 1 is str, but the parameter is int.
+def int main():
+    Dict{int, int} d
+    print "a" in d
+    return 0

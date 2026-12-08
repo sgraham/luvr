@@ -659,7 +659,11 @@ static void emit_str_equal(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at)
 static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at);
 #endif
 static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKind kind);
-static void contains_call(Parser* p, ExpDesc* e, ExpDesc* container, SrcLoc container_at);
+static void contains_call(Parser* p,
+                          ExpDesc* e,
+                          SrcLoc e_at,
+                          ExpDesc* container,
+                          SrcLoc container_at);
 static void for_iterable(Parser* p,
                          ExpDesc* iterable,
                          ForIter* it,
@@ -3380,7 +3384,7 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
       }
       e->type = ty_bool;
     } else if (op == OPR_IN || op == OPR_NOTIN) {
-      contains_call(p, e, &rhs, rhs_at);
+      contains_call(p, e, start, &rhs, rhs_at);
       if (op == OPR_NOTIN) {
         emit_not(p, e, at);
       }
@@ -5211,13 +5215,18 @@ static bool method_has_star_self(Parser* p, const Method* method) {
 // Makes e, the left operand of 'in', the result of calling the right operand
 // container's __contains__ with it. e has already been evaluated, so the
 // operands are still evaluated from left to right.
-static void contains_call(Parser* p, ExpDesc* e, ExpDesc* container, SrcLoc container_at) {
+static void contains_call(Parser* p,
+                          ExpDesc* e,
+                          SrcLoc e_at,
+                          ExpDesc* container,
+                          SrcLoc container_at) {
   Method method;
   if (!method_lookup(p, container->type, p->ls.ctx->name___contains__, container_at, &method)) {
     error_at(p, container_at, "%s has no __contains__.", type_str(p, container->type));
   }
   const TypeInfo* info = type_info(p, method.type);
   TypeId param = p->param_types.items[info->Func.first_param + 1];
+  check_arg(p, param, e, 1, e_at);
   CallEmit call;
   emit_call_begin(p, &call, ty_bool);
   emit_self_arg(p, &call, container, &method, container_at);
