@@ -1,0 +1,16 @@
+# OUT: 0
+# OUT: 11400714820970677676
+# OUT: 7046029256010040749
+# OUT: 7046029256010040749
+# OUT: 11043459352990295854
+# OUT: 9223372039002259456
+def int main():
+    print hash(0)
+    print hash(1)
+    print hash(-1)
+    i8 small = -1
+    print hash(small)
+    u8 byte = 255
+    print hash(byte)
+    print hash(cast u64(1) << 63)
+    return 0

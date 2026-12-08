@@ -535,6 +535,9 @@ struct Parser {
   u32 str_len_offset;
   // The prelude's _range, which range() calls, in global_funcs.
   u32 range_func;
+  // The prelude's _hash_int, which hash() calls for integers, in
+  // global_funcs.
+  u32 hash_int_func;
   // The prelude's List, and the layout that every List{T} has.
   TypeId list_generic;
   TypeId untyped_list;
@@ -5914,6 +5917,35 @@ static void copy_call(Parser* p, ExpDesc* e) {
   e->shape = SH_VALUE;
 }
 
+// hash_call -> 'hash' '(' expr ')'
+//
+// Every integer type is hashed by the prelude's _hash_int, so that each
+// one doesn't need a method.
+static void hash_call(Parser* p, ExpDesc* e) {
+  SrcLoc at = p->ls.pos.t.loc;
+  next(p);  // '('
+  SrcLoc arg_at = p->ls.pos.t.loc;
+  ExpDesc arg;
+  subexpr(p, -1, &arg);
+  check_match(p, TK_RPAREN, TK_LPAREN, at);
+  TypeId t = check_store_inferred(p, &arg, arg_at);
+  if (!type_is_integer(t)) {
+    error_at(p, arg_at, "%s has no __hash__.", type_str(p, t));
+  }
+  // An untyped constant has its default type, so that a negative one is
+  // widened as that type would be.
+  arg.type = t;
+  emit_cast(p, &arg, ty_u64, /*is_bitcast=*/false, arg_at);
+  const GlobalFunc* gf = &p->global_funcs.items[p->hash_int_func];
+  CallEmit call;
+  emit_call_begin(p, &call, ty_u64);
+  emit_arg(p, &call, 0, &arg, ty_u64, arg_at);
+  emit_func_use(e, gf);
+  e->shape = SH_VALUE;
+  e->type = ty_u64;
+  emit_call_end(p, &call, e, 1, at);
+}
+
 // alloc_call -> ('_alloc_uninit' | '_alloc_zeroed') '(' type ',' expr ')'
 static void alloc_call(Parser* p, ExpDesc* e, bool zeroed) {
   SrcLoc at = p->ls.pos.t.loc;
@@ -6122,6 +6154,10 @@ static void primary(Parser* p, ExpDesc* e) {
         }
         if (name.u == p->ls.ctx->name_copy.u) {
           copy_call(p, e);
+          break;
+        }
+        if (name.u == p->ls.ctx->name_hash.u) {
+          hash_call(p, e);
           break;
         }
         if (name.u == p->ls.ctx->name__debug_str.u) {
@@ -7018,6 +7054,8 @@ static void prelude_type_declared(Parser* p, NameId name, TypeId t) {
 static void prelude_func_declared(Parser* p, NameId name, u32 global_idx) {
   if (name.u == lex_intern_safe(p->ls.ctx, "_range").u) {
     p->range_func = global_idx;
+  } else if (name.u == lex_intern_safe(p->ls.ctx, "_hash_int").u) {
+    p->hash_int_func = global_idx;
   }
 }
 
@@ -8424,6 +8462,7 @@ static void prelude_load(Ctx* ctx, Parser* p) {
   ASSERT(ctx->modules.num == MODULE_PRELUDE);
   static const char* const builtins[] = {
       "copy",
+      "hash",
       "len",
       "max",
       "move",

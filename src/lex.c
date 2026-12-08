@@ -162,6 +162,7 @@ void lex_intern_init(Ctx* ctx) {
     intern(ctx, (const u8*)kws[i].s, len, hash_ident_safe(kws[i].s, len), kws[i].kind);
   }
   ctx->name_copy = lex_intern_safe(ctx, "copy");
+  ctx->name_hash = lex_intern_safe(ctx, "hash");
   ctx->name_len = lex_intern_safe(ctx, "len");
   ctx->name_new = lex_intern_safe(ctx, "new");
   ctx->name_move = lex_intern_safe(ctx, "move");

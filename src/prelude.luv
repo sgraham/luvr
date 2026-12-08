@@ -28,6 +28,14 @@ struct RangeIter:
     u64 _left
 
 
+#- hash() widens every integer type to u64 and calls this. Multiplying moves
+#- the low bits upward, and the xor brings the high bits back down, since a
+#- table's slot is taken from the low bits.
+def u64 _hash_int(u64 x):
+    h = x * 0x9E3779B97F4A7C15
+    return h ^ (h >> 32)
+
+
 # range() takes one to three ints, so it's a builtin, and it calls this with
 # all three.
 def Range _range(int start, int stop, int step):
