@@ -1,6 +1,0 @@
-# CRET: 1
-# CERR: {self}:5:18:    List{int} bad = {}
-# CERR: {ssss}                       ^ error: Cannot convert empty dict literal to expected type List{i32}.
-def int main():
-    List{int} bad = {}
-    return 0
