@@ -4747,8 +4747,7 @@ static void emit_cast(Parser* p, ExpDesc* e, TypeId t, bool is_bitcast) {
 #endif
 }
 
-// Makes e its field f, or isn't emitted if f is NULL. e's type is still the
-// struct, or a pointer to it.
+// Makes e its field f. e's type is still the struct, or a pointer to it.
 #if EMIT
 // Returns the address of the struct that e, a pointer, auto-dereferences to.
 // Each pointer but the last is loaded through to get the next one, and the
@@ -4765,10 +4764,6 @@ static Ref emit_through_pointers(Parser* p, const ExpDesc* e) {
 
 static void emit_field(Parser* p, ExpDesc* e, const Field* f) {
 #if EMIT
-  if (!f) {
-    exp_mark_unsupported(e);
-    return;
-  }
   if (type_is_pointer(p, e->type)) {
     exp_set_addr(e, emit_through_pointers(p, e), f->offset);
   } else if (type_is_struct(p, e->type) && e->kind == EK_LOCAL) {
@@ -5666,7 +5661,7 @@ static void postfix(Parser* p, ExpDesc* e) {
         SrcLoc name_at = p->ls.pos.t.loc;
         next(p);
         const Field* f = type_is_struct(p, base) ? struct_field(p, base, name) : NULL;
-        if (!f && !type_is_unchecked(base)) {
+        if (!f) {
           if (T(p) != TK_LPAREN) {
             field_error(p, base, name, name_at);
           }
@@ -5681,7 +5676,7 @@ static void postfix(Parser* p, ExpDesc* e) {
         Shape shape = type_is_pointer(p, e->type) ? SH_LVALUE : exp_part_shape(e);
         emit_field(p, e, f);
         e->shape = shape;
-        e->type = f ? f->type : ty_unknown;
+        e->type = f->type;
         break;
       }
       case TK_LSQUARE:
@@ -6353,9 +6348,11 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
       if (l) {
         // Only the parameters in a generic method's signature, such as self,
         // have dependent types. They're only visible in array sizes, where
-        // they're an error for not being constant, so they're unchecked until
-        // then.
-        e->type = (l->type.u & TY_DEPENDENT) ? ty_unknown : l->type;
+        // they can't be constant, as in test/errors/generics_array_size_self.luv.
+        if (l->type.u & TY_DEPENDENT) {
+          error_at(p, at, "Array size must be a constant integer.");
+        }
+        e->type = l->type;
         if (l->kind >= LK_CONST) {
           if (l->kind == LK_CONST) {
             load_named_const(p, e, &p->local_consts[l - p->locals]);
