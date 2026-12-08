@@ -319,6 +319,16 @@ it up into multiple translation units before going further.
 - Smaller first segments for small dicts, which needs the segment formula
   to change.
 - `find`, deletion, struct keys, and dict comprehensions, as above.
+- Iterating a dict whose values own storage. `for k, v in d` is the copy
+  error from `DictIter.__next__`, as `for row in grid` is for a `List` of
+  lists. `for *k, v in d` would make the key a pointer too, and writing
+  through it would change the key without moving its index slot. A `*` on
+  each loop variable (`for k, *v in d`) is the grammar that was intended
+  (2026-12-07). It wasn't noticed sooner, since a dict is the first iterable
+  with two loop variables. So `__iter_ptr__` has to be rethought, as its
+  `__next__` would need to say which of its outputs are pointers. Until
+  then, `for k in d.keys():` with `d[k]` would work, at the cost of a second
+  lookup.
 - Better errors for a mismatched operand of `in` and a mismatched key in
   `d[k]`. Both reuse the call argument's "Argument 1 is X, but the parameter
   is Y.", which reads poorly where there's no visible argument list, and

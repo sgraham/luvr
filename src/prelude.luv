@@ -558,6 +558,9 @@ foreign *u8 luv_dict_find(*_DictTable t, u64 hash, *i64 cursor, i64 entry_size)
 #- null.
 foreign *u8 luv_dict_insert(**_DictTable t, u64 hash, i64 entry_size,
                             i64 entry_align)
+#- Returns entry *cursor and advances *cursor, or returns null after the last
+#- entry.
+foreign *u8 luv_dict_next(*_DictTable t, *i64 cursor, i64 entry_size)
 
 
 on Dict{K, V} def int __len__(self):
@@ -600,3 +603,23 @@ on Dict{K, V} def V get(self, K key, V default):
     if e == null:
         return default
     return copy(e._value)
+
+
+# Iterates over a dict's keys and values. The order isn't specified.
+struct DictIter{K, V}:
+    *_DictTable _t
+    i64 _cursor
+
+
+on Dict{K, V} def DictIter{K, V} __iter__(self):
+    return DictIter{K, V}(self._t, 0)
+
+
+on DictIter{K, V} def bool __next__(*self, *K key, *V value):
+    size = sizeof(_DictEntry{K, V})
+    e = cast *_DictEntry{K, V}(luv_dict_next(self._t, &self._cursor, size))
+    if e == null:
+        return false
+    *key = e._key
+    *value = e._value
+    return true

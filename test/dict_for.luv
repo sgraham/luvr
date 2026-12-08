@@ -1,0 +1,22 @@
+# OUT: 3 6 601
+# OUT: 0
+def int main():
+    Dict{str, int} d
+    d["a"] = 1
+    d["bb"] = 100
+    d["ccc"] = 500
+    count = 0
+    key_lengths = 0
+    values = 0
+    for k, v in d:
+        count += 1
+        key_lengths += len(k)
+        values += v
+    print "\(count) \(key_lengths) \(values)"
+
+    Dict{int, int} empty
+    n = 0
+    for a, b in empty:
+        n += 1
+    print n
+    return 0

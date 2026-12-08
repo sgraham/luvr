@@ -947,6 +947,23 @@ def luv_dict_insert(mem, table_addr, h, size, align):
     return e
 
 
+# Returns entry *cursor_addr and advances the cursor, or returns 0 after the
+# last entry. Entries are in the order they were added. In C:
+#
+#   uint8_t* luv_dict_next(DictTable* t, int64_t* cursor, int64_t size) {
+#     if (!t || *cursor == t->count) {
+#       return NULL;
+#     }
+#     return dict_entry(t, (*cursor)++, size);
+#   }
+def luv_dict_next(mem, t, cursor_addr, size):
+    n = load(mem, cursor_addr, "i64")
+    if t == 0 or n == load(mem, t + DICT_OFFSETOF_COUNT, "i64"):
+        return 0
+    store(mem, cursor_addr, "i64", n + 1)
+    return dict_entry(mem, t, n, size)
+
+
 # The runtime's functions, by symbol name. Each is passed the Memory first.
 RUNTIME = {
     "luv_write_stdout": luv_write_stdout,
@@ -957,6 +974,7 @@ RUNTIME = {
     "luv_arena_reset_top": luv_arena_reset_top,
     "luv_dict_find": luv_dict_find,
     "luv_dict_insert": luv_dict_insert,
+    "luv_dict_next": luv_dict_next,
     "luv_format_i64": lambda mem, dst, v: luv_format(mem, dst, str(v)),
     "luv_format_u64": lambda mem, dst, v: luv_format(mem, dst, str(v & ((1 << 64) - 1))),
     "luv_format_f64": lambda mem, dst, v: luv_format(mem, dst, repr(v)),
