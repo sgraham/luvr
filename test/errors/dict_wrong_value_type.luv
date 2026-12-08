@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:6:21:    things["wee"] = 32
+# CERR: {ssss}                          ^ error: Can't assign an integer constant to str.
+def int main():
+    Dict{str, str} things
+    things["wee"] = 32
+    return 0

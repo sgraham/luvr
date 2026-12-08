@@ -319,3 +319,7 @@ it up into multiple translation units before going further.
 - Smaller first segments for small dicts, which needs the segment formula
   to change.
 - `find`, deletion, struct keys, and dict comprehensions, as above.
+- Better errors for a mismatched operand of `in` and a mismatched key in
+  `d[k]`. Both reuse the call argument's "Argument 1 is X, but the parameter
+  is Y.", which reads poorly where there's no visible argument list, and
+  worse for an untyped constant ("Argument 1 is an integer constant, ...").
