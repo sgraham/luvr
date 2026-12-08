@@ -5550,7 +5550,7 @@ static void emit_interp_value(Parser* p,
       name = quote_str ? ctx->name__append_quoted : ctx->name_append;
       break;
     default:
-      if (!type_is_pointer(p, t) && !type_is_function(p, t)) {
+      if (!type_is_pointer(p, t) && !type_is_function(p, t) && t.u != TY_NULL) {
         error_at(p, at, "Converting %s to a str isn't supported yet.", type_str(p, t));
       }
       name = ctx->name__append_ptr;

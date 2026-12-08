@@ -1,0 +1,11 @@
+# The null constant converts to a str as a null pointer does.
+# OUT: null
+# OUT: null
+# OUT: a null b
+NOTHING = null
+
+def int main():
+    print null
+    print "\(null)"
+    print "a \(NOTHING) b"
+    return 0

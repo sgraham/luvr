@@ -72,8 +72,8 @@ Everything that reached an unknown type came from one of these.
 10. **`sizeof` and `alignof` of a constant.** `sizeof(32)` and
     `alignof(32)` were accepted, and then failed to emit. A constant now has
     the size of the type a declaration would give it, as in 7. Done.
-11. **`"\(null)"`.** "Converting null to a str isn't supported yet."
-    Proposed: print `null`, as a null pointer does.
+11. **`"\(null)"`.** "Converting null to a str isn't supported yet." It
+    now prints `null`, as a null pointer does. Done.
 12. **`print "a\(x)" + "b"`.** `print` builds an interpolated string
     directly into its output, and anything after the string is "This
     expression isn't supported yet." The checking build accepts it.
