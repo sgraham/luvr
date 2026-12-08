@@ -285,7 +285,10 @@ Each is one crit review.
     - 13b: remove the unreachable `type_is_unchecked` branches in type
       checks and type construction, which changes no behaviour. Done.
     - 13c: the unreachable emission fallbacks and "isn't supported yet"
-      errors become ASSERTs.
+      errors become ASSERTs. Done. The `at` parameters that only
+      served those errors are kept, with `(void)at` in the four functions
+      where nothing else uses it. Removing them cascades through most of the
+      emitters, so that's a separate mechanical change.
 14. Group C's sentinels move to a "no type yet" value, and then `TY_UNKNOWN`
     and `type_is_unchecked` are removed.
 

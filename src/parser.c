@@ -2571,7 +2571,9 @@ static IlType il_type_of(Parser* p, TypeId t, SrcLoc at) {
     case TY_F64:
       return IT_F64;
     default:
-      error_at(p, at, "%s isn't supported yet.", type_str(p, t));
+      ASSERT(false && "type without an IL type");
+      (void)at;
+      return IT_VOID;
   }
 }
 
@@ -2629,8 +2631,8 @@ static IlOp il_compare_op(BinOpr op, bool is_unsigned) {
 
 #if EMIT
 // A value that isn't emitted yet. Its ref is 0, which isn't a valid Ref, so
-// that emit_to_ref() gives an error if it's used, rather than using whatever e
-// was before.
+// that emit_to_ref() ASSERTs if it's used, rather than using whatever e was
+// before.
 static void exp_mark_unsupported(ExpDesc* e) {
   e->kind = EK_REF;
   e->ref = 0;
@@ -2694,10 +2696,8 @@ static Ref emit_to_ref(Parser* p, const ExpDesc* e, TypeId t, SrcLoc at) {
   if (e->kind == EK_ADDR) {
     return il_emit(&p->il, OP_LOAD, il_mem_type_of(p, e->type), emit_addr(p, e), 0);
   }
-  if (e->kind == EK_REF && e->ref != 0) {
-    return e->ref;
-  }
-  error_at(p, at, "This expression isn't supported yet.");
+  ASSERT(e->kind == EK_REF && e->ref != 0);
+  return e->ref;
 #else
   return 0;
 #endif
@@ -2724,7 +2724,9 @@ static Ref emit_agg_addr(Parser* p, const ExpDesc* e, SrcLoc at) {
     il_emit(&p->il, OP_ZERO, IT_VOID, temp, agg.u);
     return temp;
   }
-  error_at(p, at, "This expression isn't supported yet.");
+  ASSERT(false && "aggregate without an address");
+  (void)at;
+  return 0;
 }
 #endif
 
@@ -2995,10 +2997,7 @@ static void emit_logical_result(ExpDesc* e, const LogicalJoin* join) {
 // Makes e the 'not' of the bool e.
 static void emit_not(Parser* p, ExpDesc* e, SrcLoc at) {
 #if EMIT
-  if (e->type.u != TY_BOOL) {
-    exp_mark_unsupported(e);
-    return;
-  }
+  ASSERT(e->type.u == TY_BOOL);
   // A bool is 0 or 1.
   Ref v = emit_to_ref(p, e, ty_bool, at);
   e->ref = il_emit(&p->il, OP_XOR, IT_I32, v, il_const_int(&p->il, IT_I32, 1));
@@ -3056,10 +3055,7 @@ static void emit_compare(Parser* p,
   }
   bool is_pointer = type_is_pointer(p, t);
   bool is_codepoint = t.u == TY_CODEPOINT;
-  if (t.u != TY_BOOL && !type_is_integer(t) && !type_is_float(t) && !is_pointer && !is_codepoint) {
-    exp_mark_unsupported(e);
-    return;
-  }
+  ASSERT(t.u == TY_BOOL || type_is_integer(t) || type_is_float(t) || is_pointer || is_codepoint);
   Ref left = emit_to_ref(p, e, t, e_at);
   Ref right = emit_to_ref(p, rhs, t, rhs_at);
   IlOp cmp = il_compare_op(op, type_is_unsigned(t) || is_pointer || is_codepoint);
@@ -3085,11 +3081,7 @@ static void emit_arith(Parser* p,
     emit_str_add(p, e, rhs, e_at);
     return;
   }
-  // t can also be unknown.
-  if (!type_is_integer(t) && !type_is_float(t)) {
-    exp_mark_unsupported(e);
-    return;
-  }
+  ASSERT(type_is_integer(t) || type_is_float(t));
   bool is_shift = op == OPR_SHL || op == OPR_SHR;
   Ref left = emit_to_ref(p, e, t, e_at);
   Ref right = emit_to_ref(p, rhs, is_shift ? type_concrete(rhs->type) : t, rhs_at);
@@ -3158,11 +3150,9 @@ static void emit_complement(Parser* p, ExpDesc* e, SrcLoc at) {
 #endif
 }
 
-static void emit_deref(Parser* p, ExpDesc* e, TypeId pointee, SrcLoc at) {
+static void emit_deref(Parser* p, ExpDesc* e, SrcLoc at) {
 #if EMIT
-  if (!type_has_layout(p, pointee)) {
-    error_at(p, at, "This expression isn't supported yet.");
-  }
+  ASSERT(type_has_layout(p, type_info(p, e->type)->Ptr.pointee));
   exp_set_addr(e, emit_to_ref(p, e, e->type, at), 0);
 #else
   exp_mark_non_const(e);
@@ -3180,7 +3170,7 @@ static void deref(Parser* p, ExpDesc* e, SrcLoc at) {
     error_at(p, at, "Can't dereference a null constant.");
   }
   TypeId pointee = type_info(p, e->type)->Ptr.pointee;
-  emit_deref(p, e, pointee, at);
+  emit_deref(p, e, at);
   e->type = pointee;
 }
 
@@ -3378,7 +3368,6 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
     }
     e->shape = SH_VALUE;
     bool is_compare = op >= OPR_EQ && op <= OPR_GE;
-    bool is_arith = op >= OPR_BOR && op <= OPR_MOD;
     if ((op == OPR_EQ || op == OPR_NE) && is_agg) {
       eq_call(p, e, start, &rhs, rhs_at);
       if (op == OPR_NE) {
@@ -3420,7 +3409,7 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
       }
       e->type = ty_bool;
     } else {
-      ASSERT(is_arith);
+      ASSERT(op >= OPR_BOR && op <= OPR_MOD);
       TypeId t = type_for_arith(p, op, e->type, rhs.type, at);
       bool both_const = e->kind == EK_CONST && rhs.kind == EK_CONST;
       if (!both_const) {
@@ -3764,9 +3753,7 @@ static void emit_struct_literal_begin(Parser* p,
                                       bool in_new,
                                       SrcLoc at) {
 #if EMIT
-  if (!type_is_struct(p, st) || !type_has_layout(p, st)) {
-    error_at(p, at, "This struct literal isn't supported yet.");
-  }
+  ASSERT(type_is_struct(p, st) && type_has_layout(p, st));
   if (p->const_context) {
     lit->image = image_begin(p, type_size(p, st));
     image_add_field(p, st, lit->image);
@@ -3785,9 +3772,8 @@ static void emit_struct_literal_begin(Parser* p,
 // elements are an error after the literal rather than a write past its end.
 static void emit_array_literal_begin(Parser* p, LiteralEmit* lit, TypeId t, SrcLoc at) {
 #if EMIT
-  if (!type_has_layout(p, t)) {
-    error_at(p, at, "This array literal isn't supported yet.");
-  }
+  ASSERT(type_has_layout(p, t));
+  (void)at;
   if (p->const_context) {
     lit->image = image_begin(p, 0);
   } else {
@@ -3903,10 +3889,7 @@ static void emit_list_literal_end(Parser* p,
                                   u32 count,
                                   SrcLoc at) {
 #if EMIT
-  if (count != 0 && !lit->temp) {
-    exp_mark_unsupported(e);
-    return;
-  }
+  ASSERT(count == 0 || lit->temp);
   AggId agg = type_agg(p, t);
   Ref list = emit_agg_temp(p, agg);
   exp_set_addr(e, list, 0);
@@ -4839,12 +4822,11 @@ static void emit_field(Parser* p, ExpDesc* e, const Field* f, SrcLoc at) {
   } else if (type_is_struct(p, e->type) && e->kind == EK_CONST_DATA) {
     // A field of constant data is read from its image.
     exp_set_addr(e, il_const_data(&p->il, e->data), f->offset);
-  } else if (type_is_struct(p, e->type) && e->kind == EK_ADDR) {
+  } else {
     // A field of a nested struct is in the same memory as the outer struct, so
     // only the offset changes.
+    ASSERT(type_is_struct(p, e->type) && e->kind == EK_ADDR);
     e->offset += f->offset;
-  } else {
-    exp_mark_unsupported(e);
   }
 #else
   exp_mark_non_const(e);
@@ -4888,13 +4870,7 @@ static void emit_index(Parser* p,
                        const ExpDesc* idx,
                        SrcLoc at) {
 #if EMIT
-  if (base == 0) {
-    exp_mark_unsupported(elem);
-    return;
-  }
-  if (!type_has_layout(p, elem->type)) {
-    error_at(p, at, "This expression isn't supported yet.");
-  }
+  ASSERT(base != 0 && type_has_layout(p, elem->type));
   u32 size = type_size(p, elem->type);
   exp_set_addr(elem, base, offset);
   if (idx->kind == EK_CONST) {
@@ -5036,10 +5012,7 @@ static void emit_slice(Parser* p,
                        const ExpDesc* end,
                        SrcLoc at) {
 #if EMIT
-  if (base == 0) {
-    exp_mark_unsupported(e);
-    return;
-  }
+  ASSERT(base != 0);
   TypeId elem = t.u == TY_STR ? ty_u8 : type_first_arg(p, e->type);
   // The elements are at elems + elems_offset, and there are count of them.
   // The _len of a list, slice, or str is only loaded if it's needed.
@@ -5532,9 +5505,7 @@ static void emit_interp_value(Parser* p,
       name = quote_str ? ctx->name__append_quoted : ctx->name_append;
       break;
     default:
-      if (!type_is_pointer(p, t) && !type_is_function(p, t) && t.u != TY_NULL) {
-        error_at(p, at, "Converting %s to a str isn't supported yet.", type_str(p, t));
-      }
+      ASSERT(type_is_pointer(p, t) || type_is_function(p, t) || t.u == TY_NULL);
       name = ctx->name__append_ptr;
       break;
   }
@@ -5917,10 +5888,7 @@ static void emit_alloc(Parser* p,
                        const ExpDesc* count,
                        SrcLoc at) {
 #if EMIT
-  if (!type_has_layout(p, t)) {
-    exp_mark_unsupported(e);
-    return;
-  }
+  ASSERT(type_has_layout(p, t));
   Ref n = emit_to_ref(p, count, ty_i64, at);
   e->ref = il_alloc(&p->il, zeroed, n, type_size(p, t), type_align(p, t));
   e->kind = EK_REF;
@@ -5948,10 +5916,7 @@ static void emit_new_given_value(Parser* p, ExpDesc* e, TypeId t, SrcLoc at) {
     e->kind = EK_REF;
     return;
   }
-  if (!type_has_layout(p, t)) {
-    exp_mark_unsupported(e);
-    return;
-  }
+  ASSERT(type_has_layout(p, t));
   Ref ptr = emit_alloc_one(p, /*zeroed=*/false, t, at);
   ExpDesc dst = {.type = t, .kind = EK_ADDR, .base = ptr, .offset = 0};
   emit_assign_to_addr(p, &dst, e, at);
@@ -5966,10 +5931,7 @@ static void emit_new_given_value(Parser* p, ExpDesc* e, TypeId t, SrcLoc at) {
 // declared without a value has.
 static void emit_new_given_type(Parser* p, ExpDesc* e, TypeId t, SrcLoc at) {
 #if EMIT
-  if (!type_has_layout(p, t)) {
-    exp_mark_unsupported(e);
-    return;
-  }
+  ASSERT(type_has_layout(p, t));
   DataId image = type_is_aggregate(p, t) ? type_info(p, t)->image : (DataId){DATA_NONE};
   if (image.u == DATA_NONE) {
     e->ref = emit_alloc_one(p, /*zeroed=*/true, t, at);
@@ -6523,16 +6485,12 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
       check(p, TK_LPAREN);
       TypeId t = sizeof_operand(p);
       check_match(p, TK_RPAREN, TK_LPAREN, at);
-      // A known size is an untyped constant, so that it can be used as any
-      // integer type, such as a u64 size for C.
-      if (type_has_layout(p, t)) {
-        e->type = ty_untyped_int;
-        e->kind = EK_CONST;
-        e->cv.i = is_size ? type_size(p, t) : type_align(p, t);
-      } else {
-        e->type = ty_i64;
-        emit_unsupported(e);
-      }
+      // A size is an untyped constant, so that it can be used as any integer
+      // type, such as a u64 size for C.
+      ASSERT(type_has_layout(p, t));
+      e->type = ty_untyped_int;
+      e->kind = EK_CONST;
+      e->cv.i = is_size ? type_size(p, t) : type_align(p, t);
       break;
     }
     case TK_OFFSETOF: {
@@ -6740,10 +6698,7 @@ static void assign_rest(Parser* p, ExpDesc* exp, NameId name, SrcLoc at, bool to
   }
   bool augmented = T(p) != TK_EQ;
   bool declares = exp->shape == SH_NAME && !augmented;
-  bool stores = exp->kind == EK_LOCAL || exp->kind == EK_ADDR;
-  if (EMIT && !toplevel && !declares && !stores) {
-    error_at(p, at, "This statement isn't supported yet.");
-  }
+  ASSERT(!EMIT || toplevel || declares || exp->kind == EK_LOCAL || exp->kind == EK_ADDR);
   TokenKind op_kind = T(p);
   BinOpr op = augmented ? augassign_opr[op_kind - TK_PLUSEQ] : OPR_NONE;
   SrcLoc op_at = p->ls.pos.t.loc;
@@ -7202,9 +7157,7 @@ static void emit_capture_block(Parser* p, u32 first, SrcLoc at) {
         continue;
       }
     } else if (l->kind == LK_CAPTURE_VALUE) {
-      if (!type_has_layout(p, l->type)) {
-        error_at(p, at, "This capture isn't supported yet.");
-      }
+      ASSERT(type_has_layout(p, l->type));
       capture_size = type_size(p, l->type);
       capture_align = type_align(p, l->type);
     }
@@ -7250,9 +7203,7 @@ static void emit_capture_block(Parser* p, u32 first, SrcLoc at) {
       continue;
     }
     if (l->kind == LK_CAPTURE_REF) {
-      if (value.kind != EK_LOCAL && value.kind != EK_ADDR) {
-        error_at(p, at, "This capture isn't supported yet.");
-      }
+      ASSERT(value.kind == EK_LOCAL || value.kind == EK_ADDR);
       Ref addr = value.kind == EK_LOCAL ? il_slot_addr(&p->il, value.slot) : emit_addr(p, &value);
       il_emit(&p->il, OP_STORE, IT_I64, addr, emit_offset_addr(p, block, l->offset));
       continue;
@@ -7729,9 +7680,7 @@ static void for_iterable(Parser* p,
   if (by_pointer && it->has_make && method_has_star_self(p, &it->make)) {
     check_modified_in_place(p, iterable, "iterate by pointer over", iterable_at);
   }
-  if (EMIT && !it->has_next) {
-    error_at(p, iterable_at, "Iterating isn't supported yet.");
-  }
+  ASSERT(!EMIT || it->has_next);
 }
 
 // Begins the loop over iterable, after the loop variables are declared.
@@ -8109,8 +8058,10 @@ static void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offs
   } else if (type_is_float(t)) {
     double v = const_as_f64(defval);
     store_le(&p->image.items[offset], float_bits(v, /*is_f32=*/t.u == TY_F32), type_size(p, t));
-  } else if (!type_is_pointer(p, t)) {
-    error_at(p, at, "This constant isn't supported yet.");
+  } else {
+    // A pointer constant is null, which is all zeros.
+    ASSERT(type_is_pointer(p, t));
+    (void)at;
   }
 }
 
@@ -8151,9 +8102,7 @@ static void image_add_field(Parser* p, TypeId t, u32 offset) {
 // as t's default. Otherwise it's all zeros which is handled separately and not
 // stored.
 static DataId emit_global_data(Parser* p, TypeId t, const ExpDesc* v, u32 data_mark, SrcLoc at) {
-  if (!type_has_layout(p, t)) {
-    error_at(p, at, "This global isn't supported yet.");
-  }
+  ASSERT(type_has_layout(p, t));
   // Data added while v was parsed, such as a literal's image, can't be
   // referred to by anything else, so it becomes the global's storage instead
   // of being copied. Data is only printed before a function, so it hasn't been
