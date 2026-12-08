@@ -73,7 +73,7 @@ hi def link     luvType Type
 
 " Builtin functions
 syn keyword     luvBuiltins enumerate len new range reversed self
-syn keyword     luvBuiltins move copy hash
+syn keyword     luvBuiltins move copy hash max min
 hi def link     luvBuiltins Function
 
 " Decorator

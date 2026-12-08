@@ -221,11 +221,7 @@ foreign *u8 luv_alloc_resize(*u8 old, i64 old_count, i64 new_count, i64 size,
 on List{T} def _ensure_capacity(*self, int need):
     if need <= self._cap:
         return
-    cap = self._cap * 2
-    if cap < 16:
-        cap = 16
-    if cap < need:
-        cap = need
+    cap = max(self._cap * 2, 16, need)
     # A List owns its storage, so nothing else should be reading the old
     # block after it moves.
     old = cast *u8(self._data)
@@ -403,11 +399,7 @@ struct StrBuilder:
 on StrBuilder def _ensure_capacity(*self, int need):
     if need <= self._cap:
         return
-    cap = self._cap * 2
-    if cap < 16:
-        cap = 16
-    if cap < need:
-        cap = need
+    cap = max(self._cap * 2, 16, need)
     # The builder's bytes aren't given out until finish(), so nothing else
     # should be reading the old block after it moves.
     self._data = luv_alloc_resize(self._data, self._cap, cap, 1, 1, true)
