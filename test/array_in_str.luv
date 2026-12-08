@@ -1,4 +1,3 @@
-# DISABLED: Arrays have no __contains__ yet (D45 piece 9).
 # OUT: true
 # OUT: true
 # OUT: false

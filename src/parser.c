@@ -5096,7 +5096,8 @@ static void emit_slice(Parser* p,
 }
 
 // Makes e, a fixed array, a Slice of all of its elements, as e[:] does.
-// Arrays can't have methods, so they're iterated through their Slice.
+// Arrays can't have methods, so they're iterated and searched through their
+// Slice.
 static void slice_whole_array(Parser* p, ExpDesc* e, SrcLoc at) {
   u32 offset;
   Ref base = emit_index_base(p, e, &offset, at);
@@ -5327,6 +5328,9 @@ static void contains_call(Parser* p,
   // The container auto-dereferences any number of pointers, as '.' does.
   while (type_is_pointer(p, container->type)) {
     deref(p, container, container_at);
+  }
+  if (type_is_array(p, container->type)) {
+    slice_whole_array(p, container, container_at);
   }
   Method method;
   if (!method_lookup(p, container->type, p->ls.ctx->name___contains__, container_at, &method)) {
