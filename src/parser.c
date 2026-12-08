@@ -4087,9 +4087,6 @@ static void dict_literal(Parser* p, ExpDesc* e) {
   Ref dict = emit_dict_literal_begin(p, e->type);
   if (has_first) {
     emit_dict_store(p, dict, e->type, &pair);
-    if (T(p) == TK_FOR) {
-      error_at(p, p->ls.pos.t.loc, "Dict comprehensions aren't supported yet.");
-    }
     while (optional(p, TK_COMMA)) {
       if (T(p) == TK_RBRACE) {
         break;  // trailing comma

@@ -80,12 +80,11 @@ Everything that reached an unknown type came from one of these.
     always parses a normal expression. An interpolated string is built in a
     nested scratch scope and copied into print's, which is still freed at
     the end of the statement. Done.
-13. **Dict comprehensions.** "Dict comprehensions aren't supported yet." is
-    a planned feature (D45 Later), but the error is only reached when the
-    key doesn't use a loop variable. `{x: x for x in xs}` fails first with
-    "Undefined reference to 'x'.", because the key is parsed before the
-    `for` is seen. Proposed: skim for `for` as `list_literal` does, so the
-    intended error is reported.
+13. **Dict comprehensions.** "Dict comprehensions aren't supported yet." was
+    only reached when the key didn't use a loop variable, since the key is
+    parsed before the `for` is seen. The check is removed, so a `for` after
+    the first pair is "Expected '}', found 'for'.", as any other unexpected
+    token is. Dict comprehensions can still be added later (D45). Done.
 14. **Foreign methods** (`on str foreign str f(self, ...)`). Any call is
     "This method call isn't supported yet.", which also comes before the
     argument check in `errors/foreign_memfn_mismatch` when it's emitted.
