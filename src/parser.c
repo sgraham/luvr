@@ -5268,6 +5268,7 @@ static void index_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc at) {
   // The key can make new types, which can move the TypeInfos, so the method's
   // is looked up again.
   TypeId param = p->param_types.items[type_info(p, method->type)->Func.first_param + 1];
+  check_arg(p, param, &key, 1, key_at);
   emit_arg(p, &call, 1, &key, param, key_at);
   e->type = ret;
   emit_call_end(p, &call, e, 2, at);
