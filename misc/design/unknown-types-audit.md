@@ -283,7 +283,7 @@ Each is one crit review.
     deliberate foreign errors, once A7 is fixed. In three pieces:
     - 13a: A7. Done.
     - 13b: remove the unreachable `type_is_unchecked` branches in type
-      checks and type construction, which changes no behaviour.
+      checks and type construction, which changes no behaviour. Done.
     - 13c: the unreachable emission fallbacks and "isn't supported yet"
       errors become ASSERTs.
 14. Group C's sentinels move to a "no type yet" value, and then `TY_UNKNOWN`

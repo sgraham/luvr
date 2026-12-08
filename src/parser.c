@@ -433,7 +433,7 @@ struct Parser {
   // The struct whose body is being parsed, and the instances whose fields are
   // being filled in. A field that holds one of them by value would contain
   // itself. A missing layout can't be used to find them instead, because
-  // types that are still unknown don't have layouts either.
+  // dependent types don't have layouts either.
   VEC(TypeId) incomplete;
   VEC(Method) methods;
   // Each method, by a hash of its receiver and name. The slot's val is its
@@ -1247,9 +1247,6 @@ static void check_type_args_follow(Parser* p, TypeId t, SrcLoc at) {
 // Checks that t is a generic struct that takes num_args type arguments, which
 // started at `at`.
 static void check_type_arg_count(Parser* p, TypeId t, u32 num_args, SrcLoc at) {
-  if (type_is_unchecked(t)) {
-    return;
-  }
   if (!type_is_generic(p, t)) {
     error_at(p, at, "'%s' doesn't take type arguments.", type_str(p, t));
   }
@@ -1280,9 +1277,6 @@ static TypeId type_args(Parser* p, TypeId t) {
   }
   check_match(p, TK_RBRACE, TK_LBRACE, at);
   check_type_arg_count(p, t, num_args, at);
-  if (type_is_unchecked(t)) {
-    return ty_unknown;
-  }
   return type_instance(p, t, args, at);
 }
 
@@ -1441,12 +1435,8 @@ static TypeId builtin_type(TokenKind kind) {
   }
 }
 
-// A pointer to an unknown type is unknown too, so that it passes checks
-// against any other pointer. A pointer to a dependent type is dependent.
+// A pointer to a dependent type is dependent.
 static TypeId type_pointer_to(Parser* p, TypeId t) {
-  if (t.u == TY_UNKNOWN) {
-    return ty_unknown;
-  }
   if (type_info(p, t)->ptr.u == TY_UNKNOWN) {
     TypeId pt = {p->types.num | (t.u & TY_DEPENDENT)};
     *vec_push(p->ls.ctx, &p->types) = (TypeInfo){.kind = TYPE_PTR, .Ptr.pointee = t};
@@ -1464,12 +1454,9 @@ static bool array_type_is(Parser* p, TypeId t, TypeId elem, u32 count) {
   return info->Arr.elem.u == elem.u && info->Arr.count == count;
 }
 
-// [count]elem, which is at `at` for errors. Like pointers, an array of an
-// unknown type is unknown, and an array of a dependent type is dependent.
+// [count]elem, which is at `at` for errors. Like pointers, an array of a
+// dependent type is dependent.
 static TypeId type_array_of(Parser* p, TypeId elem, u32 count, SrcLoc at) {
-  if (elem.u == TY_UNKNOWN) {
-    return ty_unknown;
-  }
   if (type_has_layout(p, elem) && (u64)count * type_size(p, elem) > UINT32_MAX) {
     error_at(p, at, "Array is too large.");
   }
@@ -1732,7 +1719,7 @@ static void fill_instance_fields(Parser* p, TypeId inst, SrcLoc at) {
       error_at(p, at, "'%s' can't contain itself.", type_str(p, inner));
     }
     // The arguments are concrete, but a field's type can still be without a
-    // layout, if it's a struct whose body hasn't ended yet, or unknown.
+    // layout, if it's a struct whose body hasn't ended yet.
     known = known && type_has_layout(p, t);
     u32 offset = known ? struct_place_field(p, t, &size, &align, at) : 0;
     p->fields.items[first + i] = (Field){generic_field.name, t, offset};
@@ -2050,8 +2037,7 @@ static const char* const_str(Parser* p, const ExpDesc* e) {
 // expected. An integer constant can become a float, but not the reverse, even
 // when the float constant is integral.
 static bool assignable(Parser* p, TypeId from, TypeId to) {
-  return type_is_unchecked(to) || type_is_unchecked(from) ||
-         (to.u == from.u && from.u != TY_VOID) ||
+  return (to.u == from.u && from.u != TY_VOID) ||
          (from.u == TY_NULL && (type_is_pointer(p, to) || type_is_function(p, to))) ||
          (from.u == TY_UNTYPED_INT && (type_is_integer(to) || type_is_float(to))) ||
          (from.u == TY_UNTYPED_FLOAT && type_is_float(to));
@@ -2067,9 +2053,8 @@ static bool castable(Parser* p, TypeId from, TypeId to) {
   bool to_ptr = type_is_pointer(p, to);
   bool codepoint_int = (from.u == TY_CODEPOINT && type_is_integer(to)) ||
                        (to.u == TY_CODEPOINT && type_is_integer(from));
-  return type_is_unchecked(to) || type_is_unchecked(from) || to.u == from.u ||
-         (from_num && to_num) || codepoint_int || (from_ptr && (to_ptr || to.u == TY_U64)) ||
-         (to_ptr && from.u == TY_U64);
+  return to.u == from.u || (from_num && to_num) || codepoint_int ||
+         (from_ptr && (to_ptr || to.u == TY_U64)) || (to_ptr && from.u == TY_U64);
 }
 
 // An untyped integer can hold any ConstInt.
@@ -2290,9 +2275,6 @@ static const char* const arith_error[] = {
 // of the same type, apart from untyped constants. Floats only have +, -, *
 // and /. A shift count can be any integer type, and strings can be added.
 static TypeId type_for_arith(Parser* p, BinOpr op, TypeId a, TypeId b, SrcLoc at) {
-  if (type_is_unchecked(a) || type_is_unchecked(b)) {
-    return ty_unknown;
-  }
   bool is_shift = op == OPR_SHL || op == OPR_SHR;
   bool is_concat = op == OPR_ADD && a.u == TY_STR && b.u == TY_STR;
   bool same_type = assignable(p, a, b) || assignable(p, b, a);
@@ -2312,7 +2294,7 @@ static TypeId type_for_arith(Parser* p, BinOpr op, TypeId a, TypeId b, SrcLoc at
 
 // `what` is the start of the error message, naming what needed the bool.
 static void expect_bool(Parser* p, const ExpDesc* e, SrcLoc at, const char* what) {
-  if (!type_is_unchecked(e->type) && e->type.u != TY_BOOL) {
+  if (e->type.u != TY_BOOL) {
     error_at(p, at, "%s expects bool, not %s.", what, type_str(p, e->type));
   }
 }
@@ -3190,10 +3172,6 @@ static void emit_deref(Parser* p, ExpDesc* e, TypeId pointee, SrcLoc at) {
 // Makes e, a pointer, the value that it points to.
 static void deref(Parser* p, ExpDesc* e, SrcLoc at) {
   e->shape = SH_LVALUE;
-  if (type_is_unchecked(e->type)) {
-    emit_unsupported(e);
-    return;
-  }
   if (!type_is_pointer(p, e->type)) {
     error_at(p, at, "'*' expects a pointer, not %s.", type_str(p, e->type));
   }
@@ -3240,10 +3218,6 @@ static bool star_operand(Parser* p, ExpDesc* e, TypeId* t) {
 // Unary '-' or '~', which give the operand's type. Constants are folded.
 static void unary_arith(Parser* p, bool neg, ExpDesc* e, SrcLoc at) {
   TypeId t = e->type;
-  if (type_is_unchecked(t)) {
-    emit_unsupported(e);
-    return;
-  }
   bool is_signed_int = type_is_integer(t) && !type_is_unsigned(t);
   if (neg && !is_signed_int && !type_is_float(t)) {
     error_at(p, at, "'-' expects a signed integer or a float, not %s.", type_str(p, t));
@@ -3445,7 +3419,8 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
         emit_logical_result(e, &join);
       }
       e->type = ty_bool;
-    } else if (is_arith) {
+    } else {
+      ASSERT(is_arith);
       TypeId t = type_for_arith(p, op, e->type, rhs.type, at);
       bool both_const = e->kind == EK_CONST && rhs.kind == EK_CONST;
       if (!both_const) {
@@ -3456,15 +3431,12 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
       if (e->kind == EK_CONST || rhs.kind == EK_CONST) {
         check_const_operands(p, op, t, e, start, &rhs, rhs_at, at);
       }
-      if (both_const && !type_is_unchecked(t) && t.u != TY_STR) {
+      if (both_const && t.u != TY_STR) {
         fold_arith(p, op, t, e, &rhs, at);
       } else {
         emit_arith(p, op, t, e, start, &rhs, rhs_at, at);
       }
       e->type = t;
-    } else {
-      e->type = ty_unknown;
-      emit_unsupported(e);
     }
     op = nextop;
   }
@@ -4036,7 +4008,7 @@ static void list_literal(Parser* p, ExpDesc* e) {
     e->type = expected;
   } else if (count == 0 && type_is_unchecked(elem_type)) {
     error_at(p, at, "Can't infer a type from an empty list.");
-  } else if (!type_is_unchecked(elem_type)) {
+  } else {
     e->type = type_instance(p, p->list_generic, &elem_type, at);
   }
   if (is_array && p->const_context) {
@@ -4203,8 +4175,7 @@ static const AggInfo* struct_agg(Parser* p, TypeId st) {
 
 // Whether a type's size and alignment are known. They're not for a struct
 // until the end of its definition, or for a struct with a field whose layout
-// isn't known, as with an instance whose type argument is unknown. An array
-// has a layout if its element type does. Dependent
+// isn't known. An array has a layout if its element type does. Dependent
 // types don't have layouts, not even pointers, because generic definitions
 // are never laid out or emitted.
 static bool type_has_layout(Parser* p, TypeId t) {
@@ -4502,12 +4473,6 @@ static void for_iter_find(Parser* p,
                           SrcLoc at) {
   it->has_make = false;
   it->has_next = false;
-  if (type_is_unchecked(iterable)) {
-    for (u32 i = 0; i < num_targets; ++i) {
-      it->types[i] = ty_unknown;
-    }
-    return;
-  }
   // A type can't have both methods, so the order they're looked up in doesn't
   // matter. Containers are more common than iterators, so __iter__ is first.
   Ctx* ctx = p->ls.ctx;
@@ -4714,20 +4679,17 @@ static u32 call_args(Parser* p, TypeId callee, u32 skip, CallEmit* call) {
 // against the struct's fields.
 // They're given in order, a designator moves to its field, and later
 // arguments continue from there. Fields that aren't given get their defaults.
-// A literal of an unchecked type, such as T(...) in a generic, isn't checked.
 static void struct_args(Parser* p, ExpDesc* e, bool in_new) {
   SrcLoc at = p->ls.pos.t.loc;
   TypeId st = e->type;
-  // Only struct names are followed by '(' in expressions, apart from unchecked
-  // types.
-  bool has_fields = !type_is_unchecked(st);
-  ASSERT(!has_fields || type_is_struct(p, st));
+  // Only struct names are followed by '(' in expressions.
+  ASSERT(type_is_struct(p, st));
   check_complete(p, st, at);
   // In a constant context, the literal is built as an image in p->image.
   LiteralEmit lit = {0};
   emit_struct_literal_begin(p, &lit, st, in_new, at);
-  u32 num_fields = has_fields ? type_info(p, st)->St.num_fields : 0;
-  u32 first_field = has_fields ? type_info(p, st)->St.first_field : 0;
+  u32 num_fields = type_info(p, st)->St.num_fields;
+  u32 first_field = type_info(p, st)->St.first_field;
   u32 field = 0;  // the field that the next positional argument gives
   // Which fields have been given. Nested literals are recursive calls, so
   // each has its own.
@@ -4746,48 +4708,39 @@ static void struct_args(Parser* p, ExpDesc* e, bool in_new) {
         NameId name = p->ls.pos.t.v.name;
         SrcLoc name_at = p->ls.pos.t.loc;
         check_name(p, "field name");
-        if (has_fields) {
-          const Field* f = struct_field(p, st, name);
-          if (!f) {
-            field_error(p, st, name, name_at);
-          }
-          field = (u32)(f - &p->fields.items[first_field]);
+        const Field* f = struct_field(p, st, name);
+        if (!f) {
+          field_error(p, st, name, name_at);
         }
+        field = (u32)(f - &p->fields.items[first_field]);
         check(p, TK_EQ);
       }
       // f points into p->fields, and parsing the argument can add to fields,
       // by naming an instance for the first time, as in
       // Outer(.p=Pair{int, str}(1, "x")). So f is found again after it.
-      const Field* f = NULL;
-      if (has_fields) {
-        if (field == num_fields) {
-          error_at(p, field_at, "Too many arguments for %s, which has %u field%s.", type_str(p, st),
-                   num_fields, num_fields == 1 ? "" : "s");
-        }
-        f = &p->fields.items[first_field + field];
-        if (given[field]) {
-          error_at(p, field_at, "Field '%s' is given twice.", name_str(p, f->name));
-        }
-        given[field] = true;
-        ++field;
+      if (field == num_fields) {
+        error_at(p, field_at, "Too many arguments for %s, which has %u field%s.", type_str(p, st),
+                 num_fields, num_fields == 1 ? "" : "s");
       }
+      const Field* f = &p->fields.items[first_field + field];
+      if (given[field]) {
+        error_at(p, field_at, "Field '%s' is given twice.", name_str(p, f->name));
+      }
+      given[field] = true;
+      ++field;
       SrcLoc arg_at = p->ls.pos.t.loc;
       ExpDesc arg;
-      expr_expect(p, f ? f->type : ty_unknown, &arg);
-      if (f) {
-        f = &p->fields.items[first_field + field - 1];
-      }
+      expr_expect(p, f->type, &arg);
+      f = &p->fields.items[first_field + field - 1];
       check_not_void(p, &arg, arg_at);
       if (p->const_context && !exp_is_const(&arg)) {
         error_at(p, arg_at, "Expected a constant expression.");
       }
-      if (f) {
-        if (!assignable(p, arg.type, f->type)) {
-          error_at(p, arg_at, "Argument %u is %s, but field '%s' is %s.", num_args,
-                   type_str(p, arg.type), name_str(p, f->name), type_str(p, f->type));
-        }
-        check_store(p, f->type, &arg, arg_at);
+      if (!assignable(p, arg.type, f->type)) {
+        error_at(p, arg_at, "Argument %u is %s, but field '%s' is %s.", num_args,
+                 type_str(p, arg.type), name_str(p, f->name), type_str(p, f->type));
       }
+      check_store(p, f->type, &arg, arg_at);
       emit_field_store(p, &lit, f, &arg, arg_at);
       if (!optional(p, TK_COMMA)) {
         break;
@@ -4828,11 +4781,7 @@ static void emit_cast(Parser* p, ExpDesc* e, TypeId t, bool is_bitcast, SrcLoc a
   if (is_bitcast || from.u == t.u) {
     return;
   }
-  // castable() leaves only numbers, apart from unknown types.
-  if (type_is_unchecked(from) || type_is_unchecked(t)) {
-    exp_mark_unsupported(e);
-    return;
-  }
+  // castable() leaves only numbers.
   IlType ty = il_type_of(p, t, at);
   Ref v = emit_to_ref(p, e, from, at);
   if (type_is_float(from) && type_is_float(t)) {
@@ -4970,7 +4919,7 @@ static void emit_index(Parser* p,
 }
 
 static void check_index_type(Parser* p, ExpDesc* idx, SrcLoc at) {
-  if (!type_is_unchecked(idx->type) && !type_is_integer(idx->type)) {
+  if (!type_is_integer(idx->type)) {
     error_at(p, at, "Index must be an integer, not %s.", type_str(p, idx->type));
   }
   check_const_conversion(p, ty_i64, idx, at);
@@ -4992,7 +4941,7 @@ static void check_slice_bound(Parser* p, TypeId t, const ExpDesc* bound, SrcLoc 
 // Returns the type of a slice of a t. A str's slice is a str, and anything
 // else that can be sliced gives a Slice of its elements.
 static TypeId slice_type(Parser* p, TypeId t, SrcLoc at) {
-  if (type_is_unchecked(t) || t.u == TY_STR) {
+  if (t.u == TY_STR) {
     return t;
   }
   TypeId elem;
@@ -5167,7 +5116,7 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
   Method method;
   if (type_is_pointer(p, e->type)) {
     TypeId t = type_strip_pointers(p, e->type);
-    if (type_is_unchecked(t) || type_is_indexable(p, t) || index_method_lookup(p, t, at, &method)) {
+    if (type_is_indexable(p, t) || index_method_lookup(p, t, at, &method)) {
       while (type_is_pointer(p, e->type)) {
         deref(p, e, at);
       }
@@ -5272,8 +5221,7 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
 // in C.
 static void unchecked_index(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
-  bool is_unchecked = type_is_unchecked(e->type);
-  if (!is_unchecked && !type_is_pointer(p, e->type)) {
+  if (!type_is_pointer(p, e->type)) {
     error_at(p, at, "'@[' expects a pointer, not %s.", type_str(p, e->type));
   }
   // Pointer constants can only be null.
@@ -5289,10 +5237,6 @@ static void unchecked_index(Parser* p, ExpDesc* e) {
   check_match(p, TK_RSQUARE, TK_AT_LSQUARE, at);
   check_index_type(p, &idx, idx_at);
   e->shape = SH_LVALUE;
-  if (is_unchecked) {
-    emit_unsupported(e);
-    return;
-  }
   e->type = type_info(p, e->type)->Ptr.pointee;
   emit_index(p, e, base, offset, &idx, idx_at);
 }
@@ -5836,10 +5780,10 @@ static void postfix(Parser* p, ExpDesc* e) {
           break;
         }
         TypeId callee = e->type;
-        if (!type_is_function(p, callee) && !type_is_unchecked(callee)) {
+        if (!type_is_function(p, callee)) {
           error_at(p, at, "Can't call %s.", type_str(p, callee));
         }
-        TypeId ret = type_is_function(p, callee) ? type_info(p, callee)->Func.ret : ty_unknown;
+        TypeId ret = type_info(p, callee)->Func.ret;
         CallEmit call;
         emit_call_begin(p, &call, ret);
         emit_callee(p, &call, e, at);
@@ -6613,7 +6557,7 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
           e->kind = EK_CONST;
           e->cv.i = f->offset;
         }
-      } else if (!type_is_unchecked(t)) {
+      } else {
         error_at(p, type_at, "offsetof expects a struct, not %s.", type_str(p, t));
       }
       check_match(p, TK_RPAREN, TK_LPAREN, at);
@@ -6915,7 +6859,7 @@ static void simple_stat(Parser* p) {
       SrcLoc return_at = p->ls.pos.t.loc;
       next(p);
       if (T(p) == TK_NEWLINE || block_follow(T(p))) {
-        if (p->ret_type.u != TY_VOID && !type_is_unchecked(p->ret_type)) {
+        if (p->ret_type.u != TY_VOID) {
           error_at(p, return_at, "Missing return value in a function returning %s.",
                    type_str(p, p->ret_type));
         }
