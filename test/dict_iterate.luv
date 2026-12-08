@@ -1,9 +1,27 @@
-# DISABLED: Dict isn't in the prelude yet (D23 step 10).
+# OUT: KEY blah -> VALUE 1
 # OUT: KEY bloop -> VALUE 100
 # OUT: KEY zippy -> VALUE 500
-# OUT: KEY blah -> VALUE 1
 def int main():
-    Dict{str, int} things = {"blah": 1, "bloop": 100, "zippy": 500 }
-    for k,v in things:
-        print "KEY \(k) -> VALUE \(v)"
+    Dict{str, int} things
+    things["zippy"] = 500
+    things["blah"] = 1
+    things["bloop"] = 100
+    # The order isn't specified, so the entries are sorted by value, with an
+    # insertion sort as they're added.
+    List{str} keys
+    List{int} values
+    for k, v in things:
+        keys.append(k)
+        values.append(v)
+        i = len(values) - 1
+        for i > 0 and values[i - 1] > values[i]:
+            tmp_value = values[i]
+            values[i] = values[i - 1]
+            values[i - 1] = tmp_value
+            tmp_key = keys[i]
+            keys[i] = keys[i - 1]
+            keys[i - 1] = tmp_key
+            i -= 1
+    for i in range(len(keys)):
+        print "KEY \(keys[i]) -> VALUE \(values[i])"
     return 0

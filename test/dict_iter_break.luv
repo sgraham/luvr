@@ -1,12 +1,15 @@
-# DISABLED: Dict isn't in the prelude yet (D23 step 10).
-# OUT: KEY 100 -> VALUE bloop
-# OUT: KEY 1 -> VALUE blah
-# OUT: done
+# OUT: found blah
+# OUT: 1
 def int main():
-    Dict{int, str} things = {1: "blah", 100: "bloop", 500: "zippy" }
-    for k,v in things:
-        print "KEY \(k) -> VALUE \(v)"
+    Dict{int, str} things
+    things[1] = "blah"
+    things[100] = "bloop"
+    things[500] = "zippy"
+    # The order isn't specified, so only what's found is printed. The loop
+    # variable keeps the key it had at the break.
+    for k, v in things:
         if k == 1:
-            print "done"
+            print "found \(v)"
             break
+    print k
     return 0
