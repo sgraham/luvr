@@ -309,6 +309,23 @@ on PtrIter{T} def bool __next__(*self, **T out):
     return true
 
 
+# Elements are compared with ==, and read in place, since copying an element
+# that owns storage is an error.
+on Slice{T} def bool __contains__(self, T x):
+    for i in range(len(self)):
+        if self[i] == x:
+            return true
+    return false
+
+
+on MutSlice{T} def bool __contains__(self, T x):
+    return x in self[:]
+
+
+on List{T} def bool __contains__(self, T x):
+    return x in self[:]
+
+
 # Passing a null pointer to these isn't valid, even with a length of 0, and a
 # str starts as a null pointer with a length of 0. So they're only called with
 # a length of at least 1.

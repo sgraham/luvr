@@ -1,4 +1,3 @@
-# DISABLED: List has no __contains__ yet (D45 piece 9).
 # OUT: [1, 2, -4, 8]
 # OUT: ---in
 # OUT: false
