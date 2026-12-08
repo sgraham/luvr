@@ -449,6 +449,34 @@ on StrBuilder def _append_bool(*self, bool v):
     self._len += luv_format_bool(&self._data@[self._len], v)
 
 
+# A value that isn't a Unicode scalar value, which is one past 0x10FFFF or a
+# UTF-16 surrogate, is appended as U+FFFD, the replacement character.
+on StrBuilder def _append_codepoint(*self, codepoint c):
+    v = cast u32(c)
+    if v > 0x10FFFF or (v >= 0xD800 and v <= 0xDFFF):
+        v = 0xFFFD
+    self._ensure_capacity(self._len + 4)
+    i = self._len
+    if v < 0x80:
+        self._data@[i] = cast u8(v)
+        self._len += 1
+    elif v < 0x800:
+        self._data@[i] = cast u8(0xC0 | v >> 6)
+        self._data@[i + 1] = cast u8(0x80 | (v & 0x3F))
+        self._len += 2
+    elif v < 0x10000:
+        self._data@[i] = cast u8(0xE0 | v >> 12)
+        self._data@[i + 1] = cast u8(0x80 | (v >> 6 & 0x3F))
+        self._data@[i + 2] = cast u8(0x80 | (v & 0x3F))
+        self._len += 3
+    else:
+        self._data@[i] = cast u8(0xF0 | v >> 18)
+        self._data@[i + 1] = cast u8(0x80 | (v >> 12 & 0x3F))
+        self._data@[i + 2] = cast u8(0x80 | (v >> 6 & 0x3F))
+        self._data@[i + 3] = cast u8(0x80 | (v & 0x3F))
+        self._len += 4
+
+
 on StrBuilder def _append_ptr(*self, *u8 v):
     self._ensure_capacity(self._len + 64)
     self._len += luv_format_ptr(&self._data@[self._len], v)

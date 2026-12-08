@@ -1,0 +1,28 @@
+# OUT: a
+# OUT: é
+# OUT: €
+# OUT: 😀
+# OUT: [�]
+# OUT: [�]
+# OUT: [�]
+# OUT: x=a, len 2
+# OUT: [a, é]
+
+def int main():
+    print cast codepoint(0x61)
+    print cast codepoint(0xE9)
+    print cast codepoint(0x20AC)
+    print cast codepoint(0x1F600)
+
+    # Surrogates, and values past the last code point, are U+FFFD.
+    print "[\(cast codepoint(0xD800))]"
+    print "[\(cast codepoint(0x110000))]"
+    print "[\(cast codepoint(0xFFFFFFFFu32))]"
+
+    a = cast codepoint(0x61)
+    s = str(cast codepoint(0xE9))
+    print "x=\(a), len \(len(s))"
+
+    xs = [a, cast codepoint(0xE9)]
+    print xs
+    return 0

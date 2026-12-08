@@ -186,6 +186,8 @@ Each is one crit review.
     12a1 done 2026-12-08. Casting a constant to codepoint folds, range checked
     as u32, so codepoint constants and their folding in comparisons came with
     it rather than with 12b.
+    12a2 done 2026-12-08, with `_append_codepoint` written in luv in the
+    prelude rather than as a runtime function.
     - `codepoint` is 4 bytes, with `u32`'s layout and alignment. It's a new
       `TY_CODEPOINT` that `builtin_type` returns, so it's no longer unknown,
       and `sizeof(codepoint)` is 4. In the IL it's an `i32`, as `u32` is.

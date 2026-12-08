@@ -5558,6 +5558,9 @@ static void emit_interp_value(Parser* p,
     case TY_BOOL:
       name = ctx->name__append_bool;
       break;
+    case TY_CODEPOINT:
+      name = ctx->name__append_codepoint;
+      break;
     case TY_I8:
     case TY_I16:
     case TY_I32:
