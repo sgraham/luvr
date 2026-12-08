@@ -1,0 +1,22 @@
+# OUT: 3 origin right
+# OUT: true false
+# OUT: up none
+struct Point:
+    int x
+    int y
+
+on Point def u64 __hash__(self):
+    return hash(self.x) ^ hash(self.y * 31)
+
+on Point def bool __eq__(self, Point other):
+    return self.x == other.x and self.y == other.y
+
+def int main():
+    names = {Point(0, 0): "origin", Point(1, 0): "right"}
+    names[Point(0, 1)] = "up"
+    # A key equal to an existing one finds its entry, rather than adding one.
+    names[Point(0, 0)] = "origin"
+    print "\(len(names)) \(names[Point(0, 0)]) \(names[Point(1, 0)])"
+    print "\(Point(0, 1) in names) \(Point(2, 2) in names)"
+    print "\(names.get(Point(0, 1), "none")) \(names.get(Point(5, 5), "none"))"
+    return 0
