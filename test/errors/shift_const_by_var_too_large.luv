@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:6:9:    x = (1 << 63) << n
+# CERR: {ssss}             ^ error: 9223372036854775808 doesn't fit in int.
+def int main():
+    n = 1
+    x = (1 << 63) << n
+    return 0

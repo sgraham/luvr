@@ -1,0 +1,10 @@
+# The size of a constant is the size of the type that a declaration would
+# give it.
+# OUT: 8
+# OUT: 8
+# OUT: 8
+def int main():
+    print sizeof(32)
+    print alignof(32)
+    print sizeof(1.5)
+    return 0

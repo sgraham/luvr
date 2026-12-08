@@ -58,8 +58,9 @@ Everything that reached an unknown type came from one of these.
 ## B. Gaps in valid code (the checker accepts, emission fails)
 
 7. **`1 << n` with n not constant.** An untyped constant shifted by a
-   runtime count fails with "an integer constant isn't supported yet.". The
-   left side should get its default type, int, as in `1 + n`.
+   runtime count failed with "an integer constant isn't supported yet.". The
+   constant now gets the type a declaration would give it, so `1 << n` is
+   an `int` (D27). Done.
 8. **`==` on arrays.** `[2]int a == b` reaches `emit_compare`'s fallback
    and then "This expression isn't supported yet." An array of structs that
    have `__eq__` does the same. Proposed: an error, "[2]int has no
@@ -69,9 +70,8 @@ Everything that reached an unknown type came from one of these.
    always true and only written by mistake. Folding it to `true` would be
    the alternative.
 10. **`sizeof` and `alignof` of a constant.** `sizeof(32)` and
-    `alignof(32)` are accepted, and then fail to emit. `sizeof(x)` of a
-    local works. Proposed: an untyped constant gets its default type, as
-    in 7, or is an error.
+    `alignof(32)` were accepted, and then failed to emit. A constant now has
+    the size of the type a declaration would give it, as in 7. Done.
 11. **`"\(null)"`.** "Converting null to a str isn't supported yet."
     Proposed: print `null`, as a null pointer does.
 12. **`print "a\(x)" + "b"`.** `print` builds an interpolated string

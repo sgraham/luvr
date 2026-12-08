@@ -2336,10 +2336,12 @@ static NOINLINE void check_const_operands(Parser* p,
                                           const ExpDesc* rhs,
                                           SrcLoc rhs_at,
                                           SrcLoc at) {
-  // A shift count keeps its own type.
-  if (op != OPR_SHL && op != OPR_SHR && !type_is_untyped(t)) {
+  if (!type_is_untyped(t)) {
     check_const_conversion(p, t, lhs, lhs_at);
-    check_const_conversion(p, t, rhs, rhs_at);
+    // A shift count keeps its own type.
+    if (op != OPR_SHL && op != OPR_SHR) {
+      check_const_conversion(p, t, rhs, rhs_at);
+    }
   }
   check_divisor(p, op, rhs, at);
   check_shift_count(p, op, t, rhs, at);
@@ -3406,10 +3408,16 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
       e->type = ty_bool;
     } else if (is_arith) {
       TypeId t = type_for_arith(p, op, e->type, rhs.type, at);
+      bool both_const = e->kind == EK_CONST && rhs.kind == EK_CONST;
+      if (!both_const) {
+        // A constant shifted by a non-constant count isn't a constant, so it
+        // gets the type that a declaration would give the constant.
+        t = type_concrete(t);
+      }
       if (e->kind == EK_CONST || rhs.kind == EK_CONST) {
         check_const_operands(p, op, t, e, start, &rhs, rhs_at, at);
       }
-      if (e->kind == EK_CONST && rhs.kind == EK_CONST && !type_is_unchecked(t) && t.u != TY_STR) {
+      if (both_const && !type_is_unchecked(t) && t.u != TY_STR) {
         fold_arith(p, op, t, e, &rhs, at);
       } else {
         emit_arith(p, op, t, e, start, &rhs, rhs_at, at);
@@ -4141,13 +4149,14 @@ static void emit_rewind(Parser* p, IlMark m) {
 #endif
 }
 
-// Only the operand's type is used, so it's not evaluated, as in C.
+// Only the operand's type is used, so it's not evaluated, as in C. A constant
+// has the type that a declaration would give it.
 static TypeId sizeof_operand(Parser* p) {
   IlMark mark = emit_mark(p);
   ExpDesc e;
   type_or_expr(p, &e);
   emit_rewind(p, mark);
-  return e.type;
+  return type_concrete(e.type);
 }
 
 static const AggInfo* struct_agg(Parser* p, TypeId st) {

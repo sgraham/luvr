@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:6:16:    u64 mask = 1 << n
+# CERR: {ssss}                     ^ error: Can't assign int to u64.
+def int main():
+    n = 3
+    u64 mask = 1 << n
+    return 0

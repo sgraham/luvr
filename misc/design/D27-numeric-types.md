@@ -114,6 +114,13 @@ rounded to an `f32` or `f64` target, and only overflow is an error.
   `int`.
 - With untyped float constants, `x * 0.1` with `f32 x` stays `f32`. In C,
   `0.1` is a `double`, so the whole expression is promoted.
+- A shift's count doesn't give the shifted value a type, so a constant
+  shifted by a non-constant count gets the type a declaration would give it
+  (2026-12-08). `1 << n` is an `int`, and `u64 m = 1 << n` is an error,
+  written `1u64 << n` instead. Go types the constant from where the result
+  is used instead, which isn't done because the result then depends on
+  context far from the shift. `sizeof` and `alignof` of a constant also use
+  the declaration's type.
 
 ## No implicit conversions
 

@@ -1,0 +1,12 @@
+# A constant shifted by a non-constant count has the type that a declaration
+# would give the constant.
+# OUT: 8
+# OUT: -2
+# OUT: 8
+def int main():
+    u8 n = 3
+    x = 1 << n
+    print x
+    print -16 >> n
+    print 1u64 << n
+    return 0
