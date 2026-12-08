@@ -6994,6 +6994,33 @@ static NOINLINE void captures(Parser* p) {
   emit_capture_block(p, first, uses_at);
 }
 
+// The prelude's types that the compiler refers to are recorded as they're
+// declared, so that the rest of the prelude can already use them.
+static void prelude_type_declared(Parser* p, NameId name, TypeId t) {
+  Ctx* ctx = p->ls.ctx;
+  if (name.u == lex_intern_safe(ctx, "List").u) {
+    p->list_generic = t;
+  } else if (name.u == lex_intern_safe(ctx, "_UntypedList").u) {
+    p->untyped_list = t;
+  } else if (name.u == lex_intern_safe(ctx, "Slice").u) {
+    p->slice_generic = t;
+  } else if (name.u == lex_intern_safe(ctx, "MutSlice").u) {
+    p->mutslice_generic = t;
+  } else if (name.u == lex_intern_safe(ctx, "StrBuilder").u) {
+    p->str_builder = t;
+  } else if (name.u == lex_intern_safe(ctx, "_ScratchScope").u) {
+    p->scratch = t;
+  }
+}
+
+// As for types, the prelude's functions that the compiler calls are recorded
+// as they're declared.
+static void prelude_func_declared(Parser* p, NameId name, u32 global_idx) {
+  if (name.u == lex_intern_safe(p->ls.ctx, "_range").u) {
+    p->range_func = global_idx;
+  }
+}
+
 // func_head -> [type] name
 //
 // The return type is optional, so after `def` a NAME is either the function
@@ -7052,6 +7079,9 @@ static u32 funcsig(Parser* p,
       *gf = (GlobalFunc){.type = ty_unknown, .is_foreign = p->in_foreign};
       emit_func_sym(p, gf, func_name);
       declare_definition(p, func_name, name_at, GK_FUNC | (global_idx << GLOBAL_KIND_BITS));
+      if (p->mod->index == MODULE_PRELUDE) {
+        prelude_func_declared(p, func_name, global_idx);
+      }
     } else {
       if (lookup_in_func(p, func_name)) {
         error_at(p, name_at, "'%s' is already declared.", name_str(p, func_name));
@@ -8122,25 +8152,6 @@ static void instantiate_queued(Parser* p) {
   }
 }
 
-// The prelude's types that the compiler refers to are recorded as they're
-// declared, so that the rest of the prelude can already use them.
-static void prelude_type_declared(Parser* p, NameId name, TypeId t) {
-  Ctx* ctx = p->ls.ctx;
-  if (name.u == lex_intern_safe(ctx, "List").u) {
-    p->list_generic = t;
-  } else if (name.u == lex_intern_safe(ctx, "_UntypedList").u) {
-    p->untyped_list = t;
-  } else if (name.u == lex_intern_safe(ctx, "Slice").u) {
-    p->slice_generic = t;
-  } else if (name.u == lex_intern_safe(ctx, "MutSlice").u) {
-    p->mutslice_generic = t;
-  } else if (name.u == lex_intern_safe(ctx, "StrBuilder").u) {
-    p->str_builder = t;
-  } else if (name.u == lex_intern_safe(ctx, "_ScratchScope").u) {
-    p->scratch = t;
-  }
-}
-
 // toplevel_stat -> def_stat
 //                | method_def
 //                | 'struct' TypeName [type_params] ':' struct_body
@@ -8442,7 +8453,6 @@ static void prelude_load(Ctx* ctx, Parser* p) {
   for (u32 i = 0; i < end; ++i) {
     p->prelude_globals[i] = module_global_info(m, (NameId){i});
   }
-  p->range_func = prelude_global(ctx, m, "_range", GK_FUNC);
   ASSERT(p->list_generic.u && p->untyped_list.u && p->slice_generic.u && p->mutslice_generic.u &&
          p->str_builder.u && p->scratch.u);
   p->prelude_name_end = end;
