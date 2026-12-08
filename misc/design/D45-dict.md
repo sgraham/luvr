@@ -308,6 +308,9 @@ Each one is a crit review. Error tests are added one at a time.
 
 `dict_collect_and_join` also needs `List.sort`, so it stays disabled.
 
+After piece 9: `parser.c` is over 300KB (2026-12-07). Look at ways to break
+it up into multiple translation units before going further.
+
 ## Later
 
 - No index for small dicts. Up to about 8 entries, scanning the stored

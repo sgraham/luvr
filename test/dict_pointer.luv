@@ -1,0 +1,11 @@
+# OUT: 2 true false
+def count(*Dict{str, int} counts, str w):
+    counts[w] += 1
+
+def int main():
+    Dict{str, int} d
+    count(&d, "a")
+    count(&d, "a")
+    p = &d
+    print "\(p["a"]) \("a" in p) \("b" in p)"
+    return 0

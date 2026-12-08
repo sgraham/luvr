@@ -5035,6 +5035,12 @@ static bool type_is_indexable(Parser* p, TypeId t) {
   return type_is_array(p, t) || type_is_list_or_slice(p, t) || t.u == TY_STR;
 }
 
+// Returns whether t is indexed by its __index__, rather than by the compiler.
+static bool index_method_lookup(Parser* p, TypeId t, SrcLoc at, Method* method) {
+  return type_is_struct(p, t) && !type_is_indexable(p, t) &&
+         method_lookup(p, t, p->ls.ctx->name___index__, at, method);
+}
+
 // '[' expr ']' (index) or '[' [expr] ':' [expr] ']' (slice). e is the
 // expression being indexed, and is replaced by the result. A constant index
 // into an array is checked against its size.
@@ -5043,17 +5049,16 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
   // Indexing auto-dereferences any number of pointers, as '.' does. Indexing
   // the pointer itself is '@['. A pointer to something that can't be indexed
   // is left as it is for the errors below.
+  Method method;
   if (type_is_pointer(p, e->type)) {
     TypeId t = type_strip_pointers(p, e->type);
-    if (type_is_unchecked(t) || type_is_indexable(p, t)) {
+    if (type_is_unchecked(t) || type_is_indexable(p, t) || index_method_lookup(p, t, at, &method)) {
       while (type_is_pointer(p, e->type)) {
         deref(p, e, at);
       }
     }
   }
-  Method method;
-  if (type_is_struct(p, e->type) && !type_is_indexable(p, e->type) &&
-      method_lookup(p, e->type, p->ls.ctx->name___index__, at, &method)) {
+  if (index_method_lookup(p, e->type, at, &method)) {
     index_call(p, e, &method, at);
     return;
   }
@@ -5227,6 +5232,10 @@ static void contains_call(Parser* p,
                           SrcLoc e_at,
                           ExpDesc* container,
                           SrcLoc container_at) {
+  // The container auto-dereferences any number of pointers, as '.' does.
+  while (type_is_pointer(p, container->type)) {
+    deref(p, container, container_at);
+  }
   Method method;
   if (!method_lookup(p, container->type, p->ls.ctx->name___contains__, container_at, &method)) {
     error_at(p, container_at, "%s has no __contains__.", type_str(p, container->type));
