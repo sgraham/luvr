@@ -658,7 +658,6 @@ static bool type_has_image(Parser* p, TypeId t);
 static void image_add_field(Parser* p, TypeId t, u32 offset);
 static void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offset, SrcLoc at);
 static void emit_with_exits(Parser* p, const With* until);
-static void emit_str_equal(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at);
 static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at);
 #endif
 static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKind kind);
@@ -3035,13 +3034,6 @@ static void emit_compare(Parser* p,
                          SrcLoc rhs_at,
                          SrcLoc at) {
 #if EMIT
-  if (t.u == TY_STR && (op == OPR_EQ || op == OPR_NE)) {
-    emit_str_equal(p, e, rhs, e_at);
-    if (op == OPR_NE) {
-      emit_not(p, e, e_at);
-    }
-    return;
-  }
   if (type_is_function(p, t)) {
     emit_func_equal(p, e, e_at, rhs, rhs_at);
     if (op == OPR_NE) {
@@ -5313,7 +5305,7 @@ static bool method_has_star_self(Parser* p, const Method* method) {
 
 // Returns whether t's == and != call its __eq__.
 static bool eq_method_lookup(Parser* p, TypeId t, SrcLoc at, Method* method) {
-  return t.u != TY_STR && method_lookup(p, t, p->ls.ctx->name___eq__, at, method);
+  return method_lookup(p, t, p->ls.ctx->name___eq__, at, method);
 }
 
 // Makes e, the left operand of == or !=, the result of calling its __eq__ with
@@ -5477,12 +5469,6 @@ static void emit_dict_store(Parser* p, Ref dict, TypeId t, const DictPair* pair)
 }
 
 #if EMIT
-// Makes e whether the strs e and rhs are equal, from the prelude's str.__eq__.
-static void emit_str_equal(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at) {
-  Ref self = emit_agg_addr(p, e, at);
-  emit_prelude_method_call(p, e, ty_str, p->ls.ctx->name___eq__, self, rhs, at);
-}
-
 // Makes e the strs e and rhs joined, from the prelude's str.__add__.
 static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at) {
   Ref self = emit_agg_addr(p, e, at);
