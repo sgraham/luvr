@@ -288,16 +288,20 @@ Each one is a crit review. Error tests are added one at a time.
    as they're declared in the prelude, so that the prelude can call `range()`
    and `hash()` anywhere), 1b (`hash(x)` for integers), 1c (`str.__hash__`,
    and `hash()` calling `__hash__`), and 1d (`__hash__`'s signature).
-2. The table: `_DictTable`, `_DictEntry`, `Dict`, and the runtime's find and
+2. Done 2026-12-07. The table: `_DictTable`, `_DictEntry`, `Dict`, and the runtime's find and
    insert (B), in pieces: 2a (`__index__`, with a fixed 16-slot index,
    tested by calling `__index__` as a method), 2b (growing the index, with a
    test that inserts a few hundred keys), 2c (`get`, sharing `_find` with
    `__index__`), and 2d (`__len__`).
-3. `in` through `__contains__`, with `Dict.__contains__`.
+3. `in` through `__contains__`, with `Dict.__contains__`. Done 2026-12-07.
 4. `d[k]` through `__index__` on a user struct, then
    `dict_subscript_wrong_type` and `dict_wrong_value_type`, one at a time.
+   Done 2026-12-07 as 4a (`d[k]`), 4b (dereferencing pointers for `d[k]`
+   and `in`), 4c (`__index__`'s signature), 4d, and 4e.
 5. Iteration: `__iter__` and `DictIter`, enabling `dict_iterate` and
-   `dict_iter_break` with their output sorted.
+   `dict_iter_break` with their output sorted. Done 2026-12-07 as 5a
+   (`luv_dict_next`, `DictIter`, and `__iter__`), 5b (the two tests,
+   rewritten without literals), and 5c (`dict_iterate_only_one_iter`).
 6. Literals, then the four literal error tests one at a time (key
    mismatch, value mismatch, `{}` with no type, `{}` with the wrong type).
 7. `Dict.__str__`, enabling `dict_literal` and `dict_simple`.
