@@ -1,0 +1,11 @@
+# OUT: true false
+# OUT: false true
+# OUT: 1
+def int main():
+    Dict{str, int} d
+    *d.__index__("a") = 1
+    print "\("a" in d) \("b" in d)"
+    print "\("a" not in d) \("b" not in d)"
+    # 'in' doesn't add the key.
+    print len(d)
+    return 0

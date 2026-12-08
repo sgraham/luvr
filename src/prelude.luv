@@ -590,6 +590,10 @@ on Dict{K, V} def *V __index__(*self, K key):
     return &e._value
 
 
+on Dict{K, V} def bool __contains__(self, K key):
+    return self._find(key, hash(key)) != null
+
+
 # Returns a copy of key's value, or default if key isn't there.
 on Dict{K, V} def V get(self, K key, V default):
     e = self._find(key, hash(key))

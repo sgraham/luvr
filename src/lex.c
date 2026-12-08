@@ -179,6 +179,7 @@ void lex_intern_init(Ctx* ctx) {
   ctx->name___str__ = lex_intern_safe(ctx, "__str__");
   ctx->name___eq__ = lex_intern_safe(ctx, "__eq__");
   ctx->name___hash__ = lex_intern_safe(ctx, "__hash__");
+  ctx->name___contains__ = lex_intern_safe(ctx, "__contains__");
   ctx->name___add__ = lex_intern_safe(ctx, "__add__");
   ctx->name___enter__ = lex_intern_safe(ctx, "__enter__");
   ctx->name___exit__ = lex_intern_safe(ctx, "__exit__");

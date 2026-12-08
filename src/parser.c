@@ -659,6 +659,7 @@ static void emit_str_equal(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at)
 static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at);
 #endif
 static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKind kind);
+static void contains_call(Parser* p, ExpDesc* e, ExpDesc* container, SrcLoc container_at);
 static void for_iterable(Parser* p,
                          ExpDesc* iterable,
                          ForIter* it,
@@ -3359,7 +3360,6 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
     }
     e->shape = SH_VALUE;
     bool is_compare = op >= OPR_EQ && op <= OPR_GE;
-    bool is_bool = binopr_is_comparison(op) || logical;
     bool is_arith = op >= OPR_BOR && op <= OPR_MOD;
     if (is_compare) {
       TypeId t = type_is_untyped(e->type) ? rhs.type : e->type;
@@ -3379,16 +3379,20 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
         emit_compare(p, op, t, e, start, &rhs, rhs_at, at);
       }
       e->type = ty_bool;
-    } else if (is_bool) {
+    } else if (op == OPR_IN || op == OPR_NOTIN) {
+      contains_call(p, e, &rhs, rhs_at);
+      if (op == OPR_NOTIN) {
+        emit_not(p, e, at);
+      }
+      e->shape = SH_VALUE;
+    } else if (logical) {
       // Only 'and' and 'or' of two constants are constant, even when one
       // operand is enough to decide the value.
-      if (logical && e->kind == EK_CONST && rhs.kind == EK_CONST && e->type.u == TY_BOOL &&
+      if (e->kind == EK_CONST && rhs.kind == EK_CONST && e->type.u == TY_BOOL &&
           rhs.type.u == TY_BOOL) {
         e->cv.b = op == OPR_AND ? e->cv.b && rhs.cv.b : e->cv.b || rhs.cv.b;
-      } else if (logical) {
-        emit_logical_result(e, &join);
       } else {
-        emit_unsupported(e);
+        emit_logical_result(e, &join);
       }
       e->type = ty_bool;
     } else if (is_arith) {
@@ -5202,6 +5206,25 @@ static void check_modified_in_place(Parser* p, const ExpDesc* e, const char* ver
 static bool method_has_star_self(Parser* p, const Method* method) {
   TypeId self_type = p->param_types.items[type_info(p, method->type)->Func.first_param];
   return type_is_pointer(p, self_type);
+}
+
+// Makes e, the left operand of 'in', the result of calling the right operand
+// container's __contains__ with it. e has already been evaluated, so the
+// operands are still evaluated from left to right.
+static void contains_call(Parser* p, ExpDesc* e, ExpDesc* container, SrcLoc container_at) {
+  Method method;
+  if (!method_lookup(p, container->type, p->ls.ctx->name___contains__, container_at, &method)) {
+    error_at(p, container_at, "%s has no __contains__.", type_str(p, container->type));
+  }
+  const TypeInfo* info = type_info(p, method.type);
+  TypeId param = p->param_types.items[info->Func.first_param + 1];
+  CallEmit call;
+  emit_call_begin(p, &call, ty_bool);
+  emit_self_arg(p, &call, container, &method, container_at);
+  emit_arg(p, &call, 1, e, param, container_at);
+  container->type = ty_bool;
+  emit_call_end(p, &call, container, 2, container_at);
+  *e = *container;
 }
 
 // Makes e, the receiver, the result of calling method on it.
