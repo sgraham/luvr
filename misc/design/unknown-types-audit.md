@@ -61,14 +61,14 @@ Everything that reached an unknown type came from one of these.
    runtime count failed with "an integer constant isn't supported yet.". The
    constant now gets the type a declaration would give it, so `1 << n` is
    an `int` (D27). Done.
-8. **`==` on arrays.** `[2]int a == b` reaches `emit_compare`'s fallback
-   and then "This expression isn't supported yet." An array of structs that
-   have `__eq__` does the same. Proposed: an error, "[2]int has no
+8. **`==` on arrays.** `[2]int a == b` reached `emit_compare`'s fallback
+   and then "This expression isn't supported yet.", and so did `a < b`.
+   Arrays now go through `eq_call` as structs do, so `==` is "[2]int has no
    __eq__.", as for `List`, until there's a reason for element-wise
-   comparison.
-9. **`null == null`.** Same path as 8. Proposed: an error, since it's
-   always true and only written by mistake. Folding it to `true` would be
-   the alternative.
+   comparison. Ordering is "Can't order [2]int.". Done.
+9. **`null == null`.** Same path as 8. A named constant can be null
+   (`NOTHING = null`), so `NOTHING == null` isn't necessarily a mistake.
+   It's folded to `true`, as other comparisons of constants are. Done.
 10. **`sizeof` and `alignof` of a constant.** `sizeof(32)` and
     `alignof(32)` were accepted, and then failed to emit. A constant now has
     the size of the type a declaration would give it, as in 7. Done.

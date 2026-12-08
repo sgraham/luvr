@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:7:11:    print a == b
+# CERR: {ssss}                ^ error: [2]int has no __eq__.
+def int main():
+    [2]int a = [1, 2]
+    [2]int b = [1, 2]
+    print a == b
+    return 0

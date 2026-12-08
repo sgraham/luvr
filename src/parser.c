@@ -3361,13 +3361,14 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
         (type_is_function(p, e->type) || type_is_function(p, rhs.type))) {
       error_at(p, at, "Function values can't be ordered.");
     }
-    if (op >= OPR_LT && op <= OPR_GE && type_is_struct(p, e->type)) {
+    bool is_agg = type_is_struct(p, e->type) || type_is_array(p, e->type);
+    if (op >= OPR_LT && op <= OPR_GE && is_agg) {
       error_at(p, at, "Can't order %s.", type_str(p, e->type));
     }
     e->shape = SH_VALUE;
     bool is_compare = op >= OPR_EQ && op <= OPR_GE;
     bool is_arith = op >= OPR_BOR && op <= OPR_MOD;
-    if ((op == OPR_EQ || op == OPR_NE) && type_is_struct(p, e->type)) {
+    if ((op == OPR_EQ || op == OPR_NE) && is_agg) {
       eq_call(p, e, start, &rhs, rhs_at);
       if (op == OPR_NE) {
         emit_not(p, e, at);
@@ -3377,7 +3378,7 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
       bool folded = false;
       if (e->kind == EK_CONST || rhs.kind == EK_CONST) {
         check_const_operands(p, op, t, e, start, &rhs, rhs_at, at);
-        bool foldable = t.u == TY_BOOL || type_is_integer(t) || type_is_float(t);
+        bool foldable = t.u == TY_BOOL || t.u == TY_NULL || type_is_integer(t) || type_is_float(t);
         if (e->kind == EK_CONST && rhs.kind == EK_CONST && foldable) {
           e->cv.b = fold_compare(op, e, &rhs);
           folded = true;

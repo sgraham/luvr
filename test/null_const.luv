@@ -1,5 +1,7 @@
 # OUT: true
 # OUT: true
+# OUT: true
+# OUT: false
 struct List:
     *int data = null
     int len
@@ -12,4 +14,6 @@ def int main():
     *u8 bytes = NOTHING
     print bytes == null
     print empty == NOTHING
+    print NOTHING == null
+    print NOTHING != null
     return 0

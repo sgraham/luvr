@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:7:13:    print a < b
+# CERR: {ssss}                  ^ error: Can't order [2]int.
+def int main():
+    [2]int a = [1, 2]
+    [2]int b = [1, 2]
+    print a < b
+    return 0
