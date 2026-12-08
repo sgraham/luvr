@@ -1,0 +1,9 @@
+# CRET: 1
+# CERR: {self}:8:17:on Grid def int __index__(*self, int i):
+# CERR: {ssss}                      ^ error: __index__ must take *self and one argument, and return a pointer.
+
+struct Grid:
+    int cells
+
+on Grid def int __index__(*self, int i):
+    return self.cells
