@@ -630,7 +630,6 @@ static_assert(offsetof(TypeInfo, St.name) == offsetof(TypeInfo, Gen.name) &&
                   sizeof(((TypeInfo*)0)->St.module) == sizeof(((TypeInfo*)0)->Gen.module),
               "St and Gen must share name and module");
 
-static void expr(Parser* p);
 static void subexpr(Parser* p, int limit, ExpDesc* e);
 static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start);
 static void primary(Parser* p, ExpDesc* e);
@@ -1201,7 +1200,7 @@ static bool is_builtin_type(TokenKind kind) {
 // postfix chain first.
 static bool is_type_start(TokenKind kind) {
   return is_builtin_type(kind) || kind == TK_TYPENAME || kind == TK_TYPEPARAM || kind == TK_STAR ||
-         kind == TK_LSQUARE || kind == TK_TYPEOF || kind == TK_DEF;
+         kind == TK_LSQUARE || kind == TK_DEF;
 }
 
 // A simple statement ends at a NEWLINE, which it consumes, or at a DEDENT or
@@ -1224,7 +1223,6 @@ static void end_of_stat(Parser* p) {
 //         | '[' expr ']' type
 //         | builtin
 //         | TypeName [type_args] | name '.' TypeName [type_args]
-//         | 'typeof' '(' expr ')'
 
 static TypeId type_instance(Parser* p, TypeId generic, const TypeId* args, SrcLoc at);
 
@@ -1820,13 +1818,6 @@ static TypeId type(Parser* p) {
       check(p, TK_DOT);
       return qualified_type_rest(p, mod, at);
     }
-    case TK_TYPEOF:
-      next(p);
-      at = p->ls.pos.t.loc;
-      check(p, TK_LPAREN);
-      expr(p);
-      check_match(p, TK_RPAREN, TK_LPAREN, at);
-      return ty_unknown;
     case TK_DEF:
       // A C function pointer is one word, and C calling a luv function needs
       // an entry that loads the context, which only the backend can make.
@@ -3424,11 +3415,6 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
   }
 }
 
-static void expr(Parser* p) {
-  ExpDesc e;
-  subexpr(p, -1, &e);
-}
-
 // A list, array, or dict literal gets its type from what it's assigned to,
 // which is known before it's parsed. Only a literal at the start of the
 // expression gets `t`, since that's decided by the first token.
@@ -4100,7 +4086,7 @@ static void dict_literal(Parser* p, ExpDesc* e) {
 }
 
 // The operand of sizeof, alignof or new is either a type or an expression.
-// Builtin types, 'typeof' and '[' always start a type, so sizeof([2]int) is
+// Builtin types and '[' always start a type, so sizeof([2]int) is
 // a type, and an expression needs extra parentheses, as in sizeof(([1, 2])).
 // A name or TypeName is parsed as a postfix chain, which is a type if it's
 // TypeName or module.TypeName, and is otherwise continued as an expression.
@@ -4109,7 +4095,7 @@ static void dict_literal(Parser* p, ExpDesc* e) {
 // type, which is then e->type, and otherwise e is the expression.
 static bool type_or_expr(Parser* p, ExpDesc* e) {
   TokenKind k = T(p);
-  if (is_builtin_type(k) || k == TK_LSQUARE || k == TK_TYPEOF) {
+  if (is_builtin_type(k) || k == TK_LSQUARE) {
     e->type = type(p);
     return true;
   }
@@ -4163,7 +4149,7 @@ static const AggInfo* struct_agg(Parser* p, TypeId st) {
 // Whether a type's size and alignment are known. They're not for a struct
 // until the end of its definition, or for a struct with a field whose layout
 // isn't known, as with an instance whose type argument is unknown
-// (List{typeof(x)}). An array has a layout if its element type does. Dependent
+// (List{codept}). An array has a layout if its element type does. Dependent
 // types don't have layouts, not even pointers, because generic definitions
 // are never laid out or emitted.
 static bool type_has_layout(Parser* p, TypeId t) {

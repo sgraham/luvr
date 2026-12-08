@@ -32,7 +32,6 @@ syn keyword     luvKeyword       print
 syn keyword     luvKeyword       return
 syn keyword     luvKeyword       sizeof
 syn keyword     luvKeyword       struct
-syn keyword     luvKeyword       typeof
 syn keyword     luvKeyword       uses
 syn keyword     luvKeyword       with
 hi def link     luvKeyword       Keyword

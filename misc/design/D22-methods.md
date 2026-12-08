@@ -20,7 +20,7 @@ Decided (2026-11-08):
   Type-specific operations like `decode_utf8` are free functions.
 - **No methods on pointers** (`on *T`), because `.` auto-dereferences, so
   `p.f()` would be ambiguous. No methods on `[N]T` (would need a value
-  parameter, [D21](D21-generics.md)) or `typeof(...)`.
+  parameter, [D21](D21-generics.md)).
 - **Methods can only be defined in the receiver type's own module** (option
   (c) below). `on mod.Thing` is a syntax error. Dunder methods are
   therefore also only defined with the type, so a module can't change how

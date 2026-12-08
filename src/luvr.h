@@ -444,7 +444,6 @@ static inline u32* namemap_find(const NameMap* m, NameId name) {
   KW(SIZEOF, "sizeof")              \
   KW(STRUCT, "struct")              \
   KW(TRUE, "true")                  \
-  KW(TYPEOF, "typeof")              \
   KW(USES, "uses")                  \
   KW(WITH, "with")                  \
   TY(BOOL, "bool")                  \

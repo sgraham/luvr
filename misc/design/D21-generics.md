@@ -107,9 +107,9 @@ parser.c now) also has to pass for dependent types. The top bit of
 `type_is_unchecked()`. If the masking turns out to be noisy, a flag in
 `TypeInfo` is the alternative.
 
-`TY_UNKNOWN` itself is a placeholder for what isn't typed yet (`typeof`,
-list literals, and dict literals and iteration), and is removed once the whole
-language is typed.
+`TY_UNKNOWN` itself is a placeholder for what isn't typed yet, and is removed
+once the whole language is typed (see
+[unknown-types-audit](unknown-types-audit.md)).
 
 Superseded (2026-11-28): method bodies are skipped at the definition (see
 "Methods of generic structs"), so no expression has a dependent type, and
