@@ -12,7 +12,7 @@ def int main():
     total = 0
     for i in range(300):
         total += *squares.__index__(i)
-    print "\(squares._t._count) \(total)"
+    print "\(len(squares)) \(total)"
 
     Dict{str, int} named
     for i in range(300):
@@ -20,5 +20,5 @@ def int main():
     total = 0
     for i in range(300):
         total += *named.__index__("k\(i)")
-    print "\(named._t._count) \(total)"
+    print "\(len(named)) \(total)"
     return 0

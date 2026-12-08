@@ -6,7 +6,7 @@ def int main():
     *d.__index__(5) = 3
     print "\(d.get(5, -1)) \(d.get(6, -1))"
     # get doesn't add the key.
-    print d._t._count
+    print len(d)
 
     Dict{str, str} names
     *names.__index__("1") = "one"

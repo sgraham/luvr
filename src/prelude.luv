@@ -560,6 +560,12 @@ foreign *u8 luv_dict_insert(**_DictTable t, u64 hash, i64 entry_size,
                             i64 entry_align)
 
 
+on Dict{K, V} def int __len__(self):
+    if self._t == null:
+        return 0
+    return self._t._count
+
+
 #- Returns key's entry, or null if it isn't there. h is hash(key), which is
 #- passed in because __index__ needs it again to insert.
 on Dict{K, V} def *_DictEntry{K, V} _find(self, K key, u64 h):
