@@ -7009,6 +7009,12 @@ static void check_for_special_methods(Parser* p,
       (!value_self || info->Func.num_params != 2 || info->Func.ret.u != TY_BOOL)) {
     error_at(p, at, "__contains__ must take self and one argument, and return bool.");
   }
+  if (name.u == ctx->name___eq__.u &&
+      (!value_self || info->Func.num_params != 2 || info->Func.ret.u != TY_BOOL ||
+       p->param_types.items[info->Func.first_param + 1].u != p->self_type.u)) {
+    error_at(p, at, "__eq__ must take self and another %s, and return bool.",
+             type_str(p, receiver));
+  }
   if (name.u == ctx->name___index__.u &&
       (!star_self || info->Func.num_params != 2 || !type_is_pointer(p, info->Func.ret))) {
     error_at(p, at, "__index__ must take *self and one argument, and return a pointer.");
