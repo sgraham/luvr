@@ -177,8 +177,9 @@ The `str` hash is FNV-1a to start, which goes a byte at a time and is fine
 for short keys. Faster ones (wyhash, rapidhash) need a 64×64→128-bit
 multiply, which luv can't write, so they'd be in the runtime.
 
-Struct keys need `__eq__` and `__hash__` on user types. `==` on structs
-isn't supported yet, so struct keys are later.
+Struct keys need `__eq__` and `__hash__` on user types. `__hash__` on a
+user struct already works through `hash()`. `==` on structs isn't supported
+yet, so struct keys are piece 8.5.
 
 ## Where the table lives
 
@@ -306,6 +307,10 @@ Each one is a crit review. Error tests are added one at a time.
    mismatch, value mismatch, `{}` with no type, `{}` with the wrong type).
 7. `Dict.__str__`, enabling `dict_literal` and `dict_simple`.
 8. `own` on `_t`, and `Dict.__copy__`.
+8.5. Struct keys (2026-12-08). `==` and `!=` on structs call `__eq__`, then
+   `__eq__`'s signature, and a struct with no `__eq__` is an error ("X has no
+   __eq__."), as a missing `__str__` is. No `__eq__` is generated. Then a
+   dict test with a struct key that has `__eq__` and `__hash__`.
 9. `__contains__` for `List`, then arrays, then `Range`, then `str`, each
    enabling its `*_in` test. Last, so that the pieces before it are only
    about `Dict` (2026-12-07).
@@ -322,7 +327,7 @@ it up into multiple translation units before going further.
   allocate an index. It's only in the runtime, so no luv code changes.
 - Smaller first segments for small dicts, which needs the segment formula
   to change.
-- `find`, deletion, struct keys, and dict comprehensions, as above.
+- `find`, deletion, and dict comprehensions, as above.
 - Iterating a dict whose values own storage. `for k, v in d` is the copy
   error from `DictIter.__next__`, as `for row in grid` is for a `List` of
   lists. `for *k, v in d` would make the key a pointer too, and writing

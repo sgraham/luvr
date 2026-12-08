@@ -513,9 +513,9 @@ struct Parser {
   // followed by 'in' or ','. Names can't be at offset 0 after 'for', so 0 is
   // none.
   SrcLoc loop_var_at;
-  // The type that the next list literal gets, set by expr_expect(). It's a
-  // field rather than a parameter so that primary() is the only caller of
-  // postfix(), which keeps it inlined there.
+  // The type that the next list or dict literal gets, set by expr_expect().
+  // It's a field rather than a parameter so that primary() is the only caller
+  // of postfix(), which keeps it inlined there.
   TypeId literal_expected;
   // Set while parsing an expression that has to be a constant, so that struct
   // literals are constant data instead of stores into a temporary.
@@ -544,6 +544,8 @@ struct Parser {
   // The prelude's Slice and MutSlice.
   TypeId slice_generic;
   TypeId mutslice_generic;
+  // The prelude's Dict.
+  TypeId dict_generic;
   // The prelude's StrBuilder and _ScratchScope, which interpolation is built with.
   TypeId str_builder;
   TypeId scratch;
@@ -672,6 +674,12 @@ static void for_iterable(Parser* p,
                          bool by_pointer);
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at);
 static void emit_list_append(Parser* p, Ref list, TypeId t, const ExpDesc* v, SrcLoc at);
+static void emit_dict_store(Parser* p,
+                            Ref dict,
+                            TypeId t,
+                            const ExpDesc* key,
+                            const ExpDesc* value,
+                            SrcLoc at);
 static void for_iterate(Parser* p,
                         Loop* loop,
                         ExpDesc* iterable,
@@ -3424,11 +3432,11 @@ static void expr(Parser* p) {
   subexpr(p, -1, &e);
 }
 
-// A list or array literal gets its type from what it's assigned to, which is
-// known before it's parsed. Only a literal at the start of the expression gets
-// `t`, since that's decided by the first token.
+// A list, array, or dict literal gets its type from what it's assigned to,
+// which is known before it's parsed. Only a literal at the start of the
+// expression gets `t`, since that's decided by the first token.
 static void expr_expect(Parser* p, TypeId t, ExpDesc* e) {
-  if (T(p) == TK_LSQUARE) {
+  if (T(p) == TK_LSQUARE || T(p) == TK_LBRACE) {
     p->literal_expected = t;
   }
   subexpr(p, -1, e);
@@ -3909,7 +3917,8 @@ static void emit_list_literal_end(Parser* p,
 #endif
 }
 
-// An element of a list or array literal, checked against `elem` if it's known.
+// An element of a list or array literal, or a key or value of a dict literal,
+// checked against `elem` if it's known.
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at) {
   expr_expect(p, elem, v);
   if (!type_is_unchecked(elem)) {
@@ -4002,14 +4011,61 @@ static void list_literal(Parser* p, ExpDesc* e) {
   }
 }
 
+// Returns the address of a zeroed Dict t for a literal's pairs to be added
+// to.
+static Ref emit_dict_literal_begin(Parser* p, TypeId t) {
+#if EMIT
+  AggId agg = type_agg(p, t);
+  Ref dict = emit_agg_temp(p, agg);
+  il_emit(&p->il, OP_ZERO, IT_VOID, dict, agg.u);
+  return dict;
+#else
+  return 0;
+#endif
+}
+
+static void emit_dict_literal_end(ExpDesc* e, Ref dict) {
+#if EMIT
+  exp_set_addr(e, dict, 0);
+#else
+  exp_mark_non_const(e);
+#endif
+}
+
+// expr ':' expr, which is added to the Dict t at dict.
+static void dict_pair(Parser* p, Ref dict, TypeId t, TypeId key_type, TypeId value_type) {
+  SrcLoc key_at = p->ls.pos.t.loc;
+  ExpDesc key;
+  list_element(p, key_type, &key, key_at);
+  check(p, TK_COLON);
+  SrcLoc value_at = p->ls.pos.t.loc;
+  ExpDesc value;
+  list_element(p, value_type, &value, value_at);
+  emit_dict_store(p, dict, t, &key, &value, value_at);
+}
+
 // '{' '}' | '{' expr ':' expr {',' expr ':' expr} [','] '}'
-static void dict_literal(Parser* p) {
+//
+// The literal's type is Parser.literal_expected if it's a Dict.
+static void dict_literal(Parser* p, ExpDesc* e) {
+  TypeId expected = p->literal_expected;
+  p->literal_expected = ty_unknown;
   SrcLoc at = p->ls.pos.t.loc;
   next(p);
+  if (p->const_context) {
+    error_at(p, at, "A dict can't be a constant yet.");
+  }
+  if (!type_is_instance_of(p, expected, p->dict_generic)) {
+    error_at(p, at, "A dict literal without a declared type isn't supported yet.");
+  }
+  e->shape = SH_VALUE;
+  e->type = expected;
+  u32 first_arg = type_info(p, expected)->Inst.first_arg;
+  TypeId key_type = p->instance_args.items[first_arg];
+  TypeId value_type = p->instance_args.items[first_arg + 1];
+  Ref dict = emit_dict_literal_begin(p, e->type);
   if (T(p) != TK_RBRACE) {
-    expr(p);
-    check(p, TK_COLON);
-    expr(p);
+    dict_pair(p, dict, e->type, key_type, value_type);
     if (T(p) == TK_FOR) {
       error_at(p, p->ls.pos.t.loc, "Dict comprehensions aren't supported yet.");
     }
@@ -4017,12 +4073,11 @@ static void dict_literal(Parser* p) {
       if (T(p) == TK_RBRACE) {
         break;  // trailing comma
       }
-      expr(p);
-      check(p, TK_COLON);
-      expr(p);
+      dict_pair(p, dict, e->type, key_type, value_type);
     }
   }
   check_match(p, TK_RBRACE, TK_LBRACE, at);
+  emit_dict_literal_end(e, dict);
 }
 
 // The operand of sizeof, alignof or new is either a type or an expression.
@@ -5356,6 +5411,22 @@ static void emit_list_append(Parser* p, Ref list, TypeId t, const ExpDesc* v, Sr
 #endif
 }
 
+// Adds key and value to the Dict t at dict with its __index__, as d[key] =
+// value does.
+static void emit_dict_store(Parser* p,
+                            Ref dict,
+                            TypeId t,
+                            const ExpDesc* key,
+                            const ExpDesc* value,
+                            SrcLoc at) {
+#if EMIT
+  ExpDesc dst;
+  emit_prelude_method_call(p, &dst, t, p->ls.ctx->name___index__, dict, key, at);
+  deref(p, &dst, at);
+  emit_assign_to_addr(p, &dst, value, at);
+#endif
+}
+
 #if EMIT
 // Makes e whether the strs e and rhs are equal, from the prelude's str.__eq__.
 static void emit_str_equal(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at) {
@@ -6324,7 +6395,7 @@ static void primary(Parser* p, ExpDesc* e) {
       list_literal(p, e);
       break;
     case TK_LBRACE:
-      dict_literal(p);
+      dict_literal(p, e);
       break;
     case TK_SIZEOF:
     case TK_ALIGNOF: {
@@ -7133,6 +7204,8 @@ static void prelude_type_declared(Parser* p, NameId name, TypeId t) {
     p->slice_generic = t;
   } else if (name.u == lex_intern_safe(ctx, "MutSlice").u) {
     p->mutslice_generic = t;
+  } else if (name.u == lex_intern_safe(ctx, "Dict").u) {
+    p->dict_generic = t;
   } else if (name.u == lex_intern_safe(ctx, "StrBuilder").u) {
     p->str_builder = t;
   } else if (name.u == lex_intern_safe(ctx, "_ScratchScope").u) {

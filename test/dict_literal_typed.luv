@@ -1,0 +1,14 @@
+# OUT: 3 2 30 true
+# OUT: 0
+# OUT: 1 [1, 2]
+def int main():
+    Dict{str, int} d = {"a": 10, "b": 20, "c": 30,}
+    print "\(len(d)) \(d["b"] / 10) \(d["c"]) \("a" in d)"
+
+    Dict{int, int} empty = {}
+    print len(empty)
+
+    # A later key replaces an earlier one's value.
+    Dict{int, List{int}} lists = {1: [1], 1: [1, 2]}
+    print "\(len(lists)) \(lists[1])"
+    return 0
