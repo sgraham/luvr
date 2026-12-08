@@ -352,7 +352,10 @@ copy.**
 
 **Decided under option B (2026-11-12): strings.**
 
-- `str` is immutable UTF-8 bytes, `{ptr, len}`, with the length in bytes.
+- `str` is immutable bytes, normally UTF-8, `{ptr, len}`, with the length
+  in bytes. As in Go, nothing requires the bytes to be valid UTF-8
+  (2026-12-08): `"\xff"` is a raw byte, and iterating gives U+FFFD for each
+  byte that doesn't start a valid sequence ([D33](D33-iteration.md)).
   The bytes are in static data, the source buffer or an arena, and never
   change or move. So a `str` is always safe to copy, and slicing a string
   can give a view, because a view of immutable bytes can't be told apart
@@ -1536,12 +1539,14 @@ What it fixes:
 
 **`str`.** `str` is close to `Slice{u8}`, but it promises more. Read-only
 means nothing writes through this slice, though something else might.
-`str` means nothing ever writes the bytes, and that they're valid UTF-8.
-That's what lets it have its own `==`, hashing, interpolation and UTF-8
-methods, and be shared freely. So `str` stays a separate type, with no
-conversion to `MutSlice{u8}`. An explicit `s.bytes()` giving a `Slice{u8}`
-is safe. The other direction goes through the string builder's `finish` or
-a UTF-8 check. D gets the same distinction with its `immutable` qualifier.
+`str` means nothing ever writes the bytes, and that they're text, normally
+UTF-8. That's what lets it have its own `==`, hashing, interpolation and
+UTF-8 methods, and be shared freely. Validity isn't promised, as in Go, so
+that bytes from outside, like file names, can be held without a check. So
+`str` stays a separate type, with no conversion to `MutSlice{u8}`. An
+explicit `s.bytes()` giving a `Slice{u8}` is safe. The other direction goes
+through the string builder's `finish`. D gets the same distinction with its
+`immutable` qualifier.
 
 **Drawbacks.**
 

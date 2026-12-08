@@ -231,7 +231,9 @@ Each is one crit review.
 
     **12c. Iterating a str.** In three pieces: 12c1 decodes valid UTF-8 and
     re-enables `str_iterate`, 12c2 is invalid sequences with tests of
-    malformed input, and 12c3 is `str_in_str`. 12c1 done 2026-12-08.
+    malformed input, and 12c3 is `str_in_str`. 12c1 and 12c2 done 2026-12-08.
+    12c2 follows Go: a str isn't required to be valid UTF-8, `\xHH` is a raw
+    byte, and source files aren't validated (left to a formatter or lint).
     - `for c in s` gives each code point as a `codepoint`, decoding UTF-8 as
       Go does. A byte that doesn't start a valid sequence, including an
       overlong form or a surrogate, gives U+FFFD and advances one byte. A

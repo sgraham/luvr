@@ -376,26 +376,53 @@ on str def StrIter __iter__(self):
     return StrIter(self, 0)
 
 
-# The lead byte of a UTF-8 sequence gives its length.
-on StrIter def bool __next__(*self, *codepoint out):
-    i = self._i
-    if i == len(self._s):
-        return false
-    c = cast u32(self._s[i])
+# Returns the length of the valid UTF-8 sequence at s[i], and sets *out to its
+# code point. Returns 0 if there isn't one, which includes overlong forms,
+# surrogates, and values past 0x10FFFF.
+def int _utf8_decode(str s, int i, *codepoint out):
+    c = cast u32(s[i])
     if c < 0x80:
-        self._i = i + 1
-    elif c < 0xE0:
-        c = (c & 0x1F) << 6 | (cast u32(self._s[i + 1]) & 0x3F)
-        self._i = i + 2
-    elif c < 0xF0:
-        c = ((c & 0x0F) << 12 | (cast u32(self._s[i + 1]) & 0x3F) << 6 |
-             (cast u32(self._s[i + 2]) & 0x3F))
-        self._i = i + 3
+        *out = cast codepoint(c)
+        return 1
+    int n = 0
+    u32 lowest = 0
+    if c >= 0xC0 and c < 0xE0:
+        n = 2
+        c &= 0x1F
+        lowest = 0x80
+    elif c >= 0xE0 and c < 0xF0:
+        n = 3
+        c &= 0x0F
+        lowest = 0x800
+    elif c >= 0xF0 and c < 0xF8:
+        n = 4
+        c &= 0x07
+        lowest = 0x10000
     else:
-        c = ((c & 0x07) << 18 | (cast u32(self._s[i + 1]) & 0x3F) << 12 |
-             (cast u32(self._s[i + 2]) & 0x3F) << 6 | (cast u32(self._s[i + 3]) & 0x3F))
-        self._i = i + 4
+        return 0
+    if i + n > len(s):
+        return 0
+    for k in range(1, n):
+        b = cast u32(s[i + k])
+        if (b & 0xC0) != 0x80:
+            return 0
+        c = c << 6 | (b & 0x3F)
+    if c < lowest or c > 0x10FFFF or (c >= 0xD800 and c <= 0xDFFF):
+        return 0
     *out = cast codepoint(c)
+    return n
+
+
+# A byte that doesn't start a valid sequence gives U+FFFD, and the next code
+# point starts at the byte after it.
+on StrIter def bool __next__(*self, *codepoint out):
+    if self._i == len(self._s):
+        return false
+    n = _utf8_decode(self._s, self._i, out)
+    if n == 0:
+        *out = '\u{FFFD}'
+        n = 1
+    self._i += n
     return true
 
 

@@ -38,7 +38,9 @@ iterable uses, with fast integer loops added later as an optimization.
   declares.
 - **A str is iterated by code point** (2026-12-08), giving `codepoint`s
   decoded from its UTF-8 through the prelude's `StrIter`, as in Go and
-  Odin. Indexing and slicing a str are still by byte
+  Odin. A byte that doesn't start a valid sequence, including overlong
+  forms, surrogates, and values past U+10FFFF, gives U+FFFD and advances
+  one byte, as in Go. Indexing and slicing a str are still by byte
   ([D23](D23-arrays-lists.md)).
 
 ## Leanings so far

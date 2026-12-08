@@ -1,0 +1,36 @@
+# OUT: [255]
+# OUT: [97, 65533, 98]
+# OUT: [65533]
+# OUT: [65533, 65533]
+# OUT: [65533, 65533, 65533]
+# OUT: [65533, 65533, 65533, 65533]
+# OUT: [65533, 65533, 65533, 65533, 65533]
+# OUT: [65533, 97]
+# OUT: [1114111, 8364]
+# OUT: [97, 65533, 65533]
+
+def List{u32} code_points(str s):
+    List{u32} out = [cast u32(c) for c in s]
+    return out
+
+def int main():
+    # U+00FF is valid. Each invalid byte gives U+FFFD (65533) and is skipped
+    # alone, as in Go.
+    print code_points("\u{FF}")
+    print code_points("a\x80b")
+    print code_points("\xff")
+    # An overlong '/'.
+    print code_points("\xc0\xaf")
+    # A surrogate, U+D800.
+    print code_points("\xed\xa0\x80")
+    # Past U+10FFFF.
+    print code_points("\xf4\x90\x80\x80")
+    # Lead bytes that can't start a sequence.
+    print code_points("\xf8\x88\x80\x80\x80")
+    # A sequence cut short by the next character.
+    print code_points("\xe2a")
+    # The largest code point, then a valid sequence at the end.
+    print code_points("\u{10FFFF}\xe2\x82\xac")
+    # A sequence cut short by the end of the string.
+    print code_points("a\xe2\x82")
+    return 0
