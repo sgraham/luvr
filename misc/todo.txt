@@ -1,0 +1,28 @@
+general:
+- windows port (__int128 and probably more)
+- how to deal with compilation units (D36)
+- luv-format
+
+languge:
+- multiple return values
+- forward reference skim
+- error union syntax (zig style)
+- __next__ vs $next
+- full allocating closures
+- interpolation format specs
+- __debug__ and similar for check
+- if DEBUG mechanism
+- source encoding in linter
+
+compiler:
+- pull module loading into separate file out of parser
+- arena in compiler
+- Parser/Ctx as static globals, not passed
+- unittest helper header
+- make clean under -Wpadded
+
+runtime:
+- float format optimizing
+- integrate with asan, arena diagnositics
+- prelude audit to see if anything can go move out
+- segment array container
