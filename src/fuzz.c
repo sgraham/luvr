@@ -93,7 +93,7 @@ static void fuzz_parse(void (*parse)(Ctx* ctx, const char* path)) {
   }
   FuzzFile* files = NULL;
   ctx.load_file = fuzz_load_file;
-  ctx.load_file_user = &files;
+  ctx.user = &files;
   jmp_buf jb;
   ctx.on_error = &jb;
   if (!setjmp(jb)) {

@@ -32,6 +32,7 @@ FRONT_END = [
     "src/il.c",
     "src/path.c",
     "src/ctx.c",
+    "src/libluvc.c",
 ]
 
 # Linked last, so that changes in emission code don't move the code that

@@ -5,24 +5,27 @@
 // -q suppresses the summary. il prints the IL for each function in file.
 // Exit status is 1 if any file failed.
 
-#include "luvr.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "libluvc.h"
 
 // A file's contents, in a list of every file that was loaded.
 typedef struct LoadedFile {
   struct LoadedFile* next;
-  u8 bytes[];
+  uint8_t bytes[];
 } LoadedFile;
 
-static void loaded_files_free(LoadedFile* files) {
-  while (files) {
-    LoadedFile* next = files->next;
-    free(files);
-    files = next;
-  }
-}
+// The files that one program loaded. nbytes is their total size, which
+// doesn't include the prelude, as it's compiled in.
+typedef struct Program {
+  LoadedFile* files;
+  size_t nbytes;
+} Program;
 
-// user is the LoadedFile list to add the file to.
-static u8* load_file(void* user, const char* path, size_t* len) {
+static uint8_t* load_file(void* user, const char* path, size_t* len) {
   FILE* f = fopen(path, "rb");
   if (!f) {
     return NULL;
@@ -34,19 +37,28 @@ static u8* load_file(void* user, const char* path, size_t* len) {
     fclose(f);
     return NULL;
   }
-  LoadedFile* file = (LoadedFile*)malloc(sizeof(LoadedFile) + (size_t)n + LEX_PADDING);
+  LoadedFile* file = (LoadedFile*)malloc(sizeof(LoadedFile) + (size_t)n + LUVC_PADDING);
   if (!file || fread(file->bytes, 1, (size_t)n, f) != (size_t)n) {
     fclose(f);
     free(file);
     return NULL;
   }
   fclose(f);
-  memset(file->bytes + n, 0, LEX_PADDING);
-  LoadedFile** files = (LoadedFile**)user;
-  file->next = *files;
-  *files = file;
+  memset(file->bytes + n, 0, LUVC_PADDING);
+  Program* prog = (Program*)user;
+  file->next = prog->files;
+  prog->files = file;
+  prog->nbytes += (size_t)n;
   *len = (size_t)n;
   return file->bytes;
+}
+
+static void program_free(Program* prog) {
+  while (prog->files) {
+    LoadedFile* next = prog->files->next;
+    free(prog->files);
+    prog->files = next;
+  }
 }
 
 static double now_sec(void) {
@@ -54,8 +66,6 @@ static double now_sec(void) {
   timespec_get(&ts, TIME_UTC);
   return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
-
-typedef void (*ParseFn)(Ctx* ctx, const char* path);
 
 static int usage(void) {
   fprintf(stderr,
@@ -65,68 +75,42 @@ static int usage(void) {
 }
 
 // Prints d's line, then a caret under its location followed by the kind and
-// message. Without its src, prints only the file, kind, and message.
-static void print_diagnostic(const Diagnostic* d, const char* file, const char* kind) {
-  u32 line, col;
-  diagnostic_location(d, &line, &col);
-  if (!line) {
-    fprintf(stderr, "%s: %s: %s\n", file, kind, d->msg);
+// message. Without a line, prints only the file, kind, and message.
+static void print_diagnostic(void* user, const LuvcDiagnostic* d) {
+  (void)user;
+  const char* kind = d->kind == LUVC_NOTE ? "note" : "error";
+  if (!d->line_text) {
+    fprintf(stderr, "%s: %s: %s\n", d->file, kind, d->msg);
     return;
   }
-  // The buffer is padded with 0s, so the scan for the end of the line stops
-  // even when the location is on the last line.
-  const u8* bol = d->src + d->loc.u - (col - 1);
-  const u8* eol = bol;
-  while (*eol != '\n' && *eol != '\r' && *eol != 0) {
-    ++eol;
-  }
-  int prefix = fprintf(stderr, "%s:%u:%u:", file, line, col);
-  fprintf(stderr, "%.*s\n", (int)(eol - bol), (const char*)bol);
-  fprintf(stderr, "%*s^ %s: %s\n", prefix + (int)col - 1, "", kind, d->msg);
+  int prefix = fprintf(stderr, "%s:%u:%u:", d->file, d->line, d->col);
+  fprintf(stderr, "%.*s\n", (int)d->line_len, (const char*)d->line_text);
+  fprintf(stderr, "%*s^ %s: %s\n", prefix + (int)d->col - 1, "", kind, d->msg);
 }
 
-// Each file is a separate program, so it has its own Ctx. Prints the error
-// and returns false if the file fails. Otherwise adds the size of the
-// program's modules other than the prelude to nbytes.
-static bool run_file(ParseFn fn,
-                     FuncDoneFn on_func,
-                     AggDoneFn on_agg,
-                     const char* path,
-                     size_t* nbytes,
-                     double* secs) {
-  Ctx ctx;
-  if (!ctx_init(&ctx)) {
-    fprintf(stderr, "out of memory\n");
-    exit(1);
-  }
-  LoadedFile* files = NULL;
-  ctx.load_file = load_file;
-  ctx.load_file_user = &files;
-  ctx.on_func = on_func;
-  ctx.on_agg = on_agg;
-  jmp_buf jb;
-  ctx.on_error = &jb;
+static void write_stdout(void* user, const char* text, size_t len) {
+  (void)user;
+  fwrite(text, 1, len, stdout);
+}
+
+// Each file is a separate program. Prints the error and returns false if the
+// file fails. Otherwise adds the size of the files it loaded to nbytes.
+static bool run_file(bool il, const char* path, size_t* nbytes, double* secs) {
+  Program prog = {0};
+  LuvcOptions opts = {
+      .user = &prog,
+      .load_file = load_file,
+      .on_diagnostic = print_diagnostic,
+      .on_il_text = il ? write_stdout : NULL,
+  };
   double t0 = now_sec();
-  if (setjmp(jb)) {
-    print_diagnostic(&ctx.err, ctx.err.file ? ctx.err.file : path, "error");
-    if (ctx.err_note.src) {
-      print_diagnostic(&ctx.err_note, ctx.err_note.file, "note");
-    }
-    ctx_free(&ctx);
-    loaded_files_free(files);
-    return false;
+  bool ok = luvc_compile(&opts, path);
+  if (ok) {
+    *secs += now_sec() - t0;
+    *nbytes += prog.nbytes;
   }
-  fn(&ctx, path);
-  *secs += now_sec() - t0;
-  // The prelude's parse time is included, but not its size, so that
-  // throughput stays comparable as the prelude changes.
-  for (u32 j = MODULE_ROOT; j < ctx.modules.num; ++j) {
-    const FileBuf* src = &ctx.modules.items[j]->src;
-    *nbytes += (size_t)(src->end - src->buf);
-  }
-  ctx_free(&ctx);
-  loaded_files_free(files);
-  return true;
+  program_free(&prog);
+  return ok;
 }
 
 static int cmd_parse(int argc, char** argv) {
@@ -143,7 +127,7 @@ static int cmd_parse(int argc, char** argv) {
   size_t nbytes = 0;
   double secs = 0;
   for (int i = first; i < argc; ++i) {
-    failures += !run_file(parse_file, NULL, NULL, argv[i], &nbytes, &secs);
+    failures += !run_file(/*il=*/false, argv[i], &nbytes, &secs);
   }
   if (!quiet) {
     int nfiles = argc - first;
@@ -153,35 +137,13 @@ static int cmd_parse(int argc, char** argv) {
   return failures ? 1 : 0;
 }
 
-static void write_stdout(void* user, const char* text, size_t len) {
-  (void)user;
-  fwrite(text, 1, len, stdout);
-}
-
-static void print_func(Ctx* ctx, const IlFunc* f, const u8* src) {
-  // Data is printed before the first function that can refer to it.
-  if (ctx->data_printed < ctx->data.num) {
-    for (; ctx->data_printed < ctx->data.num; ++ctx->data_printed) {
-      il_dump_data(ctx, ctx->data_printed, write_stdout, NULL);
-    }
-    fputc('\n', stdout);
-  }
-  il_dump(f, src, write_stdout, NULL);
-  fputc('\n', stdout);
-}
-
-static void print_agg(Ctx* ctx, AggId agg) {
-  il_dump_agg(ctx, agg.u, write_stdout, NULL);
-  fputc('\n', stdout);
-}
-
 static int cmd_il(int argc, char** argv) {
   if (argc != 1) {
     return usage();
   }
   size_t nbytes = 0;
   double secs = 0;
-  return run_file(parse_file_emit, print_func, print_agg, argv[0], &nbytes, &secs) ? 0 : 1;
+  return run_file(/*il=*/true, argv[0], &nbytes, &secs) ? 0 : 1;
 }
 
 int main(int argc, char** argv) {

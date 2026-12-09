@@ -4586,7 +4586,7 @@ static char* filename_new(Ctx* ctx, size_t len) {
 static bool module_read(Ctx* ctx, Module* m, char* filename) {
   m->src.filename = filename;
   size_t size;
-  u8* buf = ctx->load_file(ctx->load_file_user, filename, &size);
+  u8* buf = ctx->load_file(ctx->user, filename, &size);
   if (!buf) {
     return false;
   }

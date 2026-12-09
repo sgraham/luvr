@@ -550,4 +550,14 @@ takes a user pointer, `Ctx.load_file_user`, and `ctx_free` no longer frees
 it after `ctx_free`. The Ctx still owns module filenames. The prelude's is
 allocated like the others now, so `FileBuf.is_static` is gone.
 
-7c adds `libluvc.h` and `luvc_compile`.
+7c (done 2026-12-09) adds `src/libluvc.h` and `src/luvc.c`, as in "The
+public API" above. `luvc_compile` does what `luv.c`'s `run_file` did:
+`ctx_init`, the `setjmp`, `parse_file` or `parse_file_emit`, and
+`ctx_free`. It turns `Ctx.err` and `Ctx.err_note` into `LuvcDiagnostic`s,
+and prints data before the first function that can refer to it, which
+`luv.c` did before. `Ctx.load_file_user` became `Ctx.user`, which luvc.c
+sets to the `LuvcOptions` for its `load_file`, `on_func`, and `on_agg`
+callbacks. `luv.c` only includes `libluvc.h`. It counts the bytes that its
+`load_file` returns, and times the whole `luvc_compile` call, which now
+includes `ctx_init` and `ctx_free`. Running out of memory in `ctx_init` is
+reported as an error diagnostic, where `luv.c` used to print it and exit.

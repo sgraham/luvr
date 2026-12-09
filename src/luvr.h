@@ -94,6 +94,8 @@
 #include <string.h>
 #include <time.h>
 
+#include "libluvc.h"
+
 #if OS_WINDOWS
 #  include <malloc.h>
 #  define ALLOCA(size) _alloca(size)
@@ -1140,7 +1142,7 @@ AggId il_agg_add(Ctx* ctx, u32 size, u32 align, const AggLeaf* leaves, u32 num_l
 
 // Returns the file at path followed by LEX_PADDING zero bytes, or NULL if it
 // can't be read. The buffer belongs to the caller, and has to stay valid until
-// the Ctx is freed. user is Ctx.load_file_user.
+// the Ctx is freed. user is Ctx.user.
 typedef u8* (*LoadFileFn)(void* user, const char* path, size_t* len);
 
 // Called with each function's IL. f is reused for the next function after it
@@ -1238,7 +1240,8 @@ struct Ctx {
 
   // Reads the root module and imported files. It can't be NULL.
   LoadFileFn load_file;
-  void* load_file_user;
+  // Passed to load_file, and for on_func and on_agg to use.
+  void* user;
 
   // Gets the IL from parse_file_emit(). It's not called if it's NULL.
   FuncDoneFn on_func;
