@@ -10,7 +10,6 @@ typedef enum LuvcDiagnosticKind {
 } LuvcDiagnosticKind;
 
 typedef struct LuvcDiagnostic {
-  LuvcDiagnosticKind kind;
   const char* msg;
   const char* file;
   // The source line, which isn't NUL-terminated. NULL if the diagnostic isn't
@@ -20,6 +19,7 @@ typedef struct LuvcDiagnostic {
   // 1-based, or 0 if line_text is NULL.
   uint32_t line;
   uint32_t col;
+  LuvcDiagnosticKind kind;
 } LuvcDiagnostic;
 
 // Source buffers have to be followed by this many 0 bytes.

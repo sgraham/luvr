@@ -932,6 +932,10 @@ typedef struct IlFunc {
   SymId sym;
   IlType ret;
   AggId ret_agg;  // what's returned if ret is IT_AGG, else AGG_NONE
+  // The block that every failed check goes to, which only traps. It's
+  // declared by the first il_check(), and started by il_end_checks(). It's 0
+  // until then, which is never the trap block, because block 0 is the entry.
+  BlockId trap_block;
   VEC(Ins) ins;   // ins.items[i] is the instruction at REF_INS | i
   // The constant at i + 1 is consts.items[i], and its type is const_types.items[i].
   VEC(u64) consts;
@@ -946,10 +950,6 @@ typedef struct IlFunc {
   VEC(IlSlot) slots;
   // An entry for each statement, in the order they start.
   VEC(IlSourcePos) source_pos;
-  // The block that every failed check goes to, which only traps. It's
-  // declared by the first il_check(), and started by il_end_checks(). It's 0
-  // until then, which is never the trap block, because block 0 is the entry.
-  BlockId trap_block;
 } IlFunc;
 
 #define IL_BLOCK_UNSTARTED UINT32_MAX
