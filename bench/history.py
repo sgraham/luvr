@@ -11,7 +11,7 @@ REV_RANGE defaults to b06070e^..main, from when parsecheck became `luv parse`.
 Each commit is extracted with `git archive`, built with its own `m r`, and
 each input is measured with perf stat and hyperfine, pinned to one CPU and
 with address space randomization off, in each mode: `luv parse` (the checking
-build) and `luv il` (the emitting build). Boost is turned off for the run with
+build) and `luv il -q` (the emitting build, without printing the IL dump). Boost is turned off for the run with
 cpu_fixed_clocks.sh, and back on at the end with cpu_normal_clocks.sh, unless
 --keep-clocks is given. Commits that are already in the log are skipped,
 unless --force is given. The log is rewritten after each commit, so an
@@ -316,7 +316,7 @@ def main():
     # spread between runs of the same binary by a third to a half.
     settings = Settings(args.cpu, args.perf_runs, args.hyperfine_runs, args.hyperfine_warmup, {
         "parse": "setarch -R {luv} parse -q {input}",
-        "il": "setarch -R {luv} il {input}",
+        "il": "setarch -R {luv} il -q {input}",
     })
     inputs = [describe_input(spec) for spec in args.input]
     log = load_log(args.log)

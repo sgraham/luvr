@@ -22,6 +22,12 @@ typedef struct LuvcDiagnostic {
   LuvcDiagnosticKind kind;
 } LuvcDiagnostic;
 
+typedef enum LuvcOutput {
+  LUVC_OUTPUT_PARSE_ONLY,
+  LUVC_OUTPUT_COMPILE_NO_OUTPUT,
+  LUVC_OUTPUT_COMPILE_TO_IL,
+} LuvcOutput;
+
 // Source buffers have to be followed by this many 0 bytes.
 #define LUVC_PADDING 16
 
@@ -35,9 +41,11 @@ typedef struct LuvcOptions {
   // Called with the error, then its note if it has one. Compiling stops at the
   // first error.
   void (*on_diagnostic)(void* user, const LuvcDiagnostic* d);
-  // Called with the IL text, in pieces. If it's NULL, the program is only
-  // checked and no IL is made.
+  // Called with the IL text, in pieces. Can be NULL, to only time
+  // making the IL.
   void (*on_il_text)(void* user, const char* text, size_t len);
+  // Desired compilation mode.
+  LuvcOutput output;
 } LuvcOptions;
 
 // Compiles the program whose root module is at path. Returns false if there

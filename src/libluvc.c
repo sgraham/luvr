@@ -58,7 +58,7 @@ bool luvc_compile(const LuvcOptions* opts, const char* path) {
   }
   ctx.load_file = luvc_load_file;
   ctx.user = (void*)opts;
-  if (opts->on_il_text) {
+  if (opts->output == LUVC_OUTPUT_COMPILE_TO_IL) {
     ctx.on_func = luvc_on_func;
     ctx.on_agg = luvc_on_agg;
   }
@@ -72,7 +72,7 @@ bool luvc_compile(const LuvcOptions* opts, const char* path) {
     ctx_free(&ctx);
     return false;
   }
-  if (opts->on_il_text) {
+  if (opts->output != LUVC_OUTPUT_PARSE_ONLY) {
     parse_file_emit(&ctx, path);
   } else {
     parse_file(&ctx, path);
