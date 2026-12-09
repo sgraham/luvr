@@ -175,7 +175,8 @@ bool luvc_compile(const LuvcOptions* opts, const char* path);
 
 | File | Contents | Compiled |
 |---|---|---|
-| `fold.c` | constant folding and range checks: `fold_*`, `const_*`, `check_const_fits`, `check_int_fits`, `check_f32_fits`, `int_str`, `float_str` | once |
+| `error.c` | `error_at`, and the descriptions of names, types, tokens, and constants for error messages: `name_str`, `type_str`, `token_str`, `int_str`, `float_str`, `const_str` | once |
+| `fold.c` | constant folding and range checks: `fold_*`, `const_*`, `check_const_fits`, `check_int_fits`, `check_f32_fits` | once |
 | `types.c` | `TypeInfo` storage; construction (`type_pointer_to`, `type_array_of`, `type_func`, `type_instance`, `substitute_types`); layout (`type_size`, `type_align`, `type_has_layout`); `type_str`; symbol names (`sym_name_append_*`) | once |
 | `emit.c` | every emitter, `il_type_of`, `il_arith_op`, `il_compare_op`, aggregates (`type_agg`, `struct_add_agg`), and images (`image_*`, `emit_instance_image`) | once, emitting |
 | `parser.c` | grammar, scopes, checks, calls, methods, modules | twice, as now |
@@ -398,16 +399,26 @@ and `type_is_untyped`, `type_is_integer`, `type_is_float`, and
 parts were left. `luv parse` runs the same number of instructions.
 
 **Step 4, `fold.c`.** The functions:
-`const_fits_in_type`, `int_str`, `float_str`, `const_str`,
+`const_fits_in_type`,
 `check_int_fits`, `check_f32_fits`, `const_exact_in_float`,
 `check_const_fits`, `check_const_conversion`, `const_is_zero`,
 `check_divisor`, `check_shift_count`, `check_const_operands`,
 `const_as_f64`, `fold_arith`, `fold_cast`, `fold_compare`, and
 `fold_minmax`. None of them read `Parser` fields directly. They take
 `Parser*` only for `error_at`, `type_str`, and `ctx_err_str` (through
-`p->ls.ctx`). So `fold.c` keeps `Parser*` for now, and needs `error_at`
-and `type_str` shared from parser.c. Only the ones parser.c calls are
-declared in `front_end.h`. The rest stay `static` in `fold.c`.
+`p->ls.ctx`). So `fold.c` keeps `Parser*` for now. Only the ones parser.c
+calls are declared in `front_end.h`. The rest stay `static` in `fold.c`.
+
+`error_at` and `type_str` can't be shared from parser.c, because it's
+compiled twice, so each would be defined twice. They go first, as step 4a,
+into `error.c`, which is compiled once. So do the other functions that
+describe things for error messages (`name_str`, `token_str`, `int_str`,
+`float_str`, and `const_str`). Done 2026-12-08. `luv parse` instructions
+were -0.01% on dumbbench and flat on betterbench. Cycles were -0.2% on
+betterbench and +1.6% to +3.2% on dumbbench, in two batches. In the checking
+build, `primary` and `subexpr` moved 0x700 to 0x800 bytes earlier, since
+the moved code was before them, and branch and icache misses didn't go up.
+So it's probably placement.
 
 **Steps 5 and 6** start by listing what the moved functions call, the way
 the counts in "What's in parser.c now" were found: a script over

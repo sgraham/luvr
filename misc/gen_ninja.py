@@ -27,6 +27,7 @@ FRONT_END = [
     "src/lex.c",
     "src/parser_check.c",
     "src/parser_emit.c",
+    "src/error.c",
     "src/il.c",
     "src/path.c",
     "src/ctx.c",

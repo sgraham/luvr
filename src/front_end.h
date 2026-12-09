@@ -699,3 +699,17 @@ static inline bool type_is_float(TypeId t) {
 static inline bool type_is_unsigned(TypeId t) {
   return t.u >= TY_U8 && t.u <= TY_U64;
 }
+
+//
+// error.c
+//
+
+NORETURN void error_at(Parser* p, SrcLoc at, const char* fmt, ...);
+// These describe things for error messages. Their results are only for the
+// arguments of error_at().
+const char* name_str(Parser* p, NameId name);
+const char* type_str(Parser* p, TypeId t);
+const char* token_str(Parser* p);
+const char* int_str(Parser* p, ConstInt v);
+const char* float_str(Parser* p, double v);
+const char* const_str(Parser* p, const ExpDesc* e);
