@@ -3938,7 +3938,8 @@ static void emit_method_call(Parser* p,
   emit_call_end(p, &call, e, num_args);
 }
 
-// Calls the prelude method of t named name, which always exists.
+// Calls the prelude method of t named name, which always exists. t isn't
+// an instance, so the method doesn't need to be instantiated.
 static void emit_prelude_method_call(Parser* p,
                                      ExpDesc* e,
                                      TypeId t,
@@ -3946,11 +3947,10 @@ static void emit_prelude_method_call(Parser* p,
                                      Ref self,
                                      const ExpDesc* arg,
                                      SrcLoc at) {
-  Method method;
-  bool found = method_lookup(p, t, name, at, &method);
-  ASSERT(found);
-  (void)found;
-  emit_method_call(p, e, &method, self, arg, at);
+  ASSERT(!type_is_instance(p, t));
+  const Method* method = method_find(p, t, name);
+  ASSERT(method);
+  emit_method_call(p, e, method, self, arg, at);
 }
 #endif
 
