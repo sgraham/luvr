@@ -19,9 +19,6 @@
 #  pragma clang diagnostic ignored "-Wunused-parameter"
 #endif
 
-typedef struct DictPair DictPair;
-typedef struct ForIter ForIter;
-typedef struct LogicalJoin LogicalJoin;
 typedef struct Targets Targets;
 
 static void subexpr(Parser* p, int limit, ExpDesc* e);
@@ -1484,11 +1481,6 @@ static void emit_func_use(ExpDesc* e, const GlobalFunc* gf) {
 #endif
 }
 
-// The environment of a foreign function's value. It's never the address of a
-// capture block or a receiver, so a value's environment is enough to tell
-// whether its code is a C function.
-#define FUNC_ENV_FOREIGN 1
-
 // Makes e, a function without captures, its value {code, env} as constant
 // data, as a string literal is. env is null for a luv function. Each use is
 // separate data, since a global's initializer can become its storage.
@@ -1583,13 +1575,6 @@ static void emit_infix(Parser* p, ExpDesc* e) {
   exp_set_addr(e, temp, 0);
 #endif
 }
-
-// The value of an 'and' or 'or' is stored to a temporary slot on each path,
-// and loaded after the paths join.
-struct LogicalJoin {
-  SlotId slot;
-  BlockId end;
-};
 
 // Called after the left operand of 'and' or 'or'. The right operand is only
 // evaluated when the left one hasn't determined the final result.
@@ -2106,42 +2091,11 @@ static void declare_definition(Parser* p, NameId name, SrcLoc at, GlobalInfo inf
   declare_global(p, name, info);
 }
 
-#define MAX_TARGETS 8
-
 // Loop variables, which are bound after the expression that's iterated.
 struct Targets {
   u32 num_targets;
   NameId name[MAX_TARGETS];
   SrcLoc at[MAX_TARGETS];
-};
-
-// The methods that a loop calls, and the types of its loop variables.
-struct ForIter {
-  Method make;  // __iter__ or __iter_ptr__
-  Method next;
-  bool has_make;  // false if the iterable is the iterator
-  bool has_next;  // false if the iterable isn't a struct
-  TypeId types[MAX_TARGETS];
-};
-
-// A 'with' whose body is being parsed. __exit__ is called on the manager at
-// every way out of the body.
-struct With {
-  Ref manager;  // the manager's address
-  Method exit;
-  SrcLoc at;
-  // __enter__'s result. It's only kept if there's an 'as' name, or if __exit__
-  // takes it, either of which can be without the other.
-  SlotId result;
-  With* outer;  // the enclosing 'with' in the same function, or NULL
-};
-
-// A loop whose body is being parsed.
-struct Loop {
-  BlockId head;      // where continue goes
-  BlockId exit;      // where break goes
-  const With* with;  // the innermost 'with' outside the loop
-  bool has_break;
 };
 
 static void emit_loop_begin(Parser* p, Loop* loop) {
@@ -2360,15 +2314,6 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
   check_match(p, TK_RSQUARE, TK_LSQUARE, at);
   emit_comprehension_end(e, list);
 }
-
-// Where a struct or array literal is built. In a constant context, it's an
-// image at image in p->image, and otherwise it's the temporary at temp, which
-// is 0 for a literal that isn't emitted.
-typedef struct LiteralEmit {
-  Ref temp;
-  u32 image;
-  u32 elem_size;  // an array's
-} LiteralEmit;
 
 // The literal is built in a temporary, because most uses of it, such as an
 // argument or a field of another literal, have nowhere else to build it. The
@@ -2625,15 +2570,6 @@ static void emit_dict_literal_end(ExpDesc* e, Ref dict) {
   exp_mark_non_const(e);
 #endif
 }
-
-// A key and value of a dict literal, which are parsed before they're added,
-// since the first pair can decide the literal's type.
-struct DictPair {
-  ExpDesc key;
-  ExpDesc value;
-  SrcLoc key_at;
-  SrcLoc value_at;
-};
 
 // expr ':' expr, checked against the key and value types in args if they're
 // known.
@@ -3019,21 +2955,6 @@ static NOINLINE NORETURN void method_error(Parser* p, TypeId receiver, NameId na
 static NOINLINE NORETURN void field_error(Parser* p, TypeId st, NameId name, SrcLoc at) {
   error_at(p, at, "'%s' isn't a field of %s.", name_str(p, name), type_str(p, st));
 }
-
-// A call's emitted arguments. A RESULTAGG for an aggregate result is at
-// args[0]. It's followed by the address of the capture block, for a nested
-// function that captures, and then the arguments start at args[first].
-typedef struct CallEmit {
-  // The arguments, after the RESULTAGG of an aggregate result and a nested
-  // function's capture block, if there are either. A method's self is one of
-  // the arguments.
-  Ref args[MAX_CALL_ARGS + 2];
-  u32 first;       // the index of the first argument in args
-  Ref agg_result;  // the address of an aggregate result's temporary
-  // A function value's code and environment, for a call through it.
-  Ref code;
-  Ref env;
-} CallEmit;
 
 // An aggregate result is written to a new temporary, and the call's value is
 // the temporary, as for a struct literal. The RESULTAGG of its address goes
@@ -3916,13 +3837,6 @@ static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at) {
   emit_prelude_method_call(p, e, ty_str, p->ls.ctx->name___add__, self, rhs, at);
 }
 #endif
-
-// An interpolated string's text is built in a StrBuilder in a scratch arena,
-// so that anything the pieces allocate is freed at the end.
-typedef struct Interp {
-  Ref scratch;
-  Ref builder;
-} Interp;
 
 static void emit_interp_begin(Parser* p, Interp* in, SrcLoc at) {
 #if EMIT

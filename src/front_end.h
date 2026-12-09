@@ -5,12 +5,18 @@
 // The front end's private declarations. They're shared by the files that
 // parse, check, and emit, which are the only ones that include this.
 
+typedef struct CallEmit CallEmit;
 typedef union ConstValue ConstValue;
+typedef struct DictPair DictPair;
 typedef struct ExpDesc ExpDesc;
 typedef struct Field Field;
+typedef struct ForIter ForIter;
 typedef struct GlobalFunc GlobalFunc;
 typedef struct GlobalVar GlobalVar;
+typedef struct Interp Interp;
+typedef struct LiteralEmit LiteralEmit;
 typedef struct Local Local;
+typedef struct LogicalJoin LogicalJoin;
 typedef struct Loop Loop;
 typedef struct Method Method;
 typedef struct MethodDef MethodDef;
@@ -615,6 +621,89 @@ struct ExpDesc {
   ConstValue cv;
 };
 
+// The value of an 'and' or 'or' is stored to a temporary slot on each path,
+// and loaded after the paths join.
+struct LogicalJoin {
+  SlotId slot;
+  BlockId end;
+};
+
+#define MAX_TARGETS 8
+
+// The methods that a loop calls, and the types of its loop variables.
+struct ForIter {
+  Method make;  // __iter__ or __iter_ptr__
+  Method next;
+  bool has_make;  // false if the iterable is the iterator
+  bool has_next;  // false if the iterable isn't a struct
+  TypeId types[MAX_TARGETS];
+};
+
+// A 'with' whose body is being parsed. __exit__ is called on the manager at
+// every way out of the body.
+struct With {
+  Ref manager;  // the manager's address
+  Method exit;
+  SrcLoc at;
+  // __enter__'s result. It's only kept if there's an 'as' name, or if __exit__
+  // takes it, either of which can be without the other.
+  SlotId result;
+  With* outer;  // the enclosing 'with' in the same function, or NULL
+};
+
+// A loop whose body is being parsed.
+struct Loop {
+  BlockId head;      // where continue goes
+  BlockId exit;      // where break goes
+  const With* with;  // the innermost 'with' outside the loop
+  bool has_break;
+};
+
+// Where a struct or array literal is built. In a constant context, it's an
+// image at image in p->image, and otherwise it's the temporary at temp, which
+// is 0 for a literal that isn't emitted.
+struct LiteralEmit {
+  Ref temp;
+  u32 image;
+  u32 elem_size;  // an array's
+};
+
+// A key and value of a dict literal, which are parsed before they're added,
+// since the first pair can decide the literal's type.
+struct DictPair {
+  ExpDesc key;
+  ExpDesc value;
+  SrcLoc key_at;
+  SrcLoc value_at;
+};
+
+// A call's emitted arguments. A RESULTAGG for an aggregate result is at
+// args[0]. It's followed by the address of the capture block, for a nested
+// function that captures, and then the arguments start at args[first].
+struct CallEmit {
+  // The arguments, after the RESULTAGG of an aggregate result and a nested
+  // function's capture block, if there are either. A method's self is one of
+  // the arguments.
+  Ref args[MAX_CALL_ARGS + 2];
+  u32 first;       // the index of the first argument in args
+  Ref agg_result;  // the address of an aggregate result's temporary
+  // A function value's code and environment, for a call through it.
+  Ref code;
+  Ref env;
+};
+
+// The environment of a foreign function's value. It's never the address of a
+// capture block or a receiver, so a value's environment is enough to tell
+// whether its code is a C function.
+#define FUNC_ENV_FOREIGN 1
+
+// An interpolated string's text is built in a StrBuilder in a scratch arena,
+// so that anything the pieces allocate is freed at the end.
+struct Interp {
+  Ref scratch;
+  Ref builder;
+};
+
 static_assert(sizeof(ExpDesc) == 32, "unexpected ExpDesc size");
 static_assert(sizeof(TypeInfo) == 32, "unexpected TypeInfo size");
 static_assert(offsetof(TypeInfo, St.name) == offsetof(TypeInfo, Gen.name) &&
@@ -635,8 +724,9 @@ static inline void exp_mark_non_const(ExpDesc* e) {
   e->kind = EK_REF;
 }
 
+
 //
-// type.c
+// types.c
 //
 
 // Type parameters are FixedTypes, even though they have TY_DEPENDENT set.
@@ -790,6 +880,15 @@ static inline const Method* method_find(Parser* p, TypeId receiver, NameId name)
   return slot->tag != 0 ? &p->methods.items[slot->val] : NULL;
 }
 
+TypeId type_pointer_to(Parser* p, TypeId t);
+TypeId type_array_of(Parser* p, TypeId elem, u32 count, SrcLoc at);
+TypeId type_func(Parser* p, TypeId ret, u32 first_param);
+bool type_has_layout(Parser* p, TypeId t);
+u32 type_size(Parser* p, TypeId t);
+u32 type_align(Parser* p, TypeId t);
+const Field* struct_field(Parser* p, TypeId st, NameId name);
+
+
 //
 // error.c
 //
@@ -803,6 +902,7 @@ const char* token_str(Parser* p);
 const char* int_str(Parser* p, ConstInt v);
 const char* float_str(Parser* p, double v);
 const char* const_str(Parser* p, const ExpDesc* e);
+
 
 //
 // fold.c
@@ -841,15 +941,3 @@ static inline void check_const_conversion(Parser* p, TypeId to, const ExpDesc* e
 static inline double const_as_f64(const ExpDesc* e) {
   return type_is_float(e->type) ? e->cv.f : (double)e->cv.i;
 }
-
-//
-// types.c
-//
-
-TypeId type_pointer_to(Parser* p, TypeId t);
-TypeId type_array_of(Parser* p, TypeId elem, u32 count, SrcLoc at);
-TypeId type_func(Parser* p, TypeId ret, u32 first_param);
-bool type_has_layout(Parser* p, TypeId t);
-u32 type_size(Parser* p, TypeId t);
-u32 type_align(Parser* p, TypeId t);
-const Field* struct_field(Parser* p, TypeId st, NameId name);

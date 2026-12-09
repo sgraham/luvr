@@ -475,7 +475,8 @@ always have their `EMIT` fields, and `LiteralEmit`, `CallEmit`, and
 frame in the checking build changed size (`-fstack-usage`). `luv parse`
 instructions were +0.014% on dumbbench and flat on betterbench. Cycles were
 +1.1% and +1.3% on dumbbench in two batches, and +1.3% and +0.35% on
-betterbench, which is probably placement. 6c2 moves them to `front_end.h`.
+betterbench, which is probably placement. 6c2 (done 2026-12-08) moves them to `front_end.h`, along with `LogicalJoin`,
+`ForIter`, `DictPair`, `MAX_TARGETS`, and `FUNC_ENV_FOREIGN`.
 
 Step 5 was done 2026-12-08. `types.c` has the leaf constructors and layout,
 plus `array_type_is`, `func_type_is`, and `struct_agg`, which stay
