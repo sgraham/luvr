@@ -13,12 +13,6 @@
 #  define PARSE_FILE parse_file
 #endif
 
-#if !EMIT && COMPILER_CLANG
-// Helpers that only emit have #if EMIT bodies, so their parameters are unused
-// in the checking build.
-#  pragma clang diagnostic ignored "-Wunused-parameter"
-#endif
-
 typedef struct Targets Targets;
 
 static void subexpr(Parser* p, int limit, ExpDesc* e);
@@ -27,9 +21,7 @@ static void primary(Parser* p, ExpDesc* e, NameUse use);
 static TypeId typespec(Parser* p);
 static u32 array_size(Parser* p);
 #if EMIT
-static void emit_alloc(Parser* p, ExpDesc* e, bool zeroed, TypeId t, const ExpDesc* count);
 static Ref emit_alloc_one(Parser* p, bool zeroed, TypeId t);
-static DataId emit_global_data(Parser* p, TypeId t, const ExpDesc* v, u32 data_mark);
 static void emit_with_exits(Parser* p, const With* until);
 static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at);
 #endif
@@ -48,12 +40,6 @@ static void for_iterable(Parser* p,
                          u32 num_targets,
                          bool by_pointer);
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at);
-static void emit_list_append(Parser* p,
-                             Ref list,
-                             const Method* append,
-                             const ExpDesc* v,
-                             SrcLoc at);
-static void emit_dict_store(Parser* p, Ref dict, const Method* index, const DictPair* pair);
 static void for_iterate(Parser* p,
                         Loop* loop,
                         ExpDesc* iterable,
@@ -171,21 +157,18 @@ static void declare_global(Parser* p, NameId name, GlobalInfo info) {
 // v is the global's initial value, or NULL if it doesn't have one. data_mark
 // is the number of data items before v was parsed.
 static void declare_global_var(Parser* p, NameId name, TypeId t, const ExpDesc* v, u32 data_mark) {
-  GlobalVar g = {.type = t};
-#if EMIT
-  g.data = emit_global_data(p, t, v, data_mark);
-#endif
+  GlobalVar g = {.type = t, .data = emit_global_data(p, t, v, data_mark)};
   u32 idx = p->global_vars.num;
   *vec_push(p->ls.ctx, &p->global_vars) = g;
   declare_global(p, name, GK_VAR | (idx << GLOBAL_KIND_BITS));
 }
 
-// Makes e a use of the global variable g, whose type is already in e.
-static void emit_global_var_use(Parser* p, ExpDesc* e, const GlobalVar* g) {
 #if EMIT
+// Makes e a use of the global variable g, whose type is already in e.
+void emit_global_var_use(Parser* p, ExpDesc* e, const GlobalVar* g) {
   exp_set_addr(e, il_const_data(&p->il, g->data), 0);
-#endif
 }
+#endif
 
 // Makes e a use of the global variable that info refers to.
 static void load_global_var(Parser* p, ExpDesc* e, GlobalInfo info) {
@@ -579,11 +562,11 @@ static void struct_add_agg(Parser* p, TypeId st, u32 size, u32 align) {
   type_info(p, st)->agg = il_agg_add(p->ls.ctx, size, align, leaves, num_leaves);
 }
 
+#if EMIT
 // Adds the image of an instance, if any of its fields have images. An instance
 // can be made while a struct body is building its own image, so it's built
 // after the end of p->image.
-static void emit_instance_image(Parser* p, TypeId inst, u32 size, u32 align) {
-#if EMIT
+void emit_instance_image(Parser* p, TypeId inst, u32 size, u32 align) {
   const TypeInfo* info = type_info(p, inst);
   bool has_image = false;
   for (u32 i = 0; i < info->St.num_fields; ++i) {
@@ -598,8 +581,8 @@ static void emit_instance_image(Parser* p, TypeId inst, u32 size, u32 align) {
     image_add_field(p, f->type, base + f->offset);
   }
   type_info(p, inst)->image = image_end(p, base, align, /*writable=*/false);
-#endif
 }
+#endif
 
 // Returns t with each type parameter replaced by the type argument at its
 // position in args. at is where the instance was named, for errors.
@@ -1163,11 +1146,11 @@ static void expect_bool(Parser* p, const ExpDesc* e, SrcLoc at, const char* what
 
 // Emission
 
+#if EMIT
 // Emits whatever is needed to make e one value of type t, and returns its Ref.
 // t has already been checked against e's type. If e is an untyped constant
 // it will take on t's type.
-static Ref emit_to_ref(Parser* p, const ExpDesc* e, TypeId t) {
-#if EMIT
+Ref emit_to_ref(Parser* p, const ExpDesc* e, TypeId t) {
   IlType ty = il_type_of(p, t);
   if (e->kind == EK_CONST && t.u == TY_BOOL) {
     return il_const_int(&p->il, ty, e->cv.b);
@@ -1187,10 +1170,8 @@ static Ref emit_to_ref(Parser* p, const ExpDesc* e, TypeId t) {
   }
   ASSERT(e->kind == EK_REF && e->ref != 0);
   return e->ref;
-#else
-  return 0;
-#endif
 }
+#endif
 
 #if EMIT
 static void emit_assign_to_addr(Parser* p, const ExpDesc* dst, const ExpDesc* e) {
@@ -1205,8 +1186,8 @@ static void emit_assign_to_addr(Parser* p, const ExpDesc* dst, const ExpDesc* e)
 
 #endif
 
-static void emit_assign(Parser* p, const ExpDesc* dst, const ExpDesc* e) {
 #if EMIT
+void emit_assign(Parser* p, const ExpDesc* dst, const ExpDesc* e) {
   if (dst->kind != EK_LOCAL) {
     emit_assign_to_addr(p, dst, e);
     return;
@@ -1218,13 +1199,11 @@ static void emit_assign(Parser* p, const ExpDesc* dst, const ExpDesc* e) {
   }
   Ref v = emit_to_ref(p, e, dst->type);
   il_emit(&p->il, OP_STORE, il_type_of(p, dst->type), v, addr);
-#endif
 }
 
 // Gives the new local l its initial value, which is v, or if v is NULL, the
 // zero or default value of l's type.
-static void emit_local_init(Parser* p, const Local* l, const ExpDesc* v) {
-#if EMIT
+void emit_local_init(Parser* p, const Local* l, const ExpDesc* v) {
   if (!v && type_is_aggregate(p, l->type)) {
     emit_agg_init(p, il_slot_addr(&p->il, l->slot), l->type);
     return;
@@ -1232,20 +1211,16 @@ static void emit_local_init(Parser* p, const Local* l, const ExpDesc* v) {
   ExpDesc zero = {.type = l->type, .kind = EK_CONST};
   ExpDesc dst = {.type = l->type, .kind = EK_LOCAL, .slot = l->slot};
   emit_assign(p, &dst, v ? v : &zero);
-#endif
 }
 
 // l's type has to be set first.
-static void emit_local_slot(Parser* p, Local* l) {
-#if EMIT
+void emit_local_slot(Parser* p, Local* l) {
   l->slot = emit_slot_add(p, l->type, l->name);
-#endif
 }
 
 // Makes e a use of l, whose type is already in e. A constant is loaded
 // separately, since it's the same in both builds.
-static void emit_local_use(Parser* p, ExpDesc* e, const Local* l, NameId name) {
-#if EMIT
+void emit_local_use(Parser* p, ExpDesc* e, const Local* l, NameId name) {
   if (l->kind == LK_VAR || l->kind == LK_WITH_AS) {
     e->kind = EK_LOCAL;
     e->slot = l->slot;
@@ -1275,41 +1250,33 @@ static void emit_local_use(Parser* p, ExpDesc* e, const Local* l, NameId name) {
       emit_global_var_use(p, e, &p->global_vars.items[global >> GLOBAL_KIND_BITS]);
     }
   }
-#endif
 }
 
-static void emit_func_use(ExpDesc* e, const GlobalFunc* gf) {
-#if EMIT
+void emit_func_use(ExpDesc* e, const GlobalFunc* gf) {
   e->kind = EK_FUNC;
   e->sym = gf->sym;
   e->capture_block = 0;
-#endif
 }
 
 // Makes e, a function without captures, its value {code, env} as constant
 // data, as a string literal is. env is null for a luv function. Each use is
 // separate data, since a global's initializer can become its storage.
-static void emit_func_value(Parser* p, ExpDesc* e, bool is_foreign) {
-#if EMIT
+void emit_func_value(Parser* p, ExpDesc* e, bool is_foreign) {
   u8 image[16] = {0};
   store_le(&image[8], is_foreign ? FUNC_ENV_FOREIGN : 0, 8);
   IlReloc reloc = {.off = 0, .is_sym = true, .sym = e->sym};
   e->data = il_data_add(p->ls.ctx, image, sizeof(image), 8, /*writable=*/false, &reloc, 1);
-#endif
   e->kind = EK_CONST_DATA;
 }
 
-static void emit_source_pos(Parser* p, SrcLoc at) {
-#if EMIT
+void emit_source_pos(Parser* p, SrcLoc at) {
   il_source_pos(&p->il, at);
-#endif
 }
 
 // Returns from the current function with e, or with no value if e is NULL.
 // The value is evaluated before the __exit__ of each enclosing 'with' is
 // called.
-static void emit_return(Parser* p, const ExpDesc* e) {
-#if EMIT
+void emit_return(Parser* p, const ExpDesc* e) {
   if (!e) {
     emit_with_exits(p, NULL);
     il_emit(&p->il, OP_RET, IT_VOID, 0, 0);
@@ -1332,13 +1299,11 @@ static void emit_return(Parser* p, const ExpDesc* e) {
     emit_with_exits(p, NULL);
     il_emit(&p->il, OP_RET, p->il.ret, v, 0);
   }
-#endif
 }
 
 // Called after a binary operator and before its right operand, so that the
 // left operand is evaluated first. Constants are kept so they can be folded.
-static void emit_infix(Parser* p, ExpDesc* e) {
-#if EMIT
+void emit_infix(Parser* p, ExpDesc* e) {
   if (e->kind != EK_LOCAL && e->kind != EK_ADDR) {
     return;
   }
@@ -1353,13 +1318,11 @@ static void emit_infix(Parser* p, ExpDesc* e) {
   Ref temp = emit_agg_temp(p, agg);
   il_copy(&p->il, temp, emit_agg_addr(p, e), agg);
   exp_set_addr(e, temp, 0);
-#endif
 }
 
 // Called after the left operand of 'and' or 'or'. The right operand is only
 // evaluated when the left one hasn't determined the final result.
-static void emit_logical_begin(Parser* p, BinOpr op, const ExpDesc* e, LogicalJoin* join) {
-#if EMIT
+void emit_logical_begin(Parser* p, BinOpr op, const ExpDesc* e, LogicalJoin* join) {
   Ref left = emit_to_ref(p, e, ty_bool);
   join->slot = il_slot_add(&p->il, IT_I32, (NameId){IL_SLOT_UNNAMED});
   join->end = il_block_declare(&p->il);
@@ -1372,43 +1335,31 @@ static void emit_logical_begin(Parser* p, BinOpr op, const ExpDesc* e, LogicalJo
     il_jump(&p->il, join->end);
     il_block_start(&p->il, right);
   }
-#endif
 }
 
-static void emit_logical_end(Parser* p, const ExpDesc* rhs, const LogicalJoin* join) {
-#if EMIT
+void emit_logical_end(Parser* p, const ExpDesc* rhs, const LogicalJoin* join) {
   Ref right = emit_to_ref(p, rhs, ty_bool);
   il_emit(&p->il, OP_STORE, IT_I32, right, il_slot_addr(&p->il, join->slot));
   il_block_start(&p->il, join->end);
-#endif
 }
 
 // Makes e the value of the 'and' or 'or' that join was used for.
-static void emit_logical_result(ExpDesc* e, const LogicalJoin* join) {
-#if EMIT
+void emit_logical_result(ExpDesc* e, const LogicalJoin* join) {
   e->kind = EK_LOCAL;
   e->slot = join->slot;
-#else
-  exp_mark_non_const(e);
-#endif
 }
 
 // Makes e the 'not' of the bool e.
-static void emit_not(Parser* p, ExpDesc* e) {
-#if EMIT
+void emit_not(Parser* p, ExpDesc* e) {
   ASSERT(e->type.u == TY_BOOL);
   // A bool is 0 or 1.
   Ref v = emit_to_ref(p, e, ty_bool);
   e->ref = il_emit(&p->il, OP_XOR, IT_I32, v, il_const_int(&p->il, IT_I32, 1));
   e->kind = EK_REF;
-#else
-  exp_mark_non_const(e);
-#endif
 }
 
 // Makes e the comparison of e and rhs as t, unless they can't be compared yet.
-static void emit_compare(Parser* p, BinOpr op, TypeId t, ExpDesc* e, const ExpDesc* rhs) {
-#if EMIT
+void emit_compare(Parser* p, BinOpr op, TypeId t, ExpDesc* e, const ExpDesc* rhs) {
   if (type_is_function(p, t)) {
     emit_func_equal(p, e, rhs);
     if (op == OPR_NE) {
@@ -1424,20 +1375,11 @@ static void emit_compare(Parser* p, BinOpr op, TypeId t, ExpDesc* e, const ExpDe
   IlOp cmp = il_compare_op(op, type_is_unsigned(t) || is_pointer || is_codepoint);
   e->kind = EK_REF;
   e->ref = il_emit(&p->il, cmp, il_type_of(p, t), left, right);
-#else
-  exp_mark_non_const(e);
-#endif
 }
 
 // Makes e the result of the arithmetic operator op on e and rhs as t, unless
 // it can't be emitted yet. A shift count keeps its own type.
-static void emit_arith(Parser* p,
-                       BinOpr op,
-                       TypeId t,
-                       ExpDesc* e,
-                       SrcLoc e_at,
-                       const ExpDesc* rhs) {
-#if EMIT
+void emit_arith(Parser* p, BinOpr op, TypeId t, ExpDesc* e, SrcLoc e_at, const ExpDesc* rhs) {
   if (t.u == TY_STR) {
     emit_str_add(p, e, rhs, e_at);
     return;
@@ -1456,14 +1398,10 @@ static void emit_arith(Parser* p,
   }
   e->kind = EK_REF;
   e->ref = v;
-#else
-  exp_mark_non_const(e);
-#endif
 }
 
 // Makes e its own address.
-static void emit_addr_of(Parser* p, ExpDesc* e) {
-#if EMIT
+void emit_addr_of(Parser* p, ExpDesc* e) {
   if (e->kind == EK_LOCAL) {
     e->ref = il_slot_addr(&p->il, e->slot);
     e->kind = EK_REF;
@@ -1473,14 +1411,10 @@ static void emit_addr_of(Parser* p, ExpDesc* e) {
   } else {
     ASSERT(e->kind == EK_REF && e->ref == 0);
   }
-#else
-  exp_mark_non_const(e);
-#endif
 }
 
 // Makes e the unary '-' of the signed integer or float e.
-static void emit_neg(Parser* p, ExpDesc* e) {
-#if EMIT
+void emit_neg(Parser* p, ExpDesc* e) {
   TypeId t = e->type;
   IlType ty = il_type_of(p, t);
   Ref v = il_emit(&p->il, OP_NEG, ty, emit_to_ref(p, e, t), 0);
@@ -1489,14 +1423,10 @@ static void emit_neg(Parser* p, ExpDesc* e) {
   }
   e->kind = EK_REF;
   e->ref = v;
-#else
-  exp_mark_non_const(e);
-#endif
 }
 
 // Makes e the '~' of the integer e.
-static void emit_complement(Parser* p, ExpDesc* e) {
-#if EMIT
+void emit_complement(Parser* p, ExpDesc* e) {
   TypeId t = e->type;
   IlType ty = il_type_of(p, t);
   // Only the bits of t's width are flipped, so that a narrow unsigned value
@@ -1506,19 +1436,13 @@ static void emit_complement(Parser* p, ExpDesc* e) {
   Ref v = emit_to_ref(p, e, t);
   e->ref = il_emit(&p->il, OP_XOR, ty, v, il_const_int(&p->il, ty, mask));
   e->kind = EK_REF;
-#else
-  exp_mark_non_const(e);
-#endif
 }
 
-static void emit_deref(Parser* p, ExpDesc* e) {
-#if EMIT
+void emit_deref(Parser* p, ExpDesc* e) {
   ASSERT(type_has_layout(p, type_info(p, e->type)->Ptr.pointee));
   exp_set_addr(e, emit_to_ref(p, e, e->type), 0);
-#else
-  exp_mark_non_const(e);
-#endif
 }
+#endif
 
 // Makes e, a pointer, the value that it points to.
 static void deref(Parser* p, ExpDesc* e, SrcLoc at) {
@@ -1849,24 +1773,20 @@ struct Targets {
   SrcLoc at[MAX_TARGETS];
 };
 
-static void emit_loop_begin(Parser* p, Loop* loop) {
 #if EMIT
+void emit_loop_begin(Parser* p, Loop* loop) {
   loop->head = il_block_declare(&p->il);
   loop->exit = il_block_declare(&p->il);
   il_block_start(&p->il, loop->head);
-#endif
 }
 
 // A false condition leaves the loop.
-static void emit_loop_cond(Parser* p, const Loop* loop, Ref condition) {
-#if EMIT
+void emit_loop_cond(Parser* p, const Loop* loop, Ref condition) {
   il_branch(&p->il, condition, loop->exit);
-#endif
 }
 
 // ends is whether the loop never exits.
-static void emit_loop_end(Parser* p, const Loop* loop, Flow flow, bool ends) {
-#if EMIT
+void emit_loop_end(Parser* p, const Loop* loop, Flow flow, bool ends) {
   // The end of the body goes back to the head, unless the body always ends in
   // a return (or a break or continue, which jump themselves).
   if (flow == FLOW_FALLS_THROUGH) {
@@ -1877,32 +1797,26 @@ static void emit_loop_end(Parser* p, const Loop* loop, Flow flow, bool ends) {
   if (!ends) {
     il_block_start(&p->il, loop->exit);
   }
-#endif
 }
 
 // kind is TK_BREAK or TK_CONTINUE. Both leave the body of each 'with' inside
 // the loop.
-static void emit_loop_jump(Parser* p, const Loop* loop, TokenKind kind) {
-#if EMIT
+void emit_loop_jump(Parser* p, const Loop* loop, TokenKind kind) {
   emit_with_exits(p, loop->with);
   il_jump(&p->il, kind == TK_BREAK ? loop->exit : loop->head);
-#endif
 }
 
 // Returns the block that a false condition goes to, which the caller starts.
-static BlockId emit_branch_if_false(Parser* p, Ref condition) {
+BlockId emit_branch_if_false(Parser* p, Ref condition) {
   BlockId target = {0};
-#if EMIT
   target = il_block_declare(&p->il);
   il_branch(&p->il, condition, target);
-#endif
   return target;
 }
 
 // After an if branch's suite. A suite that falls through jumps to *end, which
 // is declared when it's first needed. Then next_branch starts.
-static void emit_if_branch_end(Parser* p, Flow flow, BlockId* end, BlockId next_branch) {
-#if EMIT
+void emit_if_branch_end(Parser* p, Flow flow, BlockId* end, BlockId next_branch) {
   if (flow == FLOW_FALLS_THROUGH) {
     if (end->u == IL_BLOCK_NONE) {
       *end = il_block_declare(&p->il);
@@ -1910,18 +1824,16 @@ static void emit_if_branch_end(Parser* p, Flow flow, BlockId* end, BlockId next_
     il_jump(&p->il, *end);
   }
   il_block_start(&p->il, next_branch);
-#endif
 }
 
 // The else suite, or the last condition being false, continues into the end
 // block, if any branch needed one.
-static void emit_if_end(Parser* p, BlockId end) {
-#if EMIT
+void emit_if_end(Parser* p, BlockId end) {
   if (end.u != IL_BLOCK_NONE) {
     il_block_start(&p->il, end);
   }
-#endif
 }
+#endif
 
 // for_targets -> name {',' name}
 // The first name has already been parsed.
@@ -1962,34 +1874,26 @@ static bool skim_to_for(Parser* p, u32 depth) {
   }
 }
 
+#if EMIT
 // Returns the address of a comprehension's list, which is zeroed before its
 // loop. The element type isn't known yet, but every List{T} has the same layout.
-static Ref emit_comprehension_begin(Parser* p) {
-#if EMIT
+Ref emit_comprehension_begin(Parser* p) {
   AggId agg = type_agg(p, p->untyped_list);
   Ref list = emit_agg_temp(p, agg);
   il_emit(&p->il, OP_ZERO, IT_VOID, list, agg.u);
   return list;
-#else
-  return 0;
-#endif
 }
 
 // A false condition skips the element, and goes on to the next.
-static void emit_comprehension_filter(Parser* p, const Loop* loop, Ref condition) {
-#if EMIT
+void emit_comprehension_filter(Parser* p, const Loop* loop, Ref condition) {
   il_branch(&p->il, condition, loop->head);
-#endif
 }
 
 // Makes e the comprehension's list, whose type is already in e.
-static void emit_comprehension_end(ExpDesc* e, Ref list) {
-#if EMIT
+void emit_comprehension_end(ExpDesc* e, Ref list) {
   exp_set_addr(e, list, 0);
-#else
-  exp_mark_non_const(e);
-#endif
 }
+#endif
 
 // Returns the prelude method of t named name, which always exists.
 static Method prelude_method(Parser* p, TypeId t, NameId name, SrcLoc at) {
@@ -2066,11 +1970,11 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
   emit_comprehension_end(e, list);
 }
 
+#if EMIT
 // The literal is built in a temporary, because most uses of it, such as an
 // argument or a field of another literal, have nowhere else to build it. The
 // exception is new's operand, which is built in new's allocation.
-static void emit_struct_literal_begin(Parser* p, LiteralEmit* lit, TypeId st, bool in_new) {
-#if EMIT
+void emit_struct_literal_begin(Parser* p, LiteralEmit* lit, TypeId st, bool in_new) {
   ASSERT(type_is_struct(p, st) && type_has_layout(p, st));
   if (p->const_context) {
     lit->image = image_begin(p, type_size(p, st));
@@ -2082,14 +1986,12 @@ static void emit_struct_literal_begin(Parser* p, LiteralEmit* lit, TypeId st, bo
     lit->temp = emit_agg_temp(p, type_info(p, st)->agg);
     emit_agg_init(p, lit->temp, st);
   }
-#endif
 }
 
 // Every element is stored, so the temporary doesn't need initializing. A
 // constant's image starts empty and grows with each element, so that too many
 // elements are an error after the literal rather than a write past its end.
-static void emit_array_literal_begin(Parser* p, LiteralEmit* lit, TypeId t) {
-#if EMIT
+void emit_array_literal_begin(Parser* p, LiteralEmit* lit, TypeId t) {
   ASSERT(type_has_layout(p, t));
   if (p->const_context) {
     lit->image = image_begin(p, 0);
@@ -2097,8 +1999,8 @@ static void emit_array_literal_begin(Parser* p, LiteralEmit* lit, TypeId t) {
     lit->temp = emit_agg_temp(p, type_agg(p, t));
   }
   lit->elem_size = type_size(p, type_info(p, t)->Arr.elem);
-#endif
 }
+#endif
 
 #if EMIT
 static void emit_literal_store(Parser* p,
@@ -2115,48 +2017,38 @@ static void emit_literal_store(Parser* p,
 }
 #endif
 
-static void emit_field_store(Parser* p, const LiteralEmit* lit, const Field* f, const ExpDesc* v) {
 #if EMIT
+void emit_field_store(Parser* p, const LiteralEmit* lit, const Field* f, const ExpDesc* v) {
   emit_literal_store(p, lit, f->type, v, f->offset);
-#endif
 }
 
-static void emit_element_store(Parser* p,
-                               const LiteralEmit* lit,
-                               TypeId elem,
-                               const ExpDesc* v,
-                               u32 index) {
-#if EMIT
+void emit_element_store(Parser* p,
+                        const LiteralEmit* lit,
+                        TypeId elem,
+                        const ExpDesc* v,
+                        u32 index) {
   u32 offset = index * lit->elem_size;
   if (p->const_context) {
     image_extend(p, lit->image + offset + lit->elem_size);
   }
   emit_literal_store(p, lit, elem, v, offset);
-#endif
 }
 
 // Makes e the finished literal of type t. A constant literal's kind has
 // already been set.
-static void emit_literal_end(Parser* p, const LiteralEmit* lit, ExpDesc* e, TypeId t) {
-#if EMIT
+void emit_literal_end(Parser* p, const LiteralEmit* lit, ExpDesc* e, TypeId t) {
   if (p->const_context) {
     e->data = image_end(p, lit->image, type_align(p, t), /*writable=*/false);
   } else {
     exp_set_addr(e, lit->temp, 0);
   }
-#else
-  if (!p->const_context) {
-    exp_mark_non_const(e);
-  }
-#endif
 }
 
 // The storage is allocated once, with no spare capacity, and each element is
 // stored directly into it. The count isn't known until the ']', so the
 // allocation's count is set by emit_list_literal_end(). lit->temp is
 // the storage rather than the literal, which is only built at the end.
-static void emit_list_literal_begin(Parser* p, LiteralEmit* lit, TypeId elem) {
-#if EMIT
+void emit_list_literal_begin(Parser* p, LiteralEmit* lit, TypeId elem) {
   if (!type_has_layout(p, elem)) {
     return;
   }
@@ -2167,8 +2059,8 @@ static void emit_list_literal_begin(Parser* p, LiteralEmit* lit, TypeId elem) {
   emit_alloc(p, &data, /*zeroed=*/false, elem, &num);
   lit->temp = data.ref;
   lit->elem_size = type_size(p, elem);
-#endif
 }
+#endif
 
 #if EMIT
 static void emit_named_field_store(Parser* p, Ref agg, TypeId t, NameId name, const ExpDesc* v) {
@@ -2179,13 +2071,9 @@ static void emit_named_field_store(Parser* p, Ref agg, TypeId t, NameId name, co
 }
 #endif
 
-// Makes e a temporary of the List type t that holds the stored elements.
-static void emit_list_literal_end(Parser* p,
-                                  const LiteralEmit* lit,
-                                  ExpDesc* e,
-                                  TypeId t,
-                                  u32 count) {
 #if EMIT
+// Makes e a temporary of the List type t that holds the stored elements.
+void emit_list_literal_end(Parser* p, const LiteralEmit* lit, ExpDesc* e, TypeId t, u32 count) {
   ASSERT(count == 0 || lit->temp);
   AggId agg = type_agg(p, t);
   Ref list = emit_agg_temp(p, agg);
@@ -2202,10 +2090,8 @@ static void emit_list_literal_end(Parser* p,
   emit_named_field_store(p, list, t, p->ls.ctx->name__data, &data);
   emit_named_field_store(p, list, t, p->ls.ctx->name__len, &num);
   emit_named_field_store(p, list, t, p->ls.ctx->name__cap, &num);
-#else
-  exp_mark_non_const(e);
-#endif
 }
+#endif
 
 // An element of a list or array literal, or a key or value of a dict literal,
 // checked against `elem` if it's known.
@@ -2301,26 +2187,20 @@ static void list_literal(Parser* p, ExpDesc* e) {
   }
 }
 
+#if EMIT
 // Returns the address of a zeroed Dict t for a literal's pairs to be added
 // to.
-static Ref emit_dict_literal_begin(Parser* p, TypeId t) {
-#if EMIT
+Ref emit_dict_literal_begin(Parser* p, TypeId t) {
   AggId agg = type_agg(p, t);
   Ref dict = emit_agg_temp(p, agg);
   il_emit(&p->il, OP_ZERO, IT_VOID, dict, agg.u);
   return dict;
-#else
-  return 0;
-#endif
 }
 
-static void emit_dict_literal_end(ExpDesc* e, Ref dict) {
-#if EMIT
+void emit_dict_literal_end(ExpDesc* e, Ref dict) {
   exp_set_addr(e, dict, 0);
-#else
-  exp_mark_non_const(e);
-#endif
 }
+#endif
 
 // expr ':' expr, checked against the key and value types in args if they're
 // known.
@@ -2415,19 +2295,15 @@ static bool typespec_or_expr(Parser* p, ExpDesc* e) {
   return false;
 }
 
-static IlMark emit_mark(Parser* p) {
 #if EMIT
+IlMark emit_mark(Parser* p) {
   return il_mark(&p->il);
-#else
-  return (IlMark){0};
-#endif
 }
 
-static void emit_rewind(Parser* p, IlMark m) {
-#if EMIT
+void emit_rewind(Parser* p, IlMark m) {
   il_rewind(&p->il, m);
-#endif
 }
+#endif
 
 // Only the operand's type is used, so it's not evaluated, as in C. A constant
 // has the type that a declaration would give it.
@@ -2441,9 +2317,9 @@ static TypeId sizeof_operand(Parser* p) {
   return type_concrete(e.type);
 }
 
-// Foreign methods don't have symbols yet.
-static void emit_method_instance_sym(Parser* p, MethodInstance* mi) {
 #if EMIT
+// Foreign methods don't have symbols yet.
+void emit_method_instance_sym(Parser* p, MethodInstance* mi) {
   if (p->methods.items[mi->method].is_foreign) {
     mi->sym = (SymId){FUNC_NO_SYM};
     return;
@@ -2453,8 +2329,8 @@ static void emit_method_instance_sym(Parser* p, MethodInstance* mi) {
   mi->sym =
       ctx_method_sym_add(ctx, instance_sym_name(p, mi->inst), p->methods.items[mi->method].name,
                          module == MODULE_ROOT ? NULL : ctx->modules.items[module]);
-#endif
 }
+#endif
 
 // Returns the entry for method, a method of a generic struct, called on inst,
 // an instance of the struct. A new entry has the instance's type arguments
@@ -2597,12 +2473,12 @@ static NOINLINE NORETURN void field_error(Parser* p, TypeId st, NameId name, Src
   error_at(p, at, "'%s' isn't a field of %s.", name_str(p, name), type_str(p, st));
 }
 
+#if EMIT
 // An aggregate result is written to a new temporary, and the call's value is
 // the temporary, as for a struct literal. The RESULTAGG of its address goes
 // before the arguments. It's emitted before them, which doesn't matter because
 // the callee only writes to it when it returns.
-static void emit_call_begin(Parser* p, CallEmit* call, TypeId ret) {
-#if EMIT
+void emit_call_begin(Parser* p, CallEmit* call, TypeId ret) {
   call->first = 0;
   call->agg_result = 0;
   if (type_is_aggregate(p, ret) && type_has_layout(p, ret)) {
@@ -2611,14 +2487,12 @@ static void emit_call_begin(Parser* p, CallEmit* call, TypeId ret) {
     call->args[0] = il_emit(&p->il, OP_RESULTAGG, IT_I64, call->agg_result, agg.u);
     call->first = 1;
   }
-#endif
 }
 
 // Loads the code and environment of callee if it's a function value, or passes
 // the address of the capture block if it's a nested function that captures.
 // Either is before the arguments, so this is called before them.
-static void emit_callee(Parser* p, CallEmit* call, const ExpDesc* callee) {
-#if EMIT
+void emit_callee(Parser* p, CallEmit* call, const ExpDesc* callee) {
   if (callee->kind != EK_FUNC) {
     Ref value = emit_agg_addr(p, callee);
     call->code = emit_load_word(p, value, 0);
@@ -2626,13 +2500,11 @@ static void emit_callee(Parser* p, CallEmit* call, const ExpDesc* callee) {
   } else if (callee->capture_block) {
     call->args[call->first++] = callee->capture_block;
   }
-#endif
 }
 
 // Emits argument e, which is the index'th, and has already been checked
 // against its parameter's type t.
-static void emit_arg(Parser* p, CallEmit* call, u32 index, const ExpDesc* e, TypeId t, SrcLoc at) {
-#if EMIT
+void emit_arg(Parser* p, CallEmit* call, u32 index, const ExpDesc* e, TypeId t, SrcLoc at) {
   if (index >= MAX_CALL_ARGS) {
     error_at(p, at, "Calls can't have more than %d arguments.", MAX_CALL_ARGS);
   }
@@ -2643,13 +2515,11 @@ static void emit_arg(Parser* p, CallEmit* call, u32 index, const ExpDesc* e, Typ
   } else {
     *arg = emit_to_ref(p, e, t);
   }
-#endif
 }
 
 // Makes e the result of calling the function e with num_args arguments. e's
 // type has already been changed to the result's.
-static void emit_call_end(Parser* p, const CallEmit* call, ExpDesc* e, u32 num_args) {
-#if EMIT
+void emit_call_end(Parser* p, const CallEmit* call, ExpDesc* e, u32 num_args) {
   IlType ty = call->agg_result ? IT_VOID : il_type_of(p, e->type);
   const Ref* args = call->args;
   u32 n = call->first + num_args;
@@ -2665,10 +2535,8 @@ static void emit_call_end(Parser* p, const CallEmit* call, ExpDesc* e, u32 num_a
     e->ref = result;
     e->kind = EK_REF;
   }
-#else
-  exp_mark_non_const(e);
-#endif
 }
+#endif
 
 // Arguments are checked against callee if it's a function type, and the return
 // value is how many there are. The first `skip` parameters are passed
@@ -2796,9 +2664,9 @@ static void struct_args(Parser* p, ExpDesc* e, bool in_new) {
   emit_literal_end(p, &lit, e, st);
 }
 
-// Makes e the cast of e to t. A cast between pointers and u64 doesn't change e.
-static void emit_cast(Parser* p, ExpDesc* e, TypeId t, bool is_bitcast) {
 #if EMIT
+// Makes e the cast of e to t. A cast between pointers and u64 doesn't change e.
+void emit_cast(Parser* p, ExpDesc* e, TypeId t, bool is_bitcast) {
   TypeId from = codepoint_as_u32(e->type);
   t = codepoint_as_u32(t);
   if (is_bitcast || from.u == t.u) {
@@ -2826,10 +2694,8 @@ static void emit_cast(Parser* p, ExpDesc* e, TypeId t, bool is_bitcast) {
   }
   e->kind = EK_REF;
   e->ref = v;
-#else
-  exp_mark_non_const(e);
-#endif
 }
+#endif
 
 // Makes e its field f. e's type is still the struct, or a pointer to it.
 #if EMIT
@@ -2846,8 +2712,8 @@ static Ref emit_through_pointers(Parser* p, const ExpDesc* e) {
 }
 #endif
 
-static void emit_field(Parser* p, ExpDesc* e, const Field* f) {
 #if EMIT
+void emit_field(Parser* p, ExpDesc* e, const Field* f) {
   if (type_is_pointer(p, e->type)) {
     exp_set_addr(e, emit_through_pointers(p, e), f->offset);
   } else if (type_is_struct(p, e->type) && e->kind == EK_LOCAL) {
@@ -2863,17 +2729,13 @@ static void emit_field(Parser* p, ExpDesc* e, const Field* f) {
     ASSERT(type_is_struct(p, e->type) && e->kind == EK_ADDR);
     e->offset += f->offset;
   }
-#else
-  exp_mark_non_const(e);
-#endif
 }
 
 // Returns the address of the pointer, array, list, slice or str e that's
 // indexed, with a constant offset from it in *offset. Returns 0 if it isn't
 // emitted.
-static Ref emit_index_base(Parser* p, ExpDesc* e, u32* offset) {
+Ref emit_index_base(Parser* p, ExpDesc* e, u32* offset) {
   *offset = 0;
-#if EMIT
   if (type_is_pointer(p, e->type)) {
     return emit_to_ref(p, e, e->type);
   }
@@ -2890,7 +2752,6 @@ static Ref emit_index_base(Parser* p, ExpDesc* e, u32* offset) {
     *offset = e->offset;
     return e->base;
   }
-#endif
   return 0;
 }
 
@@ -2898,8 +2759,7 @@ static Ref emit_index_base(Parser* p, ExpDesc* e, u32* offset) {
 // offset, from emit_index_base(). Its type has already been changed to the
 // element's. A constant index that fits is kept in the offset, so that a field
 // of the element adds to it.
-static void emit_index(Parser* p, ExpDesc* elem, Ref base, u32 offset, const ExpDesc* idx) {
-#if EMIT
+void emit_index(Parser* p, ExpDesc* elem, Ref base, u32 offset, const ExpDesc* idx) {
   ASSERT(base != 0 && type_has_layout(p, elem->type));
   u32 size = type_size(p, elem->type);
   exp_set_addr(elem, base, offset);
@@ -2919,10 +2779,8 @@ static void emit_index(Parser* p, ExpDesc* elem, Ref base, u32 offset, const Exp
     delta = il_emit(&p->il, OP_MUL, IT_I64, delta, il_const_int(&p->il, IT_I64, size));
   }
   elem->base = il_emit(&p->il, OP_ADD, IT_I64, base, delta);
-#else
-  exp_mark_non_const(elem);
-#endif
 }
+#endif
 
 static void check_index_type(Parser* p, ExpDesc* idx, SrcLoc at) {
   if (!type_is_integer(idx->type)) {
@@ -2970,11 +2828,11 @@ static Ref emit_bound_to_i64(Parser* p, const ExpDesc* bound) {
 }
 #endif
 
+#if EMIT
 // Returns the _data of the List, Slice, MutSlice, or str of type t at base +
 // offset, from emit_index_base(), which is the address of its elements.
 // Returns 0 if base is 0.
-static Ref emit_load_data(Parser* p, TypeId t, Ref base, u32 offset) {
-#if EMIT
+Ref emit_load_data(Parser* p, TypeId t, Ref base, u32 offset) {
   if (base == 0) {
     return 0;
   }
@@ -2982,16 +2840,12 @@ static Ref emit_load_data(Parser* p, TypeId t, Ref base, u32 offset) {
   ExpDesc data = {.type = f->type, .kind = EK_ADDR, .base = base};
   data.offset = offset + f->offset;
   return emit_to_ref(p, &data, data.type);
-#else
-  return 0;
-#endif
 }
 
 // Traps unless idx is less than the number of elements of the array, List,
 // Slice, MutSlice, or str of type t at base + offset. A non-constant idx is
 // replaced by its i64 value, so that it isn't extended again when it's used.
-static void emit_index_check(Parser* p, TypeId t, Ref base, u32 offset, ExpDesc* idx) {
-#if EMIT
+void emit_index_check(Parser* p, TypeId t, Ref base, u32 offset, ExpDesc* idx) {
   if (base == 0) {
     return;
   }
@@ -3003,20 +2857,18 @@ static void emit_index_check(Parser* p, TypeId t, Ref base, u32 offset, ExpDesc*
     idx->kind = EK_REF;
     idx->ref = i;
   }
-#endif
 }
 
 // Makes e a temporary of its type, which is a Slice of the array, list, or
 // slice of type t at base + offset, from emit_index_base(), or a str if t is
 // a str. A start or end that's left out is NULL.
-static void emit_slice(Parser* p,
-                       ExpDesc* e,
-                       TypeId t,
-                       Ref base,
-                       u32 offset,
-                       const ExpDesc* start,
-                       const ExpDesc* end) {
-#if EMIT
+void emit_slice(Parser* p,
+                ExpDesc* e,
+                TypeId t,
+                Ref base,
+                u32 offset,
+                const ExpDesc* start,
+                const ExpDesc* end) {
   ASSERT(base != 0);
   TypeId elem = t.u == TY_STR ? ty_u8 : type_first_arg(p, e->type);
   // The elements are at elems + elems_offset, and there are count of them.
@@ -3056,10 +2908,8 @@ static void emit_slice(Parser* p,
   emit_named_field_store(p, slice, e->type, p->ls.ctx->name__data, &data);
   emit_named_field_store(p, slice, e->type, p->ls.ctx->name__len, &len);
   exp_set_addr(e, slice, 0);
-#else
-  exp_mark_non_const(e);
-#endif
 }
+#endif
 
 // Makes e, a fixed array, a Slice of all of its elements, as e[:] does.
 // Arrays can't have methods, so they're iterated and searched through their
@@ -3219,30 +3069,28 @@ static void unchecked_index(Parser* p, ExpDesc* e) {
   emit_index(p, e, base, offset, &idx);
 }
 
-// Makes e the method to call. Foreign methods don't have symbols yet.
-static void emit_method_use(Parser* p, ExpDesc* e, const Method* method) {
 #if EMIT
+// Makes e the method to call. Foreign methods don't have symbols yet.
+void emit_method_use(Parser* p, ExpDesc* e, const Method* method) {
   if (method->sym.u == FUNC_NO_SYM) {
     error_at(p, (SrcLoc){0}, "This method call isn't supported yet.");
   }
   e->kind = EK_FUNC;
   e->sym = method->sym;
   e->capture_block = 0;
-#endif
 }
 
 // Passes the address of e, the receiver, as self, and makes e the method to
 // call. Every receiver is already in memory: one reached through pointers,
 // locals and parameters, constant data, and the temporaries for call results
 // and struct literals.
-static void emit_self_arg(Parser* p, CallEmit* call, ExpDesc* e, const Method* method) {
-#if EMIT
+void emit_self_arg(Parser* p, CallEmit* call, ExpDesc* e, const Method* method) {
   bool through_pointer = type_is_pointer(p, e->type);
   Ref self = through_pointer ? emit_through_pointers(p, e) : emit_agg_addr(p, e);
   call->args[call->first] = self;
   emit_method_use(p, e, method);
-#endif
 }
+#endif
 
 // A receiver that's modified in place, through *self or by __next__, has to be
 // somewhere that can be modified. Call results and struct literals are already
@@ -3404,30 +3252,24 @@ static void emit_prelude_method_call(Parser* p,
 }
 #endif
 
-// Calls append on the List at list, with v.
-static void emit_list_append(Parser* p,
-                             Ref list,
-                             const Method* append,
-                             const ExpDesc* v,
-                             SrcLoc at) {
 #if EMIT
+// Calls append on the List at list, with v.
+void emit_list_append(Parser* p, Ref list, const Method* append, const ExpDesc* v, SrcLoc at) {
   ExpDesc unused;
   emit_method_call(p, &unused, append, list, v, at);
-#endif
 }
 
 // Adds pair to the Dict at dict with its __index__, as d[key] = value does.
 // __index__ returns a pointer to the value.
-static void emit_dict_store(Parser* p, Ref dict, const Method* index, const DictPair* pair) {
-#if EMIT
+void emit_dict_store(Parser* p, Ref dict, const Method* index, const DictPair* pair) {
   ExpDesc dst;
   emit_method_call(p, &dst, index, dict, &pair->key, pair->value_at);
   TypeId pointee = type_info(p, dst.type)->Ptr.pointee;
   emit_deref(p, &dst);
   dst.type = pointee;
   emit_assign_to_addr(p, &dst, &pair->value);
-#endif
 }
+#endif
 
 #if EMIT
 // Makes e the strs e and rhs joined, from the prelude's str.__add__.
@@ -3437,8 +3279,8 @@ static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at) {
 }
 #endif
 
-static void emit_interp_begin(Parser* p, Interp* in, SrcLoc at) {
 #if EMIT
+void emit_interp_begin(Parser* p, Interp* in, SrcLoc at) {
   AggId agg = type_agg(p, p->scratch);
   in->scratch = emit_agg_temp(p, agg);
   ExpDesc unused;
@@ -3447,13 +3289,11 @@ static void emit_interp_begin(Parser* p, Interp* in, SrcLoc at) {
   agg = type_agg(p, p->str_builder);
   in->builder = emit_agg_temp(p, agg);
   il_emit(&p->il, OP_ZERO, IT_VOID, in->builder, agg.u);
-#endif
 }
 
 // Appends the literal part of the current STRING_BEGIN, STRING_MID or
 // STRING_END token, if it isn't empty.
-static void emit_interp_str_piece(Parser* p, const Interp* in, SrcLoc at) {
-#if EMIT
+void emit_interp_str_piece(Parser* p, const Interp* in, SrcLoc at) {
   u32 len;
   const u8* s = lex_str(&p->ls, &p->ls.pos.t, &len);
   if (len == 0) {
@@ -3463,16 +3303,10 @@ static void emit_interp_str_piece(Parser* p, const Interp* in, SrcLoc at) {
   ExpDesc unused;
   emit_prelude_method_call(p, &unused, p->str_builder, p->ls.ctx->name_append, in->builder, &piece,
                            at);
-#endif
 }
 
 // Appends the text of e, which is quoted and escaped if quote_str is true.
-static void emit_interp_value(Parser* p,
-                              const Interp* in,
-                              const ExpDesc* e,
-                              bool quote_str,
-                              SrcLoc at) {
-#if EMIT
+void emit_interp_value(Parser* p, const Interp* in, const ExpDesc* e, bool quote_str, SrcLoc at) {
   Ctx* ctx = p->ls.ctx;
   TypeId t = type_concrete(e->type);
   NameId name;
@@ -3522,8 +3356,8 @@ static void emit_interp_value(Parser* p,
   }
   ExpDesc unused;
   emit_prelude_method_call(p, &unused, p->str_builder, name, in->builder, &arg, at);
-#endif
 }
+#endif
 
 // Returns the type of the innermost elements of nested arrays, Lists, Slices,
 // and MutSlices, or t if it isn't one of them.
@@ -3565,17 +3399,17 @@ static void interp_value(Parser* p, const Interp* in, ExpDesc* e, bool quote_str
   emit_interp_value(p, in, e, quote_str && (t.u == TY_STR || t.u == TY_CODEPOINT), at);
 }
 
+#if EMIT
 // Makes e a copy of the text in the arena that was current before the
 // scratch arena, and ends the scratch arena's `with`.
-static void emit_interp_end(Parser* p, const Interp* in, ExpDesc* e, SrcLoc at) {
-#if EMIT
+void emit_interp_end(Parser* p, const Interp* in, ExpDesc* e, SrcLoc at) {
   ExpDesc scratch = {.type = type_pointer_to(p, p->scratch), .kind = EK_REF, .ref = in->scratch};
   emit_prelude_method_call(p, e, p->str_builder, p->ls.ctx->name__dup_out_of, in->builder, &scratch,
                            at);
   ExpDesc unused;
   emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name___exit__, in->scratch, NULL, at);
-#endif
 }
+#endif
 
 // Appends the pieces of an interpolated string, from its STRING_BEGIN to its
 // STRING_END.
@@ -3632,15 +3466,15 @@ static void str_call(Parser* p, ExpDesc* e, bool quote_str) {
   e->shape = SH_VALUE;
 }
 
-// Writes the text and a newline, and ends the scratch arena's `with`.
-static void emit_print_end(Parser* p, const Interp* in, SrcLoc at) {
 #if EMIT
+// Writes the text and a newline, and ends the scratch arena's `with`.
+void emit_print_end(Parser* p, const Interp* in, SrcLoc at) {
   ExpDesc unused;
   emit_prelude_method_call(p, &unused, p->str_builder, p->ls.ctx->name__write_line, in->builder,
                            NULL, at);
   emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name___exit__, in->scratch, NULL, at);
-#endif
 }
+#endif
 
 // print_stat -> 'print' expr
 //
@@ -3879,17 +3713,15 @@ static void range_call(Parser* p, ExpDesc* e) {
   emit_call_end(p, &call, e, 3);
 }
 
-// Allocates space for count values of type t from the current arena.
-static void emit_alloc(Parser* p, ExpDesc* e, bool zeroed, TypeId t, const ExpDesc* count) {
 #if EMIT
+// Allocates space for count values of type t from the current arena.
+void emit_alloc(Parser* p, ExpDesc* e, bool zeroed, TypeId t, const ExpDesc* count) {
   ASSERT(type_has_layout(p, t));
   Ref n = emit_to_ref(p, count, ty_i64);
   e->ref = il_alloc(&p->il, zeroed, n, type_size(p, t), type_align(p, t));
   e->kind = EK_REF;
-#else
-  exp_mark_non_const(e);
-#endif
 }
+#endif
 
 #if EMIT
 // Allocates space for one t, and returns its address.
@@ -3901,10 +3733,10 @@ static Ref emit_alloc_one(Parser* p, bool zeroed, TypeId t) {
 }
 #endif
 
+#if EMIT
 // Makes e a pointer to a new copy of e, which is t. A struct literal that's
 // the whole operand was built in its allocation, so it's already there.
-static void emit_new_given_value(Parser* p, ExpDesc* e, TypeId t) {
-#if EMIT
+void emit_new_given_value(Parser* p, ExpDesc* e, TypeId t) {
   if (e->shape == SH_STRUCT_LITERAL && e->kind == EK_ADDR) {
     e->ref = emit_addr(p, e);
     e->kind = EK_REF;
@@ -3916,15 +3748,11 @@ static void emit_new_given_value(Parser* p, ExpDesc* e, TypeId t) {
   emit_assign_to_addr(p, &dst, e);
   e->ref = ptr;
   e->kind = EK_REF;
-#else
-  exp_mark_non_const(e);
-#endif
 }
 
 // Makes e a pointer to a new t, which has the value that a variable of type t
 // declared without a value has.
-static void emit_new_given_type(Parser* p, ExpDesc* e, TypeId t) {
-#if EMIT
+void emit_new_given_type(Parser* p, ExpDesc* e, TypeId t) {
   ASSERT(type_has_layout(p, t));
   DataId image = type_is_aggregate(p, t) ? type_info(p, t)->image : (DataId){DATA_NONE};
   if (image.u == DATA_NONE) {
@@ -3934,10 +3762,8 @@ static void emit_new_given_type(Parser* p, ExpDesc* e, TypeId t) {
     il_copy(&p->il, e->ref, il_const_data(&p->il, image), type_agg(p, t));
   }
   e->kind = EK_REF;
-#else
-  exp_mark_non_const(e);
-#endif
 }
+#endif
 
 // new_call -> 'new' '(' (typespec | expr) ')'
 static void new_call(Parser* p, ExpDesc* e) {
@@ -3962,18 +3788,18 @@ static void new_call(Parser* p, ExpDesc* e) {
   e->type = type_pointer_to(p, t);
 }
 
+#if EMIT
 // The value of e is copied to a temporary before e is zeroed, so the result
 // isn't changed by anything that's evaluated after the move.
-static void emit_move(Parser* p, ExpDesc* e) {
-#if EMIT
+void emit_move(Parser* p, ExpDesc* e) {
   AggId agg = type_agg(p, e->type);
   Ref src = emit_agg_addr(p, e);
   Ref temp = emit_agg_temp(p, agg);
   il_copy(&p->il, temp, src, agg);
   il_emit(&p->il, OP_ZERO, IT_VOID, src, agg.u);
   exp_set_addr(e, temp, 0);
-#endif
 }
+#endif
 
 // move_call -> 'move' '(' expr ')'
 //
@@ -4074,9 +3900,9 @@ static TypeId minmax_type(Parser* p, bool is_max, TypeId a, TypeId b, SrcLoc at)
   return type_is_untyped(b) && a.u == TY_UNTYPED_FLOAT ? a : b;
 }
 
-// Makes e max or min of e and rhs, which aren't both constants.
-static void emit_minmax(Parser* p, bool is_max, TypeId t, ExpDesc* e, const ExpDesc* rhs) {
 #if EMIT
+// Makes e max or min of e and rhs, which aren't both constants.
+void emit_minmax(Parser* p, bool is_max, TypeId t, ExpDesc* e, const ExpDesc* rhs) {
   Ref a = emit_to_ref(p, e, t);
   Ref b = emit_to_ref(p, rhs, t);
   IlOp op = is_max ? OP_MAX : OP_MIN;
@@ -4085,10 +3911,8 @@ static void emit_minmax(Parser* p, bool is_max, TypeId t, ExpDesc* e, const ExpD
   }
   e->ref = il_emit(&p->il, op, il_type_of(p, t), a, b);
   e->kind = EK_REF;
-#else
-  exp_mark_non_const(e);
-#endif
 }
+#endif
 
 // minmax_call -> ('max' | 'min') '(' expr ',' expr {',' expr} ')'
 //
@@ -4143,28 +3967,22 @@ static TypeId arena_type(Parser* p) {
   return (TypeId){prelude_global(p->ls.ctx, m, "_ArenaState", GK_TYPE)};
 }
 
-// The current arena is the context's first field.
-static void emit_arena_get_current(Parser* p, ExpDesc* e) {
 #if EMIT
+// The current arena is the context's first field.
+void emit_arena_get_current(Parser* p, ExpDesc* e) {
   Ref context = il_emit(&p->il, OP_CTX, IT_I64, 0, 0);
   e->ref = il_emit(&p->il, OP_LOAD, IT_I64, context, 0);
   e->kind = EK_REF;
-#else
-  exp_mark_non_const(e);
-#endif
 }
 
-static void emit_arena_set_current(Parser* p, ExpDesc* e, const ExpDesc* arg) {
-#if EMIT
+void emit_arena_set_current(Parser* p, ExpDesc* e, const ExpDesc* arg) {
   Ref arena = emit_to_ref(p, arg, arg->type);
   Ref context = il_emit(&p->il, OP_CTX, IT_I64, 0, 0);
   il_emit(&p->il, OP_STORE, IT_I64, arena, context);
   e->ref = 0;
   e->kind = EK_REF;
-#else
-  exp_mark_non_const(e);
-#endif
 }
+#endif
 
 // arena_call -> '_arena_set_current' '(' expr ')'
 //             | '_arena_get_current' '(' ')'
@@ -4189,14 +4007,14 @@ static void arena_call(Parser* p, ExpDesc* e, NameId name) {
   emit_arena_set_current(p, e, &arg);
 }
 
-// Makes e's data the image of the current STRING token's str.
-static void emit_str_literal(Parser* p, ExpDesc* e) {
 #if EMIT
+// Makes e's data the image of the current STRING token's str.
+void emit_str_literal(Parser* p, ExpDesc* e) {
   u32 len;
   const u8* s = lex_str(&p->ls, &p->ls.pos.t, &len);
   e->data = emit_str_data(p, s, len);
-#endif
 }
+#endif
 
 // primary -> literal | string | name | TypeName | '(' expr ')'
 //          | list | dict | sizeof | alignof | offsetof | cast | len_call
@@ -4931,26 +4749,22 @@ static Flow if_branch(Parser* p, BlockId* end) {
   return flow;
 }
 
+#if EMIT
 // Foreign functions are defined in C, so their symbols are their names, without
 // a module.
-static void emit_func_sym(Parser* p, GlobalFunc* gf, NameId name) {
-#if EMIT
+void emit_func_sym(Parser* p, GlobalFunc* gf, NameId name) {
   Ctx* ctx = p->ls.ctx;
   bool has_module = !p->in_foreign && p->mod != ctx->modules.items[MODULE_ROOT];
   gf->sym = ctx_sym_add(ctx, name, has_module ? p->mod : NULL);
-#endif
 }
 
-static void emit_nested_func_sym(Parser* p, Local* l) {
-#if EMIT
+void emit_nested_func_sym(Parser* p, Local* l) {
   l->sym = ctx_nested_sym_add(p->ls.ctx, p->il.sym, l->name);
   l->capture_block = (SlotId){CAPTURE_BLOCK_NONE};
   l->is_definition = true;
-#endif
 }
 
-static void emit_method_sym(Parser* p, Method* method) {
-#if EMIT
+void emit_method_sym(Parser* p, Method* method) {
   Ctx* ctx = p->ls.ctx;
   const Module* module = p->mod == ctx->modules.items[MODULE_ROOT] ? NULL : p->mod;
   NameId receiver = type_info(p, method->receiver)->St.name;
@@ -4959,8 +4773,8 @@ static void emit_method_sym(Parser* p, Method* method) {
   bool has_sym = !p->in_foreign && !type_is_generic(p, method->receiver);
   method->sym =
       has_sym ? ctx_method_sym_add(ctx, receiver, method->name, module) : (SymId){FUNC_NO_SYM};
-#endif
 }
+#endif
 
 // The compiler calls special methods itself, as 'for' calls __iter__ and
 // __next__, so their signatures are checked where they're defined rather than
@@ -5081,12 +4895,12 @@ static void declare_method(Parser* p,
   hashtable_insert(p->ls.ctx, &p->method_index, slot, tag, idx);
 }
 
+#if EMIT
 // Lays out the capture block for the captures from locals[first] on, adds it
 // to the enclosing function as a slot, and stores the captures in it. Copies
 // are stored by value, and & captures by address. The enclosing function's
 // code is still being emitted, so this is where the definition is in it.
-static void emit_capture_block(Parser* p, u32 first, SrcLoc at) {
-#if EMIT
+void emit_capture_block(Parser* p, u32 first, SrcLoc at) {
   // size is a u64 so that a block that doesn't fit in u32 can be detected
   // after all the captures are placed.
   u64 size = 0;
@@ -5161,8 +4975,8 @@ static void emit_capture_block(Parser* p, u32 first, SrcLoc at) {
     ExpDesc dst = {.type = l->type, .kind = EK_ADDR, .base = block, .offset = l->offset};
     emit_assign_to_addr(p, &dst, &value);
   }
-#endif
 }
+#endif
 
 // captures -> 'uses' ['&'] name {',' ['&'] name}
 //
@@ -5406,11 +5220,11 @@ static void foreign_decl(Parser* p, bool is_method) {
   end_of_stat(p);
 }
 
+#if EMIT
 // Starts the function, after its signature, with its parameters and captures
 // as its only locals. Returns the enclosing function's capture block, to pass
 // to emit_func_end().
-static Ref emit_func_begin(Parser* p, NameId name, bool is_method, bool has_self) {
-#if EMIT
+Ref emit_func_begin(Parser* p, NameId name, bool is_method, bool has_self) {
   SymId sym;
   TypeId ft;
   bool has_captures = false;
@@ -5470,14 +5284,10 @@ static Ref emit_func_begin(Parser* p, NameId name, bool is_method, bool has_self
     }
   }
   return outer_capture_block;
-#else
-  return 0;
-#endif
 }
 
 // Ends the function after its body, and passes it to Ctx.on_func.
-static void emit_func_end(Parser* p, Flow flow, Ref outer_capture_block) {
-#if EMIT
+void emit_func_end(Parser* p, Flow flow, Ref outer_capture_block) {
   if (flow == FLOW_FALLS_THROUGH) {
     il_emit(&p->il, OP_RET, IT_VOID, 0, 0);
   }
@@ -5490,8 +5300,8 @@ static void emit_func_end(Parser* p, Flow flow, Ref outer_capture_block) {
     emit_swap_il(p);
   }
   p->capture_block = outer_capture_block;
-#endif
 }
+#endif
 
 // funcdef -> funcsig ':' suite   (after func_head)
 static void funcdef(Parser* p, bool is_method, TypeId ret, NameId name, SrcLoc name_at) {
@@ -5547,19 +5357,19 @@ static void def_stat(Parser* p, bool toplevel) {
   end_of_stat(p);
 }
 
+#if EMIT
 // iterable is the iterator, which is __iter__'s result temporary, or the
 // iterable itself if it has __next__, so that it's advanced in place. Each
 // pass calls __next__ with the addresses of hidden out slots, and then loads
 // them into the loop variables, so that the loop variables aren't
 // address-taken. The head block is moved to the call of __next__, so that the
 // setup before it only runs once.
-static void emit_iterate(Parser* p,
-                         Loop* loop,
-                         ExpDesc* iterable,
-                         const ForIter* it,
-                         Local* const* vars,
-                         u32 num_vars) {
-#if EMIT
+void emit_iterate(Parser* p,
+                  Loop* loop,
+                  ExpDesc* iterable,
+                  const ForIter* it,
+                  Local* const* vars,
+                  u32 num_vars) {
   Ref iter = emit_agg_addr(p, iterable);
   SlotId outs[MAX_TARGETS];
   for (u32 i = 0; i < num_vars; ++i) {
@@ -5583,8 +5393,8 @@ static void emit_iterate(Parser* p,
     emit_local_use(p, &dst, vars[i], vars[i]->name);
     emit_assign(p, &dst, &out);
   }
-#endif
 }
+#endif
 
 // Parses the expression after 'in', and finds how to iterate over it.
 static void for_iterable(Parser* p,
@@ -5688,10 +5498,10 @@ static void for_header(Parser* p, Loop* loop) {
   emit_loop_cond(p, loop, cond_value(p, &e, at));
 }
 
+#if EMIT
 // Calls __exit__ on with's manager, passing __enter__'s result if __exit__
 // takes it.
-static void emit_with_exit(Parser* p, const With* with) {
-#if EMIT
+void emit_with_exit(Parser* p, const With* with) {
   const TypeInfo* info = type_info(p, with->exit.type);
   ExpDesc result;
   const ExpDesc* arg = NULL;
@@ -5702,8 +5512,8 @@ static void emit_with_exit(Parser* p, const With* with) {
   }
   ExpDesc unused;
   emit_method_call(p, &unused, &with->exit, with->manager, arg, with->at);
-#endif
 }
+#endif
 
 #if EMIT
 // Calls __exit__ on each enclosing 'with', innermost first, up to but not
@@ -5715,34 +5525,24 @@ static void emit_with_exits(Parser* p, const With* until) {
 }
 #endif
 
+#if EMIT
 // Calls __enter__ on the manager e, makes result its result, and returns the
 // manager's address. The address is only found once, so __exit__ runs on the
 // same manager even if the body changes what e refers to.
-static Ref emit_with_enter(Parser* p,
-                           ExpDesc* e,
-                           const Method* enter_method,
-                           ExpDesc* result,
-                           SrcLoc at) {
-#if EMIT
+Ref emit_with_enter(Parser* p, ExpDesc* e, const Method* enter_method, ExpDesc* result, SrcLoc at) {
   Ref manager = emit_agg_addr(p, e);
   emit_method_call(p, result, enter_method, manager, NULL, at);
   return manager;
-#else
-  return 0;
-#endif
 }
 
-static void emit_with_begin(With* with, Ref manager, const Method* exit_method, SrcLoc at) {
-#if EMIT
+void emit_with_begin(With* with, Ref manager, const Method* exit_method, SrcLoc at) {
   with->manager = manager;
   with->exit = *exit_method;
   with->at = at;
-#endif
 }
 
 // Stores __enter__'s result in a new slot. The slot is l's if l isn't NULL.
-static void emit_with_result(Parser* p, With* with, Local* l, const ExpDesc* result) {
-#if EMIT
+void emit_with_result(Parser* p, With* with, Local* l, const ExpDesc* result) {
   NameId name = l ? l->name : (NameId){IL_SLOT_UNNAMED};
   with->result = emit_slot_add(p, result->type, name);
   if (l) {
@@ -5750,8 +5550,8 @@ static void emit_with_result(Parser* p, With* with, Local* l, const ExpDesc* res
   }
   ExpDesc dst = {.type = result->type, .kind = EK_LOCAL, .slot = with->result};
   emit_assign(p, &dst, result);
-#endif
 }
+#endif
 
 // with_header -> expr ['as' name]
 //
@@ -5908,7 +5708,7 @@ static Flow stat(Parser* p) {
 // Adds the storage of a global of type t, which starts as v, or if v is NULL,
 // as t's default. Otherwise it's all zeros which is handled separately and not
 // stored.
-static DataId emit_global_data(Parser* p, TypeId t, const ExpDesc* v, u32 data_mark) {
+DataId emit_global_data(Parser* p, TypeId t, const ExpDesc* v, u32 data_mark) {
   ASSERT(type_has_layout(p, t));
   // Data added while v was parsed, such as a literal's image, can't be
   // referred to by anything else, so it becomes the global's storage instead
@@ -5935,46 +5735,38 @@ static DataId emit_global_data(Parser* p, TypeId t, const ExpDesc* v, u32 data_m
 
 #endif
 
-static void emit_struct_image_begin(Parser* p) {
 #if EMIT
+void emit_struct_image_begin(Parser* p) {
   p->image.num = 0;
   p->image_relocs.num = 0;
-#endif
 }
 
 // Adds the field of type t at offset to the image of the struct being
 // defined, whose size is now size. Returns whether it has a nonzero image.
-static bool emit_field_image(Parser* p, TypeId t, u32 offset, u32 size) {
-#if EMIT
+bool emit_field_image(Parser* p, TypeId t, u32 offset, u32 size) {
   if (!type_has_image(p, t)) {
     return false;
   }
   image_extend(p, size);
   image_add_field(p, t, offset);
   return true;
-#else
-  return false;
-#endif
 }
 
 // Writes a field's default value v into the image of the struct being defined.
-static void emit_field_default(Parser* p, TypeId t, const ExpDesc* v, u32 offset) {
-#if EMIT
+void emit_field_default(Parser* p, TypeId t, const ExpDesc* v, u32 offset) {
   image_extend(p, offset + type_size(p, t));
   image_add_const(p, t, v, offset);
-#endif
 }
 
 // Adds the finished image of the struct being defined as its initial value.
-static void emit_struct_image(Parser* p, TypeInfo* info, u32 size, u32 align) {
-#if EMIT
+void emit_struct_image(Parser* p, TypeInfo* info, u32 size, u32 align) {
   image_extend(p, size);
   info->image = il_data_add(p->ls.ctx, p->image.items, size, align, /*writable=*/false,
                             p->image_relocs.items, p->image_relocs.num);
   p->image.num = 0;
   p->image_relocs.num = 0;
-#endif
 }
+#endif
 
 // struct_body -> INDENT field {field} DEDENT
 // field       -> ['own'] typespec name ['=' expr] end

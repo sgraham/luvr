@@ -26,25 +26,27 @@ import sys
 FRONT_END = [
     "src/lex.c",
     "src/parser_check.c",
-    "src/parser_emit.c",
     "src/error.c",
     "src/fold.c",
     "src/types.c",
-    "src/emit.c",
     "src/il.c",
     "src/path.c",
     "src/ctx.c",
 ]
 
+# Linked last, so that changes in emission code don't move the code that
+# `luv parse` runs, which changes its timings.
+EMITTING = ["src/parser_emit.c", "src/emit.c"]
+
 TARGETS = {
-    "luv": FRONT_END + ["src/luv.c"],
+    "luv": FRONT_END + ["src/luv.c"] + EMITTING,
     "unittest": ["src/unittest.c", "src/il.c", "src/path.c", "src/lex.c", "src/ctx.c"],
 }
 
 # The f configuration only builds the fuzzer, since every object is built with
 # its instrumentation.
 FUZZ_TARGETS = {
-    "luv_fuzz": FRONT_END + ["src/fuzz.c"],
+    "luv_fuzz": FRONT_END + ["src/fuzz.c"] + EMITTING,
 }
 
 

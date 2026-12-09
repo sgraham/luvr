@@ -195,21 +195,23 @@ instantiating parses a body. They stay in parser.c.
 ### 1. What the checking build calls instead of emitters
 
 parser.c calls emitters everywhere, and in `luv parse` they have to cost
-nothing, as they do now. **Decided:** an X-macro list in `front_end.h`.
+nothing, as they do now. **Decided:** an X-macro list in its own file,
+`src/emitters.h`, with one entry per line and no backslashes.
 
 ```c
-#define EMITTERS(X, XR)                                             \
-  X(emit_not, (Parser* p, ExpDesc* e))                              \
-  XR(Ref, 0, emit_to_ref, (Parser* p, const ExpDesc* e, TypeId t))  \
-  ...
+EMITTER(Ref, emit_to_ref, (Parser* p, const ExpDesc* e, TypeId t), return 0;)
+EMITTER(void, emit_not, (Parser* p, ExpDesc* e), exp_mark_non_const(e);)
+EMITTER(void, emit_loop_begin, (Parser* p, Loop* loop), )
+...
 ```
 
-With `EMIT 1`, `X` and `XR` declare the functions that `emit.c` defines.
-With `EMIT 0`, they define empty `static inline` functions of the same
-name, and `XR` returns its dummy (`Ref` 0, `BlockId` 0, `false`). It covers
-the 86 emitters that parsing calls in both builds, 11 of which return a
-value. The 36 that are only called from `#if EMIT` code are ordinary
-declarations in `emit.c`'s section.
+The last argument is the checking build's body. Most are empty or a
+dummy return, but some are what checking needs, such as
+`exp_mark_non_const(e)`, so a plain empty or dummy-returning stub isn't
+enough. `front_end.h` includes the list once. With `EMIT 0` each entry is
+a `static inline` function with the checking body, and otherwise it's a
+declaration. The list covers the 88 emitters that parsing calls. The 10
+that only emitters call stay `static`.
 
 The call sites in parser.c don't change. Each build of parser.c is its own
 translation unit, so the checking build's `static inline emit_not` and
@@ -491,6 +493,18 @@ and +0.7% in cycles. 6d2 (done 2026-12-09) is the 18 small IL helpers (`il_type_
 all declared in `front_end.h` until their callers move in 6e. `luv parse`
 was flat. `luv il` on betterbench was +0.22% in instructions, for the calls
 that were inlined before, and -1.0% in cycles.
+
+6e1 (done 2026-12-09) adds `src/emitters.h`. The 88 emitters lose
+`static` and their `#else` bodies, which became the list's checking
+bodies, and they stay in parser.c under `#if EMIT` until 6e2 moves them to
+`emit.c`. parser_check.o's code was unchanged, but `luv parse` on
+dumbbench was +2.0% in cycles with the same instructions. That was
+placement: parser_emit.o grew with out-of-line copies of the now global
+emitters, which moved everything linked after it. parser_emit.c and
+`emit.c` are now linked last, so emission changes no longer move what
+`luv parse` runs. With that order, 6e1 and 6d2 were the same, but that
+order alone was +1.0% on dumbbench and -0.4% on betterbench against 6d2's
+old order. `luv il` was -0.25% in instructions and -1.1% in cycles.
 
 Step 5 was done 2026-12-08. `types.c` has the leaf constructors and layout,
 plus `array_type_is`, `func_type_is`, and `struct_agg`, which stay

@@ -974,3 +974,22 @@ bool type_has_image(Parser* p, TypeId t);
 void image_add_field(Parser* p, TypeId t, u32 offset);
 AggId func_agg(Parser* p);
 AggId type_agg(Parser* p, TypeId t);
+
+#if defined(EMIT) && !EMIT
+#  define EMITTER(ret, name, params, check_body) \
+    static inline ret name params {              \
+      check_body                                 \
+    }
+#else
+#  define EMITTER(ret, name, params, check_body) ret name params;
+#endif
+// The checking build's emitters don't use most of their parameters.
+#if COMPILER_CLANG
+#  pragma clang diagnostic push
+#  pragma clang diagnostic ignored "-Wunused-parameter"
+#endif
+#include "emitters.h"
+#if COMPILER_CLANG
+#  pragma clang diagnostic pop
+#endif
+#undef EMITTER
