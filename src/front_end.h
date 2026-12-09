@@ -943,6 +943,24 @@ static inline double const_as_f64(const ExpDesc* e) {
 // emit.c
 //
 
+void exp_set_addr(ExpDesc* e, Ref base, u32 offset);
+IlType il_type_of(Parser* p, TypeId t);
+IlOp il_arith_op(BinOpr op, bool is_unsigned);
+IlOp il_compare_op(BinOpr op, bool is_unsigned);
+Ref emit_agg_temp(Parser* p, AggId agg);
+Ref emit_offset_addr(Parser* p, Ref base, u32 offset);
+Ref emit_addr(Parser* p, const ExpDesc* e);
+Ref emit_agg_addr(Parser* p, const ExpDesc* e);
+void emit_agg_init(Parser* p, Ref addr, TypeId t);
+SlotId emit_slot_add(Parser* p, TypeId t, NameId name);
+Ref emit_extend_if_necessary(Parser* p, Ref v, TypeId t);
+Ref emit_extend_narrow(Parser* p, Ref v, TypeId t);
+Ref emit_load_word(Parser* p, Ref addr, u32 offset);
+void emit_func_equal(Parser* p, ExpDesc* e, const ExpDesc* rhs);
+Ref emit_int_cast(Parser* p, Ref v, TypeId from, TypeId t);
+ExpDesc exp_element_count(Parser* p, TypeId t, Ref base, u32 offset);
+void emit_check(Parser* p, IlOp cmp, Ref a, Ref b);
+void emit_swap_il(Parser* p);
 void type_agg_leaves(Parser* p, TypeId t, u32 offset, AggLeaf* leaves, u32* num_leaves);
 IlType il_mem_type_of(Parser* p, TypeId t);
 NameId instance_sym_name(Parser* p, TypeId inst);

@@ -1,5 +1,246 @@
 #include "front_end.h"
 
+void exp_set_addr(ExpDesc* e, Ref base, u32 offset) {
+  e->kind = EK_ADDR;
+  e->base = base;
+  e->offset = offset;
+}
+
+// bool and integers up to 32 bits are i32, and the other integers are i64.
+IlType il_type_of(Parser* p, TypeId t) {
+  if (type_is_pointer(p, t)) {
+    return IT_I64;
+  }
+  switch (t.u) {
+    case TY_VOID:
+      return IT_VOID;
+    case TY_BOOL:
+    case TY_I8:
+    case TY_I16:
+    case TY_I32:
+    case TY_U8:
+    case TY_U16:
+    case TY_U32:
+    case TY_CODEPOINT:
+      return IT_I32;
+    case TY_I64:
+    case TY_U64:
+      return IT_I64;
+    case TY_F32:
+      return IT_F32;
+    case TY_F64:
+      return IT_F64;
+    default:
+      ASSERT(false && "type without an IL type");
+      return IT_VOID;
+  }
+}
+
+// The IL op for an arithmetic operator on integers.
+IlOp il_arith_op(BinOpr op, bool is_unsigned) {
+  switch (op) {
+    case OPR_ADD:
+      return OP_ADD;
+    case OPR_SUB:
+      return OP_SUB;
+    case OPR_MUL:
+      return OP_MUL;
+    case OPR_DIV:
+      return is_unsigned ? OP_UDIV : OP_DIV;
+    case OPR_MOD:
+      return is_unsigned ? OP_UREM : OP_REM;
+    case OPR_BAND:
+      return OP_AND;
+    case OPR_BOR:
+      return OP_OR;
+    case OPR_BXOR:
+      return OP_XOR;
+    case OPR_SHL:
+      return OP_SHL;
+    case OPR_SHR:
+      return is_unsigned ? OP_SHR : OP_SAR;
+    default:
+      ASSERT(false && "not an arithmetic operator");
+      return OP_NUM_OPS;
+  }
+}
+
+// The IL op for a comparison of integers, bools or pointers. Narrow integers
+// are kept extended to i32, so the compare is the same for every width.
+IlOp il_compare_op(BinOpr op, bool is_unsigned) {
+  switch (op) {
+    case OPR_EQ:
+      return OP_EQ;
+    case OPR_NE:
+      return OP_NE;
+    case OPR_LT:
+      return is_unsigned ? OP_ULT : OP_LT;
+    case OPR_LE:
+      return is_unsigned ? OP_ULE : OP_LE;
+    case OPR_GT:
+      return is_unsigned ? OP_UGT : OP_GT;
+    case OPR_GE:
+      return is_unsigned ? OP_UGE : OP_GE;
+    default:
+      ASSERT(false && "not a comparison");
+      return OP_NUM_OPS;
+  }
+}
+
+// Returns the address of a new unnamed slot of agg, for a temporary.
+Ref emit_agg_temp(Parser* p, AggId agg) {
+  return il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
+}
+
+Ref emit_offset_addr(Parser* p, Ref base, u32 offset) {
+  if (offset == 0) {
+    return base;
+  }
+  return il_emit(&p->il, OP_ADD, IT_I64, base, il_const_int(&p->il, IT_I64, offset));
+}
+
+Ref emit_addr(Parser* p, const ExpDesc* e) {
+  return emit_offset_addr(p, e->base, e->offset);
+}
+
+// Returns the address of the aggregate that e is.
+Ref emit_agg_addr(Parser* p, const ExpDesc* e) {
+  if (e->kind == EK_LOCAL) {
+    return il_slot_addr(&p->il, e->slot);
+  }
+  if (e->kind == EK_ADDR) {
+    return emit_addr(p, e);
+  }
+  if (e->kind == EK_CONST_DATA) {
+    // Every use of the address only reads through it, so constant data is
+    // used in place.
+    return il_const_data(&p->il, e->data);
+  }
+  if (e->type.u == TY_NULL) {
+    // null is only an aggregate as a function value, which is all zeros.
+    AggId agg = func_agg(p);
+    Ref temp = emit_agg_temp(p, agg);
+    il_emit(&p->il, OP_ZERO, IT_VOID, temp, agg.u);
+    return temp;
+  }
+  ASSERT(false && "aggregate without an address");
+  return 0;
+}
+
+// Gives the struct or array of type t at addr its initial value.
+void emit_agg_init(Parser* p, Ref addr, TypeId t) {
+  AggId agg = type_agg(p, t);
+  DataId image = type_info(p, t)->image;
+  if (image.u == DATA_NONE) {
+    il_emit(&p->il, OP_ZERO, IT_VOID, addr, agg.u);
+  } else {
+    il_copy(&p->il, addr, il_const_data(&p->il, image), agg);
+  }
+}
+
+SlotId emit_slot_add(Parser* p, TypeId t, NameId name) {
+  if (type_is_aggregate(p, t) && type_has_layout(p, t)) {
+    return il_slot_add_agg(&p->il, type_agg(p, t), name);
+  }
+  return il_slot_add(&p->il, il_type_of(p, t), name);
+}
+
+// Integers narrower than 64 bits are i32s. Extends v to i64 if it's narrower.
+Ref emit_extend_if_necessary(Parser* p, Ref v, TypeId t) {
+  if (type_int_bits(t) == 64) {
+    return v;
+  }
+  return il_emit(&p->il, type_is_unsigned(t) ? OP_ZEXT32 : OP_SEXT32, IT_I64, v, 0);
+}
+
+// i8, u8, i16 and u16 are kept extended to i32. Extends the low bits of v
+// again after arithmetic that might have carried into the high bits.
+Ref emit_extend_narrow(Parser* p, Ref v, TypeId t) {
+  int bits = type_int_bits(t);
+  if (bits == 8) {
+    return il_emit(&p->il, type_is_unsigned(t) ? OP_ZEXT8 : OP_SEXT8, IT_I32, v, 0);
+  }
+  if (bits == 16) {
+    return il_emit(&p->il, type_is_unsigned(t) ? OP_ZEXT16 : OP_SEXT16, IT_I32, v, 0);
+  }
+  return v;
+}
+
+Ref emit_load_word(Parser* p, Ref addr, u32 offset) {
+  return il_emit(&p->il, OP_LOAD, IT_I64, emit_offset_addr(p, addr, offset), 0);
+}
+
+// Makes e whether the function values e and rhs are equal, which is when both
+// their code and environment are. A value is null if its code is, so only that
+// is compared against null.
+void emit_func_equal(Parser* p, ExpDesc* e, const ExpDesc* rhs) {
+  IlOp eq = il_compare_op(OPR_EQ, /*is_unsigned=*/true);
+  Ref zero = il_const_int(&p->il, IT_I64, 0);
+  if (e->type.u == TY_NULL || rhs->type.u == TY_NULL) {
+    bool left_null = e->type.u == TY_NULL;
+    Ref addr = left_null ? emit_agg_addr(p, rhs) : emit_agg_addr(p, e);
+    e->ref = il_emit(&p->il, eq, IT_I64, emit_load_word(p, addr, 0), zero);
+  } else {
+    Ref left = emit_agg_addr(p, e);
+    Ref right = emit_agg_addr(p, rhs);
+    Ref code_eq =
+        il_emit(&p->il, eq, IT_I64, emit_load_word(p, left, 0), emit_load_word(p, right, 0));
+    Ref env_eq =
+        il_emit(&p->il, eq, IT_I64, emit_load_word(p, left, 8), emit_load_word(p, right, 8));
+    e->ref = il_emit(&p->il, OP_AND, IT_I32, code_eq, env_eq);
+  }
+  e->kind = EK_REF;
+  e->type = ty_bool;
+}
+
+// Integers of 32 bits or less are extended in an i32 by their own signedness.
+Ref emit_int_cast(Parser* p, Ref v, TypeId from, TypeId t) {
+  int from_bits = type_int_bits(from);
+  int to_bits = type_int_bits(t);
+  if (to_bits == 64) {
+    return emit_extend_if_necessary(p, v, from);
+  }
+  if (from_bits == 64) {
+    v = il_emit(&p->il, OP_TRUNC, IT_I32, v, 0);
+  }
+  // A narrower value is already extended correctly for t, unless it's signed
+  // and t isn't.
+  bool is_extended = from_bits < to_bits && (type_is_unsigned(from) || !type_is_unsigned(t));
+  return is_extended ? v : emit_extend_narrow(p, v, t);
+}
+
+// The number of elements of the array, List, Slice, MutSlice, or str of type
+// t at base + offset. An array's is a constant, and the others' is their _len.
+ExpDesc exp_element_count(Parser* p, TypeId t, Ref base, u32 offset) {
+  ExpDesc count = {.type = ty_i64, .kind = EK_CONST};
+  if (type_is_array(p, t)) {
+    count.cv.i = type_info(p, t)->Arr.count;
+  } else {
+    const Field* f = struct_field(p, t, p->ls.ctx->name__len);
+    exp_set_addr(&count, base, offset + f->offset);
+  }
+  return count;
+}
+
+// Traps unless a cmp b, where cmp is an unsigned compare, so that a negative
+// a fails too. Two constants were already checked when compiling.
+void emit_check(Parser* p, IlOp cmp, Ref a, Ref b) {
+  if (il_ref_is_const(a) && il_ref_is_const(b)) {
+    return;
+  }
+  il_check(&p->il, il_emit(&p->il, cmp, IT_I64, a, b));
+}
+
+void emit_swap_il(Parser* p) {
+  u32 index = p->func_depth - 2;
+  if (index == p->il_outer.num) {
+    il_init(vec_push(p->ls.ctx, &p->il_outer), p->ls.ctx);
+  }
+  IlFunc tmp = p->il_outer.items[index];
+  p->il_outer.items[index] = p->il;
+  p->il = tmp;
+}
+
 // Appends the scalars of t, which is at offset, with structs and arrays
 // flattened. t's size can be at most AGG_MAX_CLASSIFIED, so that leaves has
 // room even if every scalar is a byte.

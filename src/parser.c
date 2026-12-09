@@ -180,14 +180,6 @@ static void declare_global_var(Parser* p, NameId name, TypeId t, const ExpDesc* 
   declare_global(p, name, GK_VAR | (idx << GLOBAL_KIND_BITS));
 }
 
-#if EMIT
-static void exp_set_addr(ExpDesc* e, Ref base, u32 offset) {
-  e->kind = EK_ADDR;
-  e->base = base;
-  e->offset = offset;
-}
-#endif
-
 // Makes e a use of the global variable g, whose type is already in e.
 static void emit_global_var_use(Parser* p, ExpDesc* e, const GlobalVar* g) {
 #if EMIT
@@ -1171,110 +1163,6 @@ static void expect_bool(Parser* p, const ExpDesc* e, SrcLoc at, const char* what
 
 // Emission
 
-#if EMIT
-// bool and integers up to 32 bits are i32, and the other integers are i64.
-static IlType il_type_of(Parser* p, TypeId t) {
-  if (type_is_pointer(p, t)) {
-    return IT_I64;
-  }
-  switch (t.u) {
-    case TY_VOID:
-      return IT_VOID;
-    case TY_BOOL:
-    case TY_I8:
-    case TY_I16:
-    case TY_I32:
-    case TY_U8:
-    case TY_U16:
-    case TY_U32:
-    case TY_CODEPOINT:
-      return IT_I32;
-    case TY_I64:
-    case TY_U64:
-      return IT_I64;
-    case TY_F32:
-      return IT_F32;
-    case TY_F64:
-      return IT_F64;
-    default:
-      ASSERT(false && "type without an IL type");
-      return IT_VOID;
-  }
-}
-
-// The IL op for an arithmetic operator on integers.
-static IlOp il_arith_op(BinOpr op, bool is_unsigned) {
-  switch (op) {
-    case OPR_ADD:
-      return OP_ADD;
-    case OPR_SUB:
-      return OP_SUB;
-    case OPR_MUL:
-      return OP_MUL;
-    case OPR_DIV:
-      return is_unsigned ? OP_UDIV : OP_DIV;
-    case OPR_MOD:
-      return is_unsigned ? OP_UREM : OP_REM;
-    case OPR_BAND:
-      return OP_AND;
-    case OPR_BOR:
-      return OP_OR;
-    case OPR_BXOR:
-      return OP_XOR;
-    case OPR_SHL:
-      return OP_SHL;
-    case OPR_SHR:
-      return is_unsigned ? OP_SHR : OP_SAR;
-    default:
-      ASSERT(false && "not an arithmetic operator");
-      return OP_NUM_OPS;
-  }
-}
-
-// The IL op for a comparison of integers, bools or pointers. Narrow integers
-// are kept extended to i32, so the compare is the same for every width.
-static IlOp il_compare_op(BinOpr op, bool is_unsigned) {
-  switch (op) {
-    case OPR_EQ:
-      return OP_EQ;
-    case OPR_NE:
-      return OP_NE;
-    case OPR_LT:
-      return is_unsigned ? OP_ULT : OP_LT;
-    case OPR_LE:
-      return is_unsigned ? OP_ULE : OP_LE;
-    case OPR_GT:
-      return is_unsigned ? OP_UGT : OP_GT;
-    case OPR_GE:
-      return is_unsigned ? OP_UGE : OP_GE;
-    default:
-      ASSERT(false && "not a comparison");
-      return OP_NUM_OPS;
-  }
-}
-#endif
-
-#if !EMIT
-#endif
-
-#if EMIT
-// Returns the address of a new unnamed slot of agg, for a temporary.
-static Ref emit_agg_temp(Parser* p, AggId agg) {
-  return il_slot_addr(&p->il, il_slot_add_agg(&p->il, agg, (NameId){IL_SLOT_UNNAMED}));
-}
-
-static Ref emit_offset_addr(Parser* p, Ref base, u32 offset) {
-  if (offset == 0) {
-    return base;
-  }
-  return il_emit(&p->il, OP_ADD, IT_I64, base, il_const_int(&p->il, IT_I64, offset));
-}
-
-static Ref emit_addr(Parser* p, const ExpDesc* e) {
-  return emit_offset_addr(p, e->base, e->offset);
-}
-#endif
-
 // Emits whatever is needed to make e one value of type t, and returns its Ref.
 // t has already been checked against e's type. If e is an untyped constant
 // it will take on t's type.
@@ -1305,32 +1193,6 @@ static Ref emit_to_ref(Parser* p, const ExpDesc* e, TypeId t) {
 }
 
 #if EMIT
-// Returns the address of the aggregate that e is.
-static Ref emit_agg_addr(Parser* p, const ExpDesc* e) {
-  if (e->kind == EK_LOCAL) {
-    return il_slot_addr(&p->il, e->slot);
-  }
-  if (e->kind == EK_ADDR) {
-    return emit_addr(p, e);
-  }
-  if (e->kind == EK_CONST_DATA) {
-    // Every use of the address only reads through it, so constant data is
-    // used in place.
-    return il_const_data(&p->il, e->data);
-  }
-  if (e->type.u == TY_NULL) {
-    // null is only an aggregate as a function value, which is all zeros.
-    AggId agg = func_agg(p);
-    Ref temp = emit_agg_temp(p, agg);
-    il_emit(&p->il, OP_ZERO, IT_VOID, temp, agg.u);
-    return temp;
-  }
-  ASSERT(false && "aggregate without an address");
-  return 0;
-}
-#endif
-
-#if EMIT
 static void emit_assign_to_addr(Parser* p, const ExpDesc* dst, const ExpDesc* e) {
   if (type_is_aggregate(p, dst->type)) {
     Ref src = emit_agg_addr(p, e);
@@ -1359,19 +1221,6 @@ static void emit_assign(Parser* p, const ExpDesc* dst, const ExpDesc* e) {
 #endif
 }
 
-#if EMIT
-// Gives the struct or array of type t at addr its initial value.
-static void emit_agg_init(Parser* p, Ref addr, TypeId t) {
-  AggId agg = type_agg(p, t);
-  DataId image = type_info(p, t)->image;
-  if (image.u == DATA_NONE) {
-    il_emit(&p->il, OP_ZERO, IT_VOID, addr, agg.u);
-  } else {
-    il_copy(&p->il, addr, il_const_data(&p->il, image), agg);
-  }
-}
-#endif
-
 // Gives the new local l its initial value, which is v, or if v is NULL, the
 // zero or default value of l's type.
 static void emit_local_init(Parser* p, const Local* l, const ExpDesc* v) {
@@ -1385,15 +1234,6 @@ static void emit_local_init(Parser* p, const Local* l, const ExpDesc* v) {
   emit_assign(p, &dst, v ? v : &zero);
 #endif
 }
-
-#if EMIT
-static SlotId emit_slot_add(Parser* p, TypeId t, NameId name) {
-  if (type_is_aggregate(p, t) && type_has_layout(p, t)) {
-    return il_slot_add_agg(&p->il, type_agg(p, t), name);
-  }
-  return il_slot_add(&p->il, il_type_of(p, t), name);
-}
-#endif
 
 // l's type has to be set first.
 static void emit_local_slot(Parser* p, Local* l) {
@@ -1458,31 +1298,6 @@ static void emit_func_value(Parser* p, ExpDesc* e, bool is_foreign) {
 #endif
   e->kind = EK_CONST_DATA;
 }
-
-#if EMIT
-// Integers narrower than 64 bits are i32s. Extends v to i64 if it's narrower.
-static Ref emit_extend_if_necessary(Parser* p, Ref v, TypeId t) {
-  if (type_int_bits(t) == 64) {
-    return v;
-  }
-  return il_emit(&p->il, type_is_unsigned(t) ? OP_ZEXT32 : OP_SEXT32, IT_I64, v, 0);
-}
-#endif
-
-#if EMIT
-// i8, u8, i16 and u16 are kept extended to i32. Extends the low bits of v
-// again after arithmetic that might have carried into the high bits.
-static Ref emit_extend_narrow(Parser* p, Ref v, TypeId t) {
-  int bits = type_int_bits(t);
-  if (bits == 8) {
-    return il_emit(&p->il, type_is_unsigned(t) ? OP_ZEXT8 : OP_SEXT8, IT_I32, v, 0);
-  }
-  if (bits == 16) {
-    return il_emit(&p->il, type_is_unsigned(t) ? OP_ZEXT16 : OP_SEXT16, IT_I32, v, 0);
-  }
-  return v;
-}
-#endif
 
 static void emit_source_pos(Parser* p, SrcLoc at) {
 #if EMIT
@@ -1590,35 +1405,6 @@ static void emit_not(Parser* p, ExpDesc* e) {
   exp_mark_non_const(e);
 #endif
 }
-
-#if EMIT
-static Ref emit_load_word(Parser* p, Ref addr, u32 offset) {
-  return il_emit(&p->il, OP_LOAD, IT_I64, emit_offset_addr(p, addr, offset), 0);
-}
-
-// Makes e whether the function values e and rhs are equal, which is when both
-// their code and environment are. A value is null if its code is, so only that
-// is compared against null.
-static void emit_func_equal(Parser* p, ExpDesc* e, const ExpDesc* rhs) {
-  IlOp eq = il_compare_op(OPR_EQ, /*is_unsigned=*/true);
-  Ref zero = il_const_int(&p->il, IT_I64, 0);
-  if (e->type.u == TY_NULL || rhs->type.u == TY_NULL) {
-    bool left_null = e->type.u == TY_NULL;
-    Ref addr = left_null ? emit_agg_addr(p, rhs) : emit_agg_addr(p, e);
-    e->ref = il_emit(&p->il, eq, IT_I64, emit_load_word(p, addr, 0), zero);
-  } else {
-    Ref left = emit_agg_addr(p, e);
-    Ref right = emit_agg_addr(p, rhs);
-    Ref code_eq =
-        il_emit(&p->il, eq, IT_I64, emit_load_word(p, left, 0), emit_load_word(p, right, 0));
-    Ref env_eq =
-        il_emit(&p->il, eq, IT_I64, emit_load_word(p, left, 8), emit_load_word(p, right, 8));
-    e->ref = il_emit(&p->il, OP_AND, IT_I32, code_eq, env_eq);
-  }
-  e->kind = EK_REF;
-  e->type = ty_bool;
-}
-#endif
 
 // Makes e the comparison of e and rhs as t, unless they can't be compared yet.
 static void emit_compare(Parser* p, BinOpr op, TypeId t, ExpDesc* e, const ExpDesc* rhs) {
@@ -3010,24 +2796,6 @@ static void struct_args(Parser* p, ExpDesc* e, bool in_new) {
   emit_literal_end(p, &lit, e, st);
 }
 
-#if EMIT
-// Integers of 32 bits or less are extended in an i32 by their own signedness.
-static Ref emit_int_cast(Parser* p, Ref v, TypeId from, TypeId t) {
-  int from_bits = type_int_bits(from);
-  int to_bits = type_int_bits(t);
-  if (to_bits == 64) {
-    return emit_extend_if_necessary(p, v, from);
-  }
-  if (from_bits == 64) {
-    v = il_emit(&p->il, OP_TRUNC, IT_I32, v, 0);
-  }
-  // A narrower value is already extended correctly for t, unless it's signed
-  // and t isn't.
-  bool is_extended = from_bits < to_bits && (type_is_unsigned(from) || !type_is_unsigned(t));
-  return is_extended ? v : emit_extend_narrow(p, v, t);
-}
-#endif
-
 // Makes e the cast of e to t. A cast between pointers and u64 doesn't change e.
 static void emit_cast(Parser* p, ExpDesc* e, TypeId t, bool is_bitcast) {
 #if EMIT
@@ -3218,30 +2986,6 @@ static Ref emit_load_data(Parser* p, TypeId t, Ref base, u32 offset) {
   return 0;
 #endif
 }
-
-#if EMIT
-// The number of elements of the array, List, Slice, MutSlice, or str of type
-// t at base + offset. An array's is a constant, and the others' is their _len.
-static ExpDesc exp_element_count(Parser* p, TypeId t, Ref base, u32 offset) {
-  ExpDesc count = {.type = ty_i64, .kind = EK_CONST};
-  if (type_is_array(p, t)) {
-    count.cv.i = type_info(p, t)->Arr.count;
-  } else {
-    const Field* f = struct_field(p, t, p->ls.ctx->name__len);
-    exp_set_addr(&count, base, offset + f->offset);
-  }
-  return count;
-}
-
-// Traps unless a cmp b, where cmp is an unsigned compare, so that a negative
-// a fails too. Two constants were already checked when compiling.
-static void emit_check(Parser* p, IlOp cmp, Ref a, Ref b) {
-  if (il_ref_is_const(a) && il_ref_is_const(b)) {
-    return;
-  }
-  il_check(&p->il, il_emit(&p->il, cmp, IT_I64, a, b));
-}
-#endif
 
 // Traps unless idx is less than the number of elements of the array, List,
 // Slice, MutSlice, or str of type t at base + offset. A non-constant idx is
@@ -5661,18 +5405,6 @@ static void foreign_decl(Parser* p, bool is_method) {
   p->in_foreign = false;
   end_of_stat(p);
 }
-
-#if EMIT
-static void emit_swap_il(Parser* p) {
-  u32 index = p->func_depth - 2;
-  if (index == p->il_outer.num) {
-    il_init(vec_push(p->ls.ctx, &p->il_outer), p->ls.ctx);
-  }
-  IlFunc tmp = p->il_outer.items[index];
-  p->il_outer.items[index] = p->il;
-  p->il = tmp;
-}
-#endif
 
 // Starts the function, after its signature, with its parameters and captures
 // as its only locals. Returns the enclosing function's capture block, to pass

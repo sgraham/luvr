@@ -486,8 +486,11 @@ functions that only call each other, since `emit.c` can't call parser.c.
 `instance_sym_name`, and `MAX_CONST_DATA`. 13 of them are declared in
 `front_end.h`, because emitters still in parser.c call them. `luv parse`
 instructions were flat. `luv il` on betterbench was flat in instructions
-and +0.7% in cycles. 6d2 is the small IL helpers (`il_type_of`,
-`il_arith_op`, `il_compare_op`, `exp_set_addr`, `emit_offset_addr`, ...).
+and +0.7% in cycles. 6d2 (done 2026-12-09) is the 18 small IL helpers (`il_type_of`,
+`il_arith_op`, `il_compare_op`, `exp_set_addr`, `emit_offset_addr`, ...),
+all declared in `front_end.h` until their callers move in 6e. `luv parse`
+was flat. `luv il` on betterbench was +0.22% in instructions, for the calls
+that were inlined before, and -1.0% in cycles.
 
 Step 5 was done 2026-12-08. `types.c` has the leaf constructors and layout,
 plus `array_type_is`, `func_type_is`, and `struct_agg`, which stay
