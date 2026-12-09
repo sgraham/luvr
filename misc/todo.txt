@@ -13,6 +13,7 @@ languge:
 - __debug__ and similar for check
 - if DEBUG mechanism
 - source encoding in linter
+- figure out __iter_ptr__ for `for k, *v in dict:`
 
 compiler:
 - pull module loading into separate file out of parser

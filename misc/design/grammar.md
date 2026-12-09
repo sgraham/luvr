@@ -23,11 +23,16 @@ suite         -> INDENT { stat } DEDENT
                | simple_stat end                 # D3a one-liner
 
 stat          -> IF expr ':' suite { ELIF expr ':' suite } [ ELSE ':' suite ]
-               | WHILE expr ':' suite
-               | FOR NAME [ ',' NAME ] IN expr ':' suite
+               | FOR [ for_header ] ':' suite    # no header: forever
                | WITH expr [ AS NAME ] ':' suite
                | funcdef
                | simple_stat end
+
+for_header    -> '*' targets IN expr             # by pointer, through __iter_ptr__
+               | targets IN expr
+               | expr                            # loops while expr is true
+targets       -> NAME { ',' NAME }               # at most 8; a NAME-led expr
+                                                 #   is targets if IN or ',' follows
 
 simple_stat   -> RETURN [ expr ]                 # expr absent iff t in {NEWLINE,DEDENT,EOS}
                | BREAK | CONTINUE | PASS
