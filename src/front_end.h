@@ -789,3 +789,14 @@ static inline void check_const_conversion(Parser* p, TypeId to, const ExpDesc* e
 static inline double const_as_f64(const ExpDesc* e) {
   return type_is_float(e->type) ? e->cv.f : (double)e->cv.i;
 }
+
+//
+// types.c
+//
+
+TypeId type_pointer_to(Parser* p, TypeId t);
+TypeId type_array_of(Parser* p, TypeId elem, u32 count, SrcLoc at);
+TypeId type_func(Parser* p, TypeId ret, u32 first_param);
+bool type_has_layout(Parser* p, TypeId t);
+u32 type_size(Parser* p, TypeId t);
+u32 type_align(Parser* p, TypeId t);

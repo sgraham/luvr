@@ -177,7 +177,7 @@ bool luvc_compile(const LuvcOptions* opts, const char* path);
 |---|---|---|
 | `error.c` | `error_at`, and the descriptions of names, types, tokens, and constants for error messages: `name_str`, `type_str`, `token_str`, `int_str`, `float_str`, `const_str` | once |
 | `fold.c` | constant folding and range checks: `fold_*`, `const_*`, `check_const_fits`, `check_int_fits`, `check_f32_fits` | once |
-| `types.c` | `TypeInfo` storage; construction (`type_pointer_to`, `type_array_of`, `type_func`, `type_instance`, `substitute_types`); layout (`type_size`, `type_align`, `type_has_layout`); `type_str`; symbol names (`sym_name_append_*`) | once |
+| `types.c` | construction of pointer, array, and function types (`type_pointer_to`, `type_array_of`, `type_func`); layout (`type_size`, `type_align`, `type_has_layout`) | once |
 | `emit.c` | every emitter, `il_type_of`, `il_arith_op`, `il_compare_op`, aggregates (`type_agg`, `struct_add_agg`), and images (`image_*`, `emit_instance_image`) | once, emitting |
 | `parser.c` | grammar, scopes, checks, calls, methods, modules | twice, as now |
 
@@ -434,6 +434,22 @@ the counts in "What's in parser.c now" were found: a script over
 parser.c's `static` definitions that finds each function's calls to the
 others. Whatever crosses the new boundary is the API, and goes in
 `front_end.h`.
+
+A file that's compiled once can't call anything in parser.c, since parser.c
+is compiled twice. So `type_instance` and `substitute_types` stay in
+parser.c: instantiating calls `fill_instance_fields`, which is part of
+generics, and which calls `emit_instance_image`, which only has a body in the
+emitting build. `sym_name_append_*` is only used when emitting, so it goes
+to `emit.c` in step 6.
+
+Step 5 was done 2026-12-08. `types.c` has the leaf constructors and layout,
+plus `array_type_is`, `func_type_is`, and `struct_agg`, which stay
+`static`. Against 4b, `luv parse` instructions were -0.01% on dumbbench and
++0.01% on betterbench, and cycles were -0.3% and +0.7%. `luv il` on
+betterbench was +0.03% instructions. So calling `type_size` and
+`type_has_layout` out of line, from 25 places each, costs nothing
+measurable. Only the per-store fast path (`check_const_conversion`) and the
+type queries needed to be `static inline`.
 
 **Step 7, `libluvc.h`.** `luvc_compile` goes in a new `src/luvc.c`
 (or `ctx.c`), and does what `luv.c`'s `run_file` does now: `ctx_init`,
