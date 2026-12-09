@@ -638,7 +638,7 @@ static_assert(offsetof(TypeInfo, St.name) == offsetof(TypeInfo, Gen.name) &&
 static void subexpr(Parser* p, int limit, ExpDesc* e);
 static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start);
 static void primary(Parser* p, ExpDesc* e, NameUse use);
-static TypeId type(Parser* p);
+static TypeId typespec(Parser* p);
 static u32 array_size(Parser* p);
 static IlType il_mem_type_of(Parser* p, TypeId t);
 #if EMIT
@@ -1212,10 +1212,10 @@ static void end_of_stat(Parser* p) {
 
 // Types
 //
-//   type -> '*' type
-//         | '[' expr ']' type
-//         | builtin
-//         | TypeName [type_args] | name '.' TypeName [type_args]
+//   typespec -> '*' typespec
+//             | '[' expr ']' typespec
+//             | builtin
+//             | TypeName [typeargs] | name '.' TypeName [typeargs]
 
 static TypeId type_instance(Parser* p, TypeId generic, const TypeId* args, SrcLoc at);
 
@@ -1240,16 +1240,16 @@ static void check_type_arg_count(Parser* p, TypeId t, u32 num_args, SrcLoc at) {
   }
 }
 
-// type_args -> '{' type {',' type} '}'
+// typeargs -> '{' typespec {',' typespec} '}'
 //
 // Returns the instance of t, a generic struct, with these type arguments.
-static TypeId type_args(Parser* p, TypeId t) {
+static TypeId typeargs(Parser* p, TypeId t) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '{'
   TypeId args[MAX_TYPE_PARAMS];
   u32 num_args = 0;
   for (;;) {
-    TypeId arg = type(p);
+    TypeId arg = typespec(p);
     if (num_args < MAX_TYPE_PARAMS) {
       args[num_args] = arg;
     }
@@ -1266,7 +1266,7 @@ static TypeId type_args(Parser* p, TypeId t) {
 // Declares the type parameter at position in its list, and returns the type
 // that it stands for. That's the dependent TYPE_PARAM for the position, or
 // while instantiating, the instance's type argument at the position.
-static TypeId type_param(Parser* p, u32 position) {
+static TypeId typeparam(Parser* p, u32 position) {
   if (T(p) != TK_TYPEPARAM) {
     error_expected(p, "type parameter (A-Z)");
   }
@@ -1284,15 +1284,15 @@ static TypeId type_param(Parser* p, u32 position) {
   return p->type_args[letter];
 }
 
-// type_params -> '{' TypeParam {',' TypeParam} '}'
+// typeparams -> '{' TypeParam {',' TypeParam} '}'
 //
 // Returns the number of type parameters.
-static u32 type_params(Parser* p) {
+static u32 typeparams(Parser* p) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '{'
   u32 num_params = 0;
   for (;;) {
-    type_param(p, num_params++);
+    typeparam(p, num_params++);
     if (!optional(p, TK_COMMA)) {
       break;
     }
@@ -1347,7 +1347,7 @@ static TypeId qualified_type_rest(Parser* p, NameId mod, SrcLoc at) {
   SrcLoc name_at = p->ls.pos.t.loc;
   next(p);
   if (T(p) == TK_LBRACE) {
-    return type_args(p, t);
+    return typeargs(p, t);
   }
   check_type_args_follow(p, t, name_at);
   return t;
@@ -1759,16 +1759,16 @@ static TypeId type_instance(Parser* p, TypeId generic, const TypeId* args, SrcLo
   return inst;
 }
 
-// func_type_params -> '(' [type {',' type}] ')'
+// functype_params -> '(' [typespec {',' typespec}] ')'
 //
 // Returns the function type with these parameters, which returns ret.
-static TypeId func_type_params(Parser* p, TypeId ret) {
+static TypeId functype_params(Parser* p, TypeId ret) {
   SrcLoc lparen = p->ls.pos.t.loc;
   check(p, TK_LPAREN);
   u32 first_param = p->pending_params.num;
   if (T(p) != TK_RPAREN) {
     for (;;) {
-      TypeId t = type(p);
+      TypeId t = typespec(p);
       *vec_push(p->ls.ctx, &p->pending_params) = t;
       if (!optional(p, TK_COMMA)) {
         break;
@@ -1779,26 +1779,26 @@ static TypeId func_type_params(Parser* p, TypeId ret) {
   return type_func(p, ret, first_param);
 }
 
-// func_type -> 'def' [type] func_type_params
+// functype -> 'def' [typespec] functype_params
 //
 // No type starts with '(', so after 'def' it means there's no return type.
-static TypeId func_type(Parser* p) {
+static TypeId functype(Parser* p) {
   next(p);  // 'def'
-  TypeId ret = T(p) == TK_LPAREN ? ty_void : type(p);
-  return func_type_params(p, ret);
+  TypeId ret = T(p) == TK_LPAREN ? ty_void : typespec(p);
+  return functype_params(p, ret);
 }
 
-static TypeId type(Parser* p) {
+static TypeId typespec(Parser* p) {
   SrcLoc at = p->ls.pos.t.loc;
   switch (T(p)) {
     case TK_STAR:
       next(p);
-      return type_pointer_to(p, type(p));
+      return type_pointer_to(p, typespec(p));
     case TK_LSQUARE: {
       next(p);
       u32 count = array_size(p);
       check_match(p, TK_RSQUARE, TK_LSQUARE, at);
-      return type_array_of(p, type(p), count, at);
+      return type_array_of(p, typespec(p), count, at);
     }
     case TK_TYPEPARAM: {
       TypeId t = check_type_param(p);
@@ -1809,7 +1809,7 @@ static TypeId type(Parser* p) {
       TypeId t = check_type_name(p);
       next(p);
       if (T(p) == TK_LBRACE) {
-        return type_args(p, t);
+        return typeargs(p, t);
       }
       check_type_args_follow(p, t, at);
       return t;
@@ -1826,7 +1826,7 @@ static TypeId type(Parser* p) {
       if (p->in_foreign) {
         error_at(p, at, "Function types in foreign declarations aren't supported yet.");
       }
-      return func_type(p);
+      return functype(p);
     default: {
       if (!is_builtin_type(T(p))) {
         error_expected(p, "type");
@@ -3125,7 +3125,7 @@ static void deref(Parser* p, ExpDesc* e, SrcLoc at) {
   e->type = pointee;
 }
 
-// star_operand -> '*' {'*'} (type | primary)
+// star_operand -> '*' {'*'} (typespec | primary)
 //
 // The '*'s are counted first, so that whether it's a type is decided after
 // the operand, without lookahead. A type gives a pointer to it in *t, and a
@@ -3139,7 +3139,7 @@ static bool star_operand(Parser* p, ExpDesc* e, TypeId* t) {
   TokenKind k = T(p);
   SrcLoc at = p->ls.pos.t.loc;
   if (k != TK_NAME && k != TK_TYPENAME && k != TK_TYPEPARAM && is_type_start(k)) {
-    *t = type(p);
+    *t = typespec(p);
   } else {
     primary(p, e, NU_EXPR);
     if (e->shape != SH_TYPE) {
@@ -4033,10 +4033,10 @@ static void dict_literal(Parser* p, ExpDesc* e) {
 // Leading '*'s are decided after their operand, so sizeof(*int)
 // is a pointer's size and sizeof(*p) is the pointee's. Returns true for a
 // type, which is then e->type, and otherwise e is the expression.
-static bool type_or_expr(Parser* p, ExpDesc* e) {
+static bool typespec_or_expr(Parser* p, ExpDesc* e) {
   TokenKind k = T(p);
   if (is_builtin_type(k) || k == TK_LSQUARE) {
-    e->type = type(p);
+    e->type = typespec(p);
     return true;
   }
   SrcLoc start = p->ls.pos.t.loc;
@@ -4079,7 +4079,7 @@ static TypeId sizeof_operand(Parser* p) {
   SrcLoc at = p->ls.pos.t.loc;
   IlMark mark = emit_mark(p);
   ExpDesc e;
-  type_or_expr(p, &e);
+  typespec_or_expr(p, &e);
   emit_rewind(p, mark);
   check_complete(p, e.type, at);
   return type_concrete(e.type);
@@ -5608,7 +5608,7 @@ static void static_call(Parser* p, ExpDesc* e) {
 }
 
 // postfix -> { '.' name | '.' TypeName | '[' index_or_slice ']' | '(' args ')'
-//            | type_args }
+//            | typeargs }
 //
 // A '{' can't otherwise follow a name or type, because a dict literal can only
 // be at the start of an expression. So after a type it opens type arguments
@@ -5692,7 +5692,7 @@ static void postfix(Parser* p, ExpDesc* e) {
         if (e->shape != SH_TYPE) {
           return;
         }
-        e->type = type_args(p, e->type);
+        e->type = typeargs(p, e->type);
         if (T(p) == TK_LBRACE) {
           error_at(p, p->ls.pos.t.loc, "Type arguments were given twice.");
         }
@@ -5861,13 +5861,13 @@ static void emit_new_given_type(Parser* p, ExpDesc* e, TypeId t) {
 #endif
 }
 
-// new_call -> 'new' '(' (type | expr) ')'
+// new_call -> 'new' '(' (typespec | expr) ')'
 static void new_call(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
   check(p, TK_LPAREN);
   SrcLoc operand_at = p->ls.pos.t.loc;
   p->new_operand = true;
-  bool is_type = type_or_expr(p, e);
+  bool is_type = typespec_or_expr(p, e);
   // Some types are parsed without postfix(), which would have cleared it.
   p->new_operand = false;
   check_match(p, TK_RPAREN, TK_LPAREN, at);
@@ -6065,12 +6065,12 @@ static void minmax_call(Parser* p, ExpDesc* e, bool is_max) {
   e->shape = SH_VALUE;
 }
 
-// alloc_call -> ('_alloc_uninit' | '_alloc_zeroed') '(' type ',' expr ')'
+// alloc_call -> ('_alloc_uninit' | '_alloc_zeroed') '(' typespec ',' expr ')'
 static void alloc_call(Parser* p, ExpDesc* e, bool zeroed) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '('
   SrcLoc type_at = p->ls.pos.t.loc;
-  TypeId t = type(p);
+  TypeId t = typespec(p);
   check_complete(p, t, type_at);
   check(p, TK_COMMA);
   ExpDesc count;
@@ -6413,7 +6413,7 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
       at = p->ls.pos.t.loc;
       check(p, TK_LPAREN);
       SrcLoc type_at = p->ls.pos.t.loc;
-      TypeId t = type(p);
+      TypeId t = typespec(p);
       check_complete(p, t, type_at);
       check(p, TK_COMMA);
       NameId name = p->ls.pos.t.v.name;
@@ -6442,7 +6442,7 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
       break;
     case TK_CAST: {  // cast T(expr)
       next(p);
-      TypeId t = type(p);
+      TypeId t = typespec(p);
       at = p->ls.pos.t.loc;
       check(p, TK_LPAREN);
       SrcLoc value_at = p->ls.pos.t.loc;
@@ -6673,7 +6673,7 @@ static void assign_rest(Parser* p, ExpDesc* exp, NameId name, SrcLoc at, bool to
 // parsed by star_operand() instead, and is a pointer type, or a dereference to
 // assign to.
 //
-//   decl   -> type name ['=' expr]
+//   decl   -> typespec name ['=' expr]
 //   assign -> name_or_lvalue ('=' | augop) expr
 //   call   -> postfix chain ending in a call
 static void decl_or_expr_stat(Parser* p, bool toplevel) {
@@ -6708,7 +6708,7 @@ static void decl_or_expr_stat(Parser* p, bool toplevel) {
     error_at(p, at, "Expression can't be used as a statement.");
   }
   if (is_type_start(k)) {
-    TypeId t = type(p);
+    TypeId t = typespec(p);
     decl_rest(p, toplevel, t);
     return;
   }
@@ -7216,7 +7216,7 @@ static void prelude_func_declared(Parser* p, NameId name, u32 global_idx) {
   }
 }
 
-// func_head -> [type] name
+// func_head -> [typespec] name
 //
 // The return type is optional, so after `def` a NAME is either the function
 // name or the start of a module.Type return type. A following '.' means it's
@@ -7234,7 +7234,7 @@ static bool func_head(Parser* p, bool is_stat, TypeId* ret, NameId* name, SrcLoc
     }
     *ret = qualified_type_rest(p, *name, *at);
   } else if (is_type_start(T(p))) {
-    *ret = type(p);
+    *ret = typespec(p);
   }
   if (is_stat && T(p) == TK_LPAREN) {
     return false;
@@ -7244,7 +7244,7 @@ static bool func_head(Parser* p, bool is_stat, TypeId* ret, NameId* name, SrcLoc
 }
 
 // funcsig -> '(' [param {',' param}] ')' [captures]   (after func_head)
-// param   -> type name | ['*'] name    (bare name: a method's first parameter)
+// param   -> typespec name | ['*'] name    (bare name: a method's first parameter)
 //
 // A method's `self` and a module.Type parameter are distinguished in the same
 // way as func_head's NAME.
@@ -7314,7 +7314,7 @@ static u32 funcsig(Parser* p,
           error_at(p, p->ls.pos.t.loc, "Parameter needs a type.");
         }
       } else {
-        t = type(p);
+        t = typespec(p);
         name = expect_name(p, "parameter name", &at);
       }
       // The first * of a method's first parameter was consumed above, for
@@ -7506,7 +7506,7 @@ static void funcdef(Parser* p, bool is_method, TypeId ret, NameId name, SrcLoc n
 }
 
 // def_stat -> 'def' func_head funcdef
-//           | 'def' [type] func_type_params decl_rest end
+//           | 'def' [typespec] functype_params decl_rest end
 //
 // A definition and a declaration with a function type are the same up to
 // the optional return type. Then a name starts a definition, and '(' starts
@@ -7520,7 +7520,7 @@ static void def_stat(Parser* p, bool toplevel) {
     funcdef(p, /*is_method=*/false, ret, name, name_at);
     return;
   }
-  decl_rest(p, toplevel, func_type_params(p, ret));
+  decl_rest(p, toplevel, functype_params(p, ret));
   end_of_stat(p);
 }
 
@@ -8115,7 +8115,7 @@ static void emit_struct_image(Parser* p, TypeInfo* info, u32 size, u32 align) {
 }
 
 // struct_body -> INDENT field {field} DEDENT
-// field       -> ['own'] type name ['=' expr] end
+// field       -> ['own'] typespec name ['=' expr] end
 //
 // Fields are laid out as in C. A field whose layout isn't known makes the
 // whole struct's layout unknown. Defaults have to be constants, so that a
@@ -8138,7 +8138,7 @@ static void struct_body(Parser* p, TypeId st) {
   for (;;) {
     bool is_own = optional(p, TK_OWN);
     SrcLoc type_at = p->ls.pos.t.loc;
-    TypeId t = type(p);
+    TypeId t = typespec(p);
     if (is_own && !type_is_pointer(p, t)) {
       error_at(p, type_at, "Only pointer fields can be own.");
     }
@@ -8212,7 +8212,7 @@ static void struct_body(Parser* p, TypeId st) {
   }
 }
 
-// receiver -> TypeName [type_params] | builtin
+// receiver -> TypeName [typeparams] | builtin
 //           | '[' ']' TypeName | '{' TypeName '}' TypeName
 //
 // Methods can only be defined in the receiver type's own module, so the
@@ -8224,7 +8224,7 @@ static TypeId receiver_param(Parser* p, u32 position) {
   if (is_type_start(T(p)) && T(p) != TK_TYPEPARAM) {
     error_at(p, p->ls.pos.t.loc, "Methods can't be defined for specific type arguments.");
   }
-  return type_param(p, position);
+  return typeparam(p, position);
 }
 
 // Returns the type that the method is recorded under. self_type is set to
@@ -8335,7 +8335,7 @@ static void instantiate_queued(Parser* p) {
 
 // toplevel_stat -> def_stat
 //                | method_def
-//                | 'struct' TypeName [type_params] ':' struct_body
+//                | 'struct' TypeName [typeparams] ':' struct_body
 //                | 'foreign' funcsig end
 //                | decl_or_expr_stat end    (declarations and assignments)
 static void toplevel_stat(Parser* p) {
@@ -8359,7 +8359,7 @@ static void toplevel_stat(Parser* p) {
       next(p);
       u32 num_type_params = 0;
       if (T(p) == TK_LBRACE) {
-        num_type_params = type_params(p);
+        num_type_params = typeparams(p);
       }
       // The layout isn't known until the body ends, so the struct can only
       // refer to itself through pointers.

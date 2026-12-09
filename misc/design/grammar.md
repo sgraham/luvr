@@ -9,15 +9,15 @@ import        -> IMPORT STRING [AS NAME] NEWLINE
 
 toplevel_stat -> funcdef
                | ON receiver ( DEF funcsig suite | FOREIGN funcsig NEWLINE )   # D22
-               | STRUCT TYPENAME [ type_params ] ':' INDENT field { field } DEDENT
+               | STRUCT TYPENAME [ typeparams ] ':' INDENT field { field } DEDENT
                | FOREIGN funcsig NEWLINE
                | simple_stat end                 # global decls / `X = const`
 
 funcdef       -> DEF funcsig ':' suite
-funcsig       -> [ type ] NAME '(' [ param { ',' param } ] ')'
-                 # [type] is decided by TYPESTART vs NAME: LL(1) via D4
-param         -> type NAME | NAME                # bare NAME: `self` only
-field         -> type NAME [ '=' expr ] end
+funcsig       -> [ typespec ] NAME '(' [ param { ',' param } ] ')'
+                 # [typespec] is decided by TYPESTART vs NAME: LL(1) via D4
+param         -> typespec NAME | NAME            # bare NAME: `self` only
+field         -> typespec NAME [ '=' expr ] end
 
 suite         -> INDENT { stat } DEDENT
                | simple_stat end                 # D3a one-liner
@@ -36,7 +36,7 @@ simple_stat   -> RETURN [ expr ]                 # expr absent iff t in {NEWLINE
                | decl_or_expr_stat
 
 decl_or_expr_stat
-               -> TYPESTART-led:  type NAME [ '=' expr ]           # D5
+               -> TYPESTART-led:  typespec NAME [ '=' expr ]       # D5
                 | NAME/TYPENAME-led: primary_chain
                      ( NAME [ '=' expr ]        # chain was VTYPE → decl
                      | '=' expr | AUGOP expr    # chain was lvalue
@@ -44,13 +44,13 @@ decl_or_expr_stat
 
 end           -> NEWLINE | <peek DEDENT> | <peek EOS>
 
-type          -> '*' type
-               | '[' expr ']' type              # [N]T array
+typespec      -> '*' typespec
+               | '[' expr ']' typespec          # [N]T array
                | BUILTIN_TYPE
-               | TYPENAME [ type_args ] | NAME '.' TYPENAME [ type_args ]
+               | TYPENAME [ typeargs ] | NAME '.' TYPENAME [ typeargs ]
                | TYPEOF '(' expr ')'
-type_args     -> '{' type { ',' type } '}'       # D21
-type_params   -> '{' TYPEPARAM { ',' TYPEPARAM } '}'
+typeargs      -> '{' typespec { ',' typespec } '}' # D21
+typeparams    -> '{' TYPEPARAM { ',' TYPEPARAM } '}'
 
 expr          -> subexpr(-1)                    # Lua 4 precedence climbing, D8
 primary       -> NUMBER | string | TRUE | FALSE | NULL
@@ -58,13 +58,13 @@ primary       -> NUMBER | string | TRUE | FALSE | NULL
                | '(' expr ')'
                | '[' list_or_compr ']'          # D10; list form allows trailing ',' (D19a)
                | '{' [ expr ':' expr { ',' expr ':' expr } [','] ] '}'   # trailing ',' ok (D19a)
-               | (SIZEOF|ALIGNOF) '(' type_or_expr ')'   # D7 first-token rule
-               | OFFSETOF '(' type ',' NAME ')'
-               | CAST type '(' expr ')'           # D7
+               | (SIZEOF|ALIGNOF) '(' typespec_or_expr ')' # D7 first-token rule
+               | OFFSETOF '(' typespec ',' NAME ')'
+               | CAST typespec '(' expr ')'       # D7
 string        -> STRING
                | STRING_BEGIN expr { STRING_MID expr } STRING_END   # D13 \( )
 postfix       -> { '.' NAME | '.' TYPENAME | '[' slice_or_index ']' | '(' args ')'
-                 | type_args }                  # only after a type (D21)
+                 | typeargs }                   # only after a type (D21)
 args          -> [ arg { ',' arg } ]
 arg           -> '.' NAME '=' expr | expr       # designator, D9
 ```
