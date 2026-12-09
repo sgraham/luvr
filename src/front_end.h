@@ -1,0 +1,701 @@
+#pragma once
+
+#include "luvr.h"
+
+// The front end's private declarations. They're shared by the files that
+// parse, check, and emit, which are the only ones that include this.
+
+typedef union ConstValue ConstValue;
+typedef struct ExpDesc ExpDesc;
+typedef struct Field Field;
+typedef struct GlobalFunc GlobalFunc;
+typedef struct GlobalVar GlobalVar;
+typedef struct Local Local;
+typedef struct Loop Loop;
+typedef struct Method Method;
+typedef struct MethodDef MethodDef;
+typedef struct MethodInstance MethodInstance;
+typedef struct NamedConst NamedConst;
+typedef struct Parser Parser;
+typedef struct TypeId TypeId;
+typedef struct TypeInfo TypeInfo;
+typedef struct With With;
+
+// Types are compared by index. u is a FixedType, or for types that are
+// created while parsing, an index >= TY_NUM_FIXED in Parser.types. Either
+// one has TY_DEPENDENT set if it's a dependent type.
+struct TypeId {
+  u32 u;
+};
+
+// A type parameter is a single capital letter.
+#define MAX_TYPE_PARAMS 26
+
+// Filling in an instance's fields can make other instances, whose fields are
+// filled in first. This many at once means that it doesn't end, as in
+// `struct Node{T}: *Node{*T} next`, where Node{int} needs Node{*int}, which
+// needs Node{**int}, and so on.
+#define MAX_INSTANCE_DEPTH 64
+
+typedef enum FixedType {
+  TY_INVALID,        // No type yet, such as before inference. Never checked.
+  TY_UNTYPED_INT,    // An integer constant that hasn't been given a type yet.
+  TY_UNTYPED_FLOAT,  // Similarly, a float constant.
+  TY_VOID,           // The return type of a function without one.
+  TY_BOOL,
+  TY_STR,
+  TY_NULL,  // The type of `null`, which can be assigned to any pointer.
+  // Integer types are contiguous, from TY_FIRST_INT to TY_LAST_INT.
+  TY_I8,
+  TY_I16,
+  TY_I32,
+  TY_I64,
+  TY_U8,
+  TY_U16,
+  TY_U32,
+  TY_U64,
+  TY_F32,
+  TY_F64,
+  TY_CODEPOINT,
+  // The type parameters, by their position in their list, from
+  // TY_FIRST_TYPE_PARAM to TY_LAST_TYPE_PARAM. Their TypeIds always have
+  // TY_DEPENDENT set.
+  TY_FIRST_TYPE_PARAM,
+  TY_LAST_TYPE_PARAM = TY_FIRST_TYPE_PARAM + MAX_TYPE_PARAMS - 1,
+  TY_NUM_FIXED,  // TypeIds from here on are created while parsing.
+  TY_FIRST_INT = TY_I8,
+  TY_LAST_INT = TY_U64,
+} FixedType;
+
+// Dependent types are type parameters, and types made from them. They're
+// only in the definitions of generic structs and methods, and a generic is
+// only checked when it's instantiated with concrete types. Until then
+// nothing is known about what a type parameter will be, so every check of a
+// dependent type passes: a value of one can be assigned or converted to and
+// from any type, used with any operator or as a condition, cast, indexed,
+// iterated, and can have any field or method. Checks that don't depend on
+// the type still apply, such as undefined names, or assigning to a
+// parameter. Dependent types have no layout, and generic definitions aren't
+// emitted. The flag is in the TypeId so that checks don't need to load the
+// TypeInfo.
+#define TY_DEPENDENT 0x80000000u
+
+static const TypeId ty_invalid = {TY_INVALID};
+static const TypeId ty_untyped_int = {TY_UNTYPED_INT};
+static const TypeId ty_untyped_float = {TY_UNTYPED_FLOAT};
+static const TypeId ty_void = {TY_VOID};
+static const TypeId ty_bool = {TY_BOOL};
+static const TypeId ty_str = {TY_STR};
+static const TypeId ty_null = {TY_NULL};
+static const TypeId ty_i8 = {TY_I8};
+static const TypeId ty_i16 = {TY_I16};
+static const TypeId ty_i32 = {TY_I32};
+static const TypeId ty_i64 = {TY_I64};
+static const TypeId ty_u8 = {TY_U8};
+static const TypeId ty_u16 = {TY_U16};
+static const TypeId ty_u32 = {TY_U32};
+static const TypeId ty_u64 = {TY_U64};
+static const TypeId ty_f32 = {TY_F32};
+static const TypeId ty_f64 = {TY_F64};
+static const TypeId ty_codepoint = {TY_CODEPOINT};
+
+// Locals that can be in scope at once, including those of enclosing functions.
+#define MAX_LOCALS 1024
+
+// The emitting build keeps a call's argument refs on the C stack while they're
+// parsed.
+#define MAX_CALL_ARGS 64
+
+typedef enum LocalKind {
+  LK_VAR,
+  LK_PARAM,
+  // Named in a 'global' statement, so assignments in this function go to the
+  // global rather than declaring a local.
+  LK_GLOBAL,
+  // A nested function's capture of an enclosing function's variable, as a
+  // copy made at the definition, or as the variable itself.
+  LK_CAPTURE_VALUE,
+  LK_CAPTURE_REF,
+  LK_FUNC,     // a nested function's name
+  LK_WITH_AS,  // the name after 'as' in a 'with', which holds __enter__'s result
+  // The kinds that need special handling when a name is used are last, so
+  // that one comparison finds them.
+  LK_CONST,
+  // Set in the kind of an enclosing function's variable while a nested
+  // function's body is parsed, so that it's only visible through a capture.
+  LK_HIDDEN = 8,
+} LocalKind;
+static_assert(LK_CONST < LK_HIDDEN, "LocalKind values must be below LK_HIDDEN");
+
+// Untyped integer constants need more than 64 bits so that every value of
+// every integer type fits, as well as intermediates like (1 << 64) - 1.
+#if defined(__SIZEOF_INT128__)
+typedef __int128 ConstInt;
+typedef unsigned __int128 ConstUInt;
+#else
+#  error "ConstInt needs an implementation without __int128"
+#endif
+
+// The value of a constant, which is chosen by its type.
+union ConstValue {
+  ConstInt i;
+  double f;
+  bool b;
+};
+
+// The FixedTypes' entries in Parser.types are TYPE_NONE, except for str, which
+// the prelude defines as a struct.
+typedef enum TypeKind {
+  TYPE_NONE,
+  TYPE_FUNC,
+  TYPE_PTR,
+  // An ordinary struct, or an instance of a generic one, like Pair{int, str}
+  // or Pair{T, int}. Both are structs, so they're next to each other for
+  // type_is_struct(). An instance with a dependent argument, like
+  // Pair{T, int}, is dependent itself, and has no fields.
+  TYPE_STRUCT,
+  TYPE_INSTANCE,
+  // A generic struct's definition, like `struct Pair{A, B}`. It isn't a type
+  // that values can have, only the source of its instances, and its fields'
+  // types can be dependent.
+  TYPE_GENERIC,
+  TYPE_ARRAY,
+} TypeKind;
+
+// A type that's created while parsing. Pointer types are interned through
+// `ptr`, and fixed-size arrays and function types through Parser.array_types
+// and Parser.func_types, so that they can be compared by index. Each struct
+// definition creates one type.
+struct TypeInfo {
+  u8 kind;  // TypeKind
+  // For TYPE_STRUCT and TYPE_INSTANCE, whether it has an own field or
+  // contains an owning type. A generic's flag only covers its own fields and
+  // the fields whose types don't depend on its type parameters. Its instances
+  // start from it and add the rest.
+  bool is_owning;
+  TypeId ptr;  // *T for this T, or TY_INVALID if it hasn't been created yet
+  // For TYPE_STRUCT, TYPE_INSTANCE and TYPE_ARRAY. A struct's agg.u is
+  // AGG_NONE if its layout isn't known (see type_has_layout()). An array's is
+  // added by type_agg() when it's first needed. Function types all have the
+  // same layout, so they share Parser.func_agg.
+  AggId agg;
+  // The initial value, or DATA_NONE if it's all zeros. Only set when EMIT. An
+  // array only has one when its elements are structs with defaults, and it's
+  // added along with its agg.
+  DataId image;
+  // The rest depends on the kind. St, Inst and Gen all start with
+  // first_field and num_fields, so code that only needs a struct's fields
+  // reads them from St, whichever of the three it is. St and Gen also share
+  // name and module, the index of the module that defines them in
+  // Ctx.modules. The members are capitalized so that a union member is easy to
+  // tell from a field where it's used.
+  union {
+    struct {
+      TypeId ret;
+      u32 first_param;  // in Parser.param_types
+      u32 num_params;
+    } Func;
+    struct {
+      TypeId pointee;
+    } Ptr;
+    struct {
+      u32 first_field;  // in Parser.fields
+      // The fields' offsets are only set if the layout is known.
+      u32 num_fields;
+      NameId name;
+      u16 module;
+    } St;
+    struct {
+      u32 first_field;
+      u32 num_fields;
+      TypeId generic;  // an instance's name is its generic's
+      u32 first_arg;   // in Parser.instance_args
+    } Inst;
+    struct {
+      u32 first_field;
+      u32 num_fields;
+      NameId name;
+      u16 module;
+      u16 num_type_params;
+    } Gen;
+    struct {
+      TypeId elem;
+      u32 count;
+    } Arr;
+  };
+};
+
+// A struct's field. The offset is only set if the struct's layout is known.
+struct Field {
+  NameId name;
+  TypeId type;
+  u32 offset;
+};
+
+// A named constant's value, which is kept apart from Local and Module.globals
+// to reduce unnecessarily large searches.
+struct NamedConst {
+  TypeId type;
+  union {
+    ConstValue cv;  // a scalar
+    DataId data;    // an aggregate's image
+  };
+};
+
+// A top-level function.
+struct GlobalFunc {
+  TypeId type;
+  bool is_foreign;
+  SymId sym;
+};
+
+#define FUNC_NO_SYM UINT32_MAX
+
+// A method of a struct. receiver is the struct, not self's pointer type.
+// Static methods don't have self. Its sym.u is FUNC_NO_SYM for foreign
+// methods, which don't have symbols yet, and for methods of generic structs,
+// whose instances each have their own.
+struct Method {
+  TypeId receiver;
+  NameId name;
+  TypeId type;
+  bool has_self;
+  bool is_foreign;
+  u32 def;  // in Parser.method_defs, for methods of generic structs
+  SymId sym;
+};
+
+// Where a method of a generic struct is defined, so that it can be parsed
+// again for each instance: its 'on' in mod. num_global_vars and
+// num_global_consts are how many of each existed then. Those defined later
+// are hidden when it's instantiated. This is kept apart from Method only for
+// speed: a Method is copied for each call, so it's kept small.
+struct MethodDef {
+  Module* mod;
+  LexPos mark;
+  u32 num_global_vars;
+  u32 num_global_consts;
+};
+
+// A method of a generic struct, for one instance of the struct. type is the
+// method's type with the instance's type arguments substituted.
+struct MethodInstance {
+  u32 method;  // in Parser.methods
+  TypeId inst;
+  TypeId type;
+  // Where the instance was first used, for errors in its body. When that use
+  // is in the body of another instance, this is the other instance's use
+  // instead, so that it's never inside a generic body.
+  const Module* used_mod;
+  SrcLoc used_at;
+  SymId sym;
+};
+
+// A module's global variable. data is its storage.
+struct GlobalVar {
+  TypeId type;
+  DataId data;
+};
+
+// A parameter or local variable of the function being parsed, or of one that
+// encloses it.
+struct Local {
+  NameId name;
+  TypeId type;
+  u8 kind;  // LocalKind
+  // For LK_FUNC, whether the function has a 'uses' list.
+  bool has_captures;
+  // For LK_PARAM, whether it's a method's self that isn't *self. It's a
+  // pointer to the caller's receiver rather than a copy, so it can't be
+  // moved out of.
+  bool is_value_self;
+  // A parameter is a value, so it doesn't need a slot.
+  union {
+    SlotId slot;  // LK_VAR and LK_WITH_AS
+    Ref ref;      // LK_PARAM
+    u32 offset;   // LK_CAPTURE_VALUE and LK_CAPTURE_REF, in the capture block
+    struct {      // LK_FUNC
+      SymId sym;
+      // An LK_FUNC local is either a nested function's definition, in the
+      // function that defines it, or a capture of it by another nested
+      // function. A call to it passes its capture block if it has one. For
+      // example:
+      //
+      //     def int main():
+      //         cutoff = 20
+      //         def bool h(int x) uses cutoff:
+      //             return x < cutoff
+      //         def sub() uses h:
+      //             print h(25)
+      //
+      // In main, h is the definition, and capture_block is h's block, which
+      // is a slot of main holding cutoff.
+      //
+      // In sub, h is a capture. h's block is in main's frame, so its address
+      // is stored in sub's own capture block at block_offset.
+      //
+      // Either one is CAPTURE_BLOCK_NONE if the function doesn't capture
+      // anything.
+      union {
+        SlotId capture_block;  // is_definition
+        u32 block_offset;      // !is_definition
+      };
+      bool is_definition;
+    };
+  };
+  // The Name's binding before this was declared. It's restored when the
+  // function ends.
+  Local* shadowed;
+};
+
+#define CAPTURE_BLOCK_NONE UINT32_MAX
+
+typedef enum GlobalKind {
+  GK_NONE,
+  GK_VAR,
+  GK_FUNC,
+  GK_TYPE,
+  GK_MODULE,
+  GK_CONST,
+  // Only in Parser.prelude_globals, for functions that the compiler
+  // implements, such as len.
+  GK_BUILTIN,
+} GlobalKind;
+
+// GlobalInfo is a GlobalKind in the low bits. The higher bits are the index of
+// the value in Parser.global_consts for GK_CONST, in Parser.global_funcs for
+// GK_FUNC, and in Parser.global_vars for GK_VAR. For GK_TYPE, they're the
+// TypeId.
+#define GLOBAL_KIND_BITS 3
+#define GLOBAL_KIND_MASK ((1u << GLOBAL_KIND_BITS) - 1)
+
+// Initial capacity of Parser.types and Parser.param_types, so that they don't
+// need to grow for small programs.
+#define INITIAL_TYPES 1024
+
+// Minimum size of Module.globals. It must be a power of 2.
+#define MIN_GLOBALS 64
+
+struct Parser {
+  LexState ls;
+  Module* mod;
+  Local locals[MAX_LOCALS];
+  NamedConst local_consts[MAX_LOCALS];  // for LK_CONST locals, by index in locals
+  VEC(NamedConst) global_consts;
+  VEC(GlobalFunc) global_funcs;
+  VEC(GlobalVar) global_vars;
+  VEC(TypeInfo) types;  // by TypeId, with unused entries for the FixedTypes
+  // The parameter types of every function type in Parser.func_types, found
+  // through TypeInfo.Func.first_param.
+  VEC(TypeId) param_types;
+  // The parameter types of the function types whose parameters are being
+  // parsed, before they're interned by type_func(). Function types can nest,
+  // so it's a stack.
+  VEC(TypeId) pending_params;
+  VEC(Field) fields;
+  // The fields of the struct whose body is being parsed. They're added to
+  // fields when the body ends, because instances made while parsing it add
+  // their fields too.
+  VEC(Field) body_fields;
+  // The type arguments of every instance of a generic struct, which are
+  // found through TypeInfo.first_arg.
+  VEC(TypeId) instance_args;
+  // The struct whose body is being parsed, and the instances whose fields are
+  // being filled in. A field that holds one of them by value would contain
+  // itself. A missing layout can't be used to find them instead, because
+  // dependent types don't have layouts either.
+  VEC(TypeId) incomplete;
+  VEC(Method) methods;
+  // Each method, by a hash of its receiver and name. The slot's val is its
+  // index in methods.
+  HashTable method_index;
+  // The methods of generic structs that have been called on each instance,
+  // by a hash of the method's index and the instance. The slot's val is the
+  // index in method_instances.
+  VEC(MethodInstance) method_instances;
+  VEC(MethodDef) method_defs;
+  HashTable method_instance_index;
+  // Where a module's canonical name is built before it's interned.
+  VEC(u8) module_name;
+  // Where an instance's name is built for its methods' symbols.
+  VEC(u8) sym_name;
+  // The image of the struct whose body is being parsed, and its relocations.
+  VEC(u8) image;
+  VEC(IlReloc) image_relocs;
+  // A top-level function's body is at depth 1, so nested functions' bodies
+  // start at depth 2. While a nested function at depth d is parsed,
+  // il_outer.items[d - 2] is the IlFunc of the function that encloses it.
+  // Otherwise it's a spare, whose buffers are reused by the next nested
+  // function at depth d.
+  VEC(IlFunc) il_outer;
+  // The address of the current function's capture block, its first
+  // parameter, or 0 if it doesn't capture anything.
+  Ref capture_block;
+  // The agg of every function type, or AGG_NONE until func_agg() first needs
+  // it.
+  AggId func_agg;
+  // Each [N]T, by a hash of N and T. The slot's val is the TypeId.
+  HashTable array_types;
+  // Each instance of a generic struct, by a hash of the generic and its type
+  // arguments. The slot's val is the TypeId.
+  HashTable instances;
+  // Each function type, by a hash of its return and parameter types. The
+  // slot's val is the TypeId.
+  HashTable func_types;
+  // The prelude's globals by NameId, for names below prelude_name_end. See
+  // prelude_load().
+  GlobalInfo* prelude_globals;
+  u32 prelude_name_end;
+  u32 num_locals;
+  u32 func_base;   // first of the current function's entries in locals
+  u32 func_depth;  // 0 at top level
+  // Bit c - 'A' is set for each type parameter declared by the current
+  // struct's list or method's receiver. The struct or method clears it at its
+  // end, so that it's 0 between top-level items.
+  u32 type_params;
+  // By letter (c - 'A'), the type that each declared type parameter stands
+  // for, which is the type parameter at the letter's position in its list, or
+  // while instantiating, the type argument at that position. Positions are
+  // used rather than letters so that `struct List{T}` and `on List{E}` agree.
+  TypeId type_args[MAX_TYPE_PARAMS];
+  // Set while a method of a generic struct is parsed again for an instance,
+  // whose type arguments are in inst_args.
+  bool instantiating_method;
+  TypeId inst_args[MAX_TYPE_PARAMS];
+  // While instantiating, global variables and constants at or past these
+  // indices were defined after the method, and are hidden.
+  u32 inst_global_vars_end;
+  u32 inst_global_consts_end;
+  // method_instances is also the queue of method bodies to instantiate. The
+  // entries before num_instantiated have had their bodies instantiated, and
+  // the rest are waiting for the end of the current top-level item.
+  u32 num_instantiated;
+  // The current method's receiver, and the type of a bare self. A bare self
+  // is a value, and *self is a pointer to it. method_mark is where the
+  // method's definition starts.
+  TypeId receiver;
+  TypeId self_type;
+  LexPos method_mark;
+  TypeId ret_type;  // of the current function
+  Loop* loop;       // the current function's innermost loop, or NULL
+  With* with;       // the current function's innermost 'with', or NULL
+  // The type that the next list or dict literal gets, set by expr_expect().
+  // It's a field rather than a parameter so that primary() is the only caller
+  // of postfix(), which keeps it inlined there.
+  TypeId literal_expected;
+  // Set while parsing an expression that has to be a constant, so that struct
+  // literals are constant data instead of stores into a temporary.
+  bool const_context;
+  // Set by new() before its operand, and cleared by the first postfix(). A
+  // struct literal's primary parses nothing before its postfix(), so only a
+  // literal that starts the operand is built in new's allocation.
+  bool new_operand;
+  // Set while parsing an array size. Array sizes are the only expressions in
+  // generic definitions, and they're evaluated there, so they can't use type
+  // parameters.
+  bool in_array_size;
+  bool in_foreign;  // in a foreign function's signature
+  // The offsets of the prelude str's _data and _len, which are both 8 bytes.
+  // Set at the end of its definition.
+  u32 str_data_offset;
+  u32 str_len_offset;
+  // The prelude's _range, which range() calls, in global_funcs.
+  u32 range_func;
+  // The prelude's _hash_int, which hash() calls for integers, in
+  // global_funcs.
+  u32 hash_int_func;
+  // The prelude's List, and the layout that every List{T} has.
+  TypeId list_generic;
+  TypeId untyped_list;
+  // The prelude's Slice and MutSlice.
+  TypeId slice_generic;
+  TypeId mutslice_generic;
+  // The prelude's Dict.
+  TypeId dict_generic;
+  // The prelude's StrBuilder and _ScratchScope, which interpolation is built with.
+  TypeId str_builder;
+  TypeId scratch;
+  IlFunc il;  // of the current function
+};
+
+// The syntactical shape of parsing an expression. Used to decide whether
+// an expression can be assigned to, used as a statement, or was a type.
+typedef enum Shape {
+  SH_VALUE,   // anything else: literals, operators, ...
+  SH_NAME,    // a bare name: assignable
+  SH_LVALUE,  // a field or index: assignable
+  // A parameter of the current function, or a field or element of one that's
+  // a struct or array. Parameters are immutable, so this isn't assignable,
+  // and its address can't be taken.
+  SH_PARAM,
+  // A slice whose elements can be written, of a MutSlice or of an assignable
+  // array or List. & of it is a MutSlice.
+  SH_MUTABLE_SLICE,
+  SH_READ_ONLY_SLICE,  // a slice of a Slice or a str
+  // An element of a Slice or a str, or a part of one. Like SH_PARAM, it
+  // isn't assignable, and its address can't be taken.
+  SH_READ_ONLY_ELEMENT,
+  SH_CALL,            // a function or method call: valid as a statement
+  SH_TYPE,            // TypeName or module.TypeName
+  SH_STRUCT_LITERAL,  // Stuff(...)
+  SH_FUNC,            // a function's name as a value
+} Shape;
+
+// Where primary() is called from. A name at the start of a statement or a
+// for header can be declared, which is only known from the token after it.
+typedef enum NameUse {
+  NU_EXPR,
+  NU_STAT_START,  // the start of a statement, which declares before '='
+  NU_LOOP_VAR,    // a for header, which declares before 'in' or ','
+} NameUse;
+
+// How control leaves a statement or block. A block's flow is its last
+// statement's, since a return, break or continue has to be last.
+typedef enum Flow {
+  FLOW_FALLS_THROUGH,  // can reach whatever follows
+  // Can't reach whatever follows. It always ends in a return, break or
+  // continue, or it's a 'for:' without a break.
+  FLOW_ENDS,
+} Flow;
+
+// Where an expression's value is.
+typedef enum ExpKind {
+  EK_REF,         // the result of an instruction or constant, in ExpDesc.ref
+  EK_CONST,       // in ExpDesc.cv
+  EK_LOCAL,       // in ExpDesc.slot, not loaded yet
+  EK_ADDR,        // in memory at ExpDesc.base + ExpDesc.offset, not loaded yet
+  EK_CONST_DATA,  // in Ctx.data at ExpDesc.data. Only string literals so far.
+  EK_FUNC,        // a function, whose symbol is ExpDesc.sym
+} ExpKind;
+
+// What is known about an expression that has been parsed but not yet emitted.
+struct ExpDesc {
+  TypeId type;
+  u8 shape;  // Shape
+  u8 kind;   // ExpKind
+  union {
+    SlotId slot;  // EK_LOCAL
+    Ref ref;      // EK_REF
+    DataId data;  // EK_CONST_DATA
+    struct {      // EK_FUNC
+      SymId sym;
+      // The address of the capture block of a nested function that
+      // captures, or 0.
+      Ref capture_block;
+    };
+    struct {  // EK_ADDR
+      Ref base;
+      u32 offset;
+    };
+  };
+  ConstValue cv;
+};
+
+static_assert(sizeof(ExpDesc) == 32, "unexpected ExpDesc size");
+static_assert(sizeof(TypeInfo) == 32, "unexpected TypeInfo size");
+static_assert(offsetof(TypeInfo, St.name) == offsetof(TypeInfo, Gen.name) &&
+                  sizeof(((TypeInfo*)0)->St.name) == sizeof(((TypeInfo*)0)->Gen.name) &&
+                  offsetof(TypeInfo, St.module) == offsetof(TypeInfo, Gen.module) &&
+                  sizeof(((TypeInfo*)0)->St.module) == sizeof(((TypeInfo*)0)->Gen.module),
+              "St and Gen must share name and module");
+
+// Type parameters are FixedTypes, even though they have TY_DEPENDENT set.
+static inline bool type_is_created(TypeId t) {
+  return (t.u & ~TY_DEPENDENT) >= TY_NUM_FIXED;
+}
+
+static inline TypeInfo* type_info(Parser* p, TypeId t) {
+  return &p->types.items[t.u & ~TY_DEPENDENT];
+}
+
+static inline TypeId type_from_param_position(u32 position) {
+  return (TypeId){(TY_FIRST_TYPE_PARAM + position) | TY_DEPENDENT};
+}
+
+static inline bool type_is_function(Parser* p, TypeId t) {
+  return type_is_created(t) && type_info(p, t)->kind == TYPE_FUNC;
+}
+
+static inline bool type_is_pointer(Parser* p, TypeId t) {
+  return type_is_created(t) && type_info(p, t)->kind == TYPE_PTR;
+}
+
+// str is the only FixedType that's a struct. Checking the kind alone would be
+// enough, but testing for a created type first avoids loading the TypeInfo of
+// the other builtin types, which was measurable.
+static inline bool type_is_struct(Parser* p, TypeId t) {
+  return (type_is_created(t) || t.u == TY_STR) &&
+         (u32)(type_info(p, t)->kind - TYPE_STRUCT) <= TYPE_INSTANCE - TYPE_STRUCT;
+}
+
+static inline bool type_is_instance(Parser* p, TypeId t) {
+  return type_is_created(t) && type_info(p, t)->kind == TYPE_INSTANCE;
+}
+
+// The first type argument of the instance t, which is the element type of a
+// List, Slice, or MutSlice.
+static inline TypeId type_first_arg(Parser* p, TypeId t) {
+  return p->instance_args.items[type_info(p, t)->Inst.first_arg];
+}
+
+static inline bool type_is_instance_of(Parser* p, TypeId t, TypeId generic) {
+  return type_is_instance(p, t) && type_info(p, t)->Inst.generic.u == generic.u;
+}
+
+// Whether t is an instance of List, Slice, or MutSlice, which are all a
+// pointer to their elements and a length.
+static inline bool type_is_list_or_slice(Parser* p, TypeId t) {
+  return type_is_instance_of(p, t, p->list_generic) ||
+         type_is_instance_of(p, t, p->slice_generic) ||
+         type_is_instance_of(p, t, p->mutslice_generic);
+}
+
+static inline bool type_is_generic(Parser* p, TypeId t) {
+  return type_is_created(t) && type_info(p, t)->kind == TYPE_GENERIC;
+}
+
+static inline bool type_is_array(Parser* p, TypeId t) {
+  return type_is_created(t) && type_info(p, t)->kind == TYPE_ARRAY;
+}
+
+// The element type of t, through any number of arrays, or t if it isn't an
+// array.
+static inline TypeId type_strip_arrays(Parser* p, TypeId t) {
+  while (type_is_array(p, t)) {
+    t = type_info(p, t)->Arr.elem;
+  }
+  return t;
+}
+
+static inline TypeId type_strip_pointers(Parser* p, TypeId t) {
+  while (type_is_pointer(p, t)) {
+    t = type_info(p, t)->Ptr.pointee;
+  }
+  return t;
+}
+
+static inline bool type_is_owning(Parser* p, TypeId t) {
+  t = type_strip_arrays(p, t);
+  return type_is_created(t) && type_info(p, t)->is_owning;
+}
+
+// A function value is two words, the code's address and its environment.
+static inline bool type_is_aggregate(Parser* p, TypeId t) {
+  return type_is_struct(p, t) || type_is_array(p, t) || type_is_function(p, t);
+}
+
+static inline bool type_is_untyped(TypeId t) {
+  return t.u == TY_UNTYPED_INT || t.u == TY_UNTYPED_FLOAT;
+}
+
+static inline bool type_is_integer(TypeId t) {
+  return t.u == TY_UNTYPED_INT || (t.u >= TY_FIRST_INT && t.u <= TY_LAST_INT);
+}
+
+static inline bool type_is_float(TypeId t) {
+  return t.u == TY_UNTYPED_FLOAT || t.u == TY_F32 || t.u == TY_F64;
+}
+
+static inline bool type_is_unsigned(TypeId t) {
+  return t.u >= TY_U8 && t.u <= TY_U64;
+}

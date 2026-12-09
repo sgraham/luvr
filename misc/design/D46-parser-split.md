@@ -82,12 +82,12 @@ Who includes what:
   `fuzz.c` can keep calling `parse_file` and `parse_file_emit` with its
   own `Ctx`, and checks lexer rewinding with `lex_mark` and `lex_rewind`.
   Nothing for testing goes in `libluvc.h`.
-- `parsing.h`, private to the parser's files. `Parser`, `TypeInfo`,
+- `front_end.h`, private to the parser's files. `Parser`, `TypeInfo`,
   `ExpDesc`, `Local`, the other parser structs, the small inline type
   queries, and the declarations that the parser's files share. It includes
-  `luvr.h`. The name says it's for all of parsing, not only parser.c.
+  `luvr.h`. The name says it's for the whole front end, not only parser.c.
 
-Like dyibicc's private header, `parsing.h` has a section for each .c file
+Like dyibicc's private header, `front_end.h` has a section for each .c file
 (`//\n// types.c\n//`), with the declarations of what that file provides.
 
 ### The public API
@@ -194,7 +194,7 @@ instantiating parses a body. They stay in parser.c.
 ### 1. What the checking build calls instead of emitters
 
 parser.c calls emitters everywhere, and in `luv parse` they have to cost
-nothing, as they do now. **Decided:** an X-macro list in `parsing.h`.
+nothing, as they do now. **Decided:** an X-macro list in `front_end.h`.
 
 ```c
 #define EMITTERS(X, XR)                                             \
@@ -254,7 +254,7 @@ No decision until there are measurements.
 With 1(a), `luv parse` never calls into `emit.c`. The calls that cross
 files in `luv parse` are then:
 
-- the small type queries, which become `static inline` in `parsing.h`;
+- the small type queries, which become `static inline` in `front_end.h`;
 - type construction (`type_pointer_to`, `type_instance`), which is warm,
   but mostly on the first use of each type;
 - folding, which only happens for constant operands.
@@ -281,7 +281,7 @@ making that harder.
 `static` in its bundle) for now. Without a bundling procedure and tests
 it would end up wrong. Instead, as much as possible stays `static`: a
 function is only shared if another file calls it, and the shared ones are
-declared in `parsing.h`. The double compile of parser.c is the awkward
+declared in `front_end.h`. The double compile of parser.c is the awkward
 part of a bundle, and that's the same before and after the split.
 
 ### 5. Order
@@ -289,7 +289,7 @@ part of a bundle, and that's the same before and after the split.
 1. Renames (below). Small and independent.
 2. Measure 2(a) in place: always include the `EMIT` fields, and bench
    `luv parse`.
-3. `parsing.h`, with the structs and the inline type queries. parser.c
+3. `front_end.h`, with the structs and the inline type queries. parser.c
    still includes it twice.
 4. `fold.c`, as the pilot. Its API is narrow, and it tests the header,
    the build, and the bench with little at stake.
@@ -377,15 +377,25 @@ keeping the `#if EMIT` on code that uses them. The checking build then
 carries the fields unused. Bench `luv parse`. If it's flat, that's 2(a),
 and the change is kept.
 
-**Step 3, `parsing.h`.** Move everything above the first function
+**Step 3, `front_end.h`.** Move everything above the first function
 (about 660 lines: typedefs, `TypeId`, `FixedType`, `TypeInfo`, the
 structs, `Parser`, `ExpDesc`, and the forward declarations) into
-`src/parsing.h`. The small type queries (`type_info`, `type_is_*`,
+`src/front_end.h`. The small type queries (`type_info`, `type_is_*`,
 `type_is_created`) become `static inline` there, since `emit.c` and
-`types.c` call them constantly. parser.c includes `parsing.h`, and is
+`types.c` call them constantly. parser.c includes `front_end.h`, and is
 still compiled twice. The `EMIT`-dependent bits of the header (if any are
-left after step 2) need care, since `parsing.h` will be included by files
+left after step 2) need care, since `front_end.h` will be included by files
 compiled once.
+
+Done 2026-12-08. The forward declarations of parser.c's own `static`
+functions stayed in parser.c, along with the typedefs of the structs only
+it uses (`DictPair`, `ForIter`, `LogicalJoin`, and `Targets`). The queries
+that moved are the block from `type_is_created` to `type_is_aggregate`
+(with `type_first_arg`, `type_strip_arrays`, and `type_strip_pointers`),
+and `type_is_untyped`, `type_is_integer`, `type_is_float`, and
+`type_is_unsigned`, which `fold.c` needs. `type_is_incomplete` and
+`type_is_indexable` stay until a split needs them. No `EMIT`-dependent
+parts were left. `luv parse` runs the same number of instructions.
 
 **Step 4, `fold.c`.** The functions:
 `const_fits_in_type`, `int_str`, `float_str`, `const_str`,
@@ -397,13 +407,13 @@ compiled once.
 `Parser*` only for `error_at`, `type_str`, and `ctx_err_str` (through
 `p->ls.ctx`). So `fold.c` keeps `Parser*` for now, and needs `error_at`
 and `type_str` shared from parser.c. Only the ones parser.c calls are
-declared in `parsing.h`. The rest stay `static` in `fold.c`.
+declared in `front_end.h`. The rest stay `static` in `fold.c`.
 
 **Steps 5 and 6** start by listing what the moved functions call, the way
 the counts in "What's in parser.c now" were found: a script over
 parser.c's `static` definitions that finds each function's calls to the
 others. Whatever crosses the new boundary is the API, and goes in
-`parsing.h`.
+`front_end.h`.
 
 **Step 7, `libluvc.h`.** `luvc_compile` goes in a new `src/luvc.c`
 (or `ctx.c`), and does what `luv.c`'s `run_file` does now: `ctx_init`,
