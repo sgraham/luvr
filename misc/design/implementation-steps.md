@@ -86,7 +86,8 @@ planned in detail in its own decision file.
    worth it when it was measured on 2026-11-29, so it has to be measured
    again, with and without the split. The module boundaries and their APIs
    are proposed before any code moves. The eventual single-header bundle
-   still works, since it concatenates the files.
+   still works, since it concatenates the files. The design is in
+   [D46](D46-parser-split.md).
 9. **Closures**, nested functions with captures used as values. They need a
    design note first. A capture block ([D12](D12-nested-functions.md)) is
    in the frame of the function that defines it, so a closure that outlives
