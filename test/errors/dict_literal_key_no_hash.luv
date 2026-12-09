@@ -1,0 +1,11 @@
+# CRET: 1
+# CERR: {self}:10:9:    d = {Key(1): 2}
+# CERR: {ssss}              ^ error: Key has no __hash__.
+# A literal's pairs are stored with its type's __index__, which is checked
+# when the literal is.
+struct Key:
+    int a
+
+def int main():
+    d = {Key(1): 2}
+    return 0

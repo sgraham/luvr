@@ -442,6 +442,19 @@ generics, and which calls `emit_instance_image`, which only has a body in the
 emitting build. `sym_name_append_*` is only used when emitting, so it goes
 to `emit.c` in step 6.
 
+Step 6 starts by untangling the emitters that call into parsing, since
+`emit.c` can't. `emit_prelude_method_call` used `method_lookup`, which
+instantiates methods of generic receivers, so `Dict{K, V}.__index__` for a
+dict literal and `List{T}.append` for a list literal were only instantiated
+and checked when emitting. A dict literal with a key that has no `__hash__`
+passed `luv parse` and failed `luv il`. In 6b1 (done 2026-12-08), a dict
+literal looks up `__index__` while parsing and passes it to
+`emit_dict_store`, which uses `emit_deref` rather than `deref`, whose checks
+can't fail there. 6b2 does the same for list literals and `append`. 6b3
+leaves emission with only lookups that can't instantiate, for the
+non-generic receivers (str, `StrBuilder`, and `_ScratchScope`), and with no
+calls to `load_global_var`.
+
 Step 5 was done 2026-12-08. `types.c` has the leaf constructors and layout,
 plus `array_type_is`, `func_type_is`, and `struct_agg`, which stay
 `static`. Against 4b, `luv parse` instructions were -0.01% on dumbbench and

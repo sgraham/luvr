@@ -49,6 +49,7 @@ static void emit_with_exits(Parser* p, const With* until);
 static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at);
 #endif
 static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKind kind);
+static bool method_lookup(Parser* p, TypeId t, NameId name, SrcLoc at, Method* method);
 static void index_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc at);
 static void eq_call(Parser* p, ExpDesc* e, SrcLoc e_at, const ExpDesc* rhs, SrcLoc rhs_at);
 static void contains_call(Parser* p,
@@ -63,7 +64,7 @@ static void for_iterable(Parser* p,
                          bool by_pointer);
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at);
 static void emit_list_append(Parser* p, Ref list, TypeId t, const ExpDesc* v, SrcLoc at);
-static void emit_dict_store(Parser* p, Ref dict, TypeId t, const DictPair* pair);
+static void emit_dict_store(Parser* p, Ref dict, const Method* index, const DictPair* pair);
 static void for_iterate(Parser* p,
                         Loop* loop,
                         ExpDesc* iterable,
@@ -2701,13 +2702,17 @@ static void dict_literal(Parser* p, ExpDesc* e) {
   }
   Ref dict = emit_dict_literal_begin(p, e->type);
   if (has_first) {
-    emit_dict_store(p, dict, e->type, &pair);
+    Method index;
+    bool found = method_lookup(p, e->type, p->ls.ctx->name___index__, at, &index);
+    ASSERT(found);
+    (void)found;
+    emit_dict_store(p, dict, &index, &pair);
     while (optional(p, TK_COMMA)) {
       if (T(p) == TK_RBRACE) {
         break;  // trailing comma
       }
       dict_pair(p, args, &pair);
-      emit_dict_store(p, dict, e->type, &pair);
+      emit_dict_store(p, dict, &index, &pair);
     }
   }
   check_match(p, TK_RBRACE, TK_LBRACE, at);
@@ -3946,13 +3951,15 @@ static void emit_list_append(Parser* p, Ref list, TypeId t, const ExpDesc* v, Sr
 #endif
 }
 
-// Adds pair to the Dict t at dict with its __index__, as d[key] = value does.
-static void emit_dict_store(Parser* p, Ref dict, TypeId t, const DictPair* pair) {
+// Adds pair to the Dict at dict with its __index__, as d[key] = value does.
+// __index__ returns a pointer to the value.
+static void emit_dict_store(Parser* p, Ref dict, const Method* index, const DictPair* pair) {
 #if EMIT
-  SrcLoc at = pair->value_at;
   ExpDesc dst;
-  emit_prelude_method_call(p, &dst, t, p->ls.ctx->name___index__, dict, &pair->key, at);
-  deref(p, &dst, at);
+  emit_method_call(p, &dst, index, dict, &pair->key, pair->value_at);
+  TypeId pointee = type_info(p, dst.type)->Ptr.pointee;
+  emit_deref(p, &dst);
+  dst.type = pointee;
   emit_assign_to_addr(p, &dst, &pair->value);
 #endif
 }
