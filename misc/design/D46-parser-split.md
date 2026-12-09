@@ -468,6 +468,15 @@ moved to `types.c`. `luv parse` instructions were +0.01% on both inputs.
 After that, emitters only call `il_mem_type_of` and `type_agg_leaves` in
 parser.c, which are emission themselves.
 
+6c1 (done 2026-12-08) gives the structs that emitters share with parsing
+one layout in both builds, as step 2 did for the others: `With` and `Loop`
+always have their `EMIT` fields, and `LiteralEmit`, `CallEmit`, and
+`Interp` are no longer `int` in the checking build. No function's stack
+frame in the checking build changed size (`-fstack-usage`). `luv parse`
+instructions were +0.014% on dumbbench and flat on betterbench. Cycles were
++1.1% and +1.3% on dumbbench in two batches, and +1.3% and +0.35% on
+betterbench, which is probably placement. 6c2 moves them to `front_end.h`.
+
 Step 5 was done 2026-12-08. `types.c` has the leaf constructors and layout,
 plus `array_type_is`, `func_type_is`, and `struct_agg`, which stay
 `static`. Against 4b, `luv parse` instructions were -0.01% on dumbbench and

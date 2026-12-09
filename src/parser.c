@@ -2127,23 +2127,19 @@ struct ForIter {
 // A 'with' whose body is being parsed. __exit__ is called on the manager at
 // every way out of the body.
 struct With {
-#if EMIT
   Ref manager;  // the manager's address
   Method exit;
   SrcLoc at;
   // __enter__'s result. It's only kept if there's an 'as' name, or if __exit__
   // takes it, either of which can be without the other.
   SlotId result;
-#endif
   With* outer;  // the enclosing 'with' in the same function, or NULL
 };
 
 // A loop whose body is being parsed.
 struct Loop {
-#if EMIT
-  BlockId head;  // where continue goes
-  BlockId exit;  // where break goes
-#endif
+  BlockId head;      // where continue goes
+  BlockId exit;      // where break goes
   const With* with;  // the innermost 'with' outside the loop
   bool has_break;
 };
@@ -2365,7 +2361,6 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
   emit_comprehension_end(e, list);
 }
 
-#if EMIT
 // Where a struct or array literal is built. In a constant context, it's an
 // image at image in p->image, and otherwise it's the temporary at temp, which
 // is 0 for a literal that isn't emitted.
@@ -2374,9 +2369,6 @@ typedef struct LiteralEmit {
   u32 image;
   u32 elem_size;  // an array's
 } LiteralEmit;
-#else
-typedef int LiteralEmit;
-#endif
 
 // The literal is built in a temporary, because most uses of it, such as an
 // argument or a field of another literal, have nowhere else to build it. The
@@ -3028,7 +3020,6 @@ static NOINLINE NORETURN void field_error(Parser* p, TypeId st, NameId name, Src
   error_at(p, at, "'%s' isn't a field of %s.", name_str(p, name), type_str(p, st));
 }
 
-#if EMIT
 // A call's emitted arguments. A RESULTAGG for an aggregate result is at
 // args[0]. It's followed by the address of the capture block, for a nested
 // function that captures, and then the arguments start at args[first].
@@ -3043,9 +3034,6 @@ typedef struct CallEmit {
   Ref code;
   Ref env;
 } CallEmit;
-#else
-typedef int CallEmit;  // Unused.
-#endif
 
 // An aggregate result is written to a new temporary, and the call's value is
 // the temporary, as for a struct literal. The RESULTAGG of its address goes
@@ -3929,16 +3917,12 @@ static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at) {
 }
 #endif
 
-#if EMIT
 // An interpolated string's text is built in a StrBuilder in a scratch arena,
 // so that anything the pieces allocate is freed at the end.
 typedef struct Interp {
   Ref scratch;
   Ref builder;
 } Interp;
-#else
-typedef int Interp;  // Unused.
-#endif
 
 static void emit_interp_begin(Parser* p, Interp* in, SrcLoc at) {
 #if EMIT
