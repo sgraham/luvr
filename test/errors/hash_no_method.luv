@@ -1,6 +1,6 @@
 # CRET: 1
 # CERR: {self}:5:16:    print hash(1.5)
-# CERR: {ssss}                     ^ error: f64 has no __hash__.
+# CERR: {ssss}                     ^ error: f64 has no $hash.
 def int main():
     print hash(1.5)
     return 0

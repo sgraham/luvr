@@ -427,7 +427,7 @@ on StrIter def bool __next__(*self, *codepoint out):
 
 
 #- FNV-1a, which is slow for long strings, since it takes one byte at a time.
-on str def u64 __hash__(self):
+on str def u64 $hash(self):
     u64 h = 0xCBF29CE484222325
     for i in range(len(self)):
         h = (h ^ cast u64(self[i])) * 0x100000001B3

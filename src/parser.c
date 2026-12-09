@@ -2750,7 +2750,7 @@ static void copy_call(Parser* p, ExpDesc* e) {
 // hash_call -> 'hash' '(' expr ')'
 //
 // Every integer type is hashed by the prelude's _hash_int, so that each
-// one doesn't need a method. Other types are hashed by their __hash__.
+// one doesn't need a method. Other types are hashed by their $hash.
 static void hash_call(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '('
@@ -2761,8 +2761,8 @@ static void hash_call(Parser* p, ExpDesc* e) {
   TypeId t = codepoint_as_u32(check_store_inferred(p, &arg, arg_at));
   if (!type_is_integer(t)) {
     Method method;
-    if (!method_materialize(p, t, p->ls.ctx->name___hash__, arg_at, &method)) {
-      error_at(p, arg_at, "%s has no __hash__.", type_str(p, t));
+    if (!method_materialize(p, t, p->ls.ctx->name_Dhash, arg_at, &method)) {
+      error_at(p, arg_at, "%s has no $hash.", type_str(p, t));
     }
     *e = arg;
     protocol_call(p, e, &method);
@@ -3661,9 +3661,9 @@ static void check_for_special_methods(Parser* p,
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_I64)) {
     error_at(p, at, "$len must take only self, and return int.");
   }
-  if (name.u == ctx->name___hash__.u &&
+  if (name.u == ctx->name_Dhash.u &&
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_U64)) {
-    error_at(p, at, "__hash__ must take only self, and return u64.");
+    error_at(p, at, "$hash must take only self, and return u64.");
   }
   if (name.u == ctx->name___contains__.u &&
       (!value_self || info->Func.num_params != 2 || info->Func.ret.u != TY_BOOL)) {

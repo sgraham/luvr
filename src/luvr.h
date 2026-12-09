@@ -1222,7 +1222,6 @@ struct Ctx {
   NameId name___next__;
   NameId name___str__;
   NameId name___eq__;
-  NameId name___hash__;
   NameId name___contains__;
   NameId name___index__;
   NameId name___add__;

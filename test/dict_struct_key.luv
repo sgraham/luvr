@@ -5,7 +5,7 @@ struct Point:
     int x
     int y
 
-on Point def u64 __hash__(self):
+on Point def u64 $hash(self):
     return hash(self.x) ^ hash(self.y * 31)
 
 on Point def bool __eq__(self, Point other):
