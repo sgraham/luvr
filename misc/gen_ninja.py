@@ -28,6 +28,7 @@ FRONT_END = [
     "src/parser_check.c",
     "src/parser_emit.c",
     "src/error.c",
+    "src/fold.c",
     "src/il.c",
     "src/path.c",
     "src/ctx.c",

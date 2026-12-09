@@ -420,6 +420,15 @@ build, `primary` and `subexpr` moved 0x700 to 0x800 bytes earlier, since
 the moved code was before them, and branch and icache misses didn't go up.
 So it's probably placement.
 
+`fold.c` was done 2026-12-08 as step 4b. `check_const_conversion` is the
+fast path in front of `check_const_fits`, and is called for every store,
+so it's `static inline` in `front_end.h` rather than in `fold.c`. So is
+`const_as_f64`, which the emitters use too, along with `type_int_bits` and
+`codepoint_as_u32`. `BinOpr` moved to `front_end.h`. Against 4a, `luv
+parse` instructions were +0.01% on dumbbench and +0.10% on betterbench, and
+cycles were -0.4% and -0.2%. In the same batch, 4a's dumbbench cycles were
+only +0.45% over step 3.
+
 **Steps 5 and 6** start by listing what the moved functions call, the way
 the counts in "What's in parser.c now" were found: a script over
 parser.c's `static` definitions that finds each function's calls to the

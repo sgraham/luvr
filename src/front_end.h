@@ -568,6 +568,30 @@ typedef enum ExpKind {
   EK_FUNC,        // a function, whose symbol is ExpDesc.sym
 } ExpKind;
 
+typedef enum BinOpr {
+  OPR_OR,
+  OPR_AND,
+  OPR_EQ,
+  OPR_NE,
+  OPR_LT,
+  OPR_LE,
+  OPR_GT,
+  OPR_GE,
+  OPR_IN,
+  OPR_NOTIN,
+  OPR_BOR,
+  OPR_BXOR,
+  OPR_BAND,
+  OPR_SHL,
+  OPR_SHR,
+  OPR_ADD,
+  OPR_SUB,
+  OPR_MUL,
+  OPR_DIV,
+  OPR_MOD,
+  OPR_NONE,
+} BinOpr;
+
 // What is known about an expression that has been parsed but not yet emitted.
 struct ExpDesc {
   TypeId type;
@@ -598,6 +622,10 @@ static_assert(offsetof(TypeInfo, St.name) == offsetof(TypeInfo, Gen.name) &&
                   offsetof(TypeInfo, St.module) == offsetof(TypeInfo, Gen.module) &&
                   sizeof(((TypeInfo*)0)->St.module) == sizeof(((TypeInfo*)0)->Gen.module),
               "St and Gen must share name and module");
+
+//
+// type.c
+//
 
 // Type parameters are FixedTypes, even though they have TY_DEPENDENT set.
 static inline bool type_is_created(TypeId t) {
@@ -700,6 +728,16 @@ static inline bool type_is_unsigned(TypeId t) {
   return t.u >= TY_U8 && t.u <= TY_U64;
 }
 
+// A codepoint has u32's representation, and converts as one.
+static inline TypeId codepoint_as_u32(TypeId t) {
+  return t.u == TY_CODEPOINT ? ty_u32 : t;
+}
+
+// The integer types are ordered by width, signed and then unsigned.
+static inline int type_int_bits(TypeId t) {
+  return 8 << ((t.u - TY_I8) & 3);
+}
+
 //
 // error.c
 //
@@ -713,3 +751,41 @@ const char* token_str(Parser* p);
 const char* int_str(Parser* p, ConstInt v);
 const char* float_str(Parser* p, double v);
 const char* const_str(Parser* p, const ExpDesc* e);
+
+//
+// fold.c
+//
+
+void check_int_fits(Parser* p, ConstInt v, TypeId t, SrcLoc at);
+void check_const_fits(Parser* p, const ExpDesc* e, TypeId t, SrcLoc at);
+void check_const_operands(Parser* p,
+                          BinOpr op,
+                          TypeId t,
+                          const ExpDesc* lhs,
+                          SrcLoc lhs_at,
+                          const ExpDesc* rhs,
+                          SrcLoc rhs_at,
+                          SrcLoc at);
+void fold_arith(Parser* p, BinOpr op, TypeId t, ExpDesc* e, const ExpDesc* rhs, SrcLoc at);
+void fold_cast(Parser* p, ExpDesc* e, TypeId t, SrcLoc at);
+bool fold_compare(BinOpr op, const ExpDesc* a, const ExpDesc* b);
+void fold_minmax(bool is_max, ExpDesc* e, const ExpDesc* rhs, TypeId t);
+
+// Untyped constants are only range checked when they're given a type.
+// Integers from 0 to 127 fit in every numeric type, and nearly all constants
+// are in that range, so they skip the full check.
+static inline void check_const_conversion(Parser* p, TypeId to, const ExpDesc* e, SrcLoc at) {
+  if (e->kind != EK_CONST || !type_is_untyped(e->type)) {
+    return;
+  }
+  if (e->type.u != TY_UNTYPED_INT || (ConstUInt)e->cv.i >= 128) {
+    check_const_fits(p, e, to, at);
+  }
+}
+
+// The value of a numeric constant as a double, for one that's used as a
+// float. An integer can be an untyped constant, which converts to any float
+// type.
+static inline double const_as_f64(const ExpDesc* e) {
+  return type_is_float(e->type) ? e->cv.f : (double)e->cv.i;
+}
