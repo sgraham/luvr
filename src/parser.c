@@ -2595,12 +2595,11 @@ static TypeId literal_type(Parser* p) {
 // len_call -> 'len' '(' expr ')'
 //
 // The length is an int. A fixed-size array's length is a constant, but its
-// operand is still evaluated. len is a builtin rather than a call of
-// __len__ because fixed-size arrays can't have methods, and their length
-// has to be a constant so that it can be used as an array size. The length
-// of a List, Slice, MutSlice, or str is loaded from its _len field, so that
-// there's no call while there's no inliner. Other structs give their length
-// with __len__.
+// operand is still evaluated. len is a builtin rather than a call of $len
+// because fixed-size arrays can't have methods, and their length has to be a
+// constant so that it can be used as an array size. The length of a List,
+// Slice, MutSlice, or str is loaded from its _len field, so that there's no
+// call while there's no inliner. Other structs give their length with $len.
 static void len_call(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '('
@@ -2617,7 +2616,7 @@ static void len_call(Parser* p, ExpDesc* e) {
   } else if (type_is_list_or_slice(p, t) || t.u == TY_STR) {
     *e = arg;
     emit_field(p, e, struct_field(p, t, p->ls.ctx->name__len));
-  } else if (method_materialize(p, t, p->ls.ctx->name___len__, arg_at, &method)) {
+  } else if (method_materialize(p, t, p->ls.ctx->name_Dlen, arg_at, &method)) {
     *e = arg;
     protocol_call(p, e, &method);
   } else {
@@ -3658,9 +3657,9 @@ static void check_for_special_methods(Parser* p,
       error_at(p, at, "__next__ must take *self and pointers, and return bool.");
     }
   }
-  if (name.u == ctx->name___len__.u &&
+  if (name.u == ctx->name_Dlen.u &&
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_I64)) {
-    error_at(p, at, "__len__ must take only self, and return int.");
+    error_at(p, at, "$len must take only self, and return int.");
   }
   if (name.u == ctx->name___hash__.u &&
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_U64)) {

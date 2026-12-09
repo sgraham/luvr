@@ -247,7 +247,8 @@ rule link
 
 def posix_rules(out, config):
     cflags = [
-        "-g", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wpedantic", "-Wimplicit-fallthrough",
+        "-g", "-std=c11",
+        "-Wall", "-Wextra", "-Werror", "-Wpedantic", "-Wunreachable-code", "-Wimplicit-fallthrough",
         f"-I{out}/gen"
     ]
     ldflags = ["-g"]

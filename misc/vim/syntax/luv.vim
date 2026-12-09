@@ -76,6 +76,16 @@ syn keyword     luvBuiltins enumerate len new range reversed self
 syn keyword     luvBuiltins move copy hash max min
 hi def link     luvBuiltins Function
 
+" Protocol methods, the same closed set as PROTOCOLS in luvr.h. The matches
+" start at the '$', so they take the whole name before 'len' or 'str' can
+" match as a builtin or a type. Any other '$' name is an error, and the
+" later match wins when both start at the same column.
+syn match       luvProtocolError '\$\w*'
+syn match       luvProtocol '\$\(iter\|iter_ptr\|next\|enter\|exit\|len\|str\|copy\|contains\|hash\)\>'
+syn match       luvProtocol '\$\(==\|\[\]\|+\)'
+hi def link     luvProtocol Function
+hi def link     luvProtocolError Error
+
 " Decorator
 "syn region      luvDecorator start=+@+ end=+\w\++
 "hi def link     luvDecorator         Macro
@@ -89,7 +99,7 @@ syn match       luvEscape            /\\[ntr\\"'0]\|\\x\x\x\|\\u{\x\{1,6}}/ cont
 syn region      luvCodepoint         start=/'/ skip=/\\./ end=/'/ oneline contains=luvEscapeError,luvEscape
 syn region      luvInterpolation     matchgroup=luvInterpolationDelim start=/\\(/ end=/)/ oneline contained contains=@luvExpr
 syn region      luvParens            start=/(/ end=/)/ oneline contained transparent contains=@luvExpr
-syn cluster     luvExpr              contains=luvKeyword,luvConst,luvDec,luvHex,luvOct,luvBin,luvFloat,luvConstVar,luvType,luvBuiltins,luvString,luvCodepoint,luvParens
+syn cluster     luvExpr              contains=luvKeyword,luvConst,luvDec,luvHex,luvOct,luvBin,luvFloat,luvConstVar,luvType,luvBuiltins,luvProtocolError,luvProtocol,luvString,luvCodepoint,luvParens
 
 hi def link     luvString            String
 hi def link     luvCodepoint         Character

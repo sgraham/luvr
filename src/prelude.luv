@@ -698,7 +698,7 @@ foreign *u8 luv_dict_insert(**_DictTable t, u64 hash, i64 entry_size,
 foreign *u8 luv_dict_next(*_DictTable t, *i64 cursor, i64 entry_size)
 
 
-on Dict{K, V} def int __len__(self):
+on Dict{K, V} def int $len(self):
     if self._t == null:
         return 0
     return self._t._count

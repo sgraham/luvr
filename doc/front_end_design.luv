@@ -1255,7 +1255,7 @@ def example_comprehension():
 #
 # - `len(x)` is the length of a fixed array, which is a constant, or of a
 #   `List`, `Slice`, `MutSlice`, or `str` (its `_len`), or of a struct with a
-#   `__len__` method. It looks through pointers. It's an `int`.
+#   `$len` method. It looks through pointers. It's an `int`.
 # - `range(stop)`, `range(start, stop)`, and `range(start, stop, step)` make a
 #   `Range` from `int`s, by calling the prelude's `_range`. A zero step gives
 #   an empty range.
@@ -2068,7 +2068,7 @@ def example_methods():
 # Methods whose names start and end with `__` are called by the language,
 # and their signatures are checked where they're defined:
 #
-#     int __len__(self)                       len(x)
+#     int $len(self)                          len(x)
 #     Iterator __iter__(self)                 for ... in x
 #     bool __next__(*self, *A a, *B b, ...)   for a, b in x
 #     __enter__(self) or __enter__(*self)     with x:
@@ -2076,11 +2076,11 @@ def example_methods():
 #
 # A type can't have both `__iter__` and `__next__`.
 
-#! __len__ must take only self, and return int.
+#! $len must take only self, and return int.
 #     struct Acc:
 #         int n
 #
-#     on Acc def int __len__(self, int x):
+#     on Acc def int $len(self, int x):
 #         return 1
 
 #== Implementation

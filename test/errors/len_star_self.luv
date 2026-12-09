@@ -1,8 +1,8 @@
 # CRET: 1
-# CERR: {self}:7:18:on Thing def int __len__(*self):
-# CERR: {ssss}                       ^ error: __len__ must take only self, and return int.
+# CERR: {self}:7:18:on Thing def int $len(*self):
+# CERR: {ssss}                       ^ error: $len must take only self, and return int.
 struct Thing:
     int n
 
-on Thing def int __len__(*self):
+on Thing def int $len(*self):
     return self.n

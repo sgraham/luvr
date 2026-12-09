@@ -4,7 +4,7 @@ struct Stack:
     List{int} items
 
 
-on Stack def int __len__(self):
+on Stack def int $len(self):
     return len(self.items)
 
 
