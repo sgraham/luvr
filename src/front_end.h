@@ -5,34 +5,12 @@
 // The front end's private declarations. They're shared by the files that
 // parse, check, and emit, which are the only ones that include this.
 
-typedef struct CallEmit CallEmit;
-typedef union ConstValue ConstValue;
-typedef struct DictPair DictPair;
-typedef struct ExpDesc ExpDesc;
-typedef struct Field Field;
-typedef struct ForIter ForIter;
-typedef struct GlobalFunc GlobalFunc;
-typedef struct GlobalVar GlobalVar;
-typedef struct Interp Interp;
-typedef struct LiteralEmit LiteralEmit;
-typedef struct Local Local;
-typedef struct LogicalJoin LogicalJoin;
-typedef struct Loop Loop;
-typedef struct Method Method;
-typedef struct MethodDef MethodDef;
-typedef struct MethodInstance MethodInstance;
-typedef struct NamedConst NamedConst;
-typedef struct Parser Parser;
-typedef struct TypeId TypeId;
-typedef struct TypeInfo TypeInfo;
-typedef struct With With;
-
 // Types are compared by index. u is a FixedType, or for types that are
 // created while parsing, an index >= TY_NUM_FIXED in Parser.types. Either
 // one has TY_DEPENDENT set if it's a dependent type.
-struct TypeId {
+typedef struct TypeId {
   u32 u;
-};
+} TypeId;
 
 // A type parameter is a single capital letter.
 #define MAX_TYPE_PARAMS 26
@@ -143,11 +121,11 @@ typedef unsigned __int128 ConstUInt;
 #endif
 
 // The value of a constant, which is chosen by its type.
-union ConstValue {
+typedef union ConstValue {
   ConstInt i;
   double f;
   bool b;
-};
+} ConstValue;
 
 // The FixedTypes' entries in Parser.types are TYPE_NONE, except for str, which
 // the prelude defines as a struct.
@@ -172,7 +150,7 @@ typedef enum TypeKind {
 // `ptr`, and fixed-size arrays and function types through Parser.array_types
 // and Parser.func_types, so that they can be compared by index. Each struct
 // definition creates one type.
-struct TypeInfo {
+typedef struct TypeInfo {
   u8 kind;  // TypeKind
   // For TYPE_STRUCT and TYPE_INSTANCE, whether it has an own field or
   // contains an owning type. A generic's flag only covers its own fields and
@@ -229,31 +207,31 @@ struct TypeInfo {
       u32 count;
     } Arr;
   };
-};
+} TypeInfo;
 
 // A struct's field. The offset is only set if the struct's layout is known.
-struct Field {
+typedef struct Field {
   NameId name;
   TypeId type;
   u32 offset;
-};
+} Field;
 
 // A named constant's value, which is kept apart from Local and Module.globals
 // to reduce unnecessarily large searches.
-struct NamedConst {
+typedef struct NamedConst {
   TypeId type;
   union {
     ConstValue cv;  // a scalar
     DataId data;    // an aggregate's image
   };
-};
+} NamedConst;
 
 // A top-level function.
-struct GlobalFunc {
+typedef struct GlobalFunc {
   TypeId type;
   bool is_foreign;
   SymId sym;
-};
+} GlobalFunc;
 
 #define FUNC_NO_SYM UINT32_MAX
 
@@ -261,7 +239,7 @@ struct GlobalFunc {
 // Static methods don't have self. Its sym.u is FUNC_NO_SYM for foreign
 // methods, which don't have symbols yet, and for methods of generic structs,
 // whose instances each have their own.
-struct Method {
+typedef struct Method {
   TypeId receiver;
   NameId name;
   TypeId type;
@@ -269,23 +247,23 @@ struct Method {
   bool is_foreign;
   u32 def;  // in Parser.method_defs, for methods of generic structs
   SymId sym;
-};
+} Method;
 
 // Where a method of a generic struct is defined, so that it can be parsed
 // again for each instance: its 'on' in mod. num_global_vars and
 // num_global_consts are how many of each existed then. Those defined later
 // are hidden when it's instantiated. This is kept apart from Method only for
 // speed: a Method is copied for each call, so it's kept small.
-struct MethodDef {
+typedef struct MethodDef {
   Module* mod;
   LexPos mark;
   u32 num_global_vars;
   u32 num_global_consts;
-};
+} MethodDef;
 
 // A method of a generic struct, for one instance of the struct. type is the
 // method's type with the instance's type arguments substituted.
-struct MethodInstance {
+typedef struct MethodInstance {
   u32 method;  // in Parser.methods
   TypeId inst;
   TypeId type;
@@ -295,17 +273,17 @@ struct MethodInstance {
   const Module* used_mod;
   SrcLoc used_at;
   SymId sym;
-};
+} MethodInstance;
 
 // A module's global variable. data is its storage.
-struct GlobalVar {
+typedef struct GlobalVar {
   TypeId type;
   DataId data;
-};
+} GlobalVar;
 
 // A parameter or local variable of the function being parsed, or of one that
 // encloses it.
-struct Local {
+typedef struct Local {
   NameId name;
   TypeId type;
   u8 kind;  // LocalKind
@@ -351,8 +329,8 @@ struct Local {
   };
   // The Name's binding before this was declared. It's restored when the
   // function ends.
-  Local* shadowed;
-};
+  struct Local* shadowed;
+} Local;
 
 #define CAPTURE_BLOCK_NONE UINT32_MAX
 
@@ -375,6 +353,26 @@ typedef enum GlobalKind {
 #define GLOBAL_KIND_BITS 3
 #define GLOBAL_KIND_MASK ((1u << GLOBAL_KIND_BITS) - 1)
 
+// A 'with' whose body is being parsed. __exit__ is called on the manager at
+// every way out of the body.
+typedef struct With {
+  Ref manager;  // the manager's address
+  Method exit;
+  SrcLoc at;
+  // __enter__'s result. It's only kept if there's an 'as' name, or if __exit__
+  // takes it, either of which can be without the other.
+  SlotId result;
+  struct With* outer;  // the enclosing 'with' in the same function, or NULL
+} With;
+
+// A loop whose body is being parsed.
+typedef struct Loop {
+  BlockId head;      // where continue goes
+  BlockId exit;      // where break goes
+  const With* with;  // the innermost 'with' outside the loop
+  bool has_break;
+} Loop;
+
 // Initial capacity of Parser.types and Parser.param_types, so that they don't
 // need to grow for small programs.
 #define INITIAL_TYPES 1024
@@ -382,7 +380,7 @@ typedef enum GlobalKind {
 // Minimum size of Module.globals. It must be a power of 2.
 #define MIN_GLOBALS 64
 
-struct Parser {
+typedef struct Parser {
   LexState ls;
   Module* mod;
   Local locals[MAX_LOCALS];
@@ -522,7 +520,7 @@ struct Parser {
   TypeId str_builder;
   TypeId scratch;
   IlFunc il;  // of the current function
-};
+} Parser;
 
 // The syntactical shape of parsing an expression. Used to decide whether
 // an expression can be assigned to, used as a statement, or was a type.
@@ -599,7 +597,7 @@ typedef enum BinOpr {
 } BinOpr;
 
 // What is known about an expression that has been parsed but not yet emitted.
-struct ExpDesc {
+typedef struct ExpDesc {
   TypeId type;
   u8 shape;  // Shape
   u8 kind;   // ExpKind
@@ -619,68 +617,48 @@ struct ExpDesc {
     };
   };
   ConstValue cv;
-};
+} ExpDesc;
 
 // The value of an 'and' or 'or' is stored to a temporary slot on each path,
 // and loaded after the paths join.
-struct LogicalJoin {
+typedef struct LogicalJoin {
   SlotId slot;
   BlockId end;
-};
+} LogicalJoin;
 
 #define MAX_TARGETS 8
 
 // The methods that a loop calls, and the types of its loop variables.
-struct ForIter {
+typedef struct ForIter {
   Method make;  // __iter__ or __iter_ptr__
   Method next;
   bool has_make;  // false if the iterable is the iterator
   bool has_next;  // false if the iterable isn't a struct
   TypeId types[MAX_TARGETS];
-};
-
-// A 'with' whose body is being parsed. __exit__ is called on the manager at
-// every way out of the body.
-struct With {
-  Ref manager;  // the manager's address
-  Method exit;
-  SrcLoc at;
-  // __enter__'s result. It's only kept if there's an 'as' name, or if __exit__
-  // takes it, either of which can be without the other.
-  SlotId result;
-  With* outer;  // the enclosing 'with' in the same function, or NULL
-};
-
-// A loop whose body is being parsed.
-struct Loop {
-  BlockId head;      // where continue goes
-  BlockId exit;      // where break goes
-  const With* with;  // the innermost 'with' outside the loop
-  bool has_break;
-};
+} ForIter;
 
 // Where a struct or array literal is built. In a constant context, it's an
 // image at image in p->image, and otherwise it's the temporary at temp, which
 // is 0 for a literal that isn't emitted.
-struct LiteralEmit {
+typedef struct LiteralEmit {
   Ref temp;
   u32 image;
   u32 elem_size;  // an array's
-};
+} LiteralEmit;
 
 // A key and value of a dict literal, which are parsed before they're added,
 // since the first pair can decide the literal's type.
-struct DictPair {
+typedef struct DictPair {
   ExpDesc key;
   ExpDesc value;
   SrcLoc key_at;
   SrcLoc value_at;
-};
+} DictPair;
 
 // A call's emitted arguments. A RESULTAGG for an aggregate result is at
 // args[0]. It's followed by the address of the capture block, for a nested
 // function that captures, and then the arguments start at args[first].
-struct CallEmit {
+typedef struct CallEmit {
   // The arguments, after the RESULTAGG of an aggregate result and a nested
   // function's capture block, if there are either. A method's self is one of
   // the arguments.
@@ -690,7 +668,7 @@ struct CallEmit {
   // A function value's code and environment, for a call through it.
   Ref code;
   Ref env;
-};
+} CallEmit;
 
 // The environment of a foreign function's value. It's never the address of a
 // capture block or a receiver, so a value's environment is enough to tell
@@ -699,10 +677,10 @@ struct CallEmit {
 
 // An interpolated string's text is built in a StrBuilder in a scratch arena,
 // so that anything the pieces allocate is freed at the end.
-struct Interp {
+typedef struct Interp {
   Ref scratch;
   Ref builder;
-};
+} Interp;
 
 static_assert(sizeof(ExpDesc) == 32, "unexpected ExpDesc size");
 static_assert(sizeof(TypeInfo) == 32, "unexpected TypeInfo size");

@@ -13,36 +13,19 @@
 #  define PARSE_FILE parse_file
 #endif
 
-typedef struct Targets Targets;
-
 static void subexpr(Parser* p, int limit, ExpDesc* e);
 static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start);
 static void primary(Parser* p, ExpDesc* e, NameUse use);
 static TypeId typespec(Parser* p);
 static u32 array_size(Parser* p);
-static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKind kind);
-static bool method_lookup(Parser* p, TypeId t, NameId name, SrcLoc at, Method* method);
 static void index_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc at);
-static void eq_call(Parser* p, ExpDesc* e, SrcLoc e_at, const ExpDesc* rhs, SrcLoc rhs_at);
-static void contains_call(Parser* p,
-                          ExpDesc* e,
-                          SrcLoc e_at,
-                          ExpDesc* container,
-                          SrcLoc container_at);
 static void for_iterable(Parser* p,
                          ExpDesc* iterable,
                          ForIter* it,
                          u32 num_targets,
                          bool by_pointer);
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at);
-static void for_iterate(Parser* p,
-                        Loop* loop,
-                        ExpDesc* iterable,
-                        const ForIter* it,
-                        Local* const* vars,
-                        u32 num_vars);
 static Flow stat(Parser* p);
-static Flow suite(Parser* p);
 static void parse_module(Parser* p);
 
 // Token helpers
@@ -1278,6 +1261,161 @@ static void subexpr(Parser* p, int limit, ExpDesc* e) {
   binop_rest(p, limit, e, start);
 }
 
+// Returns the entry for method, a method of a generic struct, called on inst,
+// an instance of the struct. A new entry has the instance's type arguments
+// substituted into the method's type. at is the call, for errors in instances
+// that substituting creates.
+static const MethodInstance* method_instance(Parser* p, u32 method, TypeId inst, SrcLoc at) {
+  u32 tag = hashtable_tag_of_key((u64)method << 32 | inst.u);
+  HashSlot* slot;
+  hashtable_find(&p->method_instance_index, tag, slot,
+                 p->method_instances.items[slot->val].method == method &&
+                     p->method_instances.items[slot->val].inst.u == inst.u);
+  if (slot->tag != 0) {
+    return &p->method_instances.items[slot->val];
+  }
+  TypeId args[MAX_TYPE_PARAMS];
+  type_copy_args(p, inst, args);
+  TypeId type = substitute_func_type(p, p->methods.items[method].type, args, at);
+  const Module* used_mod = p->mod;
+  SrcLoc used_at = at;
+  if (p->instantiating_method) {
+    const MethodInstance* user = &p->method_instances.items[p->num_instantiated];
+    used_mod = user->used_mod;
+    used_at = user->used_at;
+  }
+  // Substituting doesn't add entries, so slot is still where this one goes.
+  u32 idx = p->method_instances.num;
+  MethodInstance* mi = vec_push(p->ls.ctx, &p->method_instances);
+  *mi = (MethodInstance){
+      .method = method, .inst = inst, .type = type, .used_mod = used_mod, .used_at = used_at};
+  emit_method_instance_sym(p, mi);
+  hashtable_insert(p->ls.ctx, &p->method_instance_index, slot, tag, idx);
+  return mi;
+}
+
+// Finds the method named name of t, an instance, under its generic struct, and
+// returns it in *method with the instance's type arguments substituted.
+static NOINLINE bool instance_method_lookup(Parser* p,
+                                            TypeId t,
+                                            NameId name,
+                                            SrcLoc at,
+                                            Method* method) {
+  const Method* found = method_find(p, type_info(p, t)->Inst.generic, name);
+  if (!found) {
+    return false;
+  }
+  *method = *found;
+  method->receiver = t;
+  const MethodInstance* mi = method_instance(p, (u32)(found - p->methods.items), t, at);
+  method->type = mi->type;
+#if EMIT
+  method->sym = mi->sym;
+#endif
+  return true;
+}
+
+// Finds t's method named name for a call, and returns it in *method. Returns
+// false if t isn't a struct or doesn't have the method. Methods of instances
+// don't have records of their own, so the method is returned by value instead
+// of as a pointer to a record. A pointer to a MethodInstance wouldn't do
+// either, because a loop holds its methods across its body, where calls can
+// add entries and reallocate them. at is the call, for errors in instances
+// that substituting creates.
+static bool method_lookup(Parser* p, TypeId t, NameId name, SrcLoc at, Method* method) {
+  if (!type_is_struct(p, t)) {
+    return false;
+  }
+  // Instances are handled out of line, so that this is small enough to inline
+  // for other structs, such as for each 'for' over a range.
+  if (type_is_instance(p, t)) {
+    return instance_method_lookup(p, t, name, at, method);
+  }
+  const Method* found = method_find(p, t, name);
+  if (!found) {
+    return false;
+  }
+  *method = *found;
+  return true;
+}
+
+// Returns the type of a slice of a t. A str's slice is a str, and anything
+// else that can be sliced gives a Slice of its elements.
+static TypeId slice_type(Parser* p, TypeId t, SrcLoc at) {
+  if (t.u == TY_STR) {
+    return t;
+  }
+  TypeId elem;
+  if (type_is_array(p, t)) {
+    elem = type_info(p, t)->Arr.elem;
+  } else if (type_is_list_or_slice(p, t)) {
+    elem = type_first_arg(p, t);
+  } else {
+    error_at(p, at, "Can't slice %s.", type_str(p, t));
+  }
+  return type_instance(p, p->slice_generic, &elem, at);
+}
+
+// Makes e, a fixed array, a Slice of all of its elements, as e[:] does.
+// Arrays can't have methods, so they're iterated and searched through their
+// Slice.
+static void slice_whole_array(Parser* p, ExpDesc* e, SrcLoc at) {
+  u32 offset;
+  Ref base = emit_index_base(p, e, &offset);
+  TypeId array = e->type;
+  e->shape = SH_READ_ONLY_SLICE;
+  e->type = slice_type(p, array, at);
+  emit_slice(p, e, array, base, offset, NULL, NULL);
+}
+
+// Makes e, the left operand of == or !=, the result of calling its __eq__ with
+// rhs.
+static void eq_call(Parser* p, ExpDesc* e, SrcLoc e_at, const ExpDesc* rhs, SrcLoc rhs_at) {
+  Method method;
+  if (!method_lookup(p, e->type, p->ls.ctx->name___eq__, e_at, &method)) {
+    error_at(p, e_at, "%s has no __eq__.", type_str(p, e->type));
+  }
+  TypeId param = p->param_types.items[type_info(p, method.type)->Func.first_param + 1];
+  check_arg(p, param, rhs, 1, rhs_at);
+  CallEmit call;
+  emit_call_begin(p, &call, ty_bool);
+  emit_self_arg(p, &call, e, &method);
+  emit_arg(p, &call, 1, rhs, param, rhs_at);
+  e->type = ty_bool;
+  emit_call_end(p, &call, e, 2);
+}
+
+// Makes e, the left operand of 'in', the result of calling the right operand
+// container's __contains__ with it. e has already been evaluated, so the
+// operands are still evaluated from left to right.
+static void contains_call(Parser* p,
+                          ExpDesc* e,
+                          SrcLoc e_at,
+                          ExpDesc* container,
+                          SrcLoc container_at) {
+  // The container auto-dereferences any number of pointers, as '.' does.
+  while (type_is_pointer(p, container->type)) {
+    deref(p, container, container_at);
+  }
+  if (type_is_array(p, container->type)) {
+    slice_whole_array(p, container, container_at);
+  }
+  Method method;
+  if (!method_lookup(p, container->type, p->ls.ctx->name___contains__, container_at, &method)) {
+    error_at(p, container_at, "%s has no __contains__.", type_str(p, container->type));
+  }
+  const TypeInfo* info = type_info(p, method.type);
+  TypeId param = p->param_types.items[info->Func.first_param + 1];
+  check_arg(p, param, e, 1, e_at);
+  CallEmit call;
+  emit_call_begin(p, &call, ty_bool);
+  emit_self_arg(p, &call, container, &method);
+  emit_arg(p, &call, 1, e, param, container_at);
+  container->type = ty_bool;
+  emit_call_end(p, &call, container, 2);
+  *e = *container;
+}
+
 // The { binop subexpr } loop of subexpr(). It's separate so that
 // sizeof_operand() can continue an expression after already parsing a
 // primary. `start` is the location of the left operand.
@@ -1435,11 +1573,11 @@ static void declare_definition(Parser* p, NameId name, SrcLoc at, GlobalInfo inf
 }
 
 // Loop variables, which are bound after the expression that's iterated.
-struct Targets {
+typedef struct Targets {
   u32 num_targets;
   NameId name[MAX_TARGETS];
   SrcLoc at[MAX_TARGETS];
-};
+} Targets;
 
 // for_targets -> name {',' name}
 // The first name has already been parsed.
@@ -1487,6 +1625,32 @@ static Method prelude_method(Parser* p, TypeId t, NameId name, SrcLoc at) {
   ASSERT(found);
   (void)found;
   return method;
+}
+
+// Makes e, the receiver, the result of calling method on it, for a protocol
+// method that the compiler calls and that has no parameters other than a value
+// self, so the receiver can be anything.
+static void protocol_call(Parser* p, ExpDesc* e, const Method* method) {
+  const TypeInfo* info = type_info(p, method->type);
+  CallEmit call;
+  emit_call_begin(p, &call, info->Func.ret);
+  emit_self_arg(p, &call, e, method);
+  e->shape = SH_CALL;
+  e->type = info->Func.ret;
+  emit_call_end(p, &call, e, 1);
+}
+
+// Begins the loop over iterable, after the loop variables are declared.
+static void for_iterate(Parser* p,
+                        Loop* loop,
+                        ExpDesc* iterable,
+                        const ForIter* it,
+                        Local* const* vars,
+                        u32 num_vars) {
+  if (it->has_make) {
+    protocol_call(p, iterable, &it->make);
+  }
+  emit_iterate(p, loop, iterable, it, vars, num_vars);
 }
 
 // comprehension -> 'for' ['*'] for_targets 'in' expr {'if' expr}
@@ -1754,84 +1918,6 @@ static TypeId sizeof_operand(Parser* p) {
   return type_concrete(e.type);
 }
 
-// Returns the entry for method, a method of a generic struct, called on inst,
-// an instance of the struct. A new entry has the instance's type arguments
-// substituted into the method's type. at is the call, for errors in instances
-// that substituting creates.
-static const MethodInstance* method_instance(Parser* p, u32 method, TypeId inst, SrcLoc at) {
-  u32 tag = hashtable_tag_of_key((u64)method << 32 | inst.u);
-  HashSlot* slot;
-  hashtable_find(&p->method_instance_index, tag, slot,
-                 p->method_instances.items[slot->val].method == method &&
-                     p->method_instances.items[slot->val].inst.u == inst.u);
-  if (slot->tag != 0) {
-    return &p->method_instances.items[slot->val];
-  }
-  TypeId args[MAX_TYPE_PARAMS];
-  type_copy_args(p, inst, args);
-  TypeId type = substitute_func_type(p, p->methods.items[method].type, args, at);
-  const Module* used_mod = p->mod;
-  SrcLoc used_at = at;
-  if (p->instantiating_method) {
-    const MethodInstance* user = &p->method_instances.items[p->num_instantiated];
-    used_mod = user->used_mod;
-    used_at = user->used_at;
-  }
-  // Substituting doesn't add entries, so slot is still where this one goes.
-  u32 idx = p->method_instances.num;
-  MethodInstance* mi = vec_push(p->ls.ctx, &p->method_instances);
-  *mi = (MethodInstance){
-      .method = method, .inst = inst, .type = type, .used_mod = used_mod, .used_at = used_at};
-  emit_method_instance_sym(p, mi);
-  hashtable_insert(p->ls.ctx, &p->method_instance_index, slot, tag, idx);
-  return mi;
-}
-
-// Finds the method named name of t, an instance, under its generic struct, and
-// returns it in *method with the instance's type arguments substituted.
-static NOINLINE bool instance_method_lookup(Parser* p,
-                                            TypeId t,
-                                            NameId name,
-                                            SrcLoc at,
-                                            Method* method) {
-  const Method* found = method_find(p, type_info(p, t)->Inst.generic, name);
-  if (!found) {
-    return false;
-  }
-  *method = *found;
-  method->receiver = t;
-  const MethodInstance* mi = method_instance(p, (u32)(found - p->methods.items), t, at);
-  method->type = mi->type;
-#if EMIT
-  method->sym = mi->sym;
-#endif
-  return true;
-}
-
-// Finds t's method named name for a call, and returns it in *method. Returns
-// false if t isn't a struct or doesn't have the method. Methods of instances
-// don't have records of their own, so the method is returned by value instead
-// of as a pointer to a record. A pointer to a MethodInstance wouldn't do
-// either, because a loop holds its methods across its body, where calls can
-// add entries and reallocate them. at is the call, for errors in instances
-// that substituting creates.
-static bool method_lookup(Parser* p, TypeId t, NameId name, SrcLoc at, Method* method) {
-  if (!type_is_struct(p, t)) {
-    return false;
-  }
-  // Instances are handled out of line, so that this is small enough to inline
-  // for other structs, such as for each 'for' over a range.
-  if (type_is_instance(p, t)) {
-    return instance_method_lookup(p, t, name, at, method);
-  }
-  const Method* found = method_find(p, t, name);
-  if (!found) {
-    return false;
-  }
-  *method = *found;
-  return true;
-}
-
 // Finds the methods for a loop over iterable. The type of loop variable i is
 // the pointee of __next__'s out parameter i.
 static void for_iter_find(Parser* p,
@@ -2042,35 +2128,6 @@ static void check_slice_bound(Parser* p, TypeId t, const ExpDesc* bound, SrcLoc 
   }
 }
 
-// Returns the type of a slice of a t. A str's slice is a str, and anything
-// else that can be sliced gives a Slice of its elements.
-static TypeId slice_type(Parser* p, TypeId t, SrcLoc at) {
-  if (t.u == TY_STR) {
-    return t;
-  }
-  TypeId elem;
-  if (type_is_array(p, t)) {
-    elem = type_info(p, t)->Arr.elem;
-  } else if (type_is_list_or_slice(p, t)) {
-    elem = type_first_arg(p, t);
-  } else {
-    error_at(p, at, "Can't slice %s.", type_str(p, t));
-  }
-  return type_instance(p, p->slice_generic, &elem, at);
-}
-
-// Makes e, a fixed array, a Slice of all of its elements, as e[:] does.
-// Arrays can't have methods, so they're iterated and searched through their
-// Slice.
-static void slice_whole_array(Parser* p, ExpDesc* e, SrcLoc at) {
-  u32 offset;
-  Ref base = emit_index_base(p, e, &offset);
-  TypeId array = e->type;
-  e->shape = SH_READ_ONLY_SLICE;
-  e->type = slice_type(p, array, at);
-  emit_slice(p, e, array, base, offset, NULL, NULL);
-}
-
 static bool type_is_indexable(Parser* p, TypeId t) {
   return type_is_array(p, t) || type_is_list_or_slice(p, t) || t.u == TY_STR;
 }
@@ -2234,54 +2291,6 @@ static bool method_has_star_self(Parser* p, const Method* method) {
   return type_is_pointer(p, self_type);
 }
 
-// Makes e, the left operand of == or !=, the result of calling its __eq__ with
-// rhs.
-static void eq_call(Parser* p, ExpDesc* e, SrcLoc e_at, const ExpDesc* rhs, SrcLoc rhs_at) {
-  Method method;
-  if (!method_lookup(p, e->type, p->ls.ctx->name___eq__, e_at, &method)) {
-    error_at(p, e_at, "%s has no __eq__.", type_str(p, e->type));
-  }
-  TypeId param = p->param_types.items[type_info(p, method.type)->Func.first_param + 1];
-  check_arg(p, param, rhs, 1, rhs_at);
-  CallEmit call;
-  emit_call_begin(p, &call, ty_bool);
-  emit_self_arg(p, &call, e, &method);
-  emit_arg(p, &call, 1, rhs, param, rhs_at);
-  e->type = ty_bool;
-  emit_call_end(p, &call, e, 2);
-}
-
-// Makes e, the left operand of 'in', the result of calling the right operand
-// container's __contains__ with it. e has already been evaluated, so the
-// operands are still evaluated from left to right.
-static void contains_call(Parser* p,
-                          ExpDesc* e,
-                          SrcLoc e_at,
-                          ExpDesc* container,
-                          SrcLoc container_at) {
-  // The container auto-dereferences any number of pointers, as '.' does.
-  while (type_is_pointer(p, container->type)) {
-    deref(p, container, container_at);
-  }
-  if (type_is_array(p, container->type)) {
-    slice_whole_array(p, container, container_at);
-  }
-  Method method;
-  if (!method_lookup(p, container->type, p->ls.ctx->name___contains__, container_at, &method)) {
-    error_at(p, container_at, "%s has no __contains__.", type_str(p, container->type));
-  }
-  const TypeInfo* info = type_info(p, method.type);
-  TypeId param = p->param_types.items[info->Func.first_param + 1];
-  check_arg(p, param, e, 1, e_at);
-  CallEmit call;
-  emit_call_begin(p, &call, ty_bool);
-  emit_self_arg(p, &call, container, &method);
-  emit_arg(p, &call, 1, e, param, container_at);
-  container->type = ty_bool;
-  emit_call_end(p, &call, container, 2);
-  *e = *container;
-}
-
 // '[' expr ']' on a type with __index__, which makes e the value that
 // __index__'s result points to.
 static void index_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc at) {
@@ -2322,19 +2331,6 @@ static void method_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc name
   e->shape = SH_CALL;
   e->type = ret;
   emit_call_end(p, &call, e, num_args + 1);
-}
-
-// Makes e, the receiver, the result of calling method on it, for a protocol
-// method that the compiler calls and that has no parameters other than a value
-// self, so the receiver can be anything.
-static void protocol_call(Parser* p, ExpDesc* e, const Method* method) {
-  const TypeInfo* info = type_info(p, method->type);
-  CallEmit call;
-  emit_call_begin(p, &call, info->Func.ret);
-  emit_self_arg(p, &call, e, method);
-  e->shape = SH_CALL;
-  e->type = info->Func.ret;
-  emit_call_end(p, &call, e, 1);
 }
 
 // Returns the type of the innermost elements of nested arrays, Lists, Slices,
@@ -2836,6 +2832,23 @@ static void alloc_call(Parser* p, ExpDesc* e, bool zeroed) {
   e->shape = SH_VALUE;
   e->type = type_pointer_to(p, t);
   emit_alloc(p, e, zeroed, t, &count);
+}
+
+// Parses the prelude as module 0, and fills in prelude_globals.
+//
+// NameIds are allocated in the order that names are first interned, and the
+// prelude is the first source that's lexed. So every name that it defines is
+// below prelude_name_end, and the prelude's globals can be found by indexing
+// with the NameId instead of hashing. Names that the compiler interns before
+// it, such as keywords, are also below prelude_name_end, but they're never
+// globals, so their entries are GK_NONE.
+// Returns the index (in global_funcs, or the TypeId) of a global defined in
+// the prelude that the compiler uses directly.
+static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKind kind) {
+  GlobalInfo info = module_global_info(m, lex_intern_safe(ctx, name));
+  ASSERT((GlobalKind)(info & GLOBAL_KIND_MASK) == kind);
+  (void)kind;
+  return info >> GLOBAL_KIND_BITS;
 }
 
 // The prelude's _ArenaState, which the runtime has the same layout for.
@@ -4042,19 +4055,6 @@ static void for_iterable(Parser* p,
   ASSERT(!EMIT || it->has_next);
 }
 
-// Begins the loop over iterable, after the loop variables are declared.
-static void for_iterate(Parser* p,
-                        Loop* loop,
-                        ExpDesc* iterable,
-                        const ForIter* it,
-                        Local* const* vars,
-                        u32 num_vars) {
-  if (it->has_make) {
-    protocol_call(p, iterable, &it->make);
-  }
-  emit_iterate(p, loop, iterable, it, vars, num_vars);
-}
-
 // Parses the rest of a 'for' after its loop variables, and begins the loop.
 static void for_in(Parser* p, Loop* loop, const Targets* t, bool by_pointer) {
   check(p, TK_IN);
@@ -4728,23 +4728,6 @@ static void parse_module(Parser* p) {
     toplevel_stat(p);
     instantiate_queued(p);
   }
-}
-
-// Parses the prelude as module 0, and fills in prelude_globals.
-//
-// NameIds are allocated in the order that names are first interned, and the
-// prelude is the first source that's lexed. So every name that it defines is
-// below prelude_name_end, and the prelude's globals can be found by indexing
-// with the NameId instead of hashing. Names that the compiler interns before
-// it, such as keywords, are also below prelude_name_end, but they're never
-// globals, so their entries are GK_NONE.
-// Returns the index (in global_funcs, or the TypeId) of a global defined in
-// the prelude that the compiler uses directly.
-static u32 prelude_global(Ctx* ctx, const Module* m, const char* name, GlobalKind kind) {
-  GlobalInfo info = module_global_info(m, lex_intern_safe(ctx, name));
-  ASSERT((GlobalKind)(info & GLOBAL_KIND_MASK) == kind);
-  (void)kind;
-  return info >> GLOBAL_KIND_BITS;
 }
 
 static void prelude_load(Ctx* ctx, Parser* p) {

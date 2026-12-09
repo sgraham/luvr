@@ -552,10 +552,6 @@ AggId type_agg(Parser* p, TypeId t) {
   return info->agg;
 }
 
-static Ref emit_alloc_one(Parser* p, bool zeroed, TypeId t);
-static void emit_with_exits(Parser* p, const With* until);
-static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at);
-
 // Makes e a use of the global variable g, whose type is already in e.
 void emit_global_var_use(Parser* p, ExpDesc* e, const GlobalVar* g) {
   exp_set_addr(e, il_const_data(&p->il, g->data), 0);
@@ -700,6 +696,133 @@ void emit_func_value(Parser* p, ExpDesc* e, bool is_foreign) {
 
 void emit_source_pos(Parser* p, SrcLoc at) {
   il_source_pos(&p->il, at);
+}
+
+// An aggregate result is written to a new temporary, and the call's value is
+// the temporary, as for a struct literal. The RESULTAGG of its address goes
+// before the arguments. It's emitted before them, which doesn't matter because
+// the callee only writes to it when it returns.
+void emit_call_begin(Parser* p, CallEmit* call, TypeId ret) {
+  call->first = 0;
+  call->agg_result = 0;
+  if (type_is_aggregate(p, ret) && type_has_layout(p, ret)) {
+    AggId agg = type_agg(p, ret);
+    call->agg_result = emit_agg_temp(p, agg);
+    call->args[0] = il_emit(&p->il, OP_RESULTAGG, IT_I64, call->agg_result, agg.u);
+    call->first = 1;
+  }
+}
+
+// Emits argument e, which is the index'th, and has already been checked
+// against its parameter's type t.
+void emit_arg(Parser* p, CallEmit* call, u32 index, const ExpDesc* e, TypeId t, SrcLoc at) {
+  if (index >= MAX_CALL_ARGS) {
+    error_at(p, at, "Calls can't have more than %d arguments.", MAX_CALL_ARGS);
+  }
+  Ref* arg = &call->args[call->first + index];
+  if (type_is_aggregate(p, t)) {
+    Ref addr = emit_agg_addr(p, e);
+    *arg = il_emit(&p->il, OP_ARGAGG, IT_I64, addr, type_agg(p, t).u);
+  } else {
+    *arg = emit_to_ref(p, e, t);
+  }
+}
+
+// Makes e the result of calling the function e with num_args arguments. e's
+// type has already been changed to the result's.
+void emit_call_end(Parser* p, const CallEmit* call, ExpDesc* e, u32 num_args) {
+  IlType ty = call->agg_result ? IT_VOID : il_type_of(p, e->type);
+  const Ref* args = call->args;
+  u32 n = call->first + num_args;
+  Ref result;
+  if (e->kind == EK_FUNC) {
+    result = il_call(&p->il, ty, il_const_sym(&p->il, e->sym), args, n);
+  } else {
+    result = il_call_env(&p->il, ty, call->code, call->env, args, n);
+  }
+  if (call->agg_result) {
+    exp_set_addr(e, call->agg_result, 0);
+  } else {
+    e->ref = result;
+    e->kind = EK_REF;
+  }
+}
+
+// Makes e the method to call. Foreign methods don't have symbols yet.
+void emit_method_use(Parser* p, ExpDesc* e, const Method* method) {
+  if (method->sym.u == FUNC_NO_SYM) {
+    error_at(p, (SrcLoc){0}, "This method call isn't supported yet.");
+  }
+  e->kind = EK_FUNC;
+  e->sym = method->sym;
+  e->capture_block = 0;
+}
+
+// Calls method on the value at self, with arg as its argument if it isn't
+// NULL, and makes e the result.
+static void emit_method_call(Parser* p,
+                             ExpDesc* e,
+                             const Method* method,
+                             Ref self,
+                             const ExpDesc* arg,
+                             SrcLoc at) {
+  const TypeInfo* info = type_info(p, method->type);
+  TypeId ret = info->Func.ret;
+  CallEmit call;
+  emit_call_begin(p, &call, ret);
+  call.args[call.first] = self;
+  u32 num_args = 1;
+  if (arg) {
+    emit_arg(p, &call, 1, arg, p->param_types.items[info->Func.first_param + 1], at);
+    num_args = 2;
+  }
+  *e = (ExpDesc){.type = ret};
+  emit_method_use(p, e, method);
+  emit_call_end(p, &call, e, num_args);
+}
+
+// Calls the prelude method of t named name, which always exists. t isn't
+// an instance, so the method doesn't need to be instantiated.
+static void emit_prelude_method_call(Parser* p,
+                                     ExpDesc* e,
+                                     TypeId t,
+                                     NameId name,
+                                     Ref self,
+                                     const ExpDesc* arg,
+                                     SrcLoc at) {
+  ASSERT(!type_is_instance(p, t));
+  const Method* method = method_find(p, t, name);
+  ASSERT(method);
+  emit_method_call(p, e, method, self, arg, at);
+}
+
+// Makes e the strs e and rhs joined, from the prelude's str.__add__.
+static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at) {
+  Ref self = emit_agg_addr(p, e);
+  emit_prelude_method_call(p, e, ty_str, p->ls.ctx->name___add__, self, rhs, at);
+}
+
+// Calls __exit__ on with's manager, passing __enter__'s result if __exit__
+// takes it.
+void emit_with_exit(Parser* p, const With* with) {
+  const TypeInfo* info = type_info(p, with->exit.type);
+  ExpDesc result;
+  const ExpDesc* arg = NULL;
+  if (info->Func.num_params == 2) {
+    TypeId t = p->param_types.items[info->Func.first_param + 1];
+    result = (ExpDesc){.type = t, .kind = EK_LOCAL, .slot = with->result};
+    arg = &result;
+  }
+  ExpDesc unused;
+  emit_method_call(p, &unused, &with->exit, with->manager, arg, with->at);
+}
+
+// Calls __exit__ on each enclosing 'with', innermost first, up to but not
+// including until.
+static void emit_with_exits(Parser* p, const With* until) {
+  for (const With* w = p->with; w != until; w = w->outer) {
+    emit_with_exit(p, w);
+  }
 }
 
 // Returns from the current function with e, or with no value if e is NULL.
@@ -959,6 +1082,22 @@ void emit_comprehension_end(ExpDesc* e, Ref list) {
   exp_set_addr(e, list, 0);
 }
 
+// Allocates space for count values of type t from the current arena.
+void emit_alloc(Parser* p, ExpDesc* e, bool zeroed, TypeId t, const ExpDesc* count) {
+  ASSERT(type_has_layout(p, t));
+  Ref n = emit_to_ref(p, count, ty_i64);
+  e->ref = il_alloc(&p->il, zeroed, n, type_size(p, t), type_align(p, t));
+  e->kind = EK_REF;
+}
+
+// Allocates space for one t, and returns its address.
+static Ref emit_alloc_one(Parser* p, bool zeroed, TypeId t) {
+  ExpDesc one = {.type = ty_i64, .kind = EK_CONST, .cv.i = 1};
+  ExpDesc ptr;
+  emit_alloc(p, &ptr, zeroed, t, &one);
+  return ptr.ref;
+}
+
 // The literal is built in a temporary, because most uses of it, such as an
 // argument or a field of another literal, have nowhere else to build it. The
 // exception is new's operand, which is built in new's allocation.
@@ -1106,21 +1245,6 @@ void emit_method_instance_sym(Parser* p, MethodInstance* mi) {
                          module == MODULE_ROOT ? NULL : ctx->modules.items[module]);
 }
 
-// An aggregate result is written to a new temporary, and the call's value is
-// the temporary, as for a struct literal. The RESULTAGG of its address goes
-// before the arguments. It's emitted before them, which doesn't matter because
-// the callee only writes to it when it returns.
-void emit_call_begin(Parser* p, CallEmit* call, TypeId ret) {
-  call->first = 0;
-  call->agg_result = 0;
-  if (type_is_aggregate(p, ret) && type_has_layout(p, ret)) {
-    AggId agg = type_agg(p, ret);
-    call->agg_result = emit_agg_temp(p, agg);
-    call->args[0] = il_emit(&p->il, OP_RESULTAGG, IT_I64, call->agg_result, agg.u);
-    call->first = 1;
-  }
-}
-
 // Loads the code and environment of callee if it's a function value, or passes
 // the address of the capture block if it's a nested function that captures.
 // Either is before the arguments, so this is called before them.
@@ -1131,41 +1255,6 @@ void emit_callee(Parser* p, CallEmit* call, const ExpDesc* callee) {
     call->env = emit_load_word(p, value, 8);
   } else if (callee->capture_block) {
     call->args[call->first++] = callee->capture_block;
-  }
-}
-
-// Emits argument e, which is the index'th, and has already been checked
-// against its parameter's type t.
-void emit_arg(Parser* p, CallEmit* call, u32 index, const ExpDesc* e, TypeId t, SrcLoc at) {
-  if (index >= MAX_CALL_ARGS) {
-    error_at(p, at, "Calls can't have more than %d arguments.", MAX_CALL_ARGS);
-  }
-  Ref* arg = &call->args[call->first + index];
-  if (type_is_aggregate(p, t)) {
-    Ref addr = emit_agg_addr(p, e);
-    *arg = il_emit(&p->il, OP_ARGAGG, IT_I64, addr, type_agg(p, t).u);
-  } else {
-    *arg = emit_to_ref(p, e, t);
-  }
-}
-
-// Makes e the result of calling the function e with num_args arguments. e's
-// type has already been changed to the result's.
-void emit_call_end(Parser* p, const CallEmit* call, ExpDesc* e, u32 num_args) {
-  IlType ty = call->agg_result ? IT_VOID : il_type_of(p, e->type);
-  const Ref* args = call->args;
-  u32 n = call->first + num_args;
-  Ref result;
-  if (e->kind == EK_FUNC) {
-    result = il_call(&p->il, ty, il_const_sym(&p->il, e->sym), args, n);
-  } else {
-    result = il_call_env(&p->il, ty, call->code, call->env, args, n);
-  }
-  if (call->agg_result) {
-    exp_set_addr(e, call->agg_result, 0);
-  } else {
-    e->ref = result;
-    e->kind = EK_REF;
   }
 }
 
@@ -1368,16 +1457,6 @@ void emit_slice(Parser* p,
   exp_set_addr(e, slice, 0);
 }
 
-// Makes e the method to call. Foreign methods don't have symbols yet.
-void emit_method_use(Parser* p, ExpDesc* e, const Method* method) {
-  if (method->sym.u == FUNC_NO_SYM) {
-    error_at(p, (SrcLoc){0}, "This method call isn't supported yet.");
-  }
-  e->kind = EK_FUNC;
-  e->sym = method->sym;
-  e->capture_block = 0;
-}
-
 // Passes the address of e, the receiver, as self, and makes e the method to
 // call. Every receiver is already in memory: one reached through pointers,
 // locals and parameters, constant data, and the temporaries for call results
@@ -1387,44 +1466,6 @@ void emit_self_arg(Parser* p, CallEmit* call, ExpDesc* e, const Method* method) 
   Ref self = through_pointer ? emit_through_pointers(p, e) : emit_agg_addr(p, e);
   call->args[call->first] = self;
   emit_method_use(p, e, method);
-}
-
-// Calls method on the value at self, with arg as its argument if it isn't
-// NULL, and makes e the result.
-static void emit_method_call(Parser* p,
-                             ExpDesc* e,
-                             const Method* method,
-                             Ref self,
-                             const ExpDesc* arg,
-                             SrcLoc at) {
-  const TypeInfo* info = type_info(p, method->type);
-  TypeId ret = info->Func.ret;
-  CallEmit call;
-  emit_call_begin(p, &call, ret);
-  call.args[call.first] = self;
-  u32 num_args = 1;
-  if (arg) {
-    emit_arg(p, &call, 1, arg, p->param_types.items[info->Func.first_param + 1], at);
-    num_args = 2;
-  }
-  *e = (ExpDesc){.type = ret};
-  emit_method_use(p, e, method);
-  emit_call_end(p, &call, e, num_args);
-}
-
-// Calls the prelude method of t named name, which always exists. t isn't
-// an instance, so the method doesn't need to be instantiated.
-static void emit_prelude_method_call(Parser* p,
-                                     ExpDesc* e,
-                                     TypeId t,
-                                     NameId name,
-                                     Ref self,
-                                     const ExpDesc* arg,
-                                     SrcLoc at) {
-  ASSERT(!type_is_instance(p, t));
-  const Method* method = method_find(p, t, name);
-  ASSERT(method);
-  emit_method_call(p, e, method, self, arg, at);
 }
 
 // Calls append on the List at list, with v.
@@ -1442,12 +1483,6 @@ void emit_dict_store(Parser* p, Ref dict, const Method* index, const DictPair* p
   emit_deref(p, &dst);
   dst.type = pointee;
   emit_assign_to_addr(p, &dst, &pair->value);
-}
-
-// Makes e the strs e and rhs joined, from the prelude's str.__add__.
-static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at) {
-  Ref self = emit_agg_addr(p, e);
-  emit_prelude_method_call(p, e, ty_str, p->ls.ctx->name___add__, self, rhs, at);
 }
 
 void emit_interp_begin(Parser* p, Interp* in, SrcLoc at) {
@@ -1544,22 +1579,6 @@ void emit_print_end(Parser* p, const Interp* in, SrcLoc at) {
   emit_prelude_method_call(p, &unused, p->str_builder, p->ls.ctx->name__write_line, in->builder,
                            NULL, at);
   emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name___exit__, in->scratch, NULL, at);
-}
-
-// Allocates space for count values of type t from the current arena.
-void emit_alloc(Parser* p, ExpDesc* e, bool zeroed, TypeId t, const ExpDesc* count) {
-  ASSERT(type_has_layout(p, t));
-  Ref n = emit_to_ref(p, count, ty_i64);
-  e->ref = il_alloc(&p->il, zeroed, n, type_size(p, t), type_align(p, t));
-  e->kind = EK_REF;
-}
-
-// Allocates space for one t, and returns its address.
-static Ref emit_alloc_one(Parser* p, bool zeroed, TypeId t) {
-  ExpDesc one = {.type = ty_i64, .kind = EK_CONST, .cv.i = 1};
-  ExpDesc ptr;
-  emit_alloc(p, &ptr, zeroed, t, &one);
-  return ptr.ref;
 }
 
 // Makes e a pointer to a new copy of e, which is t. A struct literal that's
@@ -1858,29 +1877,6 @@ void emit_iterate(Parser* p,
     ExpDesc dst = {.type = vars[i]->type};
     emit_local_use(p, &dst, vars[i], vars[i]->name);
     emit_assign(p, &dst, &out);
-  }
-}
-
-// Calls __exit__ on with's manager, passing __enter__'s result if __exit__
-// takes it.
-void emit_with_exit(Parser* p, const With* with) {
-  const TypeInfo* info = type_info(p, with->exit.type);
-  ExpDesc result;
-  const ExpDesc* arg = NULL;
-  if (info->Func.num_params == 2) {
-    TypeId t = p->param_types.items[info->Func.first_param + 1];
-    result = (ExpDesc){.type = t, .kind = EK_LOCAL, .slot = with->result};
-    arg = &result;
-  }
-  ExpDesc unused;
-  emit_method_call(p, &unused, &with->exit, with->manager, arg, with->at);
-}
-
-// Calls __exit__ on each enclosing 'with', innermost first, up to but not
-// including until.
-static void emit_with_exits(Parser* p, const With* until) {
-  for (const With* w = p->with; w != until; w = w->outer) {
-    emit_with_exit(p, w);
   }
 }
 
