@@ -240,6 +240,13 @@ Leaning (a), if `luv parse` instructions and cycles don't move when the
 fields are always present. That's measured before any split (step 2 in
 "Order").
 
+Measured 2026-12-08 on the desktop, with every `EMIT` field present in the
+checking build, against 9966992. Instructions were +0.04% on both dumbbench
+(8,785M to 8,789M) and betterbench (8,300M to 8,304M). Cycles, as the mean
+of 7 interleaved `perf stat -r 5` runs, were +0.6% on dumbbench (2,684M to
+2,699M) and -0.07% on betterbench (4,857M to 4,854M), where single runs
+vary by about 1%. That's flat, so (a) is used.
+
 ### 3. Performance and LTO
 
 No decision until there are measurements.

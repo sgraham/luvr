@@ -256,9 +256,7 @@ struct NamedConst {
   TypeId type;
   union {
     ConstValue cv;  // a scalar
-#if EMIT
     DataId data;  // an aggregate's image
-#endif
   };
 };
 
@@ -266,9 +264,7 @@ struct NamedConst {
 struct GlobalFunc {
   TypeId type;
   bool is_foreign;
-#if EMIT
   SymId sym;
-#endif
 };
 
 #define FUNC_NO_SYM UINT32_MAX
@@ -284,9 +280,7 @@ struct Method {
   bool has_self;
   bool is_foreign;
   u32 def;  // in Parser.method_defs, for methods of generic structs
-#if EMIT
   SymId sym;
-#endif
 };
 
 // Where a method of a generic struct is defined, so that it can be parsed
@@ -312,17 +306,13 @@ struct MethodInstance {
   // instead, so that it's never inside a generic body.
   const Module* used_mod;
   SrcLoc used_at;
-#if EMIT
   SymId sym;
-#endif
 };
 
 // A module's global variable. data is its storage.
 struct GlobalVar {
   TypeId type;
-#if EMIT
   DataId data;
-#endif
 };
 
 // A parameter or local variable of the function being parsed, or of one that
@@ -337,7 +327,6 @@ struct Local {
   // pointer to the caller's receiver rather than a copy, so it can't be
   // moved out of.
   bool is_value_self;
-#if EMIT
   // A parameter is a value, so it doesn't need a slot.
   union {
     SlotId slot;  // LK_VAR and LK_WITH_AS
@@ -372,7 +361,6 @@ struct Local {
       bool is_definition;
     };
   };
-#endif
   // The Name's binding before this was declared. It's restored when the
   // function ends.
   Local* shadowed;
@@ -447,7 +435,6 @@ struct Parser {
   HashTable method_instance_index;
   // Where a module's canonical name is built before it's interned.
   VEC(u8) module_name;
-#if EMIT
   // Where an instance's name is built for its methods' symbols.
   VEC(u8) sym_name;
   // The image of the struct whose body is being parsed, and its relocations.
@@ -465,7 +452,6 @@ struct Parser {
   // The agg of every function type, or AGG_NONE until func_agg() first needs
   // it.
   AggId func_agg;
-#endif
   // Each [N]T, by a hash of N and T. The slot's val is the TypeId.
   HashTable array_types;
   // Each instance of a generic struct, by a hash of the generic and its type
@@ -547,9 +533,7 @@ struct Parser {
   // The prelude's StrBuilder and _ScratchScope, which interpolation is built with.
   TypeId str_builder;
   TypeId scratch;
-#if EMIT
   IlFunc il;  // of the current function
-#endif
 };
 
 // The syntactical shape of parsing an expression. Used to decide whether
@@ -607,7 +591,6 @@ struct ExpDesc {
   TypeId type;
   u8 shape;  // Shape
   u8 kind;   // ExpKind
-#if EMIT
   union {
     SlotId slot;  // EK_LOCAL
     Ref ref;      // EK_REF
@@ -623,7 +606,6 @@ struct ExpDesc {
       u32 offset;
     };
   };
-#endif
   ConstValue cv;
 };
 
