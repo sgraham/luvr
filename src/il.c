@@ -372,7 +372,7 @@ static void il_dump_sym_name(const Ctx* ctx, SymId sym, IlText* out) {
   const Sym* s = &ctx->syms.items[sym.u];
   if (s->parent.u != SYM_NO_PARENT) {
     il_dump_sym_name(ctx, s->parent, out);
-    il_text_char(out, '$');
+    il_text_char(out, '`');
   }
   if (s->module) {
     const Name* module = lex_name(ctx, s->module->name);

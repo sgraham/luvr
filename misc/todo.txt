@@ -1,8 +1,3 @@
-general:
-- windows port (__int128 and probably more)
-- how to deal with compilation units (D36)
-- luv-format
-
 languge:
 - multiple return values
 - forward reference skim
@@ -14,6 +9,8 @@ languge:
 - if DEBUG mechanism
 - source encoding in linter
 - figure out __iter_ptr__ for `for k, *v in dict:`
+- alt syntax: []T for Slice{T}, something for List/Dict?
+- consider something like `foreign import "zlib.h"`, needs to figure out .c though too
 
 compiler:
 - pull module loading into separate file out of parser
@@ -21,6 +18,7 @@ compiler:
 - Parser/Ctx as static globals, not passed
 - unittest helper header
 - make clean under -Wpadded (kind of annoying with missing initializer warnings on)
+- 2-ended instruction vector like luajit
 
 runtime:
 - float format optimizing
@@ -28,3 +26,11 @@ runtime:
 - prelude audit to see if anything can go move out
 - segment array container
 - List.sort()
+- useful stdlib
+
+general:
+- windows port (__int128 and probably more)
+- how to deal with compilation units (D36)
+- luv-format in luv
+- demo game to exercise ffi, iteration time, etc.
+- .tmLanguage file and use to highlight in makedoc
