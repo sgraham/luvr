@@ -1,8 +1,9 @@
 # D46 Splitting parser.c
 
 Written 2026-12-08, before starting item 8 in
-[implementation steps](implementation-steps.md). Nothing is decided yet.
-This is a starting point to iterate on.
+[implementation steps](implementation-steps.md). Discussed and mostly
+agreed 2026-12-08. The decisions are marked, and "Starting" at the end has
+what's needed to begin.
 
 parser.c is 8,729 lines (302KB). The goal is separate translation units
 with small APIs, not one file split up and `#include`d back together. The
@@ -66,12 +67,21 @@ Three levels, similar to dyibicc's `libdyibicc.h` (public) and
 
 - `libluvc.h`, public. What a driver needs to check a program, get its IL,
   and report errors. It's standalone: it only uses `<stdint.h>`,
-  `<stdbool.h>`, and `<stddef.h>`, none of luvr's own types. `luv.c` only
-  includes this. Its names start with `luvc_` and `Luvc`.
+  `<stdbool.h>`, and `<stddef.h>`, none of luvr's own types. Its names
+  start with `luvc_` and `Luvc`. It's part of this work. It's only a
+  header: drivers link against the compiler's .c files as they do now,
+  and there's no single-file implementation of it (see decision 4).
 - `luvr.h`, private to the compiler. Platform, base (`VEC`, `HashTable`,
   `NameMap`), tokens and the lexer, `Ctx`, and the IL, as now. It
-  includes `libluvc.h`. `unittest.c` and `fuzz.c` include this, since
-  they test internals.
+  includes `libluvc.h`.
+
+Who includes what:
+
+- `luv.c` only includes `libluvc.h`.
+- `fuzz.c` and `unittest.c` are our own tests, and include `luvr.h`.
+  `fuzz.c` can keep calling `parse_file` and `parse_file_emit` with its
+  own `Ctx`, and checks lexer rewinding with `lex_mark` and `lex_rewind`.
+  Nothing for testing goes in `libluvc.h`.
 - `parsing.h`, private to the parser's files. `Parser`, `TypeInfo`,
   `ExpDesc`, `Local`, the other parser structs, the small inline type
   queries, and the declarations that the parser's files share. It includes
@@ -123,10 +133,10 @@ typedef struct LuvcDiagnostic {
 
 typedef struct LuvcOptions {
   void* user;
-  // Returns the file at path in a malloc()ed buffer followed by
-  // LUVC_PADDING 0 bytes, which the compiler frees, or NULL if it can't be
-  // read. Called for the root module and each import. The prelude is
-  // compiled in, so it isn't read.
+  // Returns the file at path followed by LUVC_PADDING 0 bytes, or NULL if
+  // it can't be read. The buffer belongs to the driver, and has to stay
+  // valid until luvc_compile() returns. Called for the root module and
+  // each import. The prelude is compiled in, so it isn't read.
   uint8_t* (*load_file)(void* user, const char* path, size_t* len);
   // Called with the error, then its note if it has one. Compiling stops at
   // the first error.
@@ -149,6 +159,12 @@ bool luvc_compile(const LuvcOptions* opts, const char* path);
 - `luv parse`'s throughput summary counts the bytes that `load_file`
   returns, and times the `luvc_compile` call itself. The prelude isn't
   read, so it's left out of the count as it is now.
+- The compiler doesn't use `malloc` or `free` on the driver's buffers.
+  The driver allocates them however it likes, and frees them all after
+  `luvc_compile` returns (an arena, for `luv.c`). Decided over a
+  `free_file` callback, which would only be called at the end anyway.
+  `ctx_free` stops freeing module sources, and `fuzz.c` and `unittest.c`
+  free their own.
 - The driver formats the caret line, so it can add colours. The tests
   compare its output exactly, so it doesn't change.
 - `IlFunc`, `AggId`, and the `on_func`/`on_agg` callbacks stay private.
@@ -248,16 +264,18 @@ without LTO.
 
 ### 4. The single-file bundle
 
-Not wanted yet. Packaging and distribution scripts are a separate task,
-once there are backends. The split only has to avoid making a bundle
-harder.
+Not wanted yet. `libluvc.h` is the public header now, but drivers link
+against the .c files like any other program. Packaging `libluvc.h` with
+the whole implementation in it, and the scripts for distribution, are a
+separate task, once there are backends. The split only has to avoid
+making that harder.
 
-For when it happens: dyibicc declares internal functions `IMPLSTATIC`,
-which is empty in the normal build and `static` in the bundle, and its
-bundler checks that only the public API's symbols are exported. luvr's
-shared functions could be declared the same way from the start, which
-costs nothing now. The double compile of parser.c is the awkward part of
-a bundle, and that's the same before and after the split.
+**Decided:** no `IMPLSTATIC` (dyibicc's macro that's empty normally and
+`static` in its bundle) for now. Without a bundling procedure and tests
+it would end up wrong. Instead, as much as possible stays `static`: a
+function is only shared if another file calls it, and the shared ones are
+declared in `parsing.h`. The double compile of parser.c is the awkward
+part of a bundle, and that's the same before and after the split.
 
 ### 5. Order
 
@@ -267,11 +285,11 @@ a bundle, and that's the same before and after the split.
 3. `parsing.h`, with the structs and the inline type queries. parser.c
    still includes it twice.
 4. `fold.c`, as the pilot. Its API is narrow, and it tests the header,
-   the build, `IMPLSTATIC`, and the bench with little at stake.
+   the build, and the bench with little at stake.
 5. `types.c`.
 6. `emit.c`, with 1(a)'s list.
-7. `libluvc.h`, and `luv.c` changed to use only it. This doesn't depend
-   on the other steps, so it could be first or last.
+7. `libluvc.h` and `luvc_compile`, with `luv.c` changed to use it. This doesn't depend on the other steps, so it could also go
+   first.
 
 ## Renames
 
@@ -306,3 +324,87 @@ checks, and keep their names.
   file. Its API would be small, but it calls back into `parse_module`, and
   the trim is small. Left in parser.c for now, and reconsidered after
   `emit.c`.
+
+## Later: global state and arenas
+
+Not part of the split, and benched separately after it.
+
+With one `luvc_compile` call per program, and no context in the public
+API, there's only ever one compilation at a time in a process. `Parser`,
+`Ctx`, and the rest could be static globals, cleared with `memset` on
+entry to `luvc_compile`. That might be faster (fixed addresses instead of
+loads through `p` and `ctx`), and it would remove the `p` and `ctx`
+parameters from hundreds of functions. It gives up running two
+compilations at once in one process, which nothing does.
+
+Along with that, more of the parser's storage could be fixed-size global
+buffers. The larger ones that can't reasonably be fixed, such as the
+`VEC`s for types, locals, and IL, could each be an arena that reserves a
+large address range and commits as it grows, like the runtime's arenas.
+Their elements then never move, so pointers into them stay valid. See
+also [D16](D16-errors.md)'s arenas.
+
+## Starting
+
+Enough to begin in a fresh session.
+
+**The build.** `misc/gen_ninja.py` lists the front end's sources (`src/lex.c`
+first, then `parser_check.c`, `parser_emit.c`, and the rest), and the
+`unittest` target's own list. New .c files go in both where they're
+needed. `m d test` runs everything. The desktop bench builds with
+
+    clang -std=c11 -O2 -DBUILD_DEBUG=0 -falign-functions=64 -o ../luv \
+      lex.c parser_check.c parser_emit.c il.c path.c ctx.c luv.c
+
+in `~/luvr/scratch` (with `prelude.h` copied from `out/md/gen/`), so new
+files are added there too. Measure with
+`taskset -c 6 perf stat -r 5 -e instructions:u,cycles:u ./luv parse -q`
+on dumbbench and betterbench, against a build of HEAD.
+
+**Step 1, renames.** The table above. Only names change.
+
+**Step 2, the layout measurement.** Remove the `#if EMIT` around the
+fields of `NamedConst`, `GlobalFunc`, `Method`, `MethodInstance`,
+`GlobalVar`, `Local`, `Parser`, and `ExpDesc` (lines 255 to 615 or so),
+keeping the `#if EMIT` on code that uses them. The checking build then
+carries the fields unused. Bench `luv parse`. If it's flat, that's 2(a),
+and the change is kept.
+
+**Step 3, `parsing.h`.** Move everything above the first function
+(about 660 lines: typedefs, `TypeId`, `FixedType`, `TypeInfo`, the
+structs, `Parser`, `ExpDesc`, and the forward declarations) into
+`src/parsing.h`. The small type queries (`type_info`, `type_is_*`,
+`type_is_created`) become `static inline` there, since `emit.c` and
+`types.c` call them constantly. parser.c includes `parsing.h`, and is
+still compiled twice. The `EMIT`-dependent bits of the header (if any are
+left after step 2) need care, since `parsing.h` will be included by files
+compiled once.
+
+**Step 4, `fold.c`.** The functions:
+`const_fits_in_type`, `int_str`, `float_str`, `const_str`,
+`check_int_fits`, `check_f32_fits`, `const_exact_in_float`,
+`check_const_fits`, `check_const_conversion`, `const_is_zero`,
+`check_divisor`, `check_shift_count`, `check_const_operands`,
+`const_as_f64`, `fold_arith`, `fold_cast`, `fold_compare`, and
+`fold_minmax`. None of them read `Parser` fields directly. They take
+`Parser*` only for `error_at`, `type_str`, and `ctx_err_str` (through
+`p->ls.ctx`). So `fold.c` keeps `Parser*` for now, and needs `error_at`
+and `type_str` shared from parser.c. Only the ones parser.c calls are
+declared in `parsing.h`. The rest stay `static` in `fold.c`.
+
+**Steps 5 and 6** start by listing what the moved functions call, the way
+the counts in "What's in parser.c now" were found: a script over
+parser.c's `static` definitions that finds each function's calls to the
+others. Whatever crosses the new boundary is the API, and goes in
+`parsing.h`.
+
+**Step 7, `libluvc.h`.** `luvc_compile` goes in a new `src/luvc.c`
+(or `ctx.c`), and does what `luv.c`'s `run_file` does now: `ctx_init`,
+the `setjmp`, `parse_file` or `parse_file_emit`, `ctx_free`, and turning
+`Ctx.err` and `Ctx.err_note` into `LuvcDiagnostic`s (with
+`diagnostic_location` for the line and column). `on_il_text` replaces
+`luv.c`'s `print_func` and `print_agg`, so `il_dump`, `il_dump_data`, and
+`il_dump_agg` write through a callback rather than to a `FILE*`. Then
+`luv.c` keeps only argument parsing, `load_file`, timing, and
+`print_diagnostic`. Its `CERR` output must stay byte for byte the same,
+which `m d test` checks.
