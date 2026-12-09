@@ -27,7 +27,7 @@ How they depend on each other:
 - Emitters call 37 non-emit functions. Most are small type queries
   (`type_info`, `type_size`, `type_agg`, `type_has_layout`, `type_is_*`).
   The rest are `exp_set_addr`, `exp_mark_non_const`, `error_at` (4 calls),
-  and a few lookups (`struct_field`, `method_lookup`, `method_find`).
+  and a few lookups (`struct_field`, `method_materialize`, `method_find`).
 - Type construction calls emission in a few places: `struct_add_agg`,
   `emit_instance_image`, and the `image_*` calls in `fill_instance_fields`.
   These are about aggregates and images, and move to emission.
@@ -186,7 +186,7 @@ Module loading (`module_new`, `module_read`, `import_module`,
 calls back into `parse_module`, so its API would be small but circular.
 It's left in parser.c to start with.
 
-Methods and generics (`method_lookup`, `method_instance`,
+Methods and generics (`method_materialize`, `method_instance`,
 `instantiate_method`, `fill_instance_fields`) are tied to parsing, because
 instantiating parses a body. They stay in parser.c.
 
@@ -445,7 +445,7 @@ emitting build. `sym_name_append_*` is only used when emitting, so it goes
 to `emit.c` in step 6.
 
 Step 6 starts by untangling the emitters that call into parsing, since
-`emit.c` can't. `emit_prelude_method_call` used `method_lookup`, which
+`emit.c` can't. `emit_prelude_method_call` used `method_materialize`, which
 instantiates methods of generic receivers, so `Dict{K, V}.__index__` for a
 dict literal and `List{T}.append` for a list literal were only instantiated
 and checked when emitting. A dict literal with a key that has no `__hash__`

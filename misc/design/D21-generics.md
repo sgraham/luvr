@@ -318,10 +318,10 @@ After that, roughly in order:
      in postfix's field access is removed. Builtin receivers keep returning
      `ty_unknown` until `List{T}`. Tests: a duplicate method on a generic,
      and a method with the same name as one of its fields.
-   - c. One lookup, as a refactor with identical output: `method_lookup()`
+   - c. One lookup, as a refactor with identical output: `method_materialize()`
      returns the `Method` to call, and postfix `.`, `static_call()` and
      `for`'s `__iter__`/`__next__` lookup all use it.
-   - d. Finding methods of instances. For an instance, `method_lookup()`
+   - d. Finding methods of instances. For an instance, `method_materialize()`
      finds the method under `Inst.generic`. This removes postfix's "method
      calls on instances aren't checked" condition and `static_call()`'s
      `!type_is_instance` exclusion. Unknown methods, calling a static
@@ -332,7 +332,7 @@ After that, roughly in order:
      many arguments.
    - e. Substitution. `substitute_func_type()` creates a new function type
      (function types aren't marked dependent, so it's separate from
-     `substitute_types()`), and `method_lookup()` substitutes the
+     `substitute_types()`), and `method_materialize()` substitutes the
      instance's arguments into the signature at every call. The call sites
      are given a copy of the `Method` with the instance as its receiver and
      the concrete type, so `method_call()` and `static_call()` don't
@@ -341,7 +341,7 @@ After that, roughly in order:
    - f. A table keyed by (method index, instance), which holds e's
      substituted type so it's made once per instance instead of once per
      call. Identical output. It's where g's queue entries and step 5's
-     symbols are kept. `method_lookup()`'s comment gets the second reason
+     symbols are kept. `method_materialize()`'s comment gets the second reason
      it returns a copy: a pointer into this table could dangle if the table
      grows while `ForIter` holds it across a loop body.
    - g. Dependent types are no longer lenient. After a, no expression can

@@ -1296,11 +1296,11 @@ static const MethodInstance* method_instance(Parser* p, u32 method, TypeId inst,
 
 // Finds the method named name of t, an instance, under its generic struct, and
 // returns it in *method with the instance's type arguments substituted.
-static NOINLINE bool instance_method_lookup(Parser* p,
-                                            TypeId t,
-                                            NameId name,
-                                            SrcLoc at,
-                                            Method* method) {
+static NOINLINE bool instance_method_instantiate(Parser* p,
+                                                 TypeId t,
+                                                 NameId name,
+                                                 SrcLoc at,
+                                                 Method* method) {
   const Method* found = method_find(p, type_info(p, t)->Inst.generic, name);
   if (!found) {
     return false;
@@ -1322,14 +1322,14 @@ static NOINLINE bool instance_method_lookup(Parser* p,
 // either, because a loop holds its methods across its body, where calls can
 // add entries and reallocate them. at is the call, for errors in instances
 // that substituting creates.
-static bool method_lookup(Parser* p, TypeId t, NameId name, SrcLoc at, Method* method) {
+static bool method_materialize(Parser* p, TypeId t, NameId name, SrcLoc at, Method* method) {
   if (!type_is_struct(p, t)) {
     return false;
   }
   // Instances are handled out of line, so that this is small enough to inline
   // for other structs, such as for each 'for' over a range.
   if (type_is_instance(p, t)) {
-    return instance_method_lookup(p, t, name, at, method);
+    return instance_method_instantiate(p, t, name, at, method);
   }
   const Method* found = method_find(p, t, name);
   if (!found) {
@@ -1372,7 +1372,7 @@ static void slice_whole_array(Parser* p, ExpDesc* e, SrcLoc at) {
 // rhs.
 static void eq_call(Parser* p, ExpDesc* e, SrcLoc e_at, const ExpDesc* rhs, SrcLoc rhs_at) {
   Method method;
-  if (!method_lookup(p, e->type, p->ls.ctx->name___eq__, e_at, &method)) {
+  if (!method_materialize(p, e->type, p->ls.ctx->name___eq__, e_at, &method)) {
     error_at(p, e_at, "%s has no __eq__.", type_str(p, e->type));
   }
   TypeId param = p->param_types.items[type_info(p, method.type)->Func.first_param + 1];
@@ -1401,7 +1401,8 @@ static void contains_call(Parser* p,
     slice_whole_array(p, container, container_at);
   }
   Method method;
-  if (!method_lookup(p, container->type, p->ls.ctx->name___contains__, container_at, &method)) {
+  if (!method_materialize(p, container->type, p->ls.ctx->name___contains__, container_at,
+                          &method)) {
     error_at(p, container_at, "%s has no __contains__.", type_str(p, container->type));
   }
   const TypeInfo* info = type_info(p, method.type);
@@ -1621,7 +1622,7 @@ static bool skim_to_for(Parser* p, u32 depth) {
 // Returns the prelude method of t named name, which always exists.
 static Method prelude_method(Parser* p, TypeId t, NameId name, SrcLoc at) {
   Method method;
-  bool found = method_lookup(p, t, name, at, &method);
+  bool found = method_materialize(p, t, name, at, &method);
   ASSERT(found);
   (void)found;
   return method;
@@ -1933,19 +1934,19 @@ static void for_iter_find(Parser* p,
   Ctx* ctx = p->ls.ctx;
   TypeId iter = iterable;
   NameId make = by_pointer ? ctx->name___iter_ptr__ : ctx->name___iter__;
-  it->has_make = method_lookup(p, iterable, make, at, &it->make);
+  it->has_make = method_materialize(p, iterable, make, at, &it->make);
   if (by_pointer && !it->has_make) {
     error_at(p, at, "%s can't be iterated by pointer.", type_str(p, iterable));
   }
   if (it->has_make) {
     iter = type_info(p, it->make.type)->Func.ret;
-    it->has_next = method_lookup(p, iter, ctx->name___next__, at, &it->next);
+    it->has_next = method_materialize(p, iter, ctx->name___next__, at, &it->next);
     if (!it->has_next) {
       error_at(p, at, "%s.%s returns %s, which isn't an iterator.", type_str(p, iterable),
                name_str(p, make), type_str(p, iter));
     }
   } else {
-    it->has_next = method_lookup(p, iterable, ctx->name___next__, at, &it->next);
+    it->has_next = method_materialize(p, iterable, ctx->name___next__, at, &it->next);
     if (!it->has_next) {
       error_at(p, at, "%s isn't iterable.", type_str(p, iterable));
     }
@@ -2133,9 +2134,9 @@ static bool type_is_indexable(Parser* p, TypeId t) {
 }
 
 // Returns whether t is indexed by its __index__, rather than by the compiler.
-static bool index_method_lookup(Parser* p, TypeId t, SrcLoc at, Method* method) {
+static bool index_method_materialize(Parser* p, TypeId t, SrcLoc at, Method* method) {
   return type_is_struct(p, t) && !type_is_indexable(p, t) &&
-         method_lookup(p, t, p->ls.ctx->name___index__, at, method);
+         method_materialize(p, t, p->ls.ctx->name___index__, at, method);
 }
 
 // '[' expr ']' (index) or '[' [expr] ':' [expr] ']' (slice). e is the
@@ -2149,13 +2150,13 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
   Method method;
   if (type_is_pointer(p, e->type)) {
     TypeId t = type_strip_pointers(p, e->type);
-    if (type_is_indexable(p, t) || index_method_lookup(p, t, at, &method)) {
+    if (type_is_indexable(p, t) || index_method_materialize(p, t, at, &method)) {
       while (type_is_pointer(p, e->type)) {
         deref(p, e, at);
       }
     }
   }
-  if (index_method_lookup(p, e->type, at, &method)) {
+  if (index_method_materialize(p, e->type, at, &method)) {
     index_call(p, e, &method, at);
     return;
   }
@@ -2361,11 +2362,11 @@ static void interp_value(Parser* p, const Interp* in, ExpDesc* e, bool quote_str
     TypeId shown = type_innermost_elem(p, t);
     Method method;
     if (shown.u != TY_STR && type_is_struct(p, shown) &&
-        !method_lookup(p, shown, name, at, &method)) {
+        !method_materialize(p, shown, name, at, &method)) {
       error_at(p, at, "%s has no __str__.", type_str(p, shown));
     }
     // The prelude's containers all have __str__.
-    bool found = method_lookup(p, t, name, at, &method);
+    bool found = method_materialize(p, t, name, at, &method);
     CHECK(found);
     protocol_call(p, e, &method);
   }
@@ -2451,7 +2452,7 @@ static void static_call(Parser* p, ExpDesc* e) {
   SrcLoc name_at;
   NameId name = expect_name(p, "method name", &name_at);
   Method method;
-  if (!method_lookup(p, e->type, name, name_at, &method)) {
+  if (!method_materialize(p, e->type, name, name_at, &method)) {
     method_error(p, e->type, name, name_at);
   }
   if (method.has_self) {
@@ -2507,7 +2508,7 @@ static void postfix(Parser* p, ExpDesc* e) {
             field_error(p, base, name, name_at);
           }
           Method method;
-          if (method_lookup(p, base, name, name_at, &method)) {
+          if (method_materialize(p, base, name, name_at, &method)) {
             method_call(p, e, &method, name_at);
             break;
           }
@@ -2604,7 +2605,7 @@ static void len_call(Parser* p, ExpDesc* e) {
   } else if (type_is_list_or_slice(p, t) || t.u == TY_STR) {
     *e = arg;
     emit_field(p, e, struct_field(p, t, p->ls.ctx->name__len));
-  } else if (method_lookup(p, t, p->ls.ctx->name___len__, arg_at, &method)) {
+  } else if (method_materialize(p, t, p->ls.ctx->name___len__, arg_at, &method)) {
     *e = arg;
     protocol_call(p, e, &method);
   } else {
@@ -2727,7 +2728,7 @@ static void copy_call(Parser* p, ExpDesc* e) {
   check_match(p, TK_RPAREN, TK_LPAREN, at);
   if (type_is_owning(p, e->type)) {
     Method method;
-    if (!method_lookup(p, e->type, p->ls.ctx->name___copy__, arg_at, &method)) {
+    if (!method_materialize(p, e->type, p->ls.ctx->name___copy__, arg_at, &method)) {
       error_at(p, arg_at, "%s can't be copied, because it has no __copy__.", type_str(p, e->type));
     }
     protocol_call(p, e, &method);
@@ -2749,7 +2750,7 @@ static void hash_call(Parser* p, ExpDesc* e) {
   TypeId t = codepoint_as_u32(check_store_inferred(p, &arg, arg_at));
   if (!type_is_integer(t)) {
     Method method;
-    if (!method_lookup(p, t, p->ls.ctx->name___hash__, arg_at, &method)) {
+    if (!method_materialize(p, t, p->ls.ctx->name___hash__, arg_at, &method)) {
       error_at(p, arg_at, "%s has no __hash__.", type_str(p, t));
     }
     *e = arg;
@@ -4136,11 +4137,11 @@ static void with_header(Parser* p, With* with, SrcLoc with_at) {
   Ctx* ctx = p->ls.ctx;
   Method enter_method;
   Method exit_method;
-  if (!method_lookup(p, e.type, ctx->name___enter__, at, &enter_method)) {
+  if (!method_materialize(p, e.type, ctx->name___enter__, at, &enter_method)) {
     error_at(p, at, "%s can't be used in 'with', because it has no __enter__.",
              type_str(p, e.type));
   }
-  if (!method_lookup(p, e.type, ctx->name___exit__, at, &exit_method)) {
+  if (!method_materialize(p, e.type, ctx->name___exit__, at, &exit_method)) {
     error_at(p, at, "%s can't be used in 'with', because it has no __exit__.", type_str(p, e.type));
   }
   if (method_has_star_self(p, &enter_method)) {
