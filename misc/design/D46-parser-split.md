@@ -542,5 +542,12 @@ Step 7 is in three pieces. 7a (done 2026-12-09) makes `il_dump`,
 pointer rather than a `FILE*`. il.c builds the text in a 4 KB buffer and
 flushes it at the end of each call. `luv il` on betterbench went down 18.8%
 in instructions and 12.0% in cycles, because it was making an `fprintf` or
-`fputc` call per token. 7b makes the driver own the source buffers, and 7c
-adds `libluvc.h` and `luvc_compile`.
+`fputc` call per token.
+
+7b (done 2026-12-09) makes the driver own the source buffers. `LoadFileFn`
+takes a user pointer, `Ctx.load_file_user`, and `ctx_free` no longer frees
+`src.buf`. luv.c and fuzz.c keep a list of the files they loaded and free
+it after `ctx_free`. The Ctx still owns module filenames. The prelude's is
+allocated like the others now, so `FileBuf.is_static` is gone.
+
+7c adds `libluvc.h` and `luvc_compile`.

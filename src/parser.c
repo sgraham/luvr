@@ -4586,7 +4586,7 @@ static char* filename_new(Ctx* ctx, size_t len) {
 static bool module_read(Ctx* ctx, Module* m, char* filename) {
   m->src.filename = filename;
   size_t size;
-  u8* buf = ctx->load_file(filename, &size);
+  u8* buf = ctx->load_file(ctx->load_file_user, filename, &size);
   if (!buf) {
     return false;
   }
@@ -4749,7 +4749,10 @@ static void prelude_load(Ctx* ctx, Parser* p) {
   };
   // It isn't in Ctx.module_ids, so it can't be imported.
   Module* m = module_new(ctx, lex_intern_safe(ctx, "prelude"));
-  m->src = (FileBuf){"<prelude>", prelude_src, prelude_src + PRELUDE_LEN, /*is_static=*/true};
+  const char prelude_filename[] = "<prelude>";
+  char* filename = filename_new(ctx, strlen(prelude_filename));
+  memcpy(filename, prelude_filename, sizeof(prelude_filename));
+  m->src = (FileBuf){filename, prelude_src, prelude_src + PRELUDE_LEN};
   namemap_init(ctx, &m->globals, MIN_GLOBALS);
   p->mod = m;
   // The builtins are globals of the prelude, so that its own functions can

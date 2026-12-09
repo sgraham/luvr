@@ -7,7 +7,22 @@
 
 #include "luvr.h"
 
-static u8* load_file(const char* path, size_t* len) {
+// A file's contents, in a list of every file that was loaded.
+typedef struct LoadedFile {
+  struct LoadedFile* next;
+  u8 bytes[];
+} LoadedFile;
+
+static void loaded_files_free(LoadedFile* files) {
+  while (files) {
+    LoadedFile* next = files->next;
+    free(files);
+    files = next;
+  }
+}
+
+// user is the LoadedFile list to add the file to.
+static u8* load_file(void* user, const char* path, size_t* len) {
   FILE* f = fopen(path, "rb");
   if (!f) {
     return NULL;
@@ -19,16 +34,19 @@ static u8* load_file(const char* path, size_t* len) {
     fclose(f);
     return NULL;
   }
-  u8* buf = (u8*)malloc((size_t)n + LEX_PADDING);
-  if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n) {
+  LoadedFile* file = (LoadedFile*)malloc(sizeof(LoadedFile) + (size_t)n + LEX_PADDING);
+  if (!file || fread(file->bytes, 1, (size_t)n, f) != (size_t)n) {
     fclose(f);
-    free(buf);
+    free(file);
     return NULL;
   }
   fclose(f);
-  memset(buf + n, 0, LEX_PADDING);
+  memset(file->bytes + n, 0, LEX_PADDING);
+  LoadedFile** files = (LoadedFile**)user;
+  file->next = *files;
+  *files = file;
   *len = (size_t)n;
-  return buf;
+  return file->bytes;
 }
 
 static double now_sec(void) {
@@ -81,7 +99,9 @@ static bool run_file(ParseFn fn,
     fprintf(stderr, "out of memory\n");
     exit(1);
   }
+  LoadedFile* files = NULL;
   ctx.load_file = load_file;
+  ctx.load_file_user = &files;
   ctx.on_func = on_func;
   ctx.on_agg = on_agg;
   jmp_buf jb;
@@ -93,6 +113,7 @@ static bool run_file(ParseFn fn,
       print_diagnostic(&ctx.err_note, ctx.err_note.file, "note");
     }
     ctx_free(&ctx);
+    loaded_files_free(files);
     return false;
   }
   fn(&ctx, path);
@@ -104,6 +125,7 @@ static bool run_file(ParseFn fn,
     *nbytes += (size_t)(src->end - src->buf);
   }
   ctx_free(&ctx);
+  loaded_files_free(files);
   return true;
 }
 

@@ -34,10 +34,7 @@ void ctx_free(Ctx* ctx) {
     Module* m = ctx->modules.items[i];
     namemap_free(&m->globals);
     namemap_free(&m->imports);
-    if (!m->src.is_static) {
-      free((void*)m->src.filename);
-      free((void*)m->src.buf);
-    }
+    free((void*)m->src.filename);
     free(m);
   }
   free(ctx->modules.items);

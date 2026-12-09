@@ -551,9 +551,6 @@ typedef struct FileBuf {
   const char* filename;  // for errors
   const u8* buf;
   const u8* end;  // buf + len
-  // filename and buf are static, such as the prelude's, so a Module doesn't
-  // free them.
-  bool is_static;
 } FileBuf;
 
 // The value for a name in Module.globals. The parser packs the kind of global
@@ -573,7 +570,7 @@ typedef struct Module {
   // The path relative to the root module's directory, without .luv.
   NameId name;
   u32 index;    // in Ctx.modules
-  FileBuf src;  // freed with the Ctx unless is_static
+  FileBuf src;  // filename is freed with the Ctx, but buf isn't
   // Until it's been parsed. Importing a module that's still loading is an
   // import cycle.
   bool loading;
@@ -1141,9 +1138,10 @@ AggId il_agg_add(Ctx* ctx, u32 size, u32 align, const AggLeaf* leaves, u32 num_l
 
 // API
 
-// Reads the file at path into a malloc()ed buffer followed by LEX_PADDING zero
-// bytes, which the Ctx frees. Returns NULL if the file can't be read.
-typedef u8* (*LoadFileFn)(const char* path, size_t* len);
+// Returns the file at path followed by LEX_PADDING zero bytes, or NULL if it
+// can't be read. The buffer belongs to the caller, and has to stay valid until
+// the Ctx is freed. user is Ctx.load_file_user.
+typedef u8* (*LoadFileFn)(void* user, const char* path, size_t* len);
 
 // Called with each function's IL. f is reused for the next function after it
 // returns. src is the source of the module that f is in.
@@ -1240,6 +1238,7 @@ struct Ctx {
 
   // Reads the root module and imported files. It can't be NULL.
   LoadFileFn load_file;
+  void* load_file_user;
 
   // Gets the IL from parse_file_emit(). It's not called if it's NULL.
   FuncDoneFn on_func;

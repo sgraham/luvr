@@ -38,9 +38,17 @@ static const u8* fuzz_next_line(const u8* pos, const u8* end) {
   return nl ? nl + 1 : end;
 }
 
+// A loaded file's copy of part of the input, in a list of every file that one
+// program loaded, so that they can all be freed after the program's Ctx is.
+typedef struct FuzzFile {
+  struct FuzzFile* next;
+  u8 bytes[];
+} FuzzFile;
+
 // Files are only found in the input, so that the result only depends on the
-// input. The first marker for a path is used if there are several.
-static u8* fuzz_load_file(const char* path, size_t* len) {
+// input. The first marker for a path is used if there are several. user is
+// the FuzzFile list to add the file to.
+static u8* fuzz_load_file(void* user, const char* path, size_t* len) {
   const u8* end = fuzz_data + fuzz_size;
   const u8* start = NULL;
   if (strcmp(path, FUZZ_PATH) == 0) {
@@ -65,14 +73,17 @@ static u8* fuzz_load_file(const char* path, size_t* len) {
     }
   }
   size_t size = (size_t)(fuzz_next_marker(start, end) - start);
-  u8* buf = (u8*)malloc(size + LEX_PADDING);
-  if (!buf) {
+  FuzzFile* file = (FuzzFile*)malloc(sizeof(FuzzFile) + size + LEX_PADDING);
+  if (!file) {
     return NULL;
   }
-  memcpy(buf, start, size);
-  memset(buf + size, 0, LEX_PADDING);
+  memcpy(file->bytes, start, size);
+  memset(file->bytes + size, 0, LEX_PADDING);
+  FuzzFile** files = (FuzzFile**)user;
+  file->next = *files;
+  *files = file;
   *len = size;
-  return buf;
+  return file->bytes;
 }
 
 static void fuzz_parse(void (*parse)(Ctx* ctx, const char* path)) {
@@ -80,13 +91,20 @@ static void fuzz_parse(void (*parse)(Ctx* ctx, const char* path)) {
   if (!ctx_init(&ctx)) {
     abort();
   }
+  FuzzFile* files = NULL;
   ctx.load_file = fuzz_load_file;
+  ctx.load_file_user = &files;
   jmp_buf jb;
   ctx.on_error = &jb;
   if (!setjmp(jb)) {
     parse(&ctx, FUZZ_PATH);
   }
   ctx_free(&ctx);
+  while (files) {
+    FuzzFile* next = files->next;
+    free(files);
+    files = next;
+  }
 }
 
 static void fuzz_lex_past_close(LexState* ls, u32 depth) {
@@ -130,7 +148,7 @@ static void fuzz_lex_rewinds(void) {
   jmp_buf jb;
   ctx.on_error = &jb;
   if (!setjmp(jb)) {
-    FileBuf src = {FUZZ_PATH, buf, buf + fuzz_size, /*is_static=*/false};
+    FileBuf src = {FUZZ_PATH, buf, buf + fuzz_size};
     LexState ls;
     lex_init(&ls, &ctx, &src);
     for (;;) {
