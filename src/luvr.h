@@ -1,34 +1,5 @@
 #pragma once
 
-typedef struct AggId AggId;
-typedef struct AggInfo AggInfo;
-typedef struct AggLeaf AggLeaf;
-typedef struct BlockId BlockId;
-typedef struct Ctx Ctx;
-typedef struct DataId DataId;
-typedef struct Diagnostic Diagnostic;
-typedef struct FileBuf FileBuf;
-typedef struct HashSlot HashSlot;
-typedef struct HashTable HashTable;
-typedef struct IlData IlData;
-typedef struct IlFunc IlFunc;
-typedef struct IlMark IlMark;
-typedef struct IlReloc IlReloc;
-typedef struct IlSlot IlSlot;
-typedef struct IlSourcePos IlSourcePos;
-typedef struct LexPos LexPos;
-typedef struct LexState LexState;
-typedef struct Module Module;
-typedef struct Name Name;
-typedef struct NameId NameId;
-typedef struct NameMap NameMap;
-typedef struct SlotId SlotId;
-typedef struct SrcLoc SrcLoc;
-typedef struct StrRef StrRef;
-typedef struct Sym Sym;
-typedef struct SymId SymId;
-typedef struct Token Token;
-
 // Platform
 
 #if defined(__clang__)
@@ -229,6 +200,8 @@ static inline u64 float_bits(double v, bool is_f32) {
 // Appends an uninitialized element to vec, and returns a pointer to it.
 #define vec_push(ctx, vec) (vec_reserve((ctx), (vec), 1), &(vec)->items[(vec)->num++])
 
+typedef struct Ctx Ctx;
+
 // calloc() and realloc(), except that running out of memory is an error, so
 // they never return NULL. All of the compiler's allocations go through them.
 void* ctx_calloc(Ctx* ctx, size_t num, size_t size);
@@ -238,22 +211,22 @@ void* ctx_realloc(Ctx* ctx, void* mem, size_t size);
 // of memory, or needing more than 2^32 elements, is an error.
 void* vec_grow_(Ctx* ctx, void* v, u32* cap, size_t need, size_t elem_size);
 
+typedef struct HashSlot {
+  u32 tag;  // 0 is empty
+  u32 val;
+} HashSlot;
+
 // A hash table using open addressing and linear probing. A slot's position
 // is its tag & mask, so growing only needs the slots. The tag can be the
 // whole key, or part of a hash with the key stored elsewhere, in which case
 // a slot with a matching tag still has to be compared with the key.
-struct HashTable {
+typedef struct HashTable {
   HashSlot* slots;
   u32 num;
   // One less than a power of 2. The table is kept at most half full, so a
   // probe always reaches an empty slot.
   u32 mask;
-};
-
-struct HashSlot {
-  u32 tag;  // 0 is empty
-  u32 val;
-};
+} HashTable;
 
 // cap must be a power of 2. Returns false if allocation fails.
 void hashtable_init(Ctx* ctx, HashTable* t, u32 cap);
@@ -316,14 +289,14 @@ void hashtable_insert(Ctx* ctx, HashTable* t, HashSlot* s, u32 tag, u32 val);
 
 // Index of an interned Name in Ctx.names. It's a struct so that it can't be
 // mixed up with offsets or other indices.
-struct NameId {
+typedef struct NameId {
   u32 u;
-};
+} NameId;
 
 // A byte offset in a source buffer.
-struct SrcLoc {
+typedef struct SrcLoc {
   u32 u;
-};
+} SrcLoc;
 
 // A hash table from NameId to u32. The tag is NameId.u + 1, so a slot with a
 // matching tag is the name. A NameId is an index into Ctx.names, allocated in
@@ -333,9 +306,9 @@ struct SrcLoc {
 // faster than spreading them out with a hash. An array indexed directly by the
 // id would avoid probing, but it would have to cover every name in the Ctx,
 // and grow as more names are interned.
-struct NameMap {
+typedef struct NameMap {
   HashTable table;
-};
+} NameMap;
 
 // cap must be a power of 2. Returns false if allocation fails.
 static inline void namemap_init(Ctx* ctx, NameMap* m, u32 cap) {
@@ -474,218 +447,6 @@ typedef enum TokenKind {
 } TokenKind;
 // clang-format on
 
-// API
-
-// Require input buffers to be padded with >= LEX_PADDING 0 bytes so that the
-// lexer can read without bounds checking.
-#define LEX_PADDING 16
-
-// Reads the file at path into a malloc()ed buffer followed by LEX_PADDING zero
-// bytes, which the Ctx frees. Returns NULL if the file can't be read.
-typedef u8* (*LoadFileFn)(const char* path, size_t* len);
-
-// Called with each function's IL. f is reused for the next function after it
-// returns. src is the source of the module that f is in.
-typedef void (*FuncDoneFn)(Ctx* ctx, const IlFunc* f, const u8* src);
-
-// Called with each aggregate when it's added, which is before any function
-// that uses it is done.
-typedef void (*AggDoneFn)(Ctx* ctx, AggId agg);
-
-// clang-format on
-
-// A message about a location in source text. src is the text of file, and it
-// can be NULL for an error that isn't about any one location, such as a file
-// that can't be read.
-struct Diagnostic {
-  char msg[256];
-  const char* file;
-  const u8* src;
-  SrcLoc loc;
-};
-
-// Compiler context, which owns all allocations. There's one per compilation,
-// and it can't be shared between threads.
-struct Ctx {
-  jmp_buf* on_error;  // must be set (via setjmp) before lexing
-
-  // Filled in before the longjmp to on_error. The note is a second location
-  // for the same error, if its src isn't NULL.
-  Diagnostic err;
-  Diagnostic err_note;
-
-  // Strings made by ctx_err_str() for the arguments of an error message.
-  char err_scratch[1024];
-  u32 err_scratch_used;
-
-  // The builtins that the parser types itself, the methods that 'for' calls,
-  // and the fields of prelude types that the compiler reads and writes.
-  NameId name_copy;
-  NameId name_hash;
-  NameId name_len;
-  NameId name_max;
-  NameId name_min;
-  NameId name_new;
-  NameId name_move;
-  NameId name_range;
-  NameId name__alloc_uninit;
-  NameId name__debug_str;
-  NameId name__alloc_zeroed;
-  NameId name__arena_get_current;
-  NameId name__arena_set_current;
-  NameId name___iter__;
-  NameId name___iter_ptr__;
-  NameId name___next__;
-  NameId name___len__;
-  NameId name___str__;
-  NameId name___eq__;
-  NameId name___hash__;
-  NameId name___contains__;
-  NameId name___index__;
-  NameId name___add__;
-  NameId name___enter__;
-  NameId name___exit__;
-  NameId name___copy__;
-  NameId name__data;
-  NameId name__len;
-  NameId name__cap;
-  NameId name_append;
-  NameId name__append_i64;
-  NameId name__append_u64;
-  NameId name__append_f64;
-  NameId name__append_f32;
-  NameId name__append_bool;
-  NameId name__append_codepoint;
-  NameId name__append_quoted_codepoint;
-  NameId name__append_ptr;
-  NameId name__append_quoted;
-  NameId name__dup_out_of;
-  NameId name__write_line;
-
-  // Intern table. A slot's tag is from the hash of the name, and its val is
-  // the index in names.
-  HashTable name_table;
-  VEC(Name) names;
-  // Padded buffers that Names point into, for names that aren't in any
-  // source, such as module names and the instances in method symbols.
-  // They're separate allocations because Names point into them.
-  VEC(u8*) name_bufs;
-
-  // Decoded copies of string literals that contained escapes.
-  VEC(StrRef) strs;
-  VEC(u8) strbytes;
-
-  // Every module that's been loaded, and the index of each by canonical name.
-  VEC(Module*) modules;
-  NameMap module_ids;
-
-  // Reads the root module and imported files. It can't be NULL.
-  LoadFileFn load_file;
-
-  // Gets the IL from parse_file_emit(). It's not called if it's NULL.
-  FuncDoneFn on_func;
-  AggDoneFn on_agg;
-
-  // Functions that IL constants can refer to, by index.
-  VEC(Sym) syms;
-
-  // Read-only bytes, such as string literals, that IL constants can refer to
-  // by index.
-  VEC(IlData) data;
-  VEC(u8) databytes;
-  VEC(IlReloc) relocs;
-  // The number of entries of data that have been printed as IL text.
-  u32 data_printed;
-
-  // The layout of each struct type, indexed by AggId.
-  VEC(AggInfo) aggs;
-};
-
-bool ctx_init(Ctx* ctx);
-void ctx_free(Ctx* ctx);
-
-// An index in Ctx.syms.
-struct SymId {
-  u32 u;
-};
-
-// A function that IL constants can refer to. Functions in different modules
-// can have the same name, so module is part of the symbol. It's NULL for
-// foreign functions and the root module's. Methods of different types can
-// also have the same name, so a method's symbol includes its receiver's type
-// name. receiver.u is SYM_NO_RECEIVER for other functions. Nested functions
-// in different functions can have the same name too, so a nested function's
-// symbol is qualified by its enclosing function's, parent. parent.u is
-// SYM_NO_PARENT for functions that aren't nested.
-struct Sym {
-  NameId name;
-  NameId receiver;
-  const Module* module;
-  SymId parent;
-};
-
-#define SYM_NO_RECEIVER UINT32_MAX
-#define SYM_NO_PARENT UINT32_MAX
-
-// All return the new symbol's index.
-SymId ctx_sym_add(Ctx* ctx, NameId name, const Module* module);
-SymId ctx_method_sym_add(Ctx* ctx, NameId receiver, NameId name, const Module* module);
-SymId ctx_nested_sym_add(Ctx* ctx, SymId parent, NameId name);
-
-// Line and column are 1-based, or 0 if d has no src. They're found by scanning
-// from the start of the buffer, so this is only suitable for the error path.
-void diagnostic_location(const Diagnostic* d, u32* line, u32* col);
-
-// Formats a string for use as an argument of the next ctx_error(). Errors
-// are terminal, so the strings are never freed, and the space is only reused
-// once ctx_error() has formatted the message. When the space runs out, the
-// result is a fixed string saying so.
-const char* ctx_err_str(Ctx* ctx, const char* fmt, ...);
-
-// The longest is 24 chars, as in -2.2250738585072014e-308 or
-// -0.00012345678901234567.
-#define FLOAT_STR_MAX 32
-
-// Writes v as Python's repr() does: the shortest digits that read back as v,
-// as in 0.1, 300.0, 0.0001, 1e-05 and 1e+16. If is_f32 is set, the digits are
-// the shortest that read back as the f32, and an exponent is used from 1e7
-// rather than 1e16, since an f32 only has about 7 digits. The digits are found
-// by trying each precision in turn, so it's slow.
-void float_as_str_precise_slow(char buf[FLOAT_STR_MAX], double v, bool is_f32);
-
-// Records the error in ctx and longjmps to ctx->on_error.
-NORETURN void ctx_error(Ctx* ctx,
-                        const char* file,
-                        const u8* src,
-                        SrcLoc loc,
-                        const char* fmt,
-                        ...);
-
-// Reports that the token kind `what` was expected instead of the current
-// token, which is described by `found`. If the `who` that it would close is on
-// an earlier line, the message says which.
-NORETURN void ctx_error_unclosed(const LexState* ls,
-                                 TokenKind what,
-                                 TokenKind who,
-                                 SrcLoc who_loc,
-                                 const char* found);
-
-// Recursive-descent parser. The only lookahead is the lexer's current token.
-// There's no backtracking and no token buffer. It only accepts or rejects.
-//
-// Returns normally if the file is syntactically valid. On the first syntax
-// error, the message and location are stored in ctx (see Ctx.err) and it
-// longjmps to ctx->on_error.
-//
-// path is the root module of a program, which is read with ctx->load_file,
-// as imports are. Canonical module names are relative to its directory, so a
-// Ctx can only be used to parse one root. It has to use '/' to separate
-// directories, as import paths do.
-void parse_file(Ctx* ctx, const char* path);
-
-// The same as parse_file(), and also emits IL for each function.
-void parse_file_emit(Ctx* ctx, const char* path);
-
 // Paths
 
 // Returns the length of the directory part of path[0..len), including its
@@ -715,6 +476,10 @@ u32 path_normalize(u8* path, u32 len);
 // Maximum nesting of \( ) string interpolation.
 #define LEX_MAX_INTERP 16
 
+// Require input buffers to be padded with >= LEX_PADDING 0 bytes so that the
+// lexer can read without bounds checking.
+#define LEX_PADDING 16
+
 // Literal suffixes (e.g. 123i32, 1.5f64). Stored in the bottom nibble of
 // Token.flags (TF_SUFFIX_MASK).
 typedef enum NumSuffix {
@@ -740,7 +505,7 @@ enum {
   TF_ESCAPED = 0x10,
 };
 
-struct Token {
+typedef struct Token {
   u8 kind;   // TokenKind
   u8 flags;  // TF_*
   u16 pad_;
@@ -759,37 +524,37 @@ struct Token {
     u32 len;      // kind=STRING* and flags !TF_ESCAPED: byte length of content slice
     u32 str;      // kind=STRING* and flags TF_ESCAPED: index into Ctx.strs
   } v;
-};
+} Token;
 
 // Token is written in place into LexState.t. There is only ever a single token,
 // so the size only currently matters to keep it in L1 as much as possible.
 static_assert(sizeof(Token) == 16, "unexpected Token size");
 
 // Interned identifier or keyword.
-struct Name {
+typedef struct Name {
   const u8* str;  // points into a source buffer (or static, for keywords)
   u32 len;
   u8 kind;        // TK_NAME, TK_TYPENAME, TK_TYPEPARAM, or a keyword kind
   bool is_const;  // kind=TK_NAME: an ALL_CAPS constant
   void* binding;  // parser: current symbol for this name, or NULL
-};
+} Name;
 
 // Decoded copy of a string literal that contained escapes.
-struct StrRef {
+typedef struct StrRef {
   u32 off;  // into Ctx.strbytes
   u32 len;
-};
+} StrRef;
 
 // A source file. buf is followed by LEX_PADDING zero bytes, and must outlive
 // the Ctx, because interned names point into it.
-struct FileBuf {
+typedef struct FileBuf {
   const char* filename;  // for errors
   const u8* buf;
   const u8* end;  // buf + len
   // filename and buf are static, such as the prelude's, so a Module doesn't
   // free them.
   bool is_static;
-};
+} FileBuf;
 
 // The value for a name in Module.globals. The parser packs the kind of global
 // into it, and for constants, where the value is.
@@ -804,7 +569,7 @@ enum {
 
 // A source file, and what's kept from parsing it for the rest of the
 // compilation. Modules are owned by the Ctx.
-struct Module {
+typedef struct Module {
   // The path relative to the root module's directory, without .luv.
   NameId name;
   u32 index;    // in Ctx.modules
@@ -815,20 +580,20 @@ struct Module {
   NameMap globals;  // NameId -> GlobalInfo
   // The name that each import is bound to -> index in Ctx.modules.
   NameMap imports;
-};
+} Module;
 
 // The part of LexState that changes as the lexer advances, other than the
 // interpolation stack. A checkpoint is a copy of it.
-struct LexPos {
+typedef struct LexPos {
   const u8* p;  // cursor
   Token t;
   u32 indent;  // current block level, in units of 4 spaces
   u32 pending_dedents;
   u32 bracket_depth;  // > 0: newlines are whitespace
   u8 interp_sp;       // number of open \( in interp_stack
-};
+} LexPos;
 
-struct LexState {
+typedef struct LexState {
   Ctx* ctx;
   FileBuf src;
   // bracket_depth at each open \(. Only the depth is in LexPos. Entries below
@@ -836,7 +601,7 @@ struct LexState {
   // the top one.
   u32 interp_stack[LEX_MAX_INTERP];
   LexPos pos;
-};
+} LexState;
 
 // It's an error for the first line with content to be indented. The first
 // token isn't read until lex_next() is called.
@@ -872,10 +637,6 @@ NameId lex_intern_copy(Ctx* ctx, const u8* s, u32 len);
 // Interns a NUL-terminated s of at most 64 bytes that isn't padded, such as
 // a string literal. s has to live as long as ctx.
 NameId lex_intern_safe(Ctx* ctx, const char* s);
-
-static inline const Name* lex_name(const Ctx* ctx, NameId id) {
-  return &ctx->names.items[id.u];
-}
 
 // Content of a STRING* token (not NUL-terminated).
 const u8* lex_str(const LexState* ls, const Token* t, u32* len);
@@ -1092,54 +853,82 @@ static inline Ref ins_b(Ins i) {
   return (Ref)(i >> 40);
 }
 
-// Index of an AggInfo in Ctx.aggs.
-struct AggId {
+// An index in Ctx.syms.
+typedef struct SymId {
   u32 u;
-};
+} SymId;
+
+// A function that IL constants can refer to. Functions in different modules
+// can have the same name, so module is part of the symbol. It's NULL for
+// foreign functions and the root module's. Methods of different types can
+// also have the same name, so a method's symbol includes its receiver's type
+// name. receiver.u is SYM_NO_RECEIVER for other functions. Nested functions
+// in different functions can have the same name too, so a nested function's
+// symbol is qualified by its enclosing function's, parent. parent.u is
+// SYM_NO_PARENT for functions that aren't nested.
+typedef struct Sym {
+  NameId name;
+  NameId receiver;
+  const Module* module;
+  SymId parent;
+} Sym;
+
+#define SYM_NO_RECEIVER UINT32_MAX
+#define SYM_NO_PARENT UINT32_MAX
+
+// All return the new symbol's index.
+SymId ctx_sym_add(Ctx* ctx, NameId name, const Module* module);
+SymId ctx_method_sym_add(Ctx* ctx, NameId receiver, NameId name, const Module* module);
+SymId ctx_nested_sym_add(Ctx* ctx, SymId parent, NameId name);
+
+// Index of an AggInfo in Ctx.aggs.
+typedef struct AggId {
+  u32 u;
+} AggId;
 
 // An index in IlFunc.slots.
-struct SlotId {
+typedef struct SlotId {
   u32 u;
-};
+} SlotId;
 
 // An index in IlFunc.block_starts.
-struct BlockId {
+typedef struct BlockId {
   u32 u;
-};
+} BlockId;
 
 // An index in Ctx.data.
-struct DataId {
+typedef struct DataId {
   u32 u;
-};
+} DataId;
 
 #define AGG_NONE UINT32_MAX
 
 // A piece of the function's frame, which holds a local.
-struct IlSlot {
+typedef struct IlSlot {
   NameId name;  // name.u is IL_SLOT_UNNAMED for a compiler temporary
   IlType type;
   AggId agg;  // AGG_NONE unless type is IT_AGG
-};
+} IlSlot;
 
 #define IL_SLOT_UNNAMED UINT32_MAX
 
 // A statement's instructions are from its ins up to the next entry's. A
 // statement that emits nothing has an entry with the same ins as the next.
-struct IlSourcePos {
+typedef struct IlSourcePos {
   u32 ins;     // index in IlFunc.ins of the statement's first instruction
   SrcLoc loc;  // of the statement
-};
+} IlSourcePos;
 
 // The number of instructions, blocks, slots, and source positions in an
 // IlFunc at some point, which il_rewind() goes back to.
-struct IlMark {
+typedef struct IlMark {
   u32 ins;
   u32 blocks;
   u32 slots;
   u32 source_pos;
-};
+} IlMark;
 
-struct IlFunc {
+typedef struct IlFunc {
   Ctx* ctx;
   SymId sym;
   IlType ret;
@@ -1162,14 +951,14 @@ struct IlFunc {
   // declared by the first il_check(), and started by il_end_checks(). It's 0
   // until then, which is never the trap block, because block 0 is the entry.
   BlockId trap_block;
-};
+} IlFunc;
 
 #define IL_BLOCK_UNSTARTED UINT32_MAX
 
 // A BlockId.u for a block that hasn't been declared yet.
 #define IL_BLOCK_NONE UINT32_MAX
 
-struct IlData {
+typedef struct IlData {
   u32 off;  // into Ctx.databytes, unless zero
   u32 len;
   u32 align;
@@ -1177,19 +966,19 @@ struct IlData {
   u32 relocs_num;
   bool writable;  // in writable memory, such as a global's storage
   bool zero;      // len zero bytes, which aren't stored in Ctx.databytes
-};
+} IlData;
 
 // The IL_RELOC_SIZE bytes at off in an IlData are the address of sym's function
 // if is_sym, and otherwise of data. The bytes in the image are zero until the
 // data is placed in memory.
-struct IlReloc {
+typedef struct IlReloc {
   u32 off;
   union {
     DataId data;
     SymId sym;
   };
   bool is_sym;
-};
+} IlReloc;
 
 #define IL_RELOC_SIZE 8
 
@@ -1210,21 +999,21 @@ typedef enum AggAbi {
   AGG_HFA_F64 = 1 << 3,
 } AggAbi;
 
-struct AggInfo {
+typedef struct AggInfo {
   u32 size;
   u8 align_log2;
   u8 abi;  // AggAbi bits
-};
+} AggInfo;
 
 // The largest aggregate that can have any AggAbi bits, which is an HFA of
 // four f64s. Larger aggregates are classified by their size alone.
 #define AGG_MAX_CLASSIFIED 32
 
 // A scalar in an aggregate, with nested aggregates and arrays flattened.
-struct AggLeaf {
+typedef struct AggLeaf {
   u32 offset;
   IlType type;  // as it's stored in memory
-};
+} AggLeaf;
 
 void il_init(IlFunc* f, Ctx* ctx);
 void il_free(IlFunc* f);
@@ -1346,6 +1135,188 @@ void il_dump_agg(const Ctx* ctx, u32 i, FILE* out);
 // Adds an aggregate that's made of the num_leaves scalars at leaves. The
 // leaves are only read if size <= AGG_MAX_CLASSIFIED.
 AggId il_agg_add(Ctx* ctx, u32 size, u32 align, const AggLeaf* leaves, u32 num_leaves);
+
+// API
+
+// Reads the file at path into a malloc()ed buffer followed by LEX_PADDING zero
+// bytes, which the Ctx frees. Returns NULL if the file can't be read.
+typedef u8* (*LoadFileFn)(const char* path, size_t* len);
+
+// Called with each function's IL. f is reused for the next function after it
+// returns. src is the source of the module that f is in.
+typedef void (*FuncDoneFn)(Ctx* ctx, const IlFunc* f, const u8* src);
+
+// Called with each aggregate when it's added, which is before any function
+// that uses it is done.
+typedef void (*AggDoneFn)(Ctx* ctx, AggId agg);
+
+// A message about a location in source text. src is the text of file, and it
+// can be NULL for an error that isn't about any one location, such as a file
+// that can't be read.
+typedef struct Diagnostic {
+  char msg[256];
+  const char* file;
+  const u8* src;
+  SrcLoc loc;
+} Diagnostic;
+
+// Compiler context, which owns all allocations. There's one per compilation,
+// and it can't be shared between threads.
+struct Ctx {
+  jmp_buf* on_error;  // must be set (via setjmp) before lexing
+
+  // Filled in before the longjmp to on_error. The note is a second location
+  // for the same error, if its src isn't NULL.
+  Diagnostic err;
+  Diagnostic err_note;
+
+  // Strings made by ctx_err_str() for the arguments of an error message.
+  char err_scratch[1024];
+  u32 err_scratch_used;
+
+  // The builtins that the parser types itself, the methods that 'for' calls,
+  // and the fields of prelude types that the compiler reads and writes.
+  NameId name_copy;
+  NameId name_hash;
+  NameId name_len;
+  NameId name_max;
+  NameId name_min;
+  NameId name_new;
+  NameId name_move;
+  NameId name_range;
+  NameId name__alloc_uninit;
+  NameId name__debug_str;
+  NameId name__alloc_zeroed;
+  NameId name__arena_get_current;
+  NameId name__arena_set_current;
+  NameId name___iter__;
+  NameId name___iter_ptr__;
+  NameId name___next__;
+  NameId name___len__;
+  NameId name___str__;
+  NameId name___eq__;
+  NameId name___hash__;
+  NameId name___contains__;
+  NameId name___index__;
+  NameId name___add__;
+  NameId name___enter__;
+  NameId name___exit__;
+  NameId name___copy__;
+  NameId name__data;
+  NameId name__len;
+  NameId name__cap;
+  NameId name_append;
+  NameId name__append_i64;
+  NameId name__append_u64;
+  NameId name__append_f64;
+  NameId name__append_f32;
+  NameId name__append_bool;
+  NameId name__append_codepoint;
+  NameId name__append_quoted_codepoint;
+  NameId name__append_ptr;
+  NameId name__append_quoted;
+  NameId name__dup_out_of;
+  NameId name__write_line;
+
+  // Intern table. A slot's tag is from the hash of the name, and its val is
+  // the index in names.
+  HashTable name_table;
+  VEC(Name) names;
+  // Padded buffers that Names point into, for names that aren't in any
+  // source, such as module names and the instances in method symbols.
+  // They're separate allocations because Names point into them.
+  VEC(u8*) name_bufs;
+
+  // Decoded copies of string literals that contained escapes.
+  VEC(StrRef) strs;
+  VEC(u8) strbytes;
+
+  // Every module that's been loaded, and the index of each by canonical name.
+  VEC(Module*) modules;
+  NameMap module_ids;
+
+  // Reads the root module and imported files. It can't be NULL.
+  LoadFileFn load_file;
+
+  // Gets the IL from parse_file_emit(). It's not called if it's NULL.
+  FuncDoneFn on_func;
+  AggDoneFn on_agg;
+
+  // Functions that IL constants can refer to, by index.
+  VEC(Sym) syms;
+
+  // Read-only bytes, such as string literals, that IL constants can refer to
+  // by index.
+  VEC(IlData) data;
+  VEC(u8) databytes;
+  VEC(IlReloc) relocs;
+  // The number of entries of data that have been printed as IL text.
+  u32 data_printed;
+
+  // The layout of each struct type, indexed by AggId.
+  VEC(AggInfo) aggs;
+};
+
+bool ctx_init(Ctx* ctx);
+void ctx_free(Ctx* ctx);
+
+// Line and column are 1-based, or 0 if d has no src. They're found by scanning
+// from the start of the buffer, so this is only suitable for the error path.
+void diagnostic_location(const Diagnostic* d, u32* line, u32* col);
+
+// Formats a string for use as an argument of the next ctx_error(). Errors
+// are terminal, so the strings are never freed, and the space is only reused
+// once ctx_error() has formatted the message. When the space runs out, the
+// result is a fixed string saying so.
+const char* ctx_err_str(Ctx* ctx, const char* fmt, ...);
+
+// The longest is 24 chars, as in -2.2250738585072014e-308 or
+// -0.00012345678901234567.
+#define FLOAT_STR_MAX 32
+
+// Writes v as Python's repr() does: the shortest digits that read back as v,
+// as in 0.1, 300.0, 0.0001, 1e-05 and 1e+16. If is_f32 is set, the digits are
+// the shortest that read back as the f32, and an exponent is used from 1e7
+// rather than 1e16, since an f32 only has about 7 digits. The digits are found
+// by trying each precision in turn, so it's slow.
+void float_as_str_precise_slow(char buf[FLOAT_STR_MAX], double v, bool is_f32);
+
+// Records the error in ctx and longjmps to ctx->on_error.
+NORETURN void ctx_error(Ctx* ctx,
+                        const char* file,
+                        const u8* src,
+                        SrcLoc loc,
+                        const char* fmt,
+                        ...);
+
+// Reports that the token kind `what` was expected instead of the current
+// token, which is described by `found`. If the `who` that it would close is on
+// an earlier line, the message says which.
+NORETURN void ctx_error_unclosed(const LexState* ls,
+                                 TokenKind what,
+                                 TokenKind who,
+                                 SrcLoc who_loc,
+                                 const char* found);
+
+// Recursive-descent parser. The only lookahead is the lexer's current token.
+// There's no backtracking and no token buffer. It only accepts or rejects.
+//
+// Returns normally if the file is syntactically valid. On the first syntax
+// error, the message and location are stored in ctx (see Ctx.err) and it
+// longjmps to ctx->on_error.
+//
+// path is the root module of a program, which is read with ctx->load_file,
+// as imports are. Canonical module names are relative to its directory, so a
+// Ctx can only be used to parse one root. It has to use '/' to separate
+// directories, as import paths do.
+void parse_file(Ctx* ctx, const char* path);
+
+// The same as parse_file(), and also emits IL for each function.
+void parse_file_emit(Ctx* ctx, const char* path);
+
+static inline const Name* lex_name(const Ctx* ctx, NameId id) {
+  return &ctx->names.items[id.u];
+}
 
 static inline const AggInfo* il_agg(const Ctx* ctx, AggId id) {
   return &ctx->aggs.items[id.u];
