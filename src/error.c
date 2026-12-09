@@ -122,7 +122,8 @@ const char* token_str(Parser* p) {
     case TK_TYPEPARAM:
       return ctx_err_str(p->ls.ctx, "type parameter '%c'", lex_name(p->ls.ctx, t->v.name)->str[0]);
     case TK_NAME:
-    case TK_TYPENAME: {
+    case TK_TYPENAME:
+    case TK_PROTOCOL: {
       const Name* n = lex_name(p->ls.ctx, t->v.name);
       return ctx_err_str(p->ls.ctx, "'%.*s'", (int)n->len, (const char*)n->str);
     }

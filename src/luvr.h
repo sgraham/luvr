@@ -346,6 +346,7 @@ static inline u32* namemap_find(const NameMap* m, NameId name) {
   X(NAME, "<name>")                 \
   X(TYPENAME, "<typename>")         \
   X(TYPEPARAM, "<typeparam>")       \
+  X(PROTOCOL, "<protocol>")         \
   X(INTLIT, "<int>")                \
   X(FLOATLIT, "<float>")            \
   X(CODEPOINTLIT, "<codepoint>")    \
@@ -449,6 +450,29 @@ typedef enum TokenKind {
 } TokenKind;
 // clang-format on
 
+// Protocol methods are the methods the compiler calls, as 'for' calls $next.
+// The set is closed, so the lexer only makes a TK_PROTOCOL from one of these
+// spellings. Ctx has each as name_D<name>.
+// - W(name, spelling) for words
+// - OP(name, spelling) for operators
+//
+// Note: the lexer uses the first operator that matches, so an operator has to
+// come before any operator that's a prefix of it ("$<=" before "$<").
+#define PROTOCOLS(W, OP)   \
+  W(iter, "$iter")         \
+  W(iter_ptr, "$iter_ptr") \
+  W(next, "$next")         \
+  W(enter, "$enter")       \
+  W(exit, "$exit")         \
+  W(len, "$len")           \
+  W(str, "$str")           \
+  W(copy, "$copy")         \
+  W(contains, "$contains") \
+  W(hash, "$hash")         \
+  OP(eq, "$==")            \
+  OP(index, "$[]")         \
+  OP(add, "$+")
+
 // Paths
 
 // Returns the length of the directory part of path[0..len), including its
@@ -536,7 +560,7 @@ static_assert(sizeof(Token) == 16, "unexpected Token size");
 typedef struct Name {
   const u8* str;  // points into a source buffer (or static, for keywords)
   u32 len;
-  u8 kind;        // TK_NAME, TK_TYPENAME, TK_TYPEPARAM, or a keyword kind
+  u8 kind;        // TK_NAME, TK_TYPENAME, TK_TYPEPARAM, TK_PROTOCOL, or a keyword kind
   bool is_const;  // kind=TK_NAME: an ALL_CAPS constant
   void* binding;  // parser: current symbol for this name, or NULL
 } Name;
@@ -936,7 +960,7 @@ typedef struct IlFunc {
   // declared by the first il_check(), and started by il_end_checks(). It's 0
   // until then, which is never the trap block, because block 0 is the entry.
   BlockId trap_block;
-  VEC(Ins) ins;   // ins.items[i] is the instruction at REF_INS | i
+  VEC(Ins) ins;  // ins.items[i] is the instruction at REF_INS | i
   // The constant at i + 1 is consts.items[i], and its type is const_types.items[i].
   VEC(u64) consts;
   VEC(u8) const_types;  // IlType
@@ -1205,6 +1229,9 @@ struct Ctx {
   NameId name___enter__;
   NameId name___exit__;
   NameId name___copy__;
+#define CTX_PROTOCOL_NAME_(name, str) NameId name_D##name;
+  PROTOCOLS(CTX_PROTOCOL_NAME_, CTX_PROTOCOL_NAME_)
+#undef CTX_PROTOCOL_NAME_
   NameId name__data;
   NameId name__len;
   NameId name__cap;

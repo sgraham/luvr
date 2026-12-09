@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:6:9:    x = $iterx
+# CERR: {ssss}             ^ error: '$iterx' isn't a protocol method.
+
+def f():
+    x = $iterx

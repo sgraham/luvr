@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:5:def $next():
+# CERR: {ssss}         ^ error: Expected function name, found '$next'.
+
+def $next():
+    pass

@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:6:9:    x = $iter_ptr
+# CERR: {ssss}             ^ error: Expected expression, found '$iter_ptr'.
+
+def f():
+    x = $iter_ptr

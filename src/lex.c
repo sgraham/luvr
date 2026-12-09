@@ -161,6 +161,11 @@ void lex_intern_init(Ctx* ctx) {
     u32 len = (u32)strlen(kws[i].s);
     intern(ctx, (const u8*)kws[i].s, len, hash_ident_safe(kws[i].s, len), kws[i].kind);
   }
+#define LEX_PROTOCOL_INTERN_(name, str)                                     \
+  ctx->name_D##name = (NameId){intern(ctx, (const u8*)str, sizeof(str) - 1, \
+                                      hash_ident_safe(str, sizeof(str) - 1), TK_PROTOCOL)};
+  PROTOCOLS(LEX_PROTOCOL_INTERN_, LEX_PROTOCOL_INTERN_)
+#undef LEX_PROTOCOL_INTERN_
   ctx->name_copy = lex_intern_safe(ctx, "copy");
   ctx->name_hash = lex_intern_safe(ctx, "hash");
   ctx->name_len = lex_intern_safe(ctx, "len");
@@ -748,6 +753,48 @@ void lex_init(LexState* ls, Ctx* ctx, const FileBuf* src) {
     TOK(k, 1);                 \
   } while (0)
 
+static const struct {
+  const char* s;
+  u32 len;
+} protocol_operators[] = {
+#define LEX_PROTOCOL_NONE_(name, str)
+#define LEX_PROTOCOL_OP_(name, str) {str, sizeof(str) - 1},
+    PROTOCOLS(LEX_PROTOCOL_NONE_, LEX_PROTOCOL_OP_)
+#undef LEX_PROTOCOL_NONE_
+#undef LEX_PROTOCOL_OP_
+};
+
+// The words were interned as TK_PROTOCOL when the Ctx was made, so a word is
+// in the set if its Name has that kind. A word that isn't is interned anyway,
+// but it's an error, so nothing sees it.
+static const u8* lex_protocol(LexState* ls, Token* t, const u8* p) {
+  u32 len = 0;
+  if (IS(p[1], C_IDSTART)) {
+    len = 2;
+    while (IS(p[len], C_IDCHAR)) {
+      ++len;
+    }
+  } else {
+    for (size_t i = 0; i < COUNTOF(protocol_operators); ++i) {
+      if (memcmp(p, protocol_operators[i].s, protocol_operators[i].len) == 0) {
+        len = protocol_operators[i].len;
+        break;
+      }
+    }
+    if (len == 0) {
+      lex_error(ls, p, "Expected a protocol method after '$'.");
+    }
+  }
+  u32 idx = intern(ls->ctx, p, len, hash_ident(p, len), 0);
+  if (ls->ctx->names.items[idx].kind != TK_PROTOCOL) {
+    lex_error(ls, p, "'%.*s' isn't a protocol method.", (int)len, (const char*)p);
+  }
+  t->kind = TK_PROTOCOL;
+  t->loc = lex_loc(ls, p);
+  t->v.name = (NameId){idx};
+  return p + len;
+}
+
 void lex_next(LexState* ls) {
   Token* t = &ls->pos.t;
   t->flags = 0;
@@ -910,6 +957,10 @@ void lex_next(LexState* ls) {
         ls->pos.p = lex_string(ls, t, p, /*cont=*/false);
         return;
 
+      case '$':
+        ls->pos.p = lex_protocol(ls, t, p);
+        return;
+
       case '\'':
         ls->pos.p = lex_codepoint(ls, t, p);
         return;
@@ -987,6 +1038,7 @@ bool lex_same_pos_for_testing(const LexState* ls, const LexPos* a, const LexPos*
     case TK_NAME:
     case TK_TYPENAME:
     case TK_TYPEPARAM:
+    case TK_PROTOCOL:
       return ta->v.name.u == tb->v.name.u;
     case TK_INTLIT:
     case TK_FLOATLIT:
