@@ -30,6 +30,7 @@ FRONT_END = [
     "src/error.c",
     "src/fold.c",
     "src/types.c",
+    "src/emit.c",
     "src/il.c",
     "src/path.c",
     "src/ctx.c",

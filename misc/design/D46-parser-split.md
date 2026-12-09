@@ -478,6 +478,17 @@ instructions were +0.014% on dumbbench and flat on betterbench. Cycles were
 betterbench, which is probably placement. 6c2 (done 2026-12-08) moves them to `front_end.h`, along with `LogicalJoin`,
 `ForIter`, `DictPair`, `MAX_TARGETS`, and `FUNC_ENV_FOREIGN`.
 
+`emit.c` is filled in two parts before the X-macro (6e), each a set of
+functions that only call each other, since `emit.c` can't call parser.c.
+6d1 (done 2026-12-08) is aggs, images, and symbol names: `type_agg`,
+`func_agg`, `type_agg_leaves`, `il_mem_type_of`, `image_*`,
+`type_has_image`, `store_le`, `emit_str_data`, `sym_name_append_*`,
+`instance_sym_name`, and `MAX_CONST_DATA`. 13 of them are declared in
+`front_end.h`, because emitters still in parser.c call them. `luv parse`
+instructions were flat. `luv il` on betterbench was flat in instructions
+and +0.7% in cycles. 6d2 is the small IL helpers (`il_type_of`,
+`il_arith_op`, `il_compare_op`, `exp_set_addr`, `emit_offset_addr`, ...).
+
 Step 5 was done 2026-12-08. `types.c` has the leaf constructors and layout,
 plus `array_type_is`, `func_type_is`, and `struct_agg`, which stay
 `static`. Against 4b, `luv parse` instructions were -0.01% on dumbbench and

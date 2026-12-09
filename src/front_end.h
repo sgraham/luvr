@@ -724,7 +724,6 @@ static inline void exp_mark_non_const(ExpDesc* e) {
   e->kind = EK_REF;
 }
 
-
 //
 // types.c
 //
@@ -888,7 +887,6 @@ u32 type_size(Parser* p, TypeId t);
 u32 type_align(Parser* p, TypeId t);
 const Field* struct_field(Parser* p, TypeId st, NameId name);
 
-
 //
 // error.c
 //
@@ -902,7 +900,6 @@ const char* token_str(Parser* p);
 const char* int_str(Parser* p, ConstInt v);
 const char* float_str(Parser* p, double v);
 const char* const_str(Parser* p, const ExpDesc* e);
-
 
 //
 // fold.c
@@ -941,3 +938,21 @@ static inline void check_const_conversion(Parser* p, TypeId to, const ExpDesc* e
 static inline double const_as_f64(const ExpDesc* e) {
   return type_is_float(e->type) ? e->cv.f : (double)e->cv.i;
 }
+
+//
+// emit.c
+//
+
+void type_agg_leaves(Parser* p, TypeId t, u32 offset, AggLeaf* leaves, u32* num_leaves);
+IlType il_mem_type_of(Parser* p, TypeId t);
+NameId instance_sym_name(Parser* p, TypeId inst);
+void store_le(u8* dst, u64 bits, u32 size);
+DataId emit_str_data(Parser* p, const u8* s, u32 len);
+void image_extend(Parser* p, u32 size);
+u32 image_begin(Parser* p, u32 size);
+DataId image_end(Parser* p, u32 base, u32 align, bool writable);
+void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offset);
+bool type_has_image(Parser* p, TypeId t);
+void image_add_field(Parser* p, TypeId t, u32 offset);
+AggId func_agg(Parser* p);
+AggId type_agg(Parser* p, TypeId t);
