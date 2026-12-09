@@ -208,13 +208,18 @@ static void exp_set_addr(ExpDesc* e, Ref base, u32 offset) {
 }
 #endif
 
+// Makes e a use of the global variable g, whose type is already in e.
+static void emit_global_var_use(Parser* p, ExpDesc* e, const GlobalVar* g) {
+#if EMIT
+  exp_set_addr(e, il_const_data(&p->il, g->data), 0);
+#endif
+}
+
 // Makes e a use of the global variable that info refers to.
 static void load_global_var(Parser* p, ExpDesc* e, GlobalInfo info) {
   const GlobalVar* g = &p->global_vars.items[info >> GLOBAL_KIND_BITS];
   e->type = g->type;
-#if EMIT
-  exp_set_addr(e, il_const_data(&p->il, g->data), 0);
-#endif
+  emit_global_var_use(p, e, g);
 }
 
 // Out of line, since uses of constants are rare compared to variables.
@@ -1490,7 +1495,7 @@ static void emit_local_use(Parser* p, ExpDesc* e, const Local* l, NameId name) {
   } else if (l->kind == LK_GLOBAL) {
     GlobalInfo global = module_global_info(p->mod, name);
     if ((GlobalKind)(global & GLOBAL_KIND_MASK) == GK_VAR) {
-      load_global_var(p, e, global);
+      emit_global_var_use(p, e, &p->global_vars.items[global >> GLOBAL_KIND_BITS]);
     }
   }
 #endif

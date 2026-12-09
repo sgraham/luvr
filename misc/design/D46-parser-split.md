@@ -455,9 +455,12 @@ comprehensions, which are the only lists built with it, through a
 `prelude_method` helper that both use. With 6b1, `luv parse` on
 betterbench runs 0.2% more instructions, for the method bodies it now
 instantiates and checks. 6b3
-leaves emission with only lookups that can't instantiate, for the
-non-generic receivers (str, `StrBuilder`, and `_ScratchScope`), and with no
-calls to `load_global_var`.
+(done 2026-12-08) leaves emission with only lookups that can't
+instantiate: `emit_prelude_method_call` is only used for non-generic
+receivers (str, `StrBuilder`, and `_ScratchScope`), and uses `method_find`.
+`emit_local_use` gets a global's address from `emit_global_var_use` rather
+than `load_global_var`. The parser.c functions that emitters still call are
+data lookups and emission helpers, which 6a moves.
 
 Step 5 was done 2026-12-08. `types.c` has the leaf constructors and layout,
 plus `array_type_is`, `func_type_is`, and `struct_agg`, which stay
