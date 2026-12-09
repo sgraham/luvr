@@ -904,6 +904,14 @@ void emit_loop_jump(Parser* p, const Loop* loop, TokenKind kind) {
   il_jump(&p->il, kind == TK_BREAK ? loop->exit : loop->head);
 }
 
+// Trap on failed check. No message until there's more debuggin data in the
+// binary. A constant false check still traps when it's reached.
+void emit_check_stat(Parser* p, const ExpDesc* e) {
+  if (e->kind != EK_CONST || !e->cv.b) {
+    il_check(&p->il, emit_to_ref(p, e, ty_bool));
+  }
+}
+
 // Returns the block that a false condition goes to, which the caller starts.
 BlockId emit_branch_if_false(Parser* p, Ref condition) {
   BlockId target = {0};
@@ -1959,4 +1967,20 @@ void emit_struct_image(Parser* p, TypeInfo* info, u32 size, u32 align) {
                             p->image_relocs.items, p->image_relocs.num);
   p->image.num = 0;
   p->image_relocs.num = 0;
+}
+
+void emit_parser_init(Ctx* ctx, Parser* p) {
+  il_init(&p->il, ctx);
+  p->func_agg = (AggId){AGG_NONE};
+}
+
+void emit_parser_free(Parser* p) {
+  il_free(&p->il);
+  for (u32 i = 0; i < p->il_outer.num; ++i) {
+    il_free(&p->il_outer.items[i]);
+  }
+  free(p->il_outer.items);
+  free(p->sym_name.items);
+  free(p->image.items);
+  free(p->image_relocs.items);
 }

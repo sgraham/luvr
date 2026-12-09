@@ -8,6 +8,7 @@
 # (Linux only), and `m f fuzz` runs it.
 
 cd "$(dirname "$0")" || exit 1
+ctags src/*
 case "$(uname -s)" in
 Darwin) ninja=third_party/ninja/mac/ninja ;;
 *) ninja=third_party/ninja/linux/ninja ;;

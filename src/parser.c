@@ -3484,14 +3484,7 @@ static void simple_stat(Parser* p) {
       ExpDesc e;
       subexpr(p, -1, &e);
       expect_bool(p, &e, at, "'check'");
-      // A failed check traps, as a failed bounds check does. A message waits
-      // for a broader debugging design. A constant false check still traps
-      // when it's reached.
-#if EMIT
-      if (e.kind != EK_CONST || !e.cv.b) {
-        il_check(&p->il, emit_to_ref(p, &e, ty_bool));
-      }
-#endif
+      emit_check_stat(p, &e);
       return;
     }
     case TK_GLOBAL:
@@ -4797,16 +4790,7 @@ static void prelude_load(Ctx* ctx, Parser* p) {
 // Undoes the file's bindings and frees the Parser.
 static void parse_end(Parser* p) {
   pop_locals(p, 0);
-#if EMIT
-  il_free(&p->il);
-  for (u32 i = 0; i < p->il_outer.num; ++i) {
-    il_free(&p->il_outer.items[i]);
-  }
-  free(p->il_outer.items);
-  free(p->sym_name.items);
-  free(p->image.items);
-  free(p->image_relocs.items);
-#endif
+  emit_parser_free(p);
   free(p->module_name.items);
   free(p->prelude_globals);
   free(p->global_consts.items);
@@ -4855,10 +4839,7 @@ void PARSE_FILE(Ctx* ctx, const char* path) {
   hashtable_init(ctx, &p->instances, 64);
   hashtable_init(ctx, &p->method_instance_index, 64);
   hashtable_init(ctx, &p->func_types, 64);
-#if EMIT
-  il_init(&p->il, ctx);
-  p->func_agg = (AggId){AGG_NONE};
-#endif
+  emit_parser_init(ctx, p);
   prelude_load(ctx, p);
   // The root module's canonical name is its file name, without the directory
   // or .luv.
