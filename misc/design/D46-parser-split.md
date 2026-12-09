@@ -450,7 +450,11 @@ and checked when emitting. A dict literal with a key that has no `__hash__`
 passed `luv parse` and failed `luv il`. In 6b1 (done 2026-12-08), a dict
 literal looks up `__index__` while parsing and passes it to
 `emit_dict_store`, which uses `emit_deref` rather than `deref`, whose checks
-can't fail there. 6b2 does the same for list literals and `append`. 6b3
+can't fail there. 6b2 (done 2026-12-08) does the same for `append` in
+comprehensions, which are the only lists built with it, through a
+`prelude_method` helper that both use. With 6b1, `luv parse` on
+betterbench runs 0.2% more instructions, for the method bodies it now
+instantiates and checks. 6b3
 leaves emission with only lookups that can't instantiate, for the
 non-generic receivers (str, `StrBuilder`, and `_ScratchScope`), and with no
 calls to `load_global_var`.

@@ -63,7 +63,11 @@ static void for_iterable(Parser* p,
                          u32 num_targets,
                          bool by_pointer);
 static void list_element(Parser* p, TypeId elem, ExpDesc* v, SrcLoc at);
-static void emit_list_append(Parser* p, Ref list, TypeId t, const ExpDesc* v, SrcLoc at);
+static void emit_list_append(Parser* p,
+                             Ref list,
+                             const Method* append,
+                             const ExpDesc* v,
+                             SrcLoc at);
 static void emit_dict_store(Parser* p, Ref dict, const Method* index, const DictPair* pair);
 static void for_iterate(Parser* p,
                         Loop* loop,
@@ -2306,6 +2310,15 @@ static void emit_comprehension_end(ExpDesc* e, Ref list) {
 #endif
 }
 
+// Returns the prelude method of t named name, which always exists.
+static Method prelude_method(Parser* p, TypeId t, NameId name, SrcLoc at) {
+  Method method;
+  bool found = method_lookup(p, t, name, at, &method);
+  ASSERT(found);
+  (void)found;
+  return method;
+}
+
 // comprehension -> 'for' ['*'] for_targets 'in' expr {'if' expr}
 //
 // The element comes before the 'for' clause that binds its names. The clauses
@@ -2357,7 +2370,8 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
     elem_type = check_store_inferred(p, &v, elem_at);
   }
   e->type = type_instance(p, p->list_generic, &elem_type, at);
-  emit_list_append(p, list, e->type, &v, elem_at);
+  Method append = prelude_method(p, e->type, p->ls.ctx->name_append, elem_at);
+  emit_list_append(p, list, &append, &v, elem_at);
   emit_loop_end(p, &loop, FLOW_FALLS_THROUGH, /*ends=*/false);
   if (T(p) != TK_FOR) {
     check_match(p, TK_RSQUARE, TK_LSQUARE, at);
@@ -2702,10 +2716,7 @@ static void dict_literal(Parser* p, ExpDesc* e) {
   }
   Ref dict = emit_dict_literal_begin(p, e->type);
   if (has_first) {
-    Method index;
-    bool found = method_lookup(p, e->type, p->ls.ctx->name___index__, at, &index);
-    ASSERT(found);
-    (void)found;
+    Method index = prelude_method(p, e->type, p->ls.ctx->name___index__, at);
     emit_dict_store(p, dict, &index, &pair);
     while (optional(p, TK_COMMA)) {
       if (T(p) == TK_RBRACE) {
@@ -3943,11 +3954,15 @@ static void emit_prelude_method_call(Parser* p,
 }
 #endif
 
-// Calls append on the List{T} t at list, with v.
-static void emit_list_append(Parser* p, Ref list, TypeId t, const ExpDesc* v, SrcLoc at) {
+// Calls append on the List at list, with v.
+static void emit_list_append(Parser* p,
+                             Ref list,
+                             const Method* append,
+                             const ExpDesc* v,
+                             SrcLoc at) {
 #if EMIT
   ExpDesc unused;
-  emit_prelude_method_call(p, &unused, t, p->ls.ctx->name_append, list, v, at);
+  emit_method_call(p, &unused, append, list, v, at);
 #endif
 }
 
