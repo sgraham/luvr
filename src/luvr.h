@@ -1122,15 +1122,18 @@ IlMark il_mark(const IlFunc* f);
 // since m are kept, unused.
 void il_rewind(IlFunc* f, IlMark m);
 
+// Called with IL text in pieces, which aren't NUL-terminated.
+typedef void (*IlWriteFn)(void* user, const char* text, size_t len);
+
 // Writes the text form of f's instructions. src is the source that the
 // locations in f->source_pos are in.
-void il_dump(const IlFunc* f, const u8* src, FILE* out);
+void il_dump(const IlFunc* f, const u8* src, IlWriteFn write, void* user);
 
 // Writes the text form of Ctx.data[i].
-void il_dump_data(const Ctx* ctx, u32 i, FILE* out);
+void il_dump_data(const Ctx* ctx, u32 i, IlWriteFn write, void* user);
 
 // Writes the text form of Ctx.aggs[i].
-void il_dump_agg(const Ctx* ctx, u32 i, FILE* out);
+void il_dump_agg(const Ctx* ctx, u32 i, IlWriteFn write, void* user);
 
 // Adds an aggregate that's made of the num_leaves scalars at leaves. The
 // leaves are only read if size <= AGG_MAX_CLASSIFIED.

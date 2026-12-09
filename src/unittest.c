@@ -99,23 +99,29 @@ static void test_path_normalize(void) {
   }
 }
 
+typedef struct DumpText {
+  char text[1024];
+  size_t len;
+} DumpText;
+
+static void dump_text_write(void* user, const char* text, size_t len) {
+  DumpText* out = (DumpText*)user;
+  CHECK(out->len + len < sizeof(out->text));
+  memcpy(out->text + out->len, text, len);
+  out->len += len;
+}
+
 static void expect_il_dump(const IlFunc* f, const char* src, const char* want, const char* what) {
-  FILE* tmp = tmpfile();
-  CHECK(tmp);
+  DumpText got = {0};
   for (u32 i = 0; i < f->ctx->aggs.num; ++i) {
-    il_dump_agg(f->ctx, i, tmp);
+    il_dump_agg(f->ctx, i, dump_text_write, &got);
   }
   for (u32 i = 0; i < f->ctx->data.num; ++i) {
-    il_dump_data(f->ctx, i, tmp);
+    il_dump_data(f->ctx, i, dump_text_write, &got);
   }
-  il_dump(f, (const u8*)src, tmp);
-  rewind(tmp);
-  char got[1024];
-  size_t len = fread(got, 1, sizeof(got) - 1, tmp);
-  got[len] = 0;
-  fclose(tmp);
-  if (strcmp(got, want) != 0) {
-    printf("%s: il_dump gave\n%swant\n%s", what, got, want);
+  il_dump(f, (const u8*)src, dump_text_write, &got);
+  if (strcmp(got.text, want) != 0) {
+    printf("%s: il_dump gave\n%swant\n%s", what, got.text, want);
     ++failures;
   }
 }

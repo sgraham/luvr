@@ -290,8 +290,56 @@ void il_rewind(IlFunc* f, IlMark m) {
   }
 }
 
+// IL text is built in buf and passed to write in pieces, rather than calling
+// write for each token.
+typedef struct IlText {
+  IlWriteFn write;
+  void* user;
+  u32 len;
+  char buf[4096];
+} IlText;
+
+static void il_text_flush(IlText* out) {
+  if (out->len) {
+    out->write(out->user, out->buf, out->len);
+    out->len = 0;
+  }
+}
+
+static void il_text_bytes(IlText* out, const void* bytes, size_t len) {
+  if (len > sizeof(out->buf) - out->len) {
+    il_text_flush(out);
+    if (len > sizeof(out->buf)) {
+      out->write(out->user, (const char*)bytes, len);
+      return;
+    }
+  }
+  memcpy(out->buf + out->len, bytes, len);
+  out->len += (u32)len;
+}
+
+static void il_text_char(IlText* out, char c) {
+  il_text_bytes(out, &c, 1);
+}
+
+static void il_text_str(IlText* out, const char* s) {
+  il_text_bytes(out, s, strlen(s));
+}
+
+// Only for short pieces, such as numbers and type names. Text of any length
+// goes through il_text_bytes().
+static void il_text_fmt(IlText* out, const char* fmt, ...) {
+  char piece[128];
+  va_list args;
+  va_start(args, fmt);
+  int len = vsnprintf(piece, sizeof(piece), fmt, args);
+  va_end(args);
+  ASSERT(len >= 0 && (size_t)len < sizeof(piece));
+  il_text_bytes(out, piece, (size_t)len);
+}
+
 // Writes the line of src that contains loc.
-static void il_dump_source_line(const u8* src, SrcLoc loc, FILE* out) {
+static void il_dump_source_line(const u8* src, SrcLoc loc, IlText* out) {
   const u8* start = src + loc.u;
   while (start > src && start[-1] != '\n') {
     --start;
@@ -300,10 +348,12 @@ static void il_dump_source_line(const u8* src, SrcLoc loc, FILE* out) {
   while (*end != '\n' && *end != 0) {
     ++end;
   }
-  fprintf(out, "  ; %.*s\n", (int)(end - start), start);
+  il_text_str(out, "  ; ");
+  il_text_bytes(out, start, (size_t)(end - start));
+  il_text_char(out, '\n');
 }
 
-static void il_dump_float(IlType ty, u64 bits, FILE* out) {
+static void il_dump_float(IlType ty, u64 bits, IlText* out) {
   double v;
   if (ty == IT_F32) {
     u32 narrow_bits = (u32)bits;
@@ -315,25 +365,27 @@ static void il_dump_float(IlType ty, u64 bits, FILE* out) {
   }
   char buf[FLOAT_STR_MAX];
   float_as_str_precise_slow(buf, v, /*is_f32=*/ty == IT_F32);
-  fputs(buf, out);
+  il_text_str(out, buf);
 }
 
-static void il_dump_sym_name(const Ctx* ctx, SymId sym, FILE* out) {
+static void il_dump_sym_name(const Ctx* ctx, SymId sym, IlText* out) {
   const Sym* s = &ctx->syms.items[sym.u];
   if (s->parent.u != SYM_NO_PARENT) {
     il_dump_sym_name(ctx, s->parent, out);
-    fputc('$', out);
+    il_text_char(out, '$');
   }
   if (s->module) {
     const Name* module = lex_name(ctx, s->module->name);
-    fprintf(out, "%.*s.", (int)module->len, module->str);
+    il_text_bytes(out, module->str, module->len);
+    il_text_char(out, '.');
   }
   if (s->receiver.u != SYM_NO_RECEIVER) {
     const Name* receiver = lex_name(ctx, s->receiver);
-    fprintf(out, "%.*s.", (int)receiver->len, receiver->str);
+    il_text_bytes(out, receiver->str, receiver->len);
+    il_text_char(out, '.');
   }
   const Name* name = lex_name(ctx, s->name);
-  fprintf(out, "%.*s", (int)name->len, name->str);
+  il_text_bytes(out, name->str, name->len);
 }
 
 // A function in an imported module is prefixed with the module's path, as in
@@ -342,14 +394,14 @@ static void il_dump_sym_name(const Ctx* ctx, SymId sym, FILE* out) {
 // nested function is prefixed with its enclosing function and '$', as in
 // @main$inner. A '.' there could clash with a module's function, as for a
 // root module function prelude with a nested _range.
-static void il_dump_sym(const Ctx* ctx, SymId sym, FILE* out) {
-  fputc('@', out);
+static void il_dump_sym(const Ctx* ctx, SymId sym, IlText* out) {
+  il_text_char(out, '@');
   il_dump_sym_name(ctx, sym, out);
 }
 
-static void il_dump_ref(const IlFunc* f, Ref r, FILE* out) {
+static void il_dump_ref(const IlFunc* f, Ref r, IlText* out) {
   if (r & REF_INS) {
-    fprintf(out, "%%%u", r & ~REF_INS);
+    il_text_fmt(out, "%%%u", r & ~REF_INS);
     return;
   }
   u32 idx = r - 1;
@@ -359,37 +411,38 @@ static void il_dump_ref(const IlFunc* f, Ref r, FILE* out) {
     return;
   }
   if (f->const_types.items[idx] == IT_DATA) {
-    fprintf(out, "@.dat%" PRIu64, v);
+    il_text_fmt(out, "@.dat%" PRIu64, v);
     return;
   }
   if (f->const_types.items[idx] == IT_F32 || f->const_types.items[idx] == IT_F64) {
     il_dump_float(f->const_types.items[idx], v, out);
     return;
   }
-  fprintf(out, "%" PRId64, (int64_t)v);
+  il_text_fmt(out, "%" PRId64, (int64_t)v);
 }
 
-void il_dump(const IlFunc* f, const u8* src, FILE* out) {
-  fputs("func ", out);
+static void il_dump_text(const IlFunc* f, const u8* src, IlText* out) {
+  il_text_str(out, "func ");
   if (f->ret == IT_AGG) {
-    fprintf(out, "#%u ", f->ret_agg.u);
+    il_text_fmt(out, "#%u ", f->ret_agg.u);
   } else if (f->ret != IT_VOID) {
-    fprintf(out, "%s ", il_type_names[f->ret]);
+    il_text_fmt(out, "%s ", il_type_names[f->ret]);
   }
   il_dump_sym(f->ctx, f->sym, out);
-  fputc('\n', out);
+  il_text_char(out, '\n');
   for (u32 i = 0; i < f->slots.num; ++i) {
     const IlSlot* s = &f->slots.items[i];
     if (s->type == IT_AGG) {
-      fprintf(out, "  slot $%u #%u", i, s->agg.u);
+      il_text_fmt(out, "  slot $%u #%u", i, s->agg.u);
     } else {
-      fprintf(out, "  slot $%u %s", i, il_type_names[s->type]);
+      il_text_fmt(out, "  slot $%u %s", i, il_type_names[s->type]);
     }
     if (s->name.u != IL_SLOT_UNNAMED) {
       const Name* n = lex_name(f->ctx, s->name);
-      fprintf(out, " %.*s", (int)n->len, n->str);
+      il_text_char(out, ' ');
+      il_text_bytes(out, n->str, n->len);
     }
-    fputc('\n', out);
+    il_text_char(out, '\n');
   }
   u32 pos = 0;
   for (u32 i = 0; i < f->ins.num; ++i) {
@@ -400,53 +453,53 @@ void il_dump(const IlFunc* f, const u8* src, FILE* out) {
     IlOp op = ins_op(ins);
     IlType ty = ins_type(ins);
     if (op == OP_BLOCK) {
-      fprintf(out, ":%u\n", ins_a(ins));
+      il_text_fmt(out, ":%u\n", ins_a(ins));
       continue;
     }
     // An EXT's operands are printed on its CALL's, CALLENV's, or COPY's line.
     if (op == OP_EXT) {
       continue;
     }
-    fputs("  ", out);
+    il_text_str(out, "  ");
     if (il_op_has_result[op] && ty != IT_VOID) {
-      fprintf(out, "%%%u = ", i);
+      il_text_fmt(out, "%%%u = ", i);
     }
-    fputs(il_op_names[op], out);
+    il_text_str(out, il_op_names[op]);
     // These are always i64 addresses, so their type would only be clutter. A
     // RET of an aggregate is an address too, and the func line says which.
     bool is_addr = op == OP_SLOT || op == OP_PARAMAGG || op == OP_ARGAGG || op == OP_RESULTAGG ||
                    op == OP_CTX || op == OP_ALLOC || ty == IT_AGG;
     if (ty != IT_VOID && !is_addr) {
-      fprintf(out, " %s", il_type_names[ty]);
+      il_text_fmt(out, " %s", il_type_names[ty]);
     }
     if (op == OP_CALL || op == OP_CALLENV) {
-      fputc(' ', out);
+      il_text_char(out, ' ');
       il_dump_ref(f, ins_a(ins), out);
       for (u32 j = 0; j < ins_b(ins); ++j) {
         Ins ext = f->ins.items[i + 1 + j / 2];
-        fputc(' ', out);
+        il_text_char(out, ' ');
         il_dump_ref(f, j % 2 ? ins_b(ext) : ins_a(ext), out);
       }
-      fputc('\n', out);
+      il_text_char(out, '\n');
       continue;
     }
     if (op == OP_ALLOC) {
       Ins ext = f->ins.items[i + 1];
-      fputc(' ', out);
+      il_text_char(out, ' ');
       il_dump_ref(f, ins_a(ins), out);
-      fputc(' ', out);
+      il_text_char(out, ' ');
       il_dump_ref(f, ins_a(ext), out);
-      fputc(' ', out);
+      il_text_char(out, ' ');
       il_dump_ref(f, ins_b(ext), out);
-      fputs(ins_b(ins) ? " zero\n" : "\n", out);
+      il_text_str(out, ins_b(ins) ? " zero\n" : "\n");
       continue;
     }
     if (op == OP_COPY) {
-      fputc(' ', out);
+      il_text_char(out, ' ');
       il_dump_ref(f, ins_a(ins), out);
-      fputc(' ', out);
+      il_text_char(out, ' ');
       il_dump_ref(f, ins_b(ins), out);
-      fprintf(out, " #%u\n", ins_a(f->ins.items[i + 1]));
+      il_text_fmt(out, " #%u\n", ins_a(f->ins.items[i + 1]));
       continue;
     }
     u32 operands[2] = {ins_a(ins), ins_b(ins)};
@@ -455,20 +508,20 @@ void il_dump(const IlFunc* f, const u8* src, FILE* out) {
       if (kind == OPND_NONE || (kind == OPND_REF && operands[j] == 0)) {
         break;
       }
-      fputc(' ', out);
+      il_text_char(out, ' ');
       if (kind == OPND_BLOCK) {
-        fprintf(out, ":%u", operands[j]);
+        il_text_fmt(out, ":%u", operands[j]);
       } else if (kind == OPND_SLOT) {
-        fprintf(out, "$%u", operands[j]);
+        il_text_fmt(out, "$%u", operands[j]);
       } else if (kind == OPND_AGG) {
-        fprintf(out, "#%u", operands[j]);
+        il_text_fmt(out, "#%u", operands[j]);
       } else if (kind == OPND_NUM) {
-        fprintf(out, "%u", operands[j]);
+        il_text_fmt(out, "%u", operands[j]);
       } else {
         il_dump_ref(f, operands[j], out);
       }
     }
-    fputc('\n', out);
+    il_text_char(out, '\n');
   }
   // Statements at the end that emitted nothing.
   for (; pos < f->source_pos.num; ++pos) {
@@ -486,21 +539,21 @@ static bool il_data_is_text(const u8* bytes, u32 len) {
   return true;
 }
 
-static void il_dump_reloc(const Ctx* ctx, const IlReloc* reloc, FILE* out) {
-  fputc(' ', out);
+static void il_dump_reloc(const Ctx* ctx, const IlReloc* reloc, IlText* out) {
+  il_text_char(out, ' ');
   if (reloc->is_sym) {
     il_dump_sym(ctx, reloc->sym, out);
   } else {
-    fprintf(out, "@.dat%u", reloc->data.u);
+    il_text_fmt(out, "@.dat%u", reloc->data.u);
   }
 }
 
 // Data is a quoted string when it's all text, and otherwise hex bytes.
-void il_dump_data(const Ctx* ctx, u32 i, FILE* out) {
+static void il_dump_data_text(const Ctx* ctx, u32 i, IlText* out) {
   const IlData* d = &ctx->data.items[i];
-  fprintf(out, "data @.dat%u %s align %u", i, d->writable ? "rw" : "ro", d->align);
+  il_text_fmt(out, "data @.dat%u %s align %u", i, d->writable ? "rw" : "ro", d->align);
   if (d->zero) {
-    fprintf(out, " zero %u\n", d->len);
+    il_text_fmt(out, " zero %u\n", d->len);
     return;
   }
   const u8* bytes = &ctx->databytes.items[d->off];
@@ -513,38 +566,56 @@ void il_dump_data(const Ctx* ctx, u32 i, FILE* out) {
         j += IL_RELOC_SIZE - 1;
         ++reloc;
       } else {
-        fprintf(out, " %02x", bytes[j]);
+        il_text_fmt(out, " %02x", bytes[j]);
       }
     }
-    fputc('\n', out);
+    il_text_char(out, '\n');
     return;
   }
-  fputs(" \"", out);
+  il_text_str(out, " \"");
   for (u32 j = 0; j < d->len; ++j) {
     u8 c = bytes[j];
     if (c == '"' || c == '\\') {
-      fprintf(out, "\\%c", c);
+      il_text_fmt(out, "\\%c", c);
     } else if (c == '\n') {
-      fputs("\\n", out);
+      il_text_str(out, "\\n");
     } else if (c == '\t') {
-      fputs("\\t", out);
+      il_text_str(out, "\\t");
     } else {
-      fputc(c, out);
+      il_text_char(out, c);
     }
   }
-  fputs("\"\n", out);
+  il_text_str(out, "\"\n");
 }
 
-void il_dump_agg(const Ctx* ctx, u32 i, FILE* out) {
+static void il_dump_agg_text(const Ctx* ctx, u32 i, IlText* out) {
   const AggInfo* agg = &ctx->aggs.items[i];
-  fprintf(out, "agg #%u size %u align %u", i, agg->size, 1u << agg->align_log2);
+  il_text_fmt(out, "agg #%u size %u align %u", i, agg->size, 1u << agg->align_log2);
   static const char* const abi_names[] = {"sse0", "sse1", "hfa_f32", "hfa_f64"};
   for (u32 bit = 0; bit < COUNTOF(abi_names); ++bit) {
     if (agg->abi & (1u << bit)) {
-      fprintf(out, " %s", abi_names[bit]);
+      il_text_fmt(out, " %s", abi_names[bit]);
     }
   }
-  fputc('\n', out);
+  il_text_char(out, '\n');
+}
+
+void il_dump(const IlFunc* f, const u8* src, IlWriteFn write, void* user) {
+  IlText out = {.write = write, .user = user};
+  il_dump_text(f, src, &out);
+  il_text_flush(&out);
+}
+
+void il_dump_data(const Ctx* ctx, u32 i, IlWriteFn write, void* user) {
+  IlText out = {.write = write, .user = user};
+  il_dump_data_text(ctx, i, &out);
+  il_text_flush(&out);
+}
+
+void il_dump_agg(const Ctx* ctx, u32 i, IlWriteFn write, void* user) {
+  IlText out = {.write = write, .user = user};
+  il_dump_agg_text(ctx, i, &out);
+  il_text_flush(&out);
 }
 
 static bool il_type_is_float(IlType ty) {

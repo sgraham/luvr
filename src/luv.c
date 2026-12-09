@@ -131,20 +131,25 @@ static int cmd_parse(int argc, char** argv) {
   return failures ? 1 : 0;
 }
 
+static void write_stdout(void* user, const char* text, size_t len) {
+  (void)user;
+  fwrite(text, 1, len, stdout);
+}
+
 static void print_func(Ctx* ctx, const IlFunc* f, const u8* src) {
   // Data is printed before the first function that can refer to it.
   if (ctx->data_printed < ctx->data.num) {
     for (; ctx->data_printed < ctx->data.num; ++ctx->data_printed) {
-      il_dump_data(ctx, ctx->data_printed, stdout);
+      il_dump_data(ctx, ctx->data_printed, write_stdout, NULL);
     }
     fputc('\n', stdout);
   }
-  il_dump(f, src, stdout);
+  il_dump(f, src, write_stdout, NULL);
   fputc('\n', stdout);
 }
 
 static void print_agg(Ctx* ctx, AggId agg) {
-  il_dump_agg(ctx, agg.u, stdout);
+  il_dump_agg(ctx, agg.u, write_stdout, NULL);
   fputc('\n', stdout);
 }
 

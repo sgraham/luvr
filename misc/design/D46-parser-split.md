@@ -536,3 +536,11 @@ the `setjmp`, `parse_file` or `parse_file_emit`, `ctx_free`, and turning
 `luv.c` keeps only argument parsing, `load_file`, timing, and
 `print_diagnostic`. Its `CERR` output must stay byte for byte the same,
 which `m d test` checks.
+
+Step 7 is in three pieces. 7a (done 2026-12-09) makes `il_dump`,
+`il_dump_data`, and `il_dump_agg` write through an `IlWriteFn` and a user
+pointer rather than a `FILE*`. il.c builds the text in a 4 KB buffer and
+flushes it at the end of each call. `luv il` on betterbench went down 18.8%
+in instructions and 12.0% in cycles, because it was making an `fprintf` or
+`fputc` call per token. 7b makes the driver own the source buffers, and 7c
+adds `libluvc.h` and `luvc_compile`.
