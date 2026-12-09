@@ -1,0 +1,94 @@
+# OUT: 3
+# OUT: 4
+# OUT: true
+# OUT: false
+# OUT: 3
+# OUT: 2
+# OUT: 11
+# OUT: 2
+# OUT: c2
+# OUT: 2
+# OUT: true
+# OUT: 2
+# OUT: 5
+# OUT: 4
+# RET: 0
+struct Counter:
+    int n
+
+struct Box:
+    Counter c
+
+# Each protocol method's spelling, defined and called by name.
+on Counter def int $len(self):
+    return self.n
+
+on Counter def int len(self):
+    return self.n + 1
+
+on Counter def bool $==(self, Counter other):
+    return self.n == other.n
+
+on Counter def *int $[](*self, int i):
+    return &self.n
+
+on Counter def Counter $+(self, Counter other):
+    return Counter(self.n + other.n)
+
+on Counter def bool $next(*self, *int out):
+    if self.n == 0:
+        return false
+    *out = self.n
+    self.n -= 1
+    return true
+
+on Counter def str $str(self):
+    return "c\(self.n)"
+
+on Counter def Counter $copy(self):
+    return Counter(self.n)
+
+on Counter def bool $contains(self, int x):
+    return x <= self.n
+
+on Counter def u64 $hash(self):
+    return cast u64(self.n)
+
+on Counter def $enter(*self):
+    self.n += 1
+
+on Counter def $exit(*self):
+    self.n -= 1
+
+on Box def Counter $iter(self):
+    return self.c
+
+on Box def *Counter $iter_ptr(*self):
+    return &self.c
+
+def int main():
+    c = Counter(3)
+    print c.$len()
+    print c.len()
+    print c.$==(Counter(3))
+    print c.$==(Counter(4))
+    pc = &c
+    print *pc.$[](0)
+    *c.$[](0) = 2
+    print c.n
+    print c.$+(Counter(9)).n
+    int x = 0
+    for c.$next(&x):
+        print x
+        break
+    c.n = 2
+    print c.$str()
+    print c.$copy().n
+    print c.$contains(1)
+    print c.$hash()
+    b = Box(Counter(4))
+    b.$iter_ptr().$enter()
+    print b.$iter().n
+    b.$iter_ptr().$exit()
+    print b.c.n
+    return 0

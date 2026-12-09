@@ -1,0 +1,12 @@
+# CRET: 1
+# CERR: {self}:12:11:    x = c.$len
+# CERR: {ssss}                 ^ error: '$len' isn't a field of Counter.
+struct Counter:
+    int n
+
+on Counter def int $len(self):
+    return self.n
+
+def f():
+    c = Counter(1)
+    x = c.$len

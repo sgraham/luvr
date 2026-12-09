@@ -1,0 +1,12 @@
+# CRET: 1
+# CERR: {self}:11:9:    def $len():
+# CERR: {ssss}              ^ error: Expected function name, found '$len'.
+struct Counter:
+    int n
+
+on Counter def int $len(self):
+    return self.n
+
+def f():
+    def $len():
+        pass

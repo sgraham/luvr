@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:11:def f(int $next):
+# CERR: {ssss}                ^ error: Expected parameter name, found '$next'.
+
+def f(int $next):
+    pass

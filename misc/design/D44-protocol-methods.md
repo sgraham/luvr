@@ -165,8 +165,7 @@ as what it is, a kind of `def`. By the same reasoning `foreign` would be
 
 The sigil, with `$` part of the name rather than a prefix the parser
 reads. The lexer makes `$` followed by an identifier, or by an operator from
-the closed set, one name token, matching the longest operator first (`<=`
-before `<`). Two questions decide it over `hook`.
+the closed set, one name token. Two questions decide it over `hook`.
 
 **Calling a hook directly.** Generic code doesn't need to, so there's no
 wrapper like `add()`. The operator is the generic call: `a + b` in an
@@ -250,31 +249,27 @@ Each step is its own piece, and keeps `m d test` passing.
    so that `$` only starts a protocol method's name. That's the separator
    in `il_dump_sym_name` and the text in [D40](D40-mangling.md). No test
    checks symbol text, so only the dump changes.
-2. **The lexer's `$` names.** A closed list, `PROTOCOLS(X)` in luvr.h,
-   with `X(name, spelling)`, gives each protocol method:
-   `X(iter, "$iter")`, `X(iter_ptr, "$iter_ptr")`, `X(next, "$next")`,
-   `X(enter, "$enter")`, `X(exit, "$exit")`, `X(len, "$len")`,
-   `X(str, "$str")`, `X(copy, "$copy")`, `X(contains, "$contains")`,
-   `X(hash, "$hash")`, `X(eq, "$==")`, `X(index, "$[]")`, and
-   `X(add, "$+")`. The comparisons and other operators are added when
-   they're implemented. The list gives `Ctx` its `name_Dnext`,
-   `name_Deq`, and the rest, interned with the `$`, so `$next` and `next`
-   are different names.
-   - The lexer reads `$` followed by an identifier or by operator
-     characters as one `TK_PROTOCOL` token, matching the longest spelling
-     in the list (`$[]` rather than `$[`). A spelling that isn't in the list
-     is an error: "'$foo' isn't a protocol method." `$str` is lexed whole,
-     so the `str` keyword doesn't get in the way.
+2. **The lexer's `$` names.** Done 2026-12-09, in two pieces.
+   - `PROTOCOLS(W, OP)` in luvr.h is the closed list, with words
+     (`W(next, "$next")`) and operators (`OP(eq, "$==")`) separate. It
+     gives `Ctx` its `name_Dnext`, `name_Deq`, and the rest, interned with
+     the `$` and the kind `TK_PROTOCOL`, so `$next` and `next` are
+     different names. The comparisons and other operators are added when
+     they're implemented.
+   - The lexer reads `$` and a whole identifier as one word, and interns
+     it. It's in the set if its Name's kind is `TK_PROTOCOL`, so `$str`
+     isn't the `str` keyword, and `$iterx` is an error. An operator is the
+     first one in the list that matches, so an operator has to be listed
+     before any operator that's a prefix of it. Errors: "'$foo' isn't a
+     protocol method." and "Expected a protocol method after '$'."
    - The parser takes `TK_PROTOCOL` only as a method's name in
-     `on T def ...`, and after `.` (`it.$next(&x)`, `Vec.$+`). Since it's
-     its own token kind, a local, parameter, field, or plain function named
-     `$next` is already an error, as any non-name is there.
-   - grammar.md gets the token and the two places it's used.
-   - Tests: a definition and a call for each spelling, the error for a
-     spelling that isn't in the list, and the errors for `$next` used as a
-     plain function, local, or field.
-   - Nothing uses the `$` names yet. The dunders still work, since they're
-     ordinary `TK_NAME`s.
+     `on T def`, and after `.` (`it.$next(&x)`, `Type.$x()`). A local,
+     parameter, field, nested, plain, or foreign function, or keyword
+     argument named `$next` is an error, as any non-name is there. Foreign
+     methods are excluded so that a `$` name only ever means one of the
+     closed set, never a C symbol.
+   - Until step 3, a `$` method is an ordinary method with an unusual
+     name, and the dunders still work.
 3. **One protocol, or one group, per piece.** Each piece switches
    `name___x__` to `name_Dx` in the compiler (the checks in
    `check_for_special_methods`, the calls, and the error messages), the

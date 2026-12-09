@@ -83,6 +83,18 @@ static NameId expect_name(Parser* p, const char* what, SrcLoc* at) {
   return name;
 }
 
+// Protocol methods are named with TK_PROTOCOL, which is only a name for a
+// method.
+static NameId expect_method_name(Parser* p, const char* what, SrcLoc* at) {
+  if (T(p) != TK_PROTOCOL) {
+    return expect_name(p, what, at);
+  }
+  NameId name = p->ls.pos.t.v.name;
+  *at = p->ls.pos.t.loc;
+  next(p);
+  return name;
+}
+
 // Global table
 
 static GlobalKind module_global_kind(const Module* m, NameId name) {
@@ -2450,7 +2462,7 @@ static void print_stat(Parser* p) {
 static void static_call(Parser* p, ExpDesc* e) {
   next(p);  // '.'
   SrcLoc name_at;
-  NameId name = expect_name(p, "method name", &name_at);
+  NameId name = expect_method_name(p, "method name", &name_at);
   Method method;
   if (!method_materialize(p, e->type, name, name_at, &method)) {
     method_error(p, e->type, name, name_at);
@@ -2496,7 +2508,7 @@ static void postfix(Parser* p, ExpDesc* e) {
         if (T(p) == TK_TYPENAME) {
           // module.TypeName is handled by primary().
           error_at(p, p->ls.pos.t.loc, "Unexpected type name after '.'.");
-        } else if (T(p) != TK_NAME) {
+        } else if (T(p) != TK_NAME && T(p) != TK_PROTOCOL) {
           error_expected(p, "field name");
         }
         NameId name = p->ls.pos.t.v.name;
@@ -3814,13 +3826,19 @@ static void prelude_func_declared(Parser* p, NameId name, u32 global_idx) {
 }
 
 // func_head -> [typespec] name
+//              | [typespec] protocol    (if allow_protocol)
 //
 // The return type is optional, so after `def` a NAME is either the function
 // name or the start of a module.Type return type. A following '.' means it's
 // a type. If is_stat, a '(' in place of the name makes it a function type at
 // the start of a declaration, as in `def int(int) f`, and false is returned
 // with only *ret set.
-static bool func_head(Parser* p, bool is_stat, TypeId* ret, NameId* name, SrcLoc* at) {
+static bool func_head(Parser* p,
+                      bool is_stat,
+                      bool allow_protocol,
+                      TypeId* ret,
+                      NameId* name,
+                      SrcLoc* at) {
   *name = p->ls.pos.t.v.name;
   *at = p->ls.pos.t.loc;
   *ret = ty_void;
@@ -3836,7 +3854,8 @@ static bool func_head(Parser* p, bool is_stat, TypeId* ret, NameId* name, SrcLoc
   if (is_stat && T(p) == TK_LPAREN) {
     return false;
   }
-  *name = expect_name(p, "function name", at);
+  *name = allow_protocol ? expect_method_name(p, "function name", at)
+                         : expect_name(p, "function name", at);
   return true;
 }
 
@@ -3961,7 +3980,9 @@ static void foreign_decl(Parser* p, bool is_method) {
   TypeId ret;
   NameId name;
   SrcLoc name_at;
-  func_head(p, /*is_stat=*/false, &ret, &name, &name_at);
+  // Foreign functions are called by their C names, which protocol methods
+  // shouldn't be confused with.
+  func_head(p, /*is_stat=*/false, /*allow_protocol=*/false, &ret, &name, &name_at);
   bool has_self;
   func_close(p, funcsig(p, is_method, ret, name, name_at, &has_self));
   p->in_foreign = false;
@@ -4014,7 +4035,7 @@ static void def_stat(Parser* p, bool toplevel) {
   TypeId ret;
   NameId name;
   SrcLoc name_at;
-  if (func_head(p, /*is_stat=*/true, &ret, &name, &name_at)) {
+  if (func_head(p, /*is_stat=*/true, /*allow_protocol=*/false, &ret, &name, &name_at)) {
     funcdef(p, /*is_method=*/false, ret, name, name_at);
     return;
   }
@@ -4434,7 +4455,7 @@ static void method_def(Parser* p) {
     TypeId ret;
     NameId name;
     SrcLoc name_at;
-    func_head(p, /*is_stat=*/false, &ret, &name, &name_at);
+    func_head(p, /*is_stat=*/false, /*allow_protocol=*/true, &ret, &name, &name_at);
     funcdef(p, /*is_method=*/true, ret, name, name_at);
   }
   p->type_params = 0;

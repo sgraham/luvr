@@ -8,7 +8,7 @@ module        -> { import } { toplevel_stat } EOS
 import        -> IMPORT STRING [AS NAME] NEWLINE
 
 toplevel_stat -> funcdef
-               | ON receiver ( DEF funcsig suite | FOREIGN funcsig NEWLINE )   # D22
+               | ON receiver ( DEF methodsig suite | FOREIGN funcsig NEWLINE )   # D22
                | STRUCT TYPENAME [ typeparams ] ':' INDENT field { field } DEDENT
                | FOREIGN funcsig NEWLINE
                | simple_stat end                 # global decls / `X = const`
@@ -16,6 +16,7 @@ toplevel_stat -> funcdef
 funcdef       -> DEF funcsig ':' suite
 funcsig       -> [ typespec ] NAME '(' [ param { ',' param } ] ')'
                  # [typespec] is decided by TYPESTART vs NAME: LL(1) via D4
+methodsig     -> [ typespec ] ( NAME | PROTOCOL ) '(' [ param { ',' param } ] ')'
 param         -> typespec NAME | NAME            # bare NAME: `self` only
 field         -> typespec NAME [ '=' expr ] end
 
@@ -68,8 +69,12 @@ primary       -> NUMBER | string | TRUE | FALSE | NULL
                | CAST typespec '(' expr ')'       # D7
 string        -> STRING
                | STRING_BEGIN expr { STRING_MID expr } STRING_END   # D13 \( )
-postfix       -> { '.' NAME | '.' TYPENAME | '[' slice_or_index ']' | '(' args ')'
-                 | typeargs }                   # only after a type (D21)
+postfix       -> { '.' NAME | '.' PROTOCOL | '.' TYPENAME | '[' slice_or_index ']'
+                 | '(' args ')' | typeargs }    # typeargs only after a type (D21)
 args          -> [ arg { ',' arg } ]
 arg           -> '.' NAME '=' expr | expr       # designator, D9
 ```
+
+`PROTOCOL` is `$` followed by a protocol method's word or operator, as one
+token from a closed set (`$next`, `$==`, `$[]`, D44). It's only a method's
+name, so it's never a function, local, parameter, or field.

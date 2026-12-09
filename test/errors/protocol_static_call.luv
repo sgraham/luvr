@@ -1,0 +1,11 @@
+# CRET: 1
+# CERR: {self}:11:13:    Counter.$len()
+# CERR: {ssss}                   ^ error: '$len' isn't a static method of Counter.
+struct Counter:
+    int n
+
+on Counter def int $len(self):
+    return self.n
+
+def f():
+    Counter.$len()

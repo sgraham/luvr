@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:8:22:on Stuff foreign i64 $len(self)
+# CERR: {ssss}                           ^ error: Expected function name, found '$len'.
+
+struct Stuff:
+    i64 n
+
+on Stuff foreign i64 $len(self)

@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:6:5:    $next = 1
+# CERR: {ssss}         ^ error: Expected statement, found '$next'.
+
+def f():
+    $next = 1
