@@ -19,10 +19,11 @@ compiler:
 - arena in compiler
 - Parser/Ctx as static globals, not passed
 - unittest helper header
-- make clean under -Wpadded
+- make clean under -Wpadded (kind of annoying with missing initializer warnings on)
 
 runtime:
 - float format optimizing
 - integrate with asan, arena diagnositics
 - prelude audit to see if anything can go move out
 - segment array container
+- List.sort()
