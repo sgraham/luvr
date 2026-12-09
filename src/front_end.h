@@ -623,6 +623,18 @@ static_assert(offsetof(TypeInfo, St.name) == offsetof(TypeInfo, Gen.name) &&
                   sizeof(((TypeInfo*)0)->St.module) == sizeof(((TypeInfo*)0)->Gen.module),
               "St and Gen must share name and module");
 
+static inline GlobalInfo module_global_info(const Module* m, NameId name) {
+  const GlobalInfo* info = namemap_find(&m->globals, name);
+  return info ? *info : GK_NONE;
+}
+
+// A value that's only known at run time. The checking build only
+// distinguishes constants from everything else, so the kind is EK_REF even
+// though there's no ref.
+static inline void exp_mark_non_const(ExpDesc* e) {
+  e->kind = EK_REF;
+}
+
 //
 // type.c
 //
@@ -738,6 +750,46 @@ static inline int type_int_bits(TypeId t) {
   return 8 << ((t.u - TY_I8) & 3);
 }
 
+// Returns t unchanged unless it's an untyped constant, in which case it returns
+// a storage type for it.
+static inline TypeId type_concrete(TypeId t) {
+  switch ((FixedType)t.u) {
+    case TY_UNTYPED_INT:
+      return ty_i64;
+    case TY_UNTYPED_FLOAT:
+      return ty_f64;
+    default:
+      return t;
+  }
+}
+
+// Returns T if t is List{T}, and otherwise ty_invalid.
+static inline TypeId type_list_elem(Parser* p, TypeId t) {
+  if (!type_is_instance(p, t) || type_info(p, t)->Inst.generic.u != p->list_generic.u) {
+    return ty_invalid;
+  }
+  return type_first_arg(p, t);
+}
+
+static inline u32 method_tag(TypeId receiver, NameId name) {
+  return hashtable_tag_of_key((u64)receiver.u << 32 | name.u);
+}
+
+// Returns the slot of receiver's method named name, or the empty slot where it
+// would be inserted.
+static inline HashSlot* method_slot(Parser* p, TypeId receiver, NameId name, u32 tag) {
+  HashSlot* slot;
+  hashtable_find(&p->method_index, tag, slot,
+                 p->methods.items[slot->val].receiver.u == receiver.u &&
+                     p->methods.items[slot->val].name.u == name.u);
+  return slot;
+}
+
+static inline const Method* method_find(Parser* p, TypeId receiver, NameId name) {
+  HashSlot* slot = method_slot(p, receiver, name, method_tag(receiver, name));
+  return slot->tag != 0 ? &p->methods.items[slot->val] : NULL;
+}
+
 //
 // error.c
 //
@@ -800,3 +852,4 @@ TypeId type_func(Parser* p, TypeId ret, u32 first_param);
 bool type_has_layout(Parser* p, TypeId t);
 u32 type_size(Parser* p, TypeId t);
 u32 type_align(Parser* p, TypeId t);
+const Field* struct_field(Parser* p, TypeId st, NameId name);

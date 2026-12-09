@@ -33,7 +33,6 @@ static IlType il_mem_type_of(Parser* p, TypeId t);
 #if EMIT
 static void emit_alloc(Parser* p, ExpDesc* e, bool zeroed, TypeId t, const ExpDesc* count);
 static Ref emit_alloc_one(Parser* p, bool zeroed, TypeId t);
-static const Field* struct_field(Parser* p, TypeId st, NameId name);
 static DataId emit_str_data(Parser* p, const u8* s, u32 len);
 static void store_le(u8* dst, u64 bits, u32 size);
 static DataId emit_global_data(Parser* p, TypeId t, const ExpDesc* v, u32 data_mark);
@@ -135,11 +134,6 @@ static NameId expect_name(Parser* p, const char* what, SrcLoc* at) {
 }
 
 // Global table
-
-static GlobalInfo module_global_info(const Module* m, NameId name) {
-  const GlobalInfo* info = namemap_find(&m->globals, name);
-  return info ? *info : GK_NONE;
-}
 
 static GlobalKind module_global_kind(const Module* m, NameId name) {
   return (GlobalKind)(module_global_info(m, name) & GLOBAL_KIND_MASK);
@@ -997,19 +991,6 @@ static bool binopr_is_comparison(BinOpr op) {
   return op >= OPR_EQ && op <= OPR_NOTIN;
 }
 
-// Returns t unchanged unless it's an untyped constant, in which case it returns
-// a storage type for it.
-static TypeId type_concrete(TypeId t) {
-  switch ((FixedType)t.u) {
-    case TY_UNTYPED_INT:
-      return ty_i64;
-    case TY_UNTYPED_FLOAT:
-      return ty_f64;
-    default:
-      return t;
-  }
-}
-
 // Whether a value of type `from` can be used, without a cast, where `to` is
 // expected. An integer constant can become a float, but not the reverse, even
 // when the float constant is integral.
@@ -1312,12 +1293,6 @@ static IlOp il_compare_op(BinOpr op, bool is_unsigned) {
 #endif
 
 #if !EMIT
-// A value that's only known at run time. The checking build only
-// distinguishes constants from everything else, so the kind is EK_REF even
-// though there's no ref.
-static void exp_mark_non_const(ExpDesc* e) {
-  e->kind = EK_REF;
-}
 #endif
 
 #if EMIT
@@ -2488,14 +2463,6 @@ static void emit_literal_end(Parser* p, const LiteralEmit* lit, ExpDesc* e, Type
 #endif
 }
 
-// Returns T if t is List{T}, and otherwise ty_invalid.
-static TypeId type_list_elem(Parser* p, TypeId t) {
-  if (!type_is_instance(p, t) || type_info(p, t)->Inst.generic.u != p->list_generic.u) {
-    return ty_invalid;
-  }
-  return type_first_arg(p, t);
-}
-
 // The storage is allocated once, with no spare capacity, and each element is
 // stored directly into it. The count isn't known until the ']', so the
 // allocation's count is set by emit_list_literal_end(). lit->temp is
@@ -2817,25 +2784,6 @@ static IlType il_mem_type_of(Parser* p, TypeId t) {
   }
 }
 
-static u32 method_tag(TypeId receiver, NameId name) {
-  return hashtable_tag_of_key((u64)receiver.u << 32 | name.u);
-}
-
-// Returns the slot of receiver's method named name, or the empty slot where it
-// would be inserted.
-static HashSlot* method_slot(Parser* p, TypeId receiver, NameId name, u32 tag) {
-  HashSlot* slot;
-  hashtable_find(&p->method_index, tag, slot,
-                 p->methods.items[slot->val].receiver.u == receiver.u &&
-                     p->methods.items[slot->val].name.u == name.u);
-  return slot;
-}
-
-static const Method* method_find(Parser* p, TypeId receiver, NameId name) {
-  HashSlot* slot = method_slot(p, receiver, name, method_tag(receiver, name));
-  return slot->tag != 0 ? &p->methods.items[slot->val] : NULL;
-}
-
 #if EMIT
 static void sym_name_append(Parser* p, const char* s, u32 len) {
   vec_reserve(p->ls.ctx, &p->sym_name, len);
@@ -3063,17 +3011,6 @@ static void for_iter_find(Parser* p,
                type_str(p, iterable), type_str(p, iter));
     }
   }
-}
-
-static const Field* struct_field(Parser* p, TypeId st, NameId name) {
-  const TypeInfo* info = type_info(p, st);
-  for (u32 i = 0; i < info->St.num_fields; ++i) {
-    const Field* f = &p->fields.items[info->St.first_field + i];
-    if (f->name.u == name.u) {
-      return f;
-    }
-  }
-  return NULL;
 }
 
 // Returns the offset of a field of the prelude's str, which has to be 8 bytes.

@@ -146,3 +146,14 @@ u32 type_align(Parser* p, TypeId t) {
   }
   return type_size(p, t);
 }
+
+const Field* struct_field(Parser* p, TypeId st, NameId name) {
+  const TypeInfo* info = type_info(p, st);
+  for (u32 i = 0; i < info->St.num_fields; ++i) {
+    const Field* f = &p->fields.items[info->St.first_field + i];
+    if (f->name.u == name.u) {
+      return f;
+    }
+  }
+  return NULL;
+}

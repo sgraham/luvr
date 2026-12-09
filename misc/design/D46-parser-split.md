@@ -460,7 +460,13 @@ instantiate: `emit_prelude_method_call` is only used for non-generic
 receivers (str, `StrBuilder`, and `_ScratchScope`), and uses `method_find`.
 `emit_local_use` gets a global's address from `emit_global_var_use` rather
 than `load_global_var`. The parser.c functions that emitters still call are
-data lookups and emission helpers, which 6a moves.
+data lookups and emission helpers, which 6a moves. In 6a (done 2026-12-08),
+`exp_mark_non_const`, `module_global_info`, `type_concrete`,
+`type_list_elem`, and the method table's `method_tag`, `method_slot`, and
+`method_find` became `static inline` in `front_end.h`, and `struct_field`
+moved to `types.c`. `luv parse` instructions were +0.01% on both inputs.
+After that, emitters only call `il_mem_type_of` and `type_agg_leaves` in
+parser.c, which are emission themselves.
 
 Step 5 was done 2026-12-08. `types.c` has the leaf constructors and layout,
 plus `array_type_is`, `func_type_is`, and `struct_agg`, which stay
