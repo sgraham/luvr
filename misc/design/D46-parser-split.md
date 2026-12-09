@@ -506,6 +506,14 @@ emitters, which moved everything linked after it. parser_emit.c and
 order alone was +1.0% on dumbbench and -0.4% on betterbench against 6d2's
 old order. `luv il` was -0.25% in instructions and -1.1% in cycles.
 
+6e2 (done 2026-12-09) moves the 98 emitter definitions, the 88 in the list
+and the 10 static ones only emitters call, from parser.c to `emit.c`.
+parser.c went from 6383 to 4882 lines. It has seven small `#if EMIT` blocks
+left: field copies of `data` and `sym`, `e->ref = 0`, the `assert`
+statement's `il_check`, and the IL setup in `parse_init` and `parse_end`.
+`luv parse` was flat. `luv il` on betterbench was -0.16% in instructions and
++0.8% in cycles.
+
 Step 5 was done 2026-12-08. `types.c` has the leaf constructors and layout,
 plus `array_type_is`, `func_type_is`, and `struct_agg`, which stay
 `static`. Against 4b, `luv parse` instructions were -0.01% on dumbbench and
