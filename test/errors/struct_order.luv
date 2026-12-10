@@ -1,6 +1,6 @@
 # CRET: 1
-# CERR: {self}:8:14:    return a < b
-# CERR: {ssss}                   ^ error: Can't order Point.
+# CERR: {self}:8:12:    return a < b
+# CERR: {ssss}                 ^ error: Point has no $<.
 struct Point:
     int x
 

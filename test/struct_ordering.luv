@@ -1,0 +1,39 @@
+# RET: 0
+# OUT: true
+# OUT: false
+# OUT: true
+# OUT: false
+# OUT: true
+# OUT: true
+# OUT: in first
+# OUT: in second
+# OUT: false
+struct Point:
+    int x
+
+
+on Point def bool $<(self, Point other):
+    return self.x < other.x
+
+
+def Point first():
+    print "in first"
+    return Point(10)
+
+def Point second():
+    print "in second"
+    return Point(20)
+
+def int main():
+    a = Point(.x=1)
+    b = Point(.x=10)
+    c = Point(.x=1)
+    print a < b
+    print a > b
+    print a <= b
+    print a >= b
+    print a <= c
+    print a >= c
+    # Ensure LHS is still evaluated before RHS when swapping to use $<.
+    print first() > second()
+    return 0

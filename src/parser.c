@@ -1369,12 +1369,18 @@ static void slice_whole_array(Parser* p, ExpDesc* e, SrcLoc at) {
   emit_slice(p, e, array, base, offset, NULL, NULL);
 }
 
-// Makes e, the left operand of == or !=, the result of calling its $== with
-// rhs.
-static void eq_call(Parser* p, ExpDesc* e, SrcLoc e_at, const ExpDesc* rhs, SrcLoc rhs_at) {
+// Makes e the result of calling its compare_name protocol with rhs. e has
+// already been evaluated, so the operands are still evaluated left to right
+// when the caller swaps them.
+static void compare_call(Parser* p,
+                         ExpDesc* e,
+                         SrcLoc e_at,
+                         const ExpDesc* rhs,
+                         SrcLoc rhs_at,
+                         NameId compare_name) {
   Method method;
-  if (!method_materialize(p, e->type, p->ls.ctx->name_Deq, e_at, &method)) {
-    error_at(p, e_at, "%s has no $==.", type_str(p, e->type));
+  if (!method_materialize(p, e->type, compare_name, e_at, &method)) {
+    error_at(p, e_at, "%s has no %s.", type_str(p, e->type), name_str(p, compare_name));
   }
   TypeId param = p->param_types.items[type_info(p, method.type)->Func.first_param + 1];
   check_arg(p, param, rhs, 1, rhs_at);
@@ -1455,14 +1461,28 @@ static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
       error_at(p, at, "Function values can't be ordered.");
     }
     bool is_agg = type_is_struct(p, e->type) || type_is_array(p, e->type);
-    if (op >= OPR_LT && op <= OPR_GE && is_agg) {
-      error_at(p, at, "Can't order %s.", type_str(p, e->type));
-    }
     e->shape = SH_VALUE;
     bool is_compare = op >= OPR_EQ && op <= OPR_GE;
     if ((op == OPR_EQ || op == OPR_NE) && is_agg) {
-      eq_call(p, e, start, &rhs, rhs_at);
+      compare_call(p, e, start, &rhs, rhs_at, p->ls.ctx->name_Deq);
       if (op == OPR_NE) {
+        emit_not(p, e);
+      }
+    } else if (is_compare && is_agg) {
+      NameId lt = p->ls.ctx->name_Dlt;
+      // There's only a < protocol function, and we assume total ordering for
+      // structs (i.e. nothing like nan). So:
+      // <  is direct:      e < rhs
+      // >  is swapped:     rhs < e
+      // <= is not+swapped: not rhs < e
+      // >= is only not:    not e < rhs
+      if (op == OPR_LT || op == OPR_GE) {
+        compare_call(p, e, start, &rhs, rhs_at, lt);
+      } else {
+        compare_call(p, &rhs, rhs_at, e, start, lt);
+        *e = rhs;
+      }
+      if (op == OPR_LE || op == OPR_GE) {
         emit_not(p, e);
       }
     } else if (is_compare) {

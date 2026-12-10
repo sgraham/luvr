@@ -65,14 +65,16 @@ Each is one crit piece.
 1. **Declaring `$<`.** `OP(lt, "$<")` in `PROTOCOLS`, the vim syntax, and
    `misc/makedoc.py`. Its signature is checked beside `$==`'s: "$< must
    take self and another %s, and return bool." One error test for a wrong
-   signature.
+   signature. Done 2026-12-10. `$==` and `$<` share one signature check.
 2. **Calling `$<`.** In `binop_rest`, `<`, `>`, `<=`, and `>=` on a struct
-   call `$<` as in the table, instead of "Can't order %s.". A struct
-   without it is "%s has no $<.", as for `$==`. Arrays stay "Can't order".
-   `eq_call` and the new call share a helper that takes the protocol's
-   name and whether the operands are swapped. Tests: a small struct with
-   `$<` used with all four operators, and the error for a struct without
-   it.
+   or array call `$<` as in the table, instead of "Can't order %s.". One
+   without it is "%s has no $<.", as for `$==`, so arrays get that error
+   until they're ordered (see Later). `eq_call` became `compare_call`,
+   which takes the protocol's name. For `>` and `<=` the caller passes the
+   operands swapped and copies the result back, as `contains_call` does
+   for `in`. Tests: a small struct with `$<` used with all four
+   operators, and the errors for a struct and an array without it. Done
+   2026-12-10.
 3. **`str`'s `$<`** in the prelude. Tests: equal strings, a prefix,
    empty strings, and multibyte characters.
 4. **`MutSlice{T}.sort`.** Insertion sort to start, since it's short and
