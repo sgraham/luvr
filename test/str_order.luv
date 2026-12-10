@@ -1,0 +1,20 @@
+# OUT: false false
+# OUT: true false
+# OUT: true true
+# OUT: false false
+# OUT: true false
+# OUT: true true
+# OUT: true true
+# A str starts as a null pointer with a length of 0, which is less than any
+# non-empty str. Bytes compare as unsigned, so multibyte UTF-8 sorts after
+# ASCII, in code point order.
+def int main():
+    str empty
+    print "\("abc" < "abc") \("abc" > "abc")"
+    print "\("ab" < "abc") \("abc" < "ab")"
+    print "\("abd" > "abc") \("Z" < "a")"
+    print "\(empty < "") \("" < empty)"
+    print "\(empty < "a") \("a" < empty)"
+    print "\("z" < "é") \("é" < "😀")"
+    print "\(empty <= "" and "" >= empty) \("é" >= "é")"
+    return 0

@@ -348,8 +348,15 @@ on str def bool $==(self, str other):
     return memcmp(self._data, other._data, cast u64(len(self))) == 0
 
 
-# on str def bool $<(self, str other):
-    # pass
+# Strings are ordered by their bytes, which for UTF-8 is the order of their
+# code points. When one is a prefix of the other, the shorter one is less.
+on str def bool $<(self, str other):
+    shorter_len = min(len(self), len(other))
+    if shorter_len > 0:
+        order = memcmp(self._data, other._data, cast u64(shorter_len))
+        if order != 0:
+            return order < 0
+    return len(self) < len(other)
 
 
 # Whether sub is part of self.

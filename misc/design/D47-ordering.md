@@ -76,7 +76,7 @@ Each is one crit piece.
    operators, and the errors for a struct and an array without it. Done
    2026-12-10.
 3. **`str`'s `$<`** in the prelude. Tests: equal strings, a prefix,
-   empty strings, and multibyte characters.
+   empty strings, and multibyte characters. Done 2026-12-10.
 4. **`MutSlice{T}.sort`.** Insertion sort to start, since it's short and
    has no edge cases. A faster sort waits for a backend to measure it on.
    `dict_collect_and_join` is re-enabled. Tests: sorting `int`s and
