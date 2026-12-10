@@ -10,6 +10,7 @@ languge:
 - figure out $iterptr for `for k, *v in dict:`
 - alt syntax: []T for Slice{T}, something for List/Dict?
 - consider something like `foreign import "zlib.h"`, needs to figure out .c though too
+- methods on arrays maybe
 
 compiler:
 - pull module loading into separate file out of parser
