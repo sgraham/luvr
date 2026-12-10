@@ -635,7 +635,7 @@ on str def str clone_to(self, Arena keep):
 
 
 # The same text as Python's range, which leaves out a step of 1.
-on Range def str __str__(self):
+on Range def str $str(self):
     if self.step == 1:
         return "range(\(self.start), \(self.stop))"
     return "range(\(self.start), \(self.stop), \(self.step))"
@@ -643,7 +643,7 @@ on Range def str __str__(self):
 
 # Elements are shown as they would be in source, so a str element is quoted,
 # and ["a, b"] can't be mistaken for ["a", "b"].
-on Slice{T} def str __str__(self):
+on Slice{T} def str $str(self):
     StrBuilder b
     b.append("[")
     for i in range(len(self)):
@@ -654,12 +654,12 @@ on Slice{T} def str __str__(self):
     return b.finish()
 
 
-on MutSlice{T} def str __str__(self):
-    return self[:].__str__()
+on MutSlice{T} def str $str(self):
+    return self[:].$str()
 
 
-on List{T} def str __str__(self):
-    return self[:].__str__()
+on List{T} def str $str(self):
+    return self[:].$str()
 
 
 #- The start of a dict's table in the runtime. The rest of its header and
@@ -759,7 +759,7 @@ on Dict{K, V} def Dict{K, V} __copy__(self):
 # Keys and values are shown as they would be in source, as a List's elements
 # are. The order isn't specified. Entries are read in place, since copying a
 # value that owns storage is an error.
-on Dict{K, V} def str __str__(self):
+on Dict{K, V} def str $str(self):
     StrBuilder b
     b.append("{")
     size = sizeof(_DictEntry{K, V})

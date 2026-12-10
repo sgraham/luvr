@@ -1,6 +1,6 @@
 # CRET: 1
 # CERR: {self}:9:14:    print "\(zaps)"
-# CERR: {ssss}                   ^ error: Zap has no __str__.
+# CERR: {ssss}                   ^ error: Zap has no $str.
 struct Zap:
     int x
 

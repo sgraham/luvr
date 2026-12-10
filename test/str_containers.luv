@@ -10,7 +10,7 @@ struct Point:
     int y
 
 
-on Point def str __str__(self):
+on Point def str $str(self):
     return "(\(self.x), \(self.y))"
 
 

@@ -1220,7 +1220,6 @@ struct Ctx {
   NameId name___iter__;
   NameId name___iter_ptr__;
   NameId name___next__;
-  NameId name___str__;
   NameId name___eq__;
   NameId name___contains__;
   NameId name___index__;

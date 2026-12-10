@@ -10,7 +10,7 @@ struct Point:
     int y
 
 
-on Point def str __str__(self):
+on Point def str $str(self):
     return "(\(self.x), \(self.y))"
 
 
@@ -20,7 +20,7 @@ struct Line:
 
 
 # The interpolation in here is in the other scratch arena when print calls it.
-on Line def str __str__(self):
+on Line def str $str(self):
     return "line from \(self.a) to \(self.b)"
 
 
@@ -28,7 +28,7 @@ struct Box{T}:
     T v
 
 
-on Box{T} def str __str__(self):
+on Box{T} def str $str(self):
     return "box of \(self.v)"
 
 
@@ -51,8 +51,8 @@ def int main():
     bi.v = 7
     print bi
 
-    # Called directly, __str__ returns a str in the current arena.
-    s = p.__str__()
+    # Called directly, $str returns a str in the current arena.
+    s = p.$str()
     pp = &p
     ps = "\(pp)"
     print "\(s) at \(ps[0:2])"

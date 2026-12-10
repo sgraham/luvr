@@ -1,8 +1,8 @@
 # CRET: 1
-# CERR: {self}:7:18:on Point def int __str__(self):
-# CERR: {ssss}                       ^ error: __str__ must take only self, and return str.
+# CERR: {self}:7:18:on Point def int $str(self):
+# CERR: {ssss}                       ^ error: $str must take only self, and return str.
 struct Point:
     int x
 
-on Point def int __str__(self):
+on Point def int $str(self):
     return self.x

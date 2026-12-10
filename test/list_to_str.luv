@@ -6,7 +6,7 @@
 struct Zap:
     int x
 
-on Zap def str __str__(self):
+on Zap def str $str(self):
     return "zap \(self.x)"
 
 def int main():

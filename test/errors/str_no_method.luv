@@ -1,6 +1,6 @@
 # CRET: 1
 # CERR: {self}:9:17:    print "at \(p)"
-# CERR: {ssss}                      ^ error: Point has no __str__.
+# CERR: {ssss}                      ^ error: Point has no $str.
 struct Point:
     int x
 

@@ -2360,7 +2360,7 @@ static TypeId type_innermost_elem(Parser* p, TypeId t) {
   }
 }
 
-// Appends the text of e. A struct's text is the result of its __str__, and a
+// Appends the text of e. A struct's text is the result of its $str, and a
 // fixed array's is its Slice's, since arrays can't have methods.
 static void interp_value(Parser* p, const Interp* in, ExpDesc* e, bool quote_str, SrcLoc at) {
   if (type_is_array(p, e->type)) {
@@ -2369,20 +2369,20 @@ static void interp_value(Parser* p, const Interp* in, ExpDesc* e, bool quote_str
   TypeId t = e->type;
   if (t.u != TY_STR && type_is_struct(p, t)) {
     // A container's elements are converted in the prelude, so an element
-    // without __str__ is reported here rather than in the prelude's body.
-    NameId name = p->ls.ctx->name___str__;
+    // without $str is reported here rather than in the prelude's body.
+    NameId name = p->ls.ctx->name_Dstr;
     TypeId shown = type_innermost_elem(p, t);
     Method method;
     if (shown.u != TY_STR && type_is_struct(p, shown) &&
         !method_materialize(p, shown, name, at, &method)) {
-      error_at(p, at, "%s has no __str__.", type_str(p, shown));
+      error_at(p, at, "%s has no $str.", type_str(p, shown));
     }
-    // The prelude's containers all have __str__.
+    // The prelude's containers all have $str.
     bool found = method_materialize(p, t, name, at, &method);
     CHECK(found);
     protocol_call(p, e, &method);
   }
-  // Only a str or a codepoint is quoted, and not the result of a __str__.
+  // Only a str or a codepoint is quoted, and not the result of a $str.
   emit_interp_value(p, in, e, quote_str && (t.u == TY_STR || t.u == TY_CODEPOINT), at);
 }
 
@@ -3679,9 +3679,9 @@ static void check_for_special_methods(Parser* p,
       (!star_self || info->Func.num_params != 2 || !type_is_pointer(p, info->Func.ret))) {
     error_at(p, at, "__index__ must take *self and one argument, and return a pointer.");
   }
-  if (name.u == ctx->name___str__.u &&
+  if (name.u == ctx->name_Dstr.u &&
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_STR)) {
-    error_at(p, at, "__str__ must take only self, and return str.");
+    error_at(p, at, "$str must take only self, and return str.");
   }
   if (name.u == ctx->name___copy__.u &&
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != p->self_type.u)) {

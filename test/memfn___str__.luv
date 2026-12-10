@@ -2,7 +2,7 @@
 struct Stuff:
     int a
 
-on Stuff def str __str__(self):
+on Stuff def str $str(self):
     return "Stuff(a=2)"
 
 def int main():
