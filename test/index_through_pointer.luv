@@ -50,7 +50,7 @@ def int main():
     print xs[0]
     s = xs[1:]
     print len(s)
-    ms = &p[:]
+    ms = p![:]
     set_last(&ms, 7)
     print xs[2]
     str word = "hello"

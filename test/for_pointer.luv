@@ -53,7 +53,7 @@ def int main():
             print x
     s = xs[:]
     print_all(&s)
-    ms = &xs[:]
+    ms = xs![:]
     print_mut(&ms)
     [4]int a = [4, 5, 6, 7]
     pa = &a

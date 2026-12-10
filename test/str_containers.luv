@@ -35,7 +35,7 @@ def int main():
     [2][2]int grid = [[1, 2], [3, 4]]
     print "\(a) \(grid)"
 
-    print "\(a[1:]) \(&a[:2])"
+    print "\(a[1:]) \(a![:2])"
 
     List{Point} points = [Point(1, 2)]
     print "list: \(points) and \(str([true, false]))"

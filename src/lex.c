@@ -916,6 +916,10 @@ void lex_next(LexState* ls) {
         if (p[1] == '=') {
           TOK(TK_NE, 2);
         }
+        if (p[1] == '[') {
+          ++ls->pos.bracket_depth;
+          TOK(TK_BANG_LSQUARE, 2);
+        }
         lex_error(ls, p, "Unexpected '!'. Use 'not' for logical negation.");
       case '<':
         if (p[1] == '<') {

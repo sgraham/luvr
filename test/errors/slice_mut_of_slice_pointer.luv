@@ -1,5 +1,5 @@
 # CRET: 1
-# CERR: {self}:5:10:    m = &s[1:]
+# CERR: {self}:5:10:    m = s![1:]
 # CERR: {ssss}               ^ error: Can't make a MutSlice from Slice{int}.
 def f(*Slice{int} s):
-    m = &s[1:]
+    m = s![1:]

@@ -359,6 +359,7 @@ static inline u32* namemap_find(const NameMap* m, NameId name) {
   X(LSQUARE, "[")                   \
   X(RSQUARE, "]")                   \
   X(AT_LSQUARE, "@[")               \
+  X(BANG_LSQUARE, "![")             \
   X(LBRACE, "{")                    \
   X(RBRACE, "}")                    \
   X(COMMA, ",")                     \
@@ -461,7 +462,7 @@ typedef enum TokenKind {
 // come before any operator that's a prefix of it ("$<=" before "$<").
 #define PROTOCOLS(W, OP)   \
   W(iter, "$iter")         \
-  W(iter_ptr, "$iterptr") \
+  W(iter_ptr, "$iterptr")  \
   W(next, "$next")         \
   W(enter, "$enter")       \
   W(exit, "$exit")         \

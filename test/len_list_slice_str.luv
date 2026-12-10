@@ -18,7 +18,7 @@ def int main():
     List{int} xs = [1, 2, 3]
     print len(xs)
     print len(xs[1:])
-    print len(&xs[2:])
+    print len(xs![2:])
     print len("hello")
     str s = "hello world"
     print len(s)

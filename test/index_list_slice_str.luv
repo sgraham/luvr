@@ -16,7 +16,7 @@ def int main():
     List{int} xs = [10, 20, 30, 40]
     print xs[1]
     print second(xs[1:])
-    ms = &xs[2:]
+    ms = xs![2:]
     print ms[1]
     str s = "hello"
     u8 b = s[1]

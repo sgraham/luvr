@@ -6,20 +6,20 @@
 # OUT: 9
 def fill(MutSlice{int} ms, int v):
     # The parameter can't be assigned, but its elements can be written.
-    rest = &ms[1:]
+    rest = ms![1:]
     ms[0] = v
     rest[0] = v
 
 
 def int main():
     [4]int a = [10, 20, 30, 40]
-    fill(&a[:2], 7)
+    fill(a![:2], 7)
     print a[0]
     print a[1]
     print a[2]
 
     List{int} xs = [1, 2, 3]
-    fill(&xs[1:], 9)
+    fill(xs![1:], 9)
     print xs[0]
     print xs[1]
     print xs[2]

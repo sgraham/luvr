@@ -1964,16 +1964,16 @@ static void for_iter_find(Parser* p,
   }
   const TypeInfo* next_info = type_info(p, it->next.type);
   if (next_info->Func.num_params - 1 != num_targets) {
-    error_at(p, at, "The loop has %u variable%s, but %s.$next has %u out parameter%s.",
-             num_targets, num_targets == 1 ? "" : "s", type_str(p, iter),
-             next_info->Func.num_params - 1, next_info->Func.num_params == 2 ? "" : "s");
+    error_at(p, at, "The loop has %u variable%s, but %s.$next has %u out parameter%s.", num_targets,
+             num_targets == 1 ? "" : "s", type_str(p, iter), next_info->Func.num_params - 1,
+             next_info->Func.num_params == 2 ? "" : "s");
   }
   for (u32 i = 0; i < num_targets; ++i) {
     it->types[i] =
         type_info(p, p->param_types.items[next_info->Func.first_param + 1 + i])->Ptr.pointee;
     if (by_pointer && !type_is_pointer(p, it->types[i])) {
-      error_at(p, at, "%s.$iterptr returns %s, which doesn't give pointers.",
-               type_str(p, iterable), type_str(p, iter));
+      error_at(p, at, "%s.$iterptr returns %s, which doesn't give pointers.", type_str(p, iterable),
+               type_str(p, iter));
     }
   }
 }
@@ -2150,11 +2150,12 @@ static bool index_method_materialize(Parser* p, TypeId t, SrcLoc at, Method* met
          method_materialize(p, t, p->ls.ctx->name_Dindex, at, method);
 }
 
-// '[' expr ']' (index) or '[' [expr] ':' [expr] ']' (slice). e is the
-// expression being indexed, and is replaced by the result. A constant index
-// into an array is checked against its size.
+// '[' expr ']' (index), '[' [expr] ':' [expr] ']' (slice), or '![' [expr] ':'
+// [expr] ']' (MutSlice). e is the expression being indexed, and is replaced by
+// the result. A constant index into an array is checked against its size.
 static void index_or_slice(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
+  TokenKind open = T(p);
   // Indexing auto-dereferences any number of pointers, as '.' does. Indexing
   // the pointer itself is '@['. A pointer to something that can't be indexed
   // is left as it is for the errors below.
@@ -2167,7 +2168,9 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
       }
     }
   }
-  if (index_method_materialize(p, e->type, at, &method)) {
+  // '![' only makes slices of the types that the compiler slices, so it never
+  // calls $[].
+  if (open == TK_LSQUARE && index_method_materialize(p, e->type, at, &method)) {
     index_call(p, e, &method, at);
     return;
   }
@@ -2176,7 +2179,7 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
   // like the left operand of a binary operator.
   u32 offset;
   Ref base = emit_index_base(p, e, &offset);
-  next(p);  // '['
+  next(p);  // '[' or '!['
   // The index, or the slice's start, which can be left out.
   ExpDesc first;
   SrcLoc first_at = p->ls.pos.t.loc;
@@ -2205,7 +2208,7 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
       error_at(p, first_at, "Slice start %s is greater than its end %s.", int_str(p, first.cv.i),
                int_str(p, end.cv.i));
     }
-    check_match(p, TK_RSQUARE, TK_LSQUARE, at);
+    check_match(p, TK_RSQUARE, open, at);
     TypeId sliced = e->type;
     // The elements of a MutSlice can be written even if the MutSlice itself
     // can't be assigned, such as a parameter.
@@ -2220,7 +2223,22 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
     }
     e->type = slice_type(p, sliced, at);
     emit_slice(p, e, sliced, base, offset, has_first ? &first : NULL, has_end ? &end : NULL);
+    // A MutSlice has the same layout as a Slice, so only the type changes.
+    if (open == TK_BANG_LSQUARE) {
+      if (e->shape == SH_READ_ONLY_SLICE) {
+        error_at(p, at, "Can't make a MutSlice from %s.", type_str(p, e->type));
+      }
+      if (e->shape != SH_MUTABLE_SLICE) {
+        error_at(p, at, "'![' needs a List or array that can be assigned.");
+      }
+      TypeId elem = type_first_arg(p, e->type);
+      e->type = type_instance(p, p->mutslice_generic, &elem, at);
+      e->shape = SH_VALUE;
+    }
     return;
+  }
+  if (open == TK_BANG_LSQUARE) {
+    error_at(p, at, "'![' is only for slices.");
   }
   check_match(p, TK_RSQUARE, TK_LSQUARE, at);
   bool is_list_or_slice = type_is_list_or_slice(p, e->type);
@@ -2533,6 +2551,7 @@ static void postfix(Parser* p, ExpDesc* e) {
         break;
       }
       case TK_LSQUARE:
+      case TK_BANG_LSQUARE:
         if (e->shape == SH_TYPE) {
           error_at(p, p->ls.pos.t.loc, "A type can't be indexed.");
         }
@@ -4154,8 +4173,7 @@ static void with_header(Parser* p, With* with, SrcLoc with_at) {
   Method enter_method;
   Method exit_method;
   if (!method_materialize(p, e.type, ctx->name_Denter, at, &enter_method)) {
-    error_at(p, at, "%s can't be used in 'with', because it has no $enter.",
-             type_str(p, e.type));
+    error_at(p, at, "%s can't be used in 'with', because it has no $enter.", type_str(p, e.type));
   }
   if (!method_materialize(p, e.type, ctx->name_Dexit, at, &exit_method)) {
     error_at(p, at, "%s can't be used in 'with', because it has no $exit.", type_str(p, e.type));
