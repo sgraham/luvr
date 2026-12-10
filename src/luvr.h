@@ -453,7 +453,7 @@ typedef enum TokenKind {
 // Protocol methods are the methods the compiler calls, as 'for' calls $next.
 // The set is closed, so the lexer only makes a TK_PROTOCOL from one of these
 // spellings. Ctx has each as name_D<name>. misc/vim/syntax/luv.vim has the
-// same list.
+// same list, and misc/makedoc.py has the operators.
 // - W(name, spelling) for words
 // - OP(name, spelling) for operators
 //
@@ -1223,7 +1223,6 @@ struct Ctx {
   NameId name___eq__;
   NameId name___contains__;
   NameId name___index__;
-  NameId name___add__;
 #define CTX_PROTOCOL_NAME_(name, str) NameId name_D##name;
   PROTOCOLS(CTX_PROTOCOL_NAME_, CTX_PROTOCOL_NAME_)
 #undef CTX_PROTOCOL_NAME_

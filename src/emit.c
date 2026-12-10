@@ -796,10 +796,10 @@ static void emit_prelude_method_call(Parser* p,
   emit_method_call(p, e, method, self, arg, at);
 }
 
-// Makes e the strs e and rhs joined, from the prelude's str.__add__.
+// Makes e the strs e and rhs joined, from the prelude's str.$+.
 static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at) {
   Ref self = emit_agg_addr(p, e);
-  emit_prelude_method_call(p, e, ty_str, p->ls.ctx->name___add__, self, rhs, at);
+  emit_prelude_method_call(p, e, ty_str, p->ls.ctx->name_Dadd, self, rhs, at);
 }
 
 // Calls $exit on with's manager, passing $enter's result if $exit

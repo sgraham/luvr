@@ -185,7 +185,6 @@ void lex_intern_init(Ctx* ctx) {
   ctx->name___eq__ = lex_intern_safe(ctx, "__eq__");
   ctx->name___contains__ = lex_intern_safe(ctx, "__contains__");
   ctx->name___index__ = lex_intern_safe(ctx, "__index__");
-  ctx->name___add__ = lex_intern_safe(ctx, "__add__");
   ctx->name__data = lex_intern_safe(ctx, "_data");
   ctx->name__len = lex_intern_safe(ctx, "_len");
   ctx->name__cap = lex_intern_safe(ctx, "_cap");

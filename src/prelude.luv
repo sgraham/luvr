@@ -436,7 +436,7 @@ on str def u64 $hash(self):
 
 # Returns self followed by other. self's bytes are grown in place if they end
 # at the top of the current arena, and copied there otherwise.
-on str def str __add__(self, str other):
+on str def str $+(self, str other):
     if len(other) == 0:
         return self
     str s
