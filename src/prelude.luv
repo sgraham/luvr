@@ -348,6 +348,10 @@ on str def bool $==(self, str other):
     return memcmp(self._data, other._data, cast u64(len(self))) == 0
 
 
+# on str def bool $<(self, str other):
+    # pass
+
+
 # Whether sub is part of self.
 on str def bool $contains(self, str sub):
     if len(sub) == 0:

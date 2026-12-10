@@ -82,7 +82,7 @@ hi def link     luvBuiltins Function
 " later match wins when both start at the same column.
 syn match       luvProtocolError '\$\w*'
 syn match       luvProtocol '\$\(iter\|iterptr\|next\|enter\|exit\|len\|str\|copy\|contains\|hash\)\>'
-syn match       luvProtocol '\$\(==\|\[\]\|+\)'
+syn match       luvProtocol '\$\(==\|\[\]\|+\|<\)'
 hi def link     luvProtocol Function
 hi def link     luvProtocolError Error
 

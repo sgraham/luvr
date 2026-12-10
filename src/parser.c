@@ -3678,10 +3678,11 @@ static void check_for_special_methods(Parser* p,
       (!value_self || info->Func.num_params != 2 || info->Func.ret.u != TY_BOOL)) {
     error_at(p, at, "$contains must take self and one argument, and return bool.");
   }
-  if (name.u == ctx->name_Deq.u &&
+  if ((name.u == ctx->name_Deq.u || name.u == ctx->name_Dlt.u) &&
       (!value_self || info->Func.num_params != 2 || info->Func.ret.u != TY_BOOL ||
        p->param_types.items[info->Func.first_param + 1].u != p->self_type.u)) {
-    error_at(p, at, "$== must take self and another %s, and return bool.", type_str(p, receiver));
+    error_at(p, at, "%s must take self and another %s, and return bool.", name_str(p, name),
+             type_str(p, receiver));
   }
   if (name.u == ctx->name_Dindex.u &&
       (!star_self || info->Func.num_params != 2 || !type_is_pointer(p, info->Func.ret))) {

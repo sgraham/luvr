@@ -32,6 +32,11 @@ runtime:
 - List.sort()
 - useful stdlib
 
+backend:
+- decide on jit vs exe writer, and how/what they can share
+- write one! probably win x64 first, then mac arm64, then linux x64
+- maybe someday riscv64 or other arm64s
+
 general:
 - windows port (__int128 and probably more)
 - how to deal with compilation units (D36)

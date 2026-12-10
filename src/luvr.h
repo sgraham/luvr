@@ -472,6 +472,7 @@ typedef enum TokenKind {
   W(contains, "$contains") \
   W(hash, "$hash")         \
   OP(eq, "$==")            \
+  OP(lt, "$<")             \
   OP(index, "$[]")         \
   OP(add, "$+")
 

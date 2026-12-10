@@ -1,0 +1,9 @@
+# CRET: 1
+# CERR: {self}:8:19:on Point def bool $<(self, int other):
+# CERR: {ssss}                        ^ error: $< must take self and another Point, and return bool.
+
+struct Point:
+    int x
+
+on Point def bool $<(self, int other):
+    return self.x == other

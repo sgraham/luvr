@@ -281,7 +281,7 @@ def decl_name(header, loc):
         receiver, flat = m.group(1), m.group(2)
     if re.match(r"(def|foreign)\b", flat):
         # A protocol method's name is '$' followed by a word or an operator.
-        m = re.search(r"(\$(?:\w+|==|\[\]|\+)|\w+)\s*(?:\{[^}]*\})?\s*\(", flat)
+        m = re.search(r"(\$(?:\w+|==|\[\]|\+|<)|\w+)\s*(?:\{[^}]*\})?\s*\(", flat)
         if m:
             return f"{receiver}.{m.group(1)}" if receiver else m.group(1)
     m = re.match(r"(?:.*\s)?(\w+)\s*=", flat)
