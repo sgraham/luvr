@@ -1384,8 +1384,8 @@ static void slice_whole_array(Parser* p, ExpDesc* e, SrcLoc at) {
 // rhs.
 static void eq_call(Parser* p, ExpDesc* e, SrcLoc e_at, const ExpDesc* rhs, SrcLoc rhs_at) {
   Method method;
-  if (!method_materialize(p, e->type, p->ls.ctx->name___eq__, e_at, &method)) {
-    error_at(p, e_at, "%s has no __eq__.", type_str(p, e->type));
+  if (!method_materialize(p, e->type, p->ls.ctx->name_Deq, e_at, &method)) {
+    error_at(p, e_at, "%s has no $==.", type_str(p, e->type));
   }
   TypeId param = p->param_types.items[type_info(p, method.type)->Func.first_param + 1];
   check_arg(p, param, rhs, 1, rhs_at);
@@ -3669,11 +3669,10 @@ static void check_for_special_methods(Parser* p,
       (!value_self || info->Func.num_params != 2 || info->Func.ret.u != TY_BOOL)) {
     error_at(p, at, "__contains__ must take self and one argument, and return bool.");
   }
-  if (name.u == ctx->name___eq__.u &&
+  if (name.u == ctx->name_Deq.u &&
       (!value_self || info->Func.num_params != 2 || info->Func.ret.u != TY_BOOL ||
        p->param_types.items[info->Func.first_param + 1].u != p->self_type.u)) {
-    error_at(p, at, "__eq__ must take self and another %s, and return bool.",
-             type_str(p, receiver));
+    error_at(p, at, "$== must take self and another %s, and return bool.", type_str(p, receiver));
   }
   if (name.u == ctx->name___index__.u &&
       (!star_self || info->Func.num_params != 2 || !type_is_pointer(p, info->Func.ret))) {

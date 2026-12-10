@@ -5,7 +5,7 @@ struct Point:
     int x
     int y
 
-on Point def bool __eq__(self, Point other):
+on Point def bool $==(self, Point other):
     return self.x == other.x and self.y == other.y
 
 def Point make(int x):

@@ -340,7 +340,7 @@ foreign *u8 memcpy(*u8 dst, *u8 src, u64 n)
 
 
 # Strings are equal when they have the same bytes.
-on str def bool __eq__(self, str other):
+on str def bool $==(self, str other):
     if len(self) != len(other):
         return false
     if len(self) == 0:

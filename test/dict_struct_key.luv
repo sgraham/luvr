@@ -8,7 +8,7 @@ struct Point:
 on Point def u64 $hash(self):
     return hash(self.x) ^ hash(self.y * 31)
 
-on Point def bool __eq__(self, Point other):
+on Point def bool $==(self, Point other):
     return self.x == other.x and self.y == other.y
 
 def int main():
