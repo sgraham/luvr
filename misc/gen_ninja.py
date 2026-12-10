@@ -150,7 +150,7 @@ build doc: phony {out}/doc/luv.txt
 def fuzz_dict():
     with open("src/luvr.h", encoding="utf-8") as f:
         toks = re.findall(r'(?:X|KW|TY)\([A-Z_0-9]+, "([^"<]+)"\)', f.read())
-    toks += ["\\x0a    ", "\\x0a        ", "\\\"", "\\\\(", "self", "range", "__iter__", "__next__"]
+    toks += ["\\x0a    ", "\\x0a        ", "\\\"", "\\\\(", "self", "range", "$iter", "__next__"]
     toks += ["\\x0a#=== "]
     return "".join(f'"{t}"\n' for t in toks)
 

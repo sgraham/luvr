@@ -13,7 +13,7 @@ struct Box:
 
 
 def int main():
-    it = range(4).__iter__()
+    it = range(4).$iter()
     for x in it:
         print x
         if x == 1:
@@ -26,7 +26,7 @@ def int main():
     for x in it:
         print x
     print "---"
-    box = Box(range(7, 9).__iter__())
+    box = Box(range(7, 9).$iter())
     for x in box.it:
         print x
     return 0

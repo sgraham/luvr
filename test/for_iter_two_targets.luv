@@ -11,7 +11,7 @@ struct WordsIter:
     int _count
 
 
-on Words def WordsIter __iter__(self):
+on Words def WordsIter $iter(self):
     return WordsIter(0, self.count)
 
 

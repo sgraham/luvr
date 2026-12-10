@@ -59,7 +59,7 @@ def int main():
     pa = &a
     for x in pa:
         print x
-    it = range(3).__iter__()
+    it = range(3).$iter()
     take_two(&it)
     print "---"
     # take_two advanced it, so this carries on from there.

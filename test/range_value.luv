@@ -17,7 +17,7 @@ def int main():
     print r.start
     print r.stop
     print r.step
-    it = range(10, 0, -3).__iter__()
+    it = range(10, 0, -3).$iter()
     int x
     for it.__next__(&x):
         print x

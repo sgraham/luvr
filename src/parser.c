@@ -1942,10 +1942,10 @@ static void for_iter_find(Parser* p,
   it->has_make = false;
   it->has_next = false;
   // A type can't have both methods, so the order they're looked up in doesn't
-  // matter. Containers are more common than iterators, so __iter__ is first.
+  // matter. Containers are more common than iterators, so $iter is first.
   Ctx* ctx = p->ls.ctx;
   TypeId iter = iterable;
-  NameId make = by_pointer ? ctx->name___iter_ptr__ : ctx->name___iter__;
+  NameId make = by_pointer ? ctx->name___iter_ptr__ : ctx->name_Diter;
   it->has_make = method_materialize(p, iterable, make, at, &it->make);
   if (by_pointer && !it->has_make) {
     error_at(p, at, "%s can't be iterated by pointer.", type_str(p, iterable));
@@ -3618,9 +3618,9 @@ static Flow if_branch(Parser* p, BlockId* end) {
   return flow;
 }
 
-// The compiler calls special methods itself, as 'for' calls __iter__ and
-// __next__, so their signatures are checked where they're defined rather than
-// at each use.
+// The compiler calls special methods itself, as 'for' calls $iter and __next__,
+// so their signatures are checked where they're defined rather than at each
+// use.
 static void check_for_special_methods(Parser* p,
                                       TypeId receiver,
                                       NameId name,
@@ -3630,18 +3630,18 @@ static void check_for_special_methods(Parser* p,
   Ctx* ctx = p->ls.ctx;
   const TypeInfo* info = type_info(p, ft);
   // A type is either something to iterate over, or the iterator.
-  bool is_iter = name.u == ctx->name___iter__.u;
+  bool is_iter = name.u == ctx->name_Diter.u;
   bool is_next = name.u == ctx->name___next__.u;
   // __next__ always modifies its receiver, so it takes *self. $enter and
   // $exit can take either.
   bool star_self = has_self && type_is_pointer(p, p->param_types.items[info->Func.first_param]);
   bool value_self = has_self && !star_self;
   if ((is_iter && method_find(p, receiver, ctx->name___next__)) ||
-      (is_next && method_find(p, receiver, ctx->name___iter__))) {
-    error_at(p, at, "%s can't have both __iter__ and __next__.", type_str(p, receiver));
+      (is_next && method_find(p, receiver, ctx->name_Diter))) {
+    error_at(p, at, "%s can't have both $iter and __next__.", type_str(p, receiver));
   }
   if (is_iter && (!value_self || info->Func.num_params != 1)) {
-    error_at(p, at, "__iter__ must take only self.");
+    error_at(p, at, "$iter must take only self.");
   }
   // __iter_ptr__ can take *self, for a container whose elements are stored
   // inside it, rather than in storage it points to.

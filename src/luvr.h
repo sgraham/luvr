@@ -1217,7 +1217,6 @@ struct Ctx {
   NameId name__alloc_zeroed;
   NameId name__arena_get_current;
   NameId name__arena_set_current;
-  NameId name___iter__;
   NameId name___iter_ptr__;
   NameId name___next__;
   NameId name___contains__;

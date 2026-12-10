@@ -4,8 +4,8 @@
 struct Thing:
     int n
 
-on Thing def RangeIter __iter__(self):
-    return range(self.n).__iter__()
+on Thing def RangeIter $iter(self):
+    return range(self.n).$iter()
 
 def f(Thing r):
     for x in r:

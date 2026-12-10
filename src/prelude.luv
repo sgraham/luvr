@@ -42,7 +42,7 @@ def Range _range(int start, int stop, int step):
     return Range(start, stop, step)
 
 
-on Range def RangeIter __iter__(self):
+on Range def RangeIter $iter(self):
     u64 start = cast u64(self.start)
     u64 step = cast u64(self.step)
     u64 left = 0
@@ -65,7 +65,7 @@ on RangeIter def bool __next__(*self, *int out):
 
 
 on Range def bool __contains__(self, int x):
-    # The distances are unsigned for the same reason as in __iter__.
+    # The distances are unsigned for the same reason as in $iter.
     if self.step > 0 and self.start <= x and x < self.stop:
         return (cast u64(x) - cast u64(self.start)) % cast u64(self.step) == 0
     if self.step < 0 and self.stop < x and x <= self.start:
@@ -270,15 +270,15 @@ struct SliceIter{T}:
     int _i
 
 
-on Slice{T} def SliceIter{T} __iter__(self):
+on Slice{T} def SliceIter{T} $iter(self):
     return SliceIter{T}(self._data, self._len, 0)
 
 
-on MutSlice{T} def SliceIter{T} __iter__(self):
+on MutSlice{T} def SliceIter{T} $iter(self):
     return SliceIter{T}(self._data, self._len, 0)
 
 
-on List{T} def SliceIter{T} __iter__(self):
+on List{T} def SliceIter{T} $iter(self):
     return SliceIter{T}(self._data, self._len, 0)
 
 
@@ -372,7 +372,7 @@ struct StrIter:
     int _i
 
 
-on str def StrIter __iter__(self):
+on str def StrIter $iter(self):
     return StrIter(self, 0)
 
 
@@ -783,7 +783,7 @@ struct DictIter{K, V}:
     i64 _cursor
 
 
-on Dict{K, V} def DictIter{K, V} __iter__(self):
+on Dict{K, V} def DictIter{K, V} $iter(self):
     return DictIter{K, V}(self._t, 0)
 
 
