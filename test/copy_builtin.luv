@@ -9,7 +9,7 @@ struct Stuff:
     List{int} xs
 
 
-on Stuff def Stuff __copy__(self):
+on Stuff def Stuff $copy(self):
     Stuff out
     for x in self.xs:
         out.xs.append(x)

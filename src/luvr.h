@@ -1224,7 +1224,6 @@ struct Ctx {
   NameId name___contains__;
   NameId name___index__;
   NameId name___add__;
-  NameId name___copy__;
 #define CTX_PROTOCOL_NAME_(name, str) NameId name_D##name;
   PROTOCOLS(CTX_PROTOCOL_NAME_, CTX_PROTOCOL_NAME_)
 #undef CTX_PROTOCOL_NAME_

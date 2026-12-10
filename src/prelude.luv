@@ -236,7 +236,7 @@ on List{T} def append(*self, T x):
     self._len += 1
 
 
-on List{T} def List{T} __copy__(self):
+on List{T} def List{T} $copy(self):
     List{T} out
     out._data = _alloc_uninit(T, self._len)
     out._cap = self._len
@@ -742,7 +742,7 @@ on Dict{K, V} def V get(self, K key, V default):
 
 # Keys are already distinct, so each entry is added with its stored hash,
 # without hashing or looking up its key again.
-on Dict{K, V} def Dict{K, V} __copy__(self):
+on Dict{K, V} def Dict{K, V} $copy(self):
     Dict{K, V} out
     size = sizeof(_DictEntry{K, V})
     align = alignof(_DictEntry{K, V})

@@ -2730,7 +2730,7 @@ static void move_call(Parser* p, ExpDesc* e) {
 // copy_call -> 'copy' '(' expr ')'
 //
 // Copying a type that isn't owning is a plain copy, so generic code can copy
-// any T. An owning type has to define how to copy its storage with __copy__.
+// any T. An owning type has to define how to copy its storage with $copy.
 static void copy_call(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
   next(p);  // '('
@@ -2739,8 +2739,8 @@ static void copy_call(Parser* p, ExpDesc* e) {
   check_match(p, TK_RPAREN, TK_LPAREN, at);
   if (type_is_owning(p, e->type)) {
     Method method;
-    if (!method_materialize(p, e->type, p->ls.ctx->name___copy__, arg_at, &method)) {
-      error_at(p, arg_at, "%s can't be copied, because it has no __copy__.", type_str(p, e->type));
+    if (!method_materialize(p, e->type, p->ls.ctx->name_Dcopy, arg_at, &method)) {
+      error_at(p, arg_at, "%s can't be copied, because it has no $copy.", type_str(p, e->type));
     }
     protocol_call(p, e, &method);
   }
@@ -3683,9 +3683,9 @@ static void check_for_special_methods(Parser* p,
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_STR)) {
     error_at(p, at, "$str must take only self, and return str.");
   }
-  if (name.u == ctx->name___copy__.u &&
+  if (name.u == ctx->name_Dcopy.u &&
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != p->self_type.u)) {
-    error_at(p, at, "__copy__ must take only self, and return %s.", type_str(p, receiver));
+    error_at(p, at, "$copy must take only self, and return %s.", type_str(p, receiver));
   }
   if (name.u == ctx->name_Denter.u && (!has_self || info->Func.num_params != 1)) {
     error_at(p, at, "$enter must take only self or *self.");
