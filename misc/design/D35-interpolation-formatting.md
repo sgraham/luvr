@@ -1,7 +1,7 @@
 # D35 Interpolation formatting (open)
 
 Written 2026-11-26 to collect a discussion. Decided: "`print` and a scratch
-arena" (2026-12-04), and "`__str__` and the debug view" (2026-12-05). The
+arena" (2026-12-04), and "`$str` and the debug view" (2026-12-05). The
 rest is open.
 
 [D13](D13-literals.md) decided `\(expr)` interpolation and deferred format
@@ -78,9 +78,9 @@ preferred because `:` makes Python-style specs busy (`{x:>10:...}`).
 Python's nested replacement fields in specs (`{x:{width}}`) aren't
 supported. A `\(` inside a spec could be added later.
 
-## `__format__`
+## `$format`
 
-The text after the comma is passed to a `__format__` method, as in Python,
+The text after the comma is passed to a `$format` method, as `__format__` is in Python,
 so luv only defines spec rules for the builtin types.
 
 Unlike Python, the spec is always a literal in the source, so:
@@ -89,21 +89,21 @@ Unlike Python, the spec is always a literal in the source, so:
   call with the width, precision, fill and flags already decoded. The
   runtime never parses a spec, and `\(n, 08q)` on an `int` is a compile
   error.
-- For user types, `__format__` receives the spec as a `str`. It's only
+- For user types, `$format` receives the spec as a `str`. It's only
   checked when it runs.
 
 The signature should write to a sink rather than return a `str`, so that
 `print` still allocates nothing (but see "`print` and a scratch arena",
 which makes `print` allocate only in memory it gives back, so that
-`__str__` can return a `str`):
+`$str` can return a `str`):
 
 ```
-def __format__(self, *Writer w, str spec)
+def $format(self, *Writer w, str spec)
 ```
 
 `Writer` would be a prelude struct. The `print` path passes one that writes
 to stdout. Interpolation outside `print` passes one that appends to an
-arena string. The same writer would be used by `__str__`, which would then
+arena string. The same writer would be used by `$str`, which would then
 have the same signature without the spec.
 
 The builtin spec grammar would be a subset of Python's
@@ -127,9 +127,9 @@ body keep the arena to restore either in themselves, when each `with` gets
 a new one, or in the `with`'s R ([D38](D38-defer.md)'s amendment).
 
 The context keeps two scratch arenas. A `with Arena.scratch() as tmp:`
-body runs in one of them. The manager's `__enter__` picks the one that
+body runs in one of them. The manager's `$enter` picks the one that
 isn't the current arena, saves its top and the current arena in the
-manager, and makes it current. `__exit__` puts the scratch arena's top
+manager, and makes it current. `$exit` puts the scratch arena's top
 back, filling what was above it in a debug runtime, and restores the
 saved arena. `tmp` is the scratch arena, so `with tmp:` from inside
 another arena's body allocates in it again. `release()` on a scratch
@@ -161,7 +161,7 @@ the resets are always in stack order.
 
 Interpolation and `print` are lowered the same way. Each enters an
 `Arena.scratch()` manager, builds its text in a `StrBuilder` there, and
-calls any `__str__` there. At the end, interpolation copies the text
+calls any `$str` there. At the end, interpolation copies the text
 into the outer arena with `_str_dup`, and `print` writes it with one
 call to `luv_write_stdout`:
 
@@ -172,7 +172,7 @@ tmp = Arena.scratch()                   # a hidden slot
 with tmp:
     StrBuilder b
     b.append("item: ")
-    b.append(thing.__str__())
+    b.append(thing.$str())
     b.append(" ")
     b._append_i64(n)
     label = b._dup_out_of(&tmp)         # _str_dup in tmp's saved arena
@@ -186,16 +186,16 @@ with Arena.scratch():
     luv_write_stdout(b._data, b._len)
 ```
 
-- Everything that `__str__` allocates and everything the builder leaves
+- Everything that `$str` allocates and everything the builder leaves
   behind as it grows is in the scratch arena, so the outer arena gets
   exactly the bytes of the result. That costs a copy of the result.
   Building in the outer arena would leave the builder's old blocks there,
-  since `__str__`'s allocations would keep it from being at the top.
+  since `$str`'s allocations would keep it from being at the top.
 - `_str_dup` allocates exactly the length with `luv_alloc_resize`, so the
   copy ends at the top of the outer arena, and a `+=` on it right after
   grows in place. `finish` isn't needed, and `print` doesn't call it
   either, since the reset gives everything back.
-- An interpolation inside a `__str__` enters its own scratch manager,
+- An interpolation inside a `$str` enters its own scratch manager,
   which is in the other scratch arena, and copies its result into the
   first one.
 - `print` writes once per line, and the `luv_print_*` functions are
@@ -210,13 +210,13 @@ with Arena.scratch():
   contain, and could build in the outer arena with no copy. That's left
   until a measurement shows it's worth a second lowering.
 
-### `__str__`
+### `$str`
 
-`__str__` returns a `str` in the current arena, and can be written
+`$str` returns a `str` in the current arena, and can be written
 without thinking about arenas:
 
 ```
-def str __str__(self):
+def str $str(self):
     parts = [str(x) for x in self.items]
     return ", ".join(parts)
 ```
@@ -224,35 +224,35 @@ def str __str__(self):
 Called from interpolation or `print`, its garbage is in the scratch arena,
 and is given back when the interpolation or `print` ends. Called directly,
 it leaves its garbage in the caller's arena, as any function that
-allocates does. A `__str__` doesn't need `Arena.scratch()` itself, which
+allocates does. A `$str` doesn't need `Arena.scratch()` itself, which
 is mostly for code that wants to give back its own temporaries.
 
-`__str__` can't keep the `str` it returns, since it may be in a scratch
-arena. A `__str__` that caches its text keeps its own copy in an arena of
+`$str` can't keep the `str` it returns, since it may be in a scratch
+arena. A `$str` that caches its text keeps its own copy in an arena of
 its own, and returns `_str_dup` of it each time. That needs a long-lived
 arena, which is [D23](D23-arrays-lists.md) step 7g's question.
 
-Passing an `*Arena` explicitly, so that `__str__` is given the arena its
+Passing an `*Arena` explicitly, so that `$str` is given the arena its
 `str` goes in, was the alternative (2026-12-03). It puts the lifetime in
 the signature, but says the same thing as the current arena does, and
-every `__str__` would have to take the parameter.
+every `$str` would have to take the parameter.
 
-## `__str__` and the debug view
+## `$str` and the debug view
 
 Decided 2026-12-05, for roadmap item 4 in
 [implementation steps](implementation-steps.md).
 
-There are two views of a value. `__str__` is the display text, and the
+There are two views of a value. `$str` is the display text, and the
 debug view (below) is the unambiguous text for developers. There's no
 third method like Python's `__repr__`, which would mostly overlap the debug
-view. Until the debug view exists, only `__str__` is implemented.
+view. Until the debug view exists, only `$str` is implemented.
 
-- `\(x)`, `print x`, and `str(x)` use `__str__`. `str(x)` is the same as
+- `\(x)`, `print x`, and `str(x)` use `$str`. `str(x)` is the same as
   `"\(x)"`.
-- A struct without `__str__` is an error. A view generated from a struct's
+- A struct without `$str` is an error. A view generated from a struct's
   fields needs tables or code for every type, so it will be opt-in, per
   type or with a global flag, rather than a default.
-- A `__str__` that converts `self` to a `str` calls itself until the stack
+- A `$str` that converts `self` to a `str` calls itself until the stack
   overflows. It isn't checked, as other accidental recursion isn't.
 - A pointer is shown as its address (`0x7ffd5c3a1e40`), or `null`. It's
   never followed, so values can't form cycles, and nothing has to guard
@@ -261,11 +261,11 @@ view. Until the debug view exists, only `__str__` is implemented.
   Until the debug view exists, the prelude's containers use a
   prelude-only `_debug_str(x)`, which is a `str` quoted and escaped as a
   luv literal, and `"\(x)"` for every other type. A struct in a list is
-  shown with its `__str__`, so one whose text contains `", "` is
+  shown with its `$str`, so one whose text contains `", "` is
   ambiguous there until it has a debug view. When the debug view exists,
   `_debug_str` becomes it, and the containers don't change. A fixed array
   is shown through its `Slice`, since arrays can't have methods. An element
-  type without `__str__` is reported where the container is converted,
+  type without `$str` is reported where the container is converted,
   rather than in the prelude.
 - A `str` is quoted with `"`, and only `"`, `\`, control characters
   (C0, DEL, and C1), and invalid UTF-8 are escaped. `\(` needs nothing of
@@ -330,9 +330,9 @@ embedder supplies another, for example as a struct of function pointers
 with the C ABI. Nothing is allocated in between, and the generated code for
 a struct is the same whichever sink it's given.
 
-Open: the name of the overriding method (`__debug__`?), and how a type or
+Open: the name of the overriding method (`$debug`?), and how a type or
 a build opts in to the generated view. `print` of a struct with no
-`__str__` is an error, rather than the debug view (2026-12-05).
+`$str` is an error, rather than the debug view (2026-12-05).
 
 ## Float formatting
 

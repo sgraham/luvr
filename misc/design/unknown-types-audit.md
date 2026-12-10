@@ -75,7 +75,7 @@ Everything that reached an unknown type came from one of these.
 8. **`==` on arrays.** `[2]int a == b` reached `emit_compare`'s fallback
    and then "This expression isn't supported yet.", and so did `a < b`.
    Arrays now go through `eq_call` as structs do, so `==` is "[2]int has no
-   __eq__.", as for `List`, until there's a reason for element-wise
+   $==.", as for `List`, until there's a reason for element-wise
    comparison. Ordering is "Can't order [2]int.". Done.
 9. **`null == null`.** Same path as 8. A named constant can be null
    (`NOTHING = null`), so `NOTHING == null` isn't necessarily a mistake.
@@ -251,14 +251,14 @@ Each is one crit review.
       overlong form or a surrogate, gives U+FFFD and advances one byte. A
       `str` should always be valid UTF-8 (D23), so that only matters for
       strs made from unchecked bytes.
-    - In the prelude: `str.__iter__` returns a `StrIter` (`{str _s, int
-      _i}`), and its `__next__(*self, *codepoint out)` decodes at `_i` and
+    - In the prelude: `str.$iter` returns a `StrIter` (`{str _s, int
+      _i}`), and its `$next(*self, *codepoint out)` decodes at `_i` and
       advances it, like `RangeIter`. Comprehensions over a str work through
       the same protocol.
     - `s[i]` and slices stay bytes (D23). Iterating the bytes would be a
       later `s.bytes()` giving a `Slice{u8}`, and a code point's byte index
       (Odin's `for r, i in s`) is left until something needs it.
-    - `codepoint in str` is a type error, because `str.__contains__` takes a
+    - `codepoint in str` is a type error, because `str.$contains` takes a
       `str` (a substring), and a method can't be overloaded by argument
       type. `str(c) in s` is the way to write it. An implicit codepoint to
       str conversion was considered and rejected: it would allocate
@@ -266,11 +266,11 @@ Each is one crit review.
       and limiting it to `in` would be a special case.
     - Two general ways to make `c in s` work, both later. (a) Protocol
       methods could be overloaded by parameter type, so a type could have
-      a `__contains__` for each, and `in` would pick the one whose
+      a `$contains` for each, and `in` would pick the one whose
       parameter accepts the left operand. (b) Python's `in` falls back to
-      iterating when a type has no `__contains__`. The typed form: when the
-      left operand doesn't fit `__contains__`'s parameter but does fit
-      what `__iter__` gives, `in` iterates and compares with `==`. Once a
+      iterating when a type has no `$contains`. The typed form: when the
+      left operand doesn't fit `$contains`'s parameter but does fit
+      what `$iter` gives, `in` iterates and compares with `==`. Once a
       str iterates as codepoints, `c in s` works with nothing specific to str
       or codepoint, and the same applies to any iterable. (b) is the better
       fit, as a small piece after 12c, or when something needs it.

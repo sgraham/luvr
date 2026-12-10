@@ -9,11 +9,11 @@ luv before emitting either.
 ## What luv60's tests need
 
 Eight tests in `test/with_*.luv` (and `comment_valid_after_block_start.luv`).
-Each has a struct with `__enter__` and `__exit__` that print, and checks
-that `__exit__` runs on every way out of the block: falling off the end,
+Each has a struct with `$enter` and `$exit` that print, and checks
+that `$exit` runs on every way out of the block: falling off the end,
 `return` (after the return value is evaluated), and `break` and `continue`,
 including through several nested `with`s inside nested loops. No test uses
-`as`, and no `__enter__` returns a value.
+`as`, and no `$enter` returns a value.
 
 So the behaviour that matters is "run this when the block is left, however
 it's left, innermost first". Every option below needs that, and it's the
@@ -26,8 +26,8 @@ hard part of the emission either way.
     with make_it():
         body
 
-The manager is a struct with `__enter__(self)` and `__exit__(self)`.
-`as name` binds `__enter__`'s result.
+The manager is a struct with `$enter(self)` and `$exit(self)`.
+`as name` binds `$enter`'s result.
 
 - The cleanup is tied to the value through a protocol, so it can't be
   forgotten, and it's one method call to emit at each exit.
@@ -55,9 +55,9 @@ block scope is the natural choice, where a block is an indented suite.
 ### C. A cleanup declaration
 
     with f = open(path)
-    # f.__exit__() runs when this block is left
+    # f.$exit() runs when this block is left
 
-A declaration, not a block statement. The variable's type has `__exit__`,
+A declaration, not a block statement. The variable's type has `$exit`,
 which runs with the variable's address when the enclosing block is left.
 It keeps A's protocol and B's flat nesting. This is the shape of C#'s
 `using var`, Lua 5.4's `<close>` variables, and GCC and Clang's
@@ -66,7 +66,7 @@ It keeps A's protocol and B's flat nesting. This is the shape of C#'s
 ### D. Both
 
 `defer` as the primitive, with `with e:` (or C) as sugar for "call
-`__enter__`, then defer `__exit__`", if structured forms turn out to be
+`$enter`, then defer `$exit`", if structured forms turn out to be
 wanted.
 
 ## Implicit or explicit
@@ -369,7 +369,7 @@ is written out at each use. `finally` becomes a keyword.
 | Arena per pass | `with a = Arena() finally a.free():` | `with Arena() as a:` |
 | File | `with f = open(path) finally f.close():` | `with open(path) as f:` |
 | Lock | `with mu.lock() finally mu.unlock():` | `with mu.locked():`, with a guard struct |
-| Save and restore | `with old = depth finally depth = old:` | a struct with `__enter__` and `__exit__` |
+| Save and restore | `with old = depth finally depth = old:` | a struct with `$enter` and `$exit` |
 | Nothing to acquire | `with pass finally log("done"):` | a struct |
 
 `with pass` is required when there's nothing to acquire, so that the
@@ -384,7 +384,7 @@ and shows what happens.
 
 ### A and E as one statement
 
-If the acquired value's type has `__enter__` and `__exit__`, `finally` is
+If the acquired value's type has `$enter` and `$exit`, `finally` is
 optional. Otherwise it's required. That's one statement with an optional
 clause, rather than two constructs, but there are then two ways to write
 the common cases (`with f = open(path):` and `with f = open(path) finally
@@ -408,18 +408,18 @@ Revised 2026-12-02:
   dedent that belongs to something else.
 - Emission approach 1, which is single pass.
 - A first, written `with NAME = EXPR:` or `with EXPR:`. The type has
-  `__enter__` and `__exit__`, both run on the manager in place, and
-  `__enter__` returns nothing. `NAME` is the manager itself, rather than
-  `__enter__`'s result as with Python's `as`. In Python, `__enter__`
+  `$enter` and `$exit`, both run on the manager in place, and
+  `$enter` returns nothing. `NAME` is the manager itself, rather than
+  `$enter`'s result as with Python's `as`. In Python, `__enter__`
   usually returns `self`, which is free because objects are references.
   In luv it would be a copy of the struct, so `a` in `with Arena() as a:`
-  would be a copy of the arena's header while `__exit__` ran on the
+  would be a copy of the arena's header while `$exit` ran on the
   original, and the two would disagree about what's allocated. Arenas only
   need A.
 - E can be added later without changing what any A program means, if ad
   hoc cleanups turn out to be common. `finally CLEANUP` would only be
-  allowed, and then required, when the type has no `__enter__` and
-  `__exit__`, so the two forms never overlap and there's only one way to
+  allowed, and then required, when the type has no `$enter` and
+  `$exit`, so the two forms never overlap and there's only one way to
   write each case.
 
 The leaning from 2026-11-27 was block scope with B or C. It's kept in git
@@ -429,7 +429,7 @@ history.
 
 - Whether E is wanted at all, once A has been used.
 - For E: whether the operand restriction from approach 1 is acceptable.
-- For A: the method names (`__enter__`, `__exit__`).
+- For A: the method names (`$enter`, `$exit`).
 - Several resources in one header, or nesting only.
 - Pools: their own statement, sharing the cleanup stack.
 
@@ -437,21 +437,21 @@ history.
 
 The leaning from 2026-12-02, option A, with emission approach 1. The
 amendment below (2026-12-04) replaces the named form with `as`, and lets
-`__enter__` return a value that's passed to `__exit__`.
+`$enter` return a value that's passed to `$exit`.
 
 - `with EXPR:` or `with NAME = EXPR:`. `NAME = EXPR` declares or assigns
   `NAME` as an assignment statement does ([D6](D06-assignment-declares.md)),
   and `NAME` is the manager itself. Python's `as` is dropped.
-- The manager's type has `__enter__` and `__exit__`, which take only `self`
+- The manager's type has `$enter` and `$exit`, which take only `self`
   or `*self`, and return nothing. Both run on the manager in place: the
   named local, the temporary of a call or struct literal, or the lvalue
   that `EXPR` is. `*self` is how an arena saves the current arena in itself.
-- `__exit__` runs once on every way out of the body, innermost first:
+- `$exit` runs once on every way out of the body, innermost first:
   falling off the end, `return` (after its value is evaluated), and `break`
   and `continue` out of the body to an enclosing loop. A trap stops the
   program without running it.
 - The parser keeps a stack of pending cleanups for the current function,
-  each the manager's address and its `__exit__`. A `Loop` records the
+  each the manager's address and its `$exit`. A `Loop` records the
   stack's height when its body starts, and a nested function starts its
   own part of the stack, so its `return` doesn't run its parent's
   cleanups.
@@ -463,19 +463,19 @@ Steps, each one or more pieces:
 1. Checking. `with NAME = EXPR:` replaces `with EXPR as NAME:`, and
    `const_with_variable` changes to it. The protocol's form is checked
    where methods are defined. "X can't be used in 'with', because it has
-   no __enter__." (and `__exit__`), driven by the two tests in
+   no $enter." (and `$exit`), driven by the two tests in
    `test/errors/todo/`.
-2. Emission when the body falls off the end: `__enter__`, the body, and
-   `__exit__`. `with_simple` and `comment_valid_after_block_start` run.
+2. Emission when the body falls off the end: `$enter`, the body, and
+   `$exit`. `with_simple` and `comment_valid_after_block_start` run.
 3. The cleanup stack, and `return`: `with_return` and
    `with_return_inside_block`, and a nested function inside a `with`.
 4. `break` and `continue`: the other four `with_*` tests.
 
-A returned aggregate is returned by address, so if `__exit__` changes the
+A returned aggregate is returned by address, so if `$exit` changes the
 returned value itself, the change is seen. That's left until an example
 needs it.
 
-## Amendment (decided 2026-12-04): `as`, and `__enter__`'s result
+## Amendment (decided 2026-12-04): `as`, and `$enter`'s result
 
 Arenas need a `with` whose name isn't the manager. A named arena that's
 created for a block is reactivated inside it, and that reactivation has
@@ -484,61 +484,61 @@ to be on the arena, not on the manager that created it
 With `NAME` as the manager, `with results = Arena.new_scoped():` and then
 `with results:` inside enters the manager again and creates a second arena.
 
-- `__enter__` may return a value. Call it R.
+- `$enter` may return a value. Call it R.
 - `with EXPR as NAME:` binds R to `NAME`, which is declared, and can't
   already be defined in the function. That can be relaxed later, such as
   by allowing a name again once the earlier `with`'s body has ended.
   `NAME` stays readable after the body, as in Python. `as` is only allowed
-  when `__enter__` returns a value. The manager itself is a hidden
+  when `$enter` returns a value. The manager itself is a hidden
   temporary.
 - `with NAME = EXPR:` is removed. It reads as if `NAME` were `EXPR`'s value,
   and with this change it wouldn't be, since R can be a different type.
   `as` says what it means, and it's Python's spelling.
-- `__exit__` may take R as its one parameter after `self`. R is kept in a
+- `$exit` may take R as its one parameter after `self`. R is kept in a
   slot of the `with` and passed to it on every way out. This gives each
   `with` its own state, which a value that's entered more than once can't
   keep in itself. Nesting or interleaving `with a:` on one arena, such as
   `with a:` then `with b:` then `with a:`, has to restore `b`, then `a`,
   then the original, and each `with`'s record of what to restore is its R.
-- Without a return value, nothing changes: `__enter__` and `__exit__` take
+- Without a return value, nothing changes: `$enter` and `$exit` take
   only `self` or `*self`, and `with EXPR:` has no name.
 - R has to be either independent of the manager's state, as an arena
   handle is, or a pointer into the manager, which stays in the `with`'s
-  slot for the whole body: `on Mgr def *Mgr __enter__(*self): return self`
+  slot for the whole body: `on Mgr def *Mgr $enter(*self): return self`
   is Python's "returns self". A copy of the manager itself would be changed
-  by the body while `__exit__` ran on the original, so `__enter__`
-  returning its own type by value is an error ("__enter__ can't return Mgr
+  by the body while `$exit` ran on the original, so `$enter`
+  returning its own type by value is an error ("$enter can't return Mgr
   by value. Return *Mgr."). Managers without R are unaffected.
-- `NAME` is R itself, and `__exit__` is passed `NAME`. `NAME` is
+- `NAME` is R itself, and `$exit` is passed `NAME`. `NAME` is
   immutable, as a parameter is: it can't be assigned, its fields can't be
   assigned, and its address can't be taken. Writes through a pointer that
-  it holds are allowed. So the body can't change what `__exit__` cleans up.
+  it holds are allowed. So the body can't change what `$exit` cleans up.
 - The two reasons `as` was dropped (in "Leaning" and "A and E as one
-  statement") don't apply anymore. `__enter__` returning a copy of the
+  statement") don't apply anymore. `$enter` returning a copy of the
   manager was the problem, because `a` and the manager would disagree about
   the arena. That's now an error, as above, and an `Arena` is a handle
   that's safe to copy. E's form was only a preference for both forms to look the
   same up to `finally`. `with Arena.new() as a finally a.release():` parses
   in a single pass, since `as` is already a keyword and isn't an operator.
-  If E is added, `as NAME` binds R when the type has `__enter__`, and
+  If E is added, `as NAME` binds R when the type has `$enter`, and
   `EXPR`'s value otherwise: `with open(path) as f finally f.close():`. Save
   and restore reads a little worse (`with depth as old finally depth =
   old:`).
 
-Emission: R goes in a slot when `__enter__` returns, and the cleanup stack
-entry records the slot along with the manager and `__exit__`. Each exit
-passes the slot's address or value, as `__exit__`'s parameter type says.
+Emission: R goes in a slot when `$enter` returns, and the cleanup stack
+entry records the slot along with the manager and `$exit`. Each exit
+passes the slot's address or value, as `$exit`'s parameter type says.
 
 As implemented ([implementation-steps](implementation-steps.md), "Arenas
 and `with`, revised", steps 2, 3, and 7):
 
-- `__exit__`'s parameter is checked against `__enter__`'s result at each
+- `$exit`'s parameter is checked against `$enter`'s result at each
   `with`, since the two methods can be defined in either order. An
-  `__exit__` may leave R out even when `__enter__` returns one.
+  `$exit` may leave R out even when `$enter` returns one.
 - A returned aggregate is copied to a temporary before the exits run,
-  since it was otherwise still an address that `__exit__` could change.
+  since it was otherwise still an address that `$exit` could change.
 - For `with a:` on an `Arena`, R is the arena to restore, a
-  `*_ArenaState`, since `__enter__` can't return `Arena` by value. So
+  `*_ArenaState`, since `$enter` can't return `Arena` by value. So
   `with a as x:` binds the previous arena, not `a`, and `with x:` inside
   it doesn't type-check. An error for `with a as x:` would be better, if
   there's a reasonable way to say it. Making `as` an error when R's type
@@ -547,15 +547,15 @@ and `with`, revised", steps 2, 3, and 7):
 - `with x = f():` gives "Expected ':', found '='." The syntax after the
   expression is checked before the manager's type, since an undefined
   name followed by `=` would otherwise be reported as having no
-  `__enter__`.
+  `$enter`.
 
 ### Compared with Python
 
 Python's reference gives `with EXPRESSION as TARGET: SUITE` as roughly:
 
     manager = (EXPRESSION)
-    enter = type(manager).__enter__
-    exit = type(manager).__exit__
+    enter = type(manager).$enter
+    exit = type(manager).$exit
     value = enter(manager)
     hit_except = False
     try:
@@ -569,8 +569,8 @@ Python's reference gives `with EXPRESSION as TARGET: SUITE` as roughly:
         if not hit_except:
             exit(manager, None, None, None)
 
-`value` isn't passed to `exit`. A manager that needs state from `__enter__`
-in `__exit__` keeps it on itself, which works because a manager is a
+`value` isn't passed to `exit`. A manager that needs state from `$enter`
+in `$exit` keeps it on itself, which works because a manager is a
 reference. Either each `with` gets a new manager (`open()`, a lock's
 guard, or a `@contextmanager` generator, whose frame keeps its locals from
 before the `yield` to after it), or a reusable manager keeps a stack on
@@ -579,29 +579,29 @@ itself (`redirect_stdout` pushes onto `self._old_targets`).
 With the amendment, luv's `with EXPR as NAME: BODY` is as if:
 
     manager = EXPR        # Or EXPR itself, in place, if it's an lvalue.
-    NAME = manager.__enter__()
+    NAME = manager.$enter()
     BODY                  # NAME is immutable, as a parameter is.
-    manager.__exit__(NAME)  # On every way out of BODY.
+    manager.$exit(NAME)  # On every way out of BODY.
 
-There are no exceptions, so there's no `except`, and `__exit__` is
+There are no exceptions, so there's no `except`, and `$exit` is
 emitted at the end of the body and before each `return`, `break`, and
 `continue` that leaves it. Without `as NAME`, `NAME` is a hidden local.
 
 `with a:` on an arena, with a handle `a`, is then as if:
 
-    saved = a.__enter__()  # saved = _arena_get_current(), then makes a current.
+    saved = a.$enter()  # saved = _arena_get_current(), then makes a current.
     BODY
-    a.__exit__(saved)      # _arena_set_current(saved)
+    a.$exit(saved)      # _arena_set_current(saved)
 
 which is the save and restore that `with a.use():` did, with the saved
 value in the `with` rather than in a guard struct. In Python, `a` would be
-an object, and its `__enter__` would push the current arena onto a list
+an object, and its `$enter` would push the current arena onto a list
 on `a`. In luv, `a` is a value that every `with a:` shares, which has
 nowhere to keep a stack without allocating, so `r` is the stack, one
 entry per `with`, on the function's frame.
 
 `NAME` being immutable matches Python for every R. In Python, the target
-and what `__exit__` would see are the same object, and rebinding the
+and what `$exit` would see are the same object, and rebinding the
 target doesn't change the manager. In luv, the body can read `NAME` and
 write through pointers in it, but can't change `NAME` itself.
 
@@ -624,8 +624,8 @@ Showing R in the syntax was considered:
           yield
           _arena_set_current(saved)
 
-  The compiler would split it at the `yield` into `__enter__` and
-  `__exit__`, with the locals that are live across the `yield` as R. It's
+  The compiler would split it at the `yield` into `$enter` and
+  `$exit`, with the locals that are live across the `yield` as R. It's
   more machinery than two methods and a slot, so it isn't proposed now.
   It could be added later as another way to write the same two methods.
 - E's `finally` shows R at each use (`with saved = ... finally ...`), but
@@ -635,11 +635,11 @@ Showing R in the syntax was considered:
 
 Per-`with` state can be kept on the manager only when the manager is a
 new temporary, as with `Arena.scratch()` or `Arena.new_scoped()`.
-Otherwise it has to be R. An `__enter__` that takes `*self` and stores
+Otherwise it has to be R. An `$enter` that takes `*self` and stores
 state on a manager that's shared, such as a named variable entered more
 than once, is the mistake this makes easy. A check could reject `with` on
-an lvalue whose `__enter__` takes `*self` ("'with' on a variable needs
-__enter__ to take self by value."). Every manager so far passes it. The
+an lvalue whose `$enter` takes `*self` ("'with' on a variable needs
+$enter to take self by value."). Every manager so far passes it. The
 downside is that `a = b()` then `with a:` would no longer mean the same as
 `with b():`, even though the two only differ when `a` is entered again.
 Not proposed for now.

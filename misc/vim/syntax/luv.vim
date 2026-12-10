@@ -81,7 +81,7 @@ hi def link     luvBuiltins Function
 " match as a builtin or a type. Any other '$' name is an error, and the
 " later match wins when both start at the same column.
 syn match       luvProtocolError '\$\w*'
-syn match       luvProtocol '\$\(iter\|iter_ptr\|next\|enter\|exit\|len\|str\|copy\|contains\|hash\)\>'
+syn match       luvProtocol '\$\(iter\|iterptr\|next\|enter\|exit\|len\|str\|copy\|contains\|hash\)\>'
 syn match       luvProtocol '\$\(==\|\[\]\|+\)'
 hi def link     luvProtocol Function
 hi def link     luvProtocolError Error

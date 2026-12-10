@@ -4,11 +4,12 @@ Written 2026-12-07 as an open note, with a leaning added the same day
 ([Leaning](#leaning)). Updated 2026-12-09 with what's been implemented
 since, and what changing would cost ([Cost](#cost-of-changing)).
 **Decided 2026-12-09:** the `$` sigil, as part of the name, with the steps
-in [Steps](#steps). The ownership
-work ([D43](D43-ownership-spread.md), implementation-steps item 6) keeps
-`__copy__`, and the dunders stay as they are until this is settled.
+in [Steps](#steps). **Done 2026-12-09:** every protocol method uses its `$`
+name, and the dunders are ordinary names again. The sections from
+[A](#a-keep-dunders) to [Cost](#cost-of-changing) were written before the
+change, and use the dunder names.
 
-Methods that the compiler calls are spelled as Python's dunders:
+Methods that the compiler calls were spelled as Python's dunders:
 `__iter__`, `__add__`. Dunders are tolerated rather than liked. They're a
 lexer and parser concession, because `on str def str +(self, str other)`
 doesn't parse easily. Adding `copy()` raised the question of why a container
@@ -19,28 +20,29 @@ leads to whether any of the dunders can go away.
 
 | method | called by | status |
 |---|---|---|
-| `__iter__`, `__next__` | `for` | implemented ([D33](D33-iteration.md)) |
-| `__iter_ptr__` | `for` over pointers to the elements | implemented |
-| `__enter__`, `__exit__` | `with` | implemented ([D38](D38-defer.md)) |
-| `__len__` | `len(x)` | implemented |
-| `__str__` | interpolation, `print` | implemented ([D35](D35-interpolation-formatting.md)) |
-| `__eq__` | `==` and `!=` on structs | implemented |
-| `__contains__` | `in` | implemented ([D45](D45-dict.md)) |
-| `__hash__` | `hash(x)`, `Dict` keys | implemented ([D45](D45-dict.md)) |
-| `__index__` | `[]` on a struct | implemented. Takes `*self` and returns a pointer |
-| `__copy__` | `copy(x)` | implemented ([D23](D23-arrays-lists.md)) |
-| `__add__` | `+` | only for `str`. `+` on other structs isn't dispatched |
-| `__lt__` and the other comparisons | `<` etc. | planned ([D22](D22-methods.md)) |
-| `__format__` | interpolation with a spec | leaning ([D35](D35-interpolation-formatting.md)) |
+| `$iter`, `$next` | `for` | implemented ([D33](D33-iteration.md)) |
+| `$iterptr` | `for` over pointers to the elements | implemented |
+| `$enter`, `$exit` | `with` | implemented ([D38](D38-defer.md)) |
+| `$len` | `len(x)` | implemented |
+| `$str` | interpolation, `print` | implemented ([D35](D35-interpolation-formatting.md)) |
+| `$==` | `==` and `!=` on structs | implemented |
+| `$contains` | `in` | implemented ([D45](D45-dict.md)) |
+| `$hash` | `hash(x)`, `Dict` keys | implemented ([D45](D45-dict.md)) |
+| `$[]` | `[]` on a struct | implemented. Takes `*self` and returns a pointer |
+| `$copy` | `copy(x)` | implemented ([D23](D23-arrays-lists.md)) |
+| `$+` | `+` | only for `str`. `+` on other structs isn't dispatched |
+| `$<` and the other comparisons | `<` etc. | planned ([D22](D22-methods.md)) |
+| `$format` | interpolation with a spec | leaning ([D35](D35-interpolation-formatting.md)) |
 
 The signatures of all of them are checked where they're defined
 (`check_for_special_methods` in parser.c), not where they're used, since
-any method with one of these names is special.
+any method with one of these names is special. The names are listed in
+`PROTOCOLS` in luvr.h.
 
 They're of two kinds:
 
 - **Named protocols**, used by a statement or a builtin function: `iter`,
-  `iter_ptr`, `next`, `enter`, `exit`, `len`, `str`, `copy`, `contains`,
+  `iterptr`, `next`, `enter`, `exit`, `len`, `str`, `copy`, `contains`,
   `hash`, and `format`.
 - **Operators**: `==`, `<`, `+`, and the rest, and `[]`. Only `==` and `[]`
   are implemented for user types, and `+` for `str`, so most operator
@@ -248,7 +250,7 @@ Each step is its own piece, and keeps `m d test` passing.
    its enclosing function with `` ` `` rather than `$` (`` @main`inner ``),
    so that `$` only starts a protocol method's name. That's the separator
    in `il_dump_sym_name` and the text in [D40](D40-mangling.md). No test
-   checks symbol text, so only the dump changes.
+   checks symbol text, so only the dump changes. Done 2026-12-09.
 2. **The lexer's `$` names.** Done 2026-12-09, in two pieces.
    - `PROTOCOLS(W, OP)` in luvr.h is the closed list, with words
      (`W(next, "$next")`) and operators (`OP(eq, "$==")`) separate. It
@@ -276,14 +278,15 @@ Each step is its own piece, and keeps `m d test` passing.
    prelude's definitions, and the tests, with a script for the tests. A
    doc/ file that defines one has to change in the same piece, because
    `m d doc` runs its examples. Groups that are checked together move
-   together: `$iter`, `$iter_ptr`, and `$next`, since a type can't have both
+   together: `$iter`, `$iterptr`, and `$next`, since a type can't have both
    `$iter` and `$next`, and `$enter` and `$exit`. In order, smallest first:
    `$len`, `$str`, `$hash`, `$contains`, `$copy`, `$==`, `$+`, `$[]`, then
    the iteration group, then `$enter` and `$exit`, which have the most
-   tests.
+   tests. Done 2026-12-09, in a different order, one protocol per piece.
 4. **After the last one,** a method named `__next__` is an ordinary method
    again, with nothing special to check, and the special names are only in
-   `PROTOCOLS`. D44's table and the manual use the new names.
+   `PROTOCOLS`. D44's table and the manual use the new names. Done
+   2026-12-09.
 
 ## Open
 

@@ -461,7 +461,7 @@ typedef enum TokenKind {
 // come before any operator that's a prefix of it ("$<=" before "$<").
 #define PROTOCOLS(W, OP)   \
   W(iter, "$iter")         \
-  W(iter_ptr, "$iter_ptr") \
+  W(iter_ptr, "$iterptr") \
   W(next, "$next")         \
   W(enter, "$enter")       \
   W(exit, "$exit")         \

@@ -391,8 +391,8 @@ static void il_dump_sym_name(const Ctx* ctx, SymId sym, IlText* out) {
 // A function in an imported module is prefixed with the module's path, as in
 // @sub/util.helper, so that names from different modules can't clash. A
 // method is also prefixed with its receiver, as in @sub/util.Stuff.get. A
-// nested function is prefixed with its enclosing function and '$', as in
-// @main$inner. A '.' there could clash with a module's function, as for a
+// nested function is prefixed with its enclosing function and '`', as in
+// @main`inner. A '.' there could clash with a module's function, as for a
 // root module function prelude with a nested _range.
 static void il_dump_sym(const Ctx* ctx, SymId sym, IlText* out) {
   il_text_char(out, '@');

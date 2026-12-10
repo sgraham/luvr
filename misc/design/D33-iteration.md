@@ -16,18 +16,18 @@ iterable uses, with fast integer loops added later as an optimization.
 
 2026-11-26, after methods were typed and emitted:
 
-- **Approach 2, the protocol first**, with `bool __next__(self, *T out)`.
-  Range and RangeIter go in the prelude, and every `for` calls `__iter__`
-  and `__next__`. Baked cases come later, with benchmarks, once there's
+- **Approach 2, the protocol first**, with `bool $next(self, *T out)`.
+  Range and RangeIter go in the prelude, and every `for` calls `$iter`
+  and `$next`. Baked cases come later, with benchmarks, once there's
   native code to measure.
-- **A type with `__next__` is iterated directly**, without `__iter__`.
-  Otherwise `__iter__` is called, and its result must have `__next__`.
+- **A type with `$next` is iterated directly**, without `$iter`.
+  Otherwise `$iter` is called, and its result must have `$next`.
   A type can't have both (decided 2026-11-27, an error at the second
   method's definition): it's either something to iterate over or the
   iterator. Python's iterators define `__iter__` to return themselves, but
-  that's covered by iterating a `__next__` type directly.
+  that's covered by iterating a `$next` type directly.
   An iterator that's iterated directly is advanced in place, as in Python,
-  and isn't copied. The loop is the same as calling `__next__` on it by
+  and isn't copied. The loop is the same as calling `$next` on it by
   hand, so afterwards it's consumed.
 - **A zero step gives an empty loop.** RangeIter works out the number of
   elements up front, and finds none for a zero step. That's reasonable
@@ -48,12 +48,12 @@ iterable uses, with fast integer loops added later as an optimization.
 These are leanings from discussion, not decisions.
 
 - **Range is a value, and its iterator is a separate type.** `struct Range`
-  holds `start`, `stop` and `step`. `__iter__` returns a `RangeIter` that
+  holds `start`, `stop` and `step`. `$iter` returns a `RangeIter` that
   holds the position, like Python's `range` and `range_iterator`. A Range
   can be iterated more than once, nested, printed and tested with `in`
   (`print_range.luv`, `range_in.luv`). Range can't be its own iterator,
-  because calling `__next__` on it by hand would consume it.
-- **`bool __next__(self, *T out)`.** Returns false when the iterator is
+  because calling `$next` on it by hand would consume it.
+- **`bool $next(self, *T out)`.** Returns false when the iterator is
   exhausted, and otherwise writes the next element through `out`. The
   element type is the pointee type of `out`. Only `for` and comprehensions
   call it implicitly. There's no free `next(it)`.
@@ -69,41 +69,41 @@ These are leanings from discussion, not decisions.
 - **Comprehensions use the same lowering as `for`** ([D10](D10-comprehensions.md)),
   so every case that's added covers both.
 
-## The `__next__` signature
+## The `$next` signature
 
 Python's `__next__` returns the value and raises `StopIteration` at the
 end. Without exceptions, the end has to be signalled some other way.
 
-| | `IterResult{T} __next__(self)` | `bool __next__(self, *T out)` |
+| | `IterResult{T} $next(self)` | `bool $next(self, *T out)` |
 |---|---|---|
-| Needs generics | Yes. `IterResult{T}` is a generic struct, and the iterator's methods need it instantiated | No. Each iterator's `__next__` is concrete |
+| Needs generics | Yes. `IterResult{T}` is a generic struct, and the iterator's methods need it instantiated | No. Each iterator's `$next` is concrete |
 | Return | An aggregate per step. For `int` that's 16 bytes, two registers on SysV. A large `T` goes through a hidden result pointer, then a copy to the loop variable | A `bool` in a register. `T` is written in place |
 | Loop lowering | Test `.ok`, copy `.value` | Pass the address of a hidden slot, test the result, load the slot into the loop variable |
-| Several targets | `T` has to be a struct that `for` destructures | One out parameter per target, for example `bool __next__(self, *K key, *V value)` |
-| Calling by hand | `r = it.__next__()`, then test `r.ok` | `int x` declared first, then `it.__next__(&x)` as the loop condition (D20) |
+| Several targets | `T` has to be a struct that `for` destructures | One out parameter per target, for example `bool $next(self, *K key, *V value)` |
+| Calling by hand | `r = it.$next()`, then test `r.ok` | `int x` declared first, then `it.$next(&x)` as the loop condition (D20) |
 
 The hidden slot keeps the loop variable itself from being address-taken,
 so it can still be promoted to a register ([D26](D26-il.md)). Only the slot
 needs a load per step. The loop variable is visible after the loop
 (`for_is_not_scope.luv`, [D6](D06-assignment-declares.md)), and it keeps the
-last element, since nothing is loaded from the slot after `__next__` returns
+last element, since nothing is loaded from the slot after `$next` returns
 false.
 
 Several out parameters remove the need for tuples or [D5b](D05-decl-vs-expr.md)
 multiple values just for `for k, v in`. It's open whether an iterator with
 two out parameters can be used with one target.
 
-## Does every iterable need `__iter__`?
+## Does every iterable need `$iter`?
 
 Python's iterators have an `__iter__` that returns themselves, so that
 `for` can be given either an iterable or an iterator. A rule in `for`
-would remove that boilerplate: if the type has `__next__`, it's used
-directly. Otherwise `__iter__` is called, and its result must have
-`__next__`. This matters for methods that return an iterator, such as
+would remove that boilerplate: if the type has `$next`, it's used
+directly. Otherwise `$iter` is called, and its result must have
+`$next`. This matters for methods that return an iterator, such as
 `d.keys()`.
 
-The iterator is a hidden local of the loop, initialized from `__iter__`'s
-result, so `__iter__` returns an aggregate by value ([D31](D31-aggregates.md)'s
+The iterator is a hidden local of the loop, initialized from `$iter`'s
+result, so `$iter` returns an aggregate by value ([D31](D31-aggregates.md)'s
 `RESULTAGG`). An iterator over a list holds the `*List{T}`, not a copy of
 it.
 
@@ -143,23 +143,23 @@ Risks:
 
 Very little of this is lost later. Under the "baked cases" option below,
 this counting loop is exactly the code emitted for a RangeIter, as long as
-it behaves identically to RangeIter's `__next__`.
+it behaves identically to RangeIter's `$next`.
 
 ## Approach 2: the protocol first
 
-Every `for` looks up `__iter__` and `__next__` by name on the iterable's
+Every `for` looks up `$iter` and `$next` by name on the iterable's
 type, and calls them.
 
 Needs:
 
 - Method typing and emission. The 2026-11-23 IL TODO survey found 21
-  tests blocked on methods, 7 of them on `with`/`__enter__`, which is a
+  tests blocked on methods, 7 of them on `with`/`$enter`, which is a
   similar compiler-called protocol.
 - The compiler calling a method it found by name, with no call written in
   the source.
 - Range and RangeIter in the prelude with their methods, and `range(...)`
   constructing a Range.
-- Aggregate returns from `__iter__`.
+- Aggregate returns from `$iter`.
 
 What "everything works" covers is limited by the rest of the compiler:
 
@@ -192,8 +192,8 @@ Options, not exclusive:
   IL is currently thrown away after each function is finished, so it would
   need to be kept for inlining.
 - **Baked cases.** For a fixed set of prelude iterator types, `for` emits
-  its own IL for that type's `__next__` instead of a call. User types still
-  make real calls. The prelude's `__next__` stays the definition of what
+  its own IL for that type's `$next` instead of a call. User types still
+  make real calls. The prelude's `$next` stays the definition of what
   the loop means, so a baked case is only an optimization and can be
   removed. Proposed criteria for baking a case:
   1. The compiler already knows the type's layout: Range, List and fixed
@@ -216,8 +216,8 @@ Typing loop variables (2026-11-26) cost about 300M instructions on
 dumbbench, which has 1.25M `for i in range(5)` loops, or about 240 per loop.
 About 70M of that is checking the loop bodies, now that `i` is an `int`
 rather than untyped, which is real work. Most of the rest was three method
-lookups per loop: `__next__` on Range (a miss), `__iter__`, and `__next__`
-on RangeIter. Ruling out types with both methods let `__iter__` be looked
+lookups per loop: `$next` on Range (a miss), `$iter`, and `$next`
+on RangeIter. Ruling out types with both methods let `$iter` be looked
 up first, which removes the miss. That was measured at 46M instructions
 (0.5%) on dumbbench, so most of the per-loop cost is still in the two
 lookups that hit and the rest of `for_iter_find()`.
@@ -228,8 +228,8 @@ over Range. Real code alternates between ranges, lists of different
 element types, dict views, and strs, so it wasn't kept. If the lookups
 still show up once there's a benchmark with a mix of iterables, the next
 step is a map from iterable type to its resolved methods and loop variable
-types, filled on first use and cleared when that type gets an `__iter__`
-or `__next__`. That's one hash lookup per loop for any number of types.
+types, filled on first use and cleared when that type gets an `$iter`
+or `$next`. That's one hash lookup per loop for any number of types.
 
 ## Adapters
 
@@ -250,7 +250,7 @@ container.
 
 1. `break` and `continue`, needed by everything.
 2. Approach 1's counting loop for `range(...)` in the header, specified as
-   exactly what RangeIter's `__next__` will do: the arguments evaluated
+   exactly what RangeIter's `$next` will do: the arguments evaluated
    once, the step sign, zero step, and the loop variable's value after the
    loop.
 3. Method typing and emission, which `with` needs as well.

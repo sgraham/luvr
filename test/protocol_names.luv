@@ -63,7 +63,7 @@ on Counter def $exit(*self):
 on Box def Counter $iter(self):
     return self.c
 
-on Box def *Counter $iter_ptr(*self):
+on Box def *Counter $iterptr(*self):
     return &self.c
 
 def int main():
@@ -87,8 +87,8 @@ def int main():
     print c.$contains(1)
     print c.$hash()
     b = Box(Counter(4))
-    b.$iter_ptr().$enter()
+    b.$iterptr().$enter()
     print b.$iter().n
-    b.$iter_ptr().$exit()
+    b.$iterptr().$exit()
     print b.c.n
     return 0

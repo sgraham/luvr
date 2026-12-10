@@ -14,14 +14,14 @@ It isn't meant to be the best possible dict.
 ## What already works
 
 - `==` on a type parameter. An instance's body is parsed with its type
-  arguments, so `self.v == x` in `Box{T}` is `str.__eq__` for `Box{str}` and
+  arguments, so `self.v == x` in `Box{T}` is `str.$==` for `Box{str}` and
   an integer compare for `Box{int}`.
 - Two loop variables. `for k, v in d` only needs an iterator whose
-  `__next__` has two out parameters. One variable is the existing error,
-  "The loop has 1 variable, but DictIter{str, int}.__next__ gives 2.", so
+  `$next` has two out parameters. One variable is the existing error,
+  "The loop has 1 variable, but DictIter{str, int}.$next gives 2.", so
   `for k in d` isn't supported. Keys alone could be a `d.keys()` iterator
   later.
-- `len(d)` through `__len__`.
+- `len(d)` through `$len`.
 - `in` and `not in` parse and are typed as `bool`, but aren't emitted.
 - `{k: v, ...}` parses, but isn't checked or emitted.
 
@@ -32,7 +32,7 @@ inserting the key with a zero value if it's missing, as C++'s `operator[]`
 does:
 
 ```
-on Dict{K, V} def *V __index__(*self, K key):
+on Dict{K, V} def *V $[](*self, K key):
 ```
 
 Reads, writes, `d[k] += 1` and `groups[k].append(w)` all go through it, and
@@ -54,28 +54,28 @@ Consequences:
 - A zero value has to be a valid value. A zero `List{int}` is an empty list,
   so `Dict{str, List{int}} groups` and `groups[k].append(v)` behave like
   Python's `defaultdict(list)`.
-- `__index__` takes `*self`, so indexing a dict that can't be modified, such
+- `$[]` takes `*self`, so indexing a dict that can't be modified, such
   as a `Dict` parameter, is the existing error for modifying it. Reading one
   is `get` or `in`.
 - Indexing arrays, `List`, `Slice`, `MutSlice`, pointers and `str` stays in
-  the compiler, with its bounds checks and slicing. `__index__` is only
-  looked up on other structs. Slicing a type with `__index__` is an error.
+  the compiler, with its bounds checks and slicing. `$[]` is only
+  looked up on other structs. Slicing a type with `$[]` is an error.
 - The name is a dunder (decided 2026-12-07). [D44](D44-protocol-methods.md)
   is separate, and may rename every protocol method later.
-- It's a requirement on every type with `__index__`: the pointer it returns
+- It's a requirement on every type with `$[]`: the pointer it returns
   has to stay valid while other elements are added, or `d[a] = d[b]` writes
   through a stale pointer. Someone writing their own hash table has to know
-  that, and it goes in `__index__`'s documentation. A container that can't
-  keep elements in place can use methods instead of `__index__`.
+  that, and it goes in `$[]`'s documentation. A container that can't
+  keep elements in place can use methods instead of `$[]`.
 
 ## Entries that don't move
 
-`__index__` returns a pointer into the table. In a table that stores entries
+`$[]` returns a pointer into the table. In a table that stores entries
 in its slots, the next insert can grow the table and move every entry, which
 leaves that pointer dangling. With one pass, `d[a] = d[b]` computes the
 address for `d[a]` before evaluating `d[b]`, and `d[b]` may insert and grow.
 `d[a] += d[b]` and `d[a].append(d[b])` have the same problem. Delaying the
-`__index__` call until the value is used (as Lua's `VINDEXED` delays a table
+`$[]` call until the value is used (as Lua's `VINDEXED` delays a table
 store) fixes plain assignment, but needs a second probe for `+=`, the same
 delay for a method's self, and still doesn't cover `d[a][b] = d[c]`.
 
@@ -117,7 +117,7 @@ Lookup: `h = hash(k)`, then from slot `h & mask`, load each slot until an
 empty one. For each entry number, compare the stored hash, and if it's
 equal, the key.
 
-`__index__`: look up the key, and return `&entry.value` if it's found.
+`$[]`: look up the key, and return `&entry.value` if it's found.
 Otherwise the new entry is number `count`, in a new zeroed segment if it's
 the first in one. Write its hash and key, put its number in the empty slot
 the lookup ended on, add one to the count, grow the index if it's past the
@@ -169,15 +169,15 @@ list element does.
   Methods on builtin receivers other than `str` aren't recorded, and nine
   integer types would each need a method, so the compiler does the dispatch.
   If builtin receivers get methods later, this can become
-  `on int def __hash__` without Dict changing.
-- Any other type calls its `__hash__`. `str.__hash__` is in the prelude.
-- Floats and pointers are errors for now ("X has no __hash__.").
+  `on int def $hash` without Dict changing.
+- Any other type calls its `$hash`. `str.$hash` is in the prelude.
+- Floats and pointers are errors for now ("X has no $hash.").
 
 The `str` hash is FNV-1a to start, which goes a byte at a time and is fine
 for short keys. Faster ones (wyhash, rapidhash) need a 64×64→128-bit
 multiply, which luv can't write, so they'd be in the runtime.
 
-Struct keys need `__eq__` and `__hash__` on user types. `__hash__` on a
+Struct keys need `$==` and `$hash` on user types. `$hash` on a
 user struct already works through `hash()`. `==` on structs isn't supported
 yet, so struct keys are piece 8.5.
 
@@ -224,7 +224,7 @@ struct _DictEntry{K, V}:
     K _key
     V _value
 
-on Dict{K, V} def *V __index__(*self, K key):
+on Dict{K, V} def *V $[](*self, K key):
     h = hash(key)
     i64 cursor = 0
     for:
@@ -242,7 +242,7 @@ on Dict{K, V} def *V __index__(*self, K key):
 A full 64-bit hash match is rare without the keys being equal, so the
 cursor loop almost always runs once. The prelude part is small and is the
 part that exercises the front end. The bit work is in Python now and in C
-later, where it's easier to write and review, and `str.__hash__` can call
+later, where it's easier to write and review, and `str.$hash` can call
 a fast hash in the runtime. The costs: two implementations of the table
 (interp.py and C), a foreign call per lookup that a backend can't inline,
 and the start of `_DictTable` has to match on both sides.
@@ -258,8 +258,8 @@ without changing any luv code that uses `Dict`.
 
 ## Other parts
 
-- **`in`** calls `__contains__(self, T x) bool`, with `x in y` calling it on
-  `y`. `Dict.__contains__` looks up without inserting. `List`, `Slice`,
+- **`in`** calls `$contains(self, T x) bool`, with `x in y` calling it on
+  `y`. `Dict.$contains` looks up without inserting. `List`, `Slice`,
   `MutSlice`, `Range` and `str` (substring) get one in the prelude too,
   and arrays are sliced first as `for` does. That lets the five `in` tests
   that `luv il` can't run yet (`list_in`, `array_in`, `range_in`,
@@ -272,12 +272,12 @@ without changing any luv code that uses `Dict`.
   then.
 - **Literals.** `{k: v, ...}` is typed from the expected type, as list
   literals are ([D34](D34-constant-data.md)), and otherwise from its first
-  pair. It's emitted as a zeroed temporary `Dict` and an `__index__` store
+  pair. It's emitted as a zeroed temporary `Dict` and an `$[]` store
   per pair. `{}` needs an expected type. The existing todo tests' messages
   are reworded to state what's wrong, without the chatty parts.
-- **Printing**: `Dict.__str__`, as `{k: v, ...}` with `str`s quoted, as
-  `List.__str__` shows its elements.
-- **Ownership**: `_t` is `own`, so a copy is the existing error, and `Dict.__copy__` copies every key and value into a new
+- **Printing**: `Dict.$str`, as `{k: v, ...}` with `str`s quoted, as
+  `List.$str` shows its elements.
+- **Ownership**: `_t` is `own`, so a copy is the existing error, and `Dict.$copy` copies every key and value into a new
   table.
 - **Dict comprehensions** are later, as before.
 
@@ -287,47 +287,47 @@ Each one is a crit review. Error tests are added one at a time.
 
 1. Hashing. Done 2026-12-07 as 1a (`_range`, and then `_hash_int`, recorded
    as they're declared in the prelude, so that the prelude can call `range()`
-   and `hash()` anywhere), 1b (`hash(x)` for integers), 1c (`str.__hash__`,
-   and `hash()` calling `__hash__`), and 1d (`__hash__`'s signature).
+   and `hash()` anywhere), 1b (`hash(x)` for integers), 1c (`str.$hash`,
+   and `hash()` calling `$hash`), and 1d (`$hash`'s signature).
 2. Done 2026-12-07. The table: `_DictTable`, `_DictEntry`, `Dict`, and the runtime's find and
-   insert (B), in pieces: 2a (`__index__`, with a fixed 16-slot index,
-   tested by calling `__index__` as a method), 2b (growing the index, with a
+   insert (B), in pieces: 2a (`$[]`, with a fixed 16-slot index,
+   tested by calling `$[]` as a method), 2b (growing the index, with a
    test that inserts a few hundred keys), 2c (`get`, sharing `_find` with
-   `__index__`), and 2d (`__len__`).
-3. `in` through `__contains__`, with `Dict.__contains__`. Done 2026-12-07.
-4. `d[k]` through `__index__` on a user struct, then
+   `$[]`), and 2d (`$len`).
+3. `in` through `$contains`, with `Dict.$contains`. Done 2026-12-07.
+4. `d[k]` through `$[]` on a user struct, then
    `dict_subscript_wrong_type` and `dict_wrong_value_type`, one at a time.
    Done 2026-12-07 as 4a (`d[k]`), 4b (dereferencing pointers for `d[k]`
-   and `in`), 4c (`__index__`'s signature), 4d, and 4e.
-5. Iteration: `__iter__` and `DictIter`, enabling `dict_iterate` and
+   and `in`), 4c (`$[]`'s signature), 4d, and 4e.
+5. Iteration: `$iter` and `DictIter`, enabling `dict_iterate` and
    `dict_iter_break` with their output sorted. Done 2026-12-07 as 5a
-   (`luv_dict_next`, `DictIter`, and `__iter__`), 5b (the two tests,
+   (`luv_dict_next`, `DictIter`, and `$iter`), 5b (the two tests,
    rewritten without literals), and 5c (`dict_iterate_only_one_iter`).
 6. Literals, then the four literal error tests one at a time (key
    mismatch, value mismatch, `{}` with no type, `{}` with the wrong type). Done 2026-12-08 as 6a
    (declared type), 6b (inferred from the first pair), and 6c-6f (tests).
-7. `Dict.__str__`, enabling `dict_literal` and `dict_simple`. Done 2026-12-08.
+7. `Dict.$str`, enabling `dict_literal` and `dict_simple`. Done 2026-12-08.
    It reads entries in place with `luv_dict_next`, so values that own
    storage can be printed. The two tests expect the current insertion order,
    which is fine until the hash or table changes.
-8. `own` on `_t`, and `Dict.__copy__`. Done 2026-12-08 as 8a (`own`) and
-   8b (`__copy__`, adding each entry with its stored hash).
-8.5. Struct keys (2026-12-08). `==` and `!=` on structs call `__eq__`, then
-   `__eq__`'s signature, and a struct with no `__eq__` is an error ("X has no
-   __eq__."), as a missing `__str__` is. No `__eq__` is generated. Then a
-   dict test with a struct key that has `__eq__` and `__hash__`.
-   Done 2026-12-08 as 8.5a (`==`/`!=` call `__eq__`), 8.5f (str's `==`
-   through the same path), 8.5b (no `__eq__`), 8.5c (`__eq__(self, X other)`
+8. `own` on `_t`, and `Dict.$copy`. Done 2026-12-08 as 8a (`own`) and
+   8b (`$copy`, adding each entry with its stored hash).
+8.5. Struct keys (2026-12-08). `==` and `!=` on structs call `$==`, then
+   `$==`'s signature, and a struct with no `$==` is an error ("X has no
+   $==."), as a missing `$str` is. No `$==` is generated. Then a
+   dict test with a struct key that has `$==` and `$hash`.
+   Done 2026-12-08 as 8.5a (`==`/`!=` call `$==`), 8.5f (str's `==`
+   through the same path), 8.5b (no `$==`), 8.5c (`$==(self, X other)`
    returning bool), 8.5d (`dict_struct_key`), and 8.5e ("Can't order X." for
-   `<`, `<=`, `>`, and `>=` on structs and str, until `__lt__` is added for
+   `<`, `<=`, `>`, and `>=` on structs and str, until `$<` is added for
    `List.sort`).
-9. `__contains__` for `List`, then arrays, then `Range`, then `str`, each
+9. `$contains` for `List`, then arrays, then `Range`, then `str`, each
    enabling its `*_in` test. Last, so that the pieces before it are only
    about `Dict` (2026-12-07).
-   Done 2026-12-08 as 9a (`Slice.__contains__`, with `List` and `MutSlice`
+   Done 2026-12-08 as 9a (`Slice.$contains`, with `List` and `MutSlice`
    through `self[:]`), 9b (arrays sliced first, as `for` does), 9c
-   (`Range.__contains__`, with unsigned distances), and 9d
-   (`str.__contains__`, a substring search). `str_in_str` stays disabled
+   (`Range.$contains`, with unsigned distances), and 9d
+   (`str.$contains`, a substring search). `str_in_str` stays disabled
    until a str can be iterated.
 
 `dict_collect_and_join` also needs `List.sort`, so it stays disabled.
@@ -341,13 +341,13 @@ Each one is a crit review. Error tests are added one at a time.
   to change.
 - `find`, deletion, and dict comprehensions, as above.
 - Iterating a dict whose values own storage. `for k, v in d` is the copy
-  error from `DictIter.__next__`, as `for row in grid` is for a `List` of
+  error from `DictIter.$next`, as `for row in grid` is for a `List` of
   lists. `for *k, v in d` would make the key a pointer too, and writing
   through it would change the key without moving its index slot. A `*` on
   each loop variable (`for k, *v in d`) is the grammar that was intended
   (2026-12-07). It wasn't noticed sooner, since a dict is the first iterable
-  with two loop variables. So `__iter_ptr__` has to be rethought, as its
-  `__next__` would need to say which of its outputs are pointers. Until
+  with two loop variables. So `$iterptr` has to be rethought, as its
+  `$next` would need to say which of its outputs are pointers. Until
   then, `for k in d.keys():` with `d[k]` would work, at the cost of a second
   lookup.
 - Better errors for a mismatched operand of `in` and a mismatched key in

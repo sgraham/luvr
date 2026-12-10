@@ -1,10 +1,10 @@
 # D37 Dereference (prototyped)
 
 Written 2026-11-27 to collect options. It came up in
-[D33](D33-iteration.md)'s `bool __next__(self, *T out)`, where every write
+[D33](D33-iteration.md)'s `bool $next(self, *T out)`, where every write
 to an out parameter is spelled `out[0] = v`:
 
-    on WordsIter def bool __next__(self, *int index, *str word):
+    on WordsIter def bool $next(self, *int index, *str word):
         ...
         index[0] = self._i
         word[0] = "zero"
@@ -18,7 +18,7 @@ an array, and `p[1]` is accepted just as well.
 pointers, so fields and methods never need an explicit dereference. What's
 left is reading or writing the whole pointee:
 
-- Out parameters of scalars and strs, as in `__next__`. This is the case
+- Out parameters of scalars and strs, as in `$next`. This is the case
   that prompted the note, and the most common one.
 - Assigning a whole struct through a pointer, `p[0] = Point(1, 2)`.
 - Locals holding a pointer to a scalar, `*int p = &nums[2]` then
@@ -136,7 +136,7 @@ write-only `out` that can't be stored or have its address taken could:
 - be returned in registers alongside the result on calls between luv
   functions, whose calling convention the compiler owns, which is
   multiple returns under another name, and saves a store and a load per
-  `__next__` step.
+  `$next` step.
 - let the caller's hidden slot be promoted to a register without analysing
   the callee, since it can't escape.
 

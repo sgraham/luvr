@@ -35,7 +35,7 @@ Decided (2026-11-08):
   `self`. `on List{T} def List{T} make(int cap)` is called as
   `List{int}.make(4)`. This is how a function that would have been a free
   generic function is written ([D21](D21-generics.md), 2026-11-13).
-- **Operators** on structs map to dunder methods (`<` to `__lt__`) through
+- **Operators** on structs map to protocol methods (`<` to `$<`) through
   the same lookup. That's a spelling for `<` on that type, not overloading.
 - **Errors inside instantiations** must stay readable. Report the error in
   the generic body with the instantiating call site and type arguments, and
@@ -156,9 +156,9 @@ def int count(Stack s):
 ```
 
 The rule treats "self is a pointer" as "the method might modify the
-receiver". Most methods only read `self`: getters, `__len__`, `__iter__`,
-`contains`, `__repr__`. They can't be called on a parameter or a constant,
-so a prelude `Slice.__iter__` would fail for the main use of a `Slice`,
+receiver". Most methods only read `self`: getters, `$len`, `$iter`,
+`contains`, `$str`. They can't be called on a parameter or a constant,
+so a prelude `Slice.$iter` would fail for the main use of a `Slice`,
 which is as a parameter. That pushed D23 towards building `len`, indexing,
 and `for` into the compiler, and it would push every read-only protocol the
 same way.
@@ -171,7 +171,7 @@ in how that's known.
 The spelling of `self` follows ordinary parameters:
 
 ```
-on Stack def int __len__(self):       # like `Stack s`: a read-only value
+on Stack def int $len(self):       # like `Stack s`: a read-only value
     return len(self.items)
 
 on Stack def push(*self, int x):      # like `*Stack s`: can modify it
@@ -214,19 +214,19 @@ methods that aren't foreign, an ABI step could also pass a small value
 
 | Method | self |
 |---|---|
-| `__len__`, `__iter__`, `__repr__`, `__eq__`, `__lt__`, `__contains__`, `__hash__` | `self` |
-| `__next__` | `*self` |
+| `$len`, `$iter`, `$str`, `$==`, `$<`, `$contains`, `$hash` | `self` |
+| `$next` | `*self` |
 
-`__next__` advances the iterator, which is the loop's own temporary or an
-assignable iterator, so `*self` costs nothing there. With `__iter__` taking
+`$next` advances the iterator, which is the loop's own temporary or an
+assignable iterator, so `*self` costs nothing there. With `$iter` taking
 a value, `for x in s` works on a parameter, and D23 5c goes back to D33's
-plan: `SliceIter{T}` in the prelude, with `__iter__` on `Slice`,
+plan: `SliceIter{T}` in the prelude, with `$iter` on `Slice`,
 `MutSlice`, and `List`. A loop built into the compiler for these types is
 then only a speed question, to be measured when there's a backend.
 
 **The prelude.** The methods that write `self` are `*self`:
-`List._grow`, `List.append`, `RangeIter.__next__`, and later `pop`,
-`insert`, `clear`, and the `Dict` writers. `Range.__iter__` stays `self`.
+`List._grow`, `List.append`, `RangeIter.$next`, and later `pop`,
+`insert`, `clear`, and the `Dict` writers. `Range.$iter` stays `self`.
 
 **Errors in a `self` method** are the parameter errors:
 - `self.n = 1` and `self.n += 1`: "Function parameters are immutable."
@@ -285,7 +285,7 @@ same shape as any parameter.
   - Methods that change `self` and then restore it. Rare, and `*self` is
     the honest signature for them anyway.
   None of these come up in the prelude so far, where the writers are
-  `append`, `_grow`, `__next__`, and later `pop`, `insert`, `clear`, and
+  `append`, `_grow`, `$next`, and later `pop`, `insert`, `clear`, and
   the `Dict` writers, and nothing that reads calls them.
 
   The plan is to live with the spreading, or with two versions of a
@@ -321,8 +321,8 @@ Done 2026-12-02 in five pieces:
    `EK_ADDR`, so nothing else changed for reading it. `method_call` only
    checked the receiver when `self`'s type was a pointer, so that check
    applied only to `*self` with no change.
-4. `check_for_special_methods` requires `*self` for `__next__`, and a bare
-   `self` for `__len__` and `__iter__`. `protocol_call` is only used for
+4. `check_for_special_methods` requires `*self` for `$next`, and a bare
+   `self` for `$len` and `$iter`. `protocol_call` is only used for
    those two, so its receiver check was removed.
 5. `bench/gen_betterbench.py` calls methods on parameters, and its methods
    take a value `self`.

@@ -30,7 +30,7 @@ What's agreed so far:
 - The compiler is closely tied to the implementations of `_List` and `Dict`,
   because of literals and comprehensions. It knows `_List{T}`'s layout and
   builds literals and comprehensions directly, and preallocates when the
-  length is known. The methods (`append`, growth, dunders) are luv code in
+  length is known. The methods (`append`, growth, protocol methods) are luv code in
   the prelude ([D22a](D22-methods.md)). `Dict` literals probably call a prelude insert
   function rather than the compiler knowing the hash table.
 - `[]T` and `{K}V` are transparent synonyms for `*_List{T}` and
@@ -118,7 +118,7 @@ into p:                    # makes an existing pool current, doesn't free it
 ```
 
 `with Pool()` owns its pool and `into p` borrows one. A plain `with p:` can't
-tell its `__exit__` whether to free, so borrowing needs its own statement.
+tell its `$exit` whether to free, so borrowing needs its own statement.
 `in` is already membership and part of `for`, hence `into`. [D3a](D03-layout-tokens.md)'s one-line
 suites cover single statements (`into p: xs = load(f)`), and function-level
 scope ([D6](D06-assignment-declares.md)) keeps `xs` visible after the block. Explicit placement methods
@@ -374,7 +374,7 @@ copy.**
     then formats all the pieces straight onto the top of the current arena,
     so the result grows in place and is never copied. User types take part
     through a formatting method that appends to a builder (something like
-    `on T def __format__(self, *StrBuilder b)`) rather than returning a
+    `on T def $format(self, *StrBuilder b)`) rather than returning a
     `str`, so nested formatting also appends in place.
   - `print` of an interpolated string writes the pieces directly and builds
     no string.
@@ -388,7 +388,7 @@ copy.**
   from the source slice or from its decoded copy in `Ctx.strs`. The data
   isn't guaranteed to be NUL terminated.
 - Eventually, the runtime's `print` will only print a `str`, and other
-  values are converted by luv code, such as `on int def str __str__(self)`,
+  values are converted by luv code, such as `on int def str $str(self)`,
   which interpolation uses too.
 
 **For the vertical slice (2026-11-16):**
@@ -1120,10 +1120,10 @@ index the pointer. `*out` ([D37](D37-dereference.md)) is the list.
 
 **Copies.** `copy(x)` is a builtin, because generic code has to copy any
 `T`. For a type that isn't owning it's a plain copy. For an owning type it
-calls `__copy__`, and it's an error if the type doesn't define one:
+calls `$copy`, and it's an error if the type doesn't define one:
 
 ```
-on List{T} def List{T} __copy__(self):
+on List{T} def List{T} $copy(self):
     List{T} out
     out._data = _alloc_uninit(T, self._len)
     out._cap = self._len
@@ -1136,18 +1136,18 @@ struct Stuff:
     str name
     List{int} xs
 
-on Stuff def Stuff __copy__(self):
+on Stuff def Stuff $copy(self):
     return Stuff(.name=self.name, .xs=copy(self.xs))
 ```
 
-- A type is copyable if it isn't owning, or it defines `__copy__`. That's
+- A type is copyable if it isn't owning, or it defines `$copy`. That's
   the only requirement on user types.
-- The compiler doesn't generate `__copy__`. A struct with a list field
+- The compiler doesn't generate `$copy`. A struct with a list field
   can't be copied until its author writes one, which is Hylo's default.
   Generating it field by field, when every field is copyable, is a possible
   later convenience.
 - Generic methods are instantiated on use, so `List{Node}` is usable even
-  if `Node` has no `__copy__`. Only `copy()` of a `List{Node}` is an
+  if `Node` has no `$copy`. Only `copy()` of a `List{Node}` is an
   error, and only where it's called.
 - Open: whether `copy()` of a `[N]T` with an owning `T` copies each
   element, or is an error.
@@ -1161,12 +1161,12 @@ only a sketch.
 |---|---|
 | `ys = xs`, `f(xs)`, `Stuff(.xs=xs)` | "Can't implicitly copy List{int}, because it contains an owned pointer." |
 | `return self.xs` | the same, for the field |
-| `for row in grid` | the same, reported in the prelude's `SliceIter.__next__` (2026-12-07) |
+| `for row in grid` | the same, reported in the prelude's `SliceIter.$next` (2026-12-07) |
 | capture of an owning local | the same as `ys = xs` (2026-12-07) |
 | `move(f())`, `move(1)` | "move() needs an assignable value." |
-| `copy(x)` with no `__copy__` | "Stuff can't be copied, because it has no __copy__." |
+| `copy(x)` with no `$copy` | "Stuff can't be copied, because it has no $copy." |
 | `own` on a field that isn't a pointer | "Only a pointer field can be own." |
-| `__copy__` with the wrong signature | as for other dunders |
+| `$copy` with the wrong signature | as for other protocol methods |
 
 There's no error for an owning value that's dropped, overwritten, or never
 used, and none for an owning parameter that's ignored.
@@ -1181,7 +1181,7 @@ methods.
 | C++ | E1 |
 |---|---|
 | default constructor | zero bytes, which are a valid empty value |
-| copy constructor | `copy()` and `__copy__`, only when it's called |
+| copy constructor | `copy()` and `$copy`, only when it's called |
 | move constructor | a memcpy, plus zeroing the source if it's still reachable |
 | destructor | none. The arena is reset in bulk |
 | assignment operator | overwrite the bytes. The old value is garbage |
@@ -1440,7 +1440,7 @@ This shows the costs of `&xs[i:j]`:
   the same pair (`&mut v` and `&mut v[..]`). Whether it's too subtle, or
   uncommon enough to accept, is open.
 - Indexing through a pointer to a slice. Pointers can be indexed (the
-  prelude's `__next__` writes `out[0]`), so `input[0]` on a `*Slice{u8}`
+  prelude's `$next` writes `out[0]`), so `input[0]` on a `*Slice{u8}`
   would index the pointer and give the whole slice. 5d's rule that `p[i]`
   and `len(p)` look through a `*List{T}` has to cover pointers to slices
   too. Then `input[0]` is the first byte, and whole-slice operations need
@@ -1510,7 +1510,7 @@ parameter `sort(&xs[:])`.
   field or returned can outlive its storage, so those stay explicit, and
   `return local_array[:]` can be an error, since it's visible in the
   syntax.
-- Conversion could be a dunder (`__slice__`, like `__iter__`), with `List`
+- Conversion could be a protocol method (`$slice`, like `$iter`), with `List`
   defining it in the prelude rather than the compiler knowing `List`'s
   layout, and user types getting it by defining it. Fixed arrays would be
   the only builtin case.
@@ -1703,7 +1703,7 @@ Phase 1, value lists:
    - 4b. `[]`, and a literal whose elements don't give a type, takes its
      type from what it's assigned to (a declared local, a field, a
      parameter, `Stuff(.xs=[])`). Without one, it's an error.
-5. Reading and writing lists. Indexing is either a dunder or built in,
+5. Reading and writing lists. Indexing is either a protocol method or built in,
    because the compiler knows `List`'s layout. That's decided first, along
    with what bounds checks look like ([D26](D26-il.md), "What's likely to
    change" 4).
@@ -1716,7 +1716,7 @@ Phase 1, value lists:
    source locations wait for a broader debugging design, which `check`
    needs too.
    - 5a. `len(xs)`, which reads `_len`. In pieces: 5a1 for `List`, `Slice`,
-     `MutSlice` and `str`; 5a2 a struct's `int __len__(self)`, and an error
+     `MutSlice` and `str`; 5a2 a struct's `int $len(self)`, and an error
      for anything else, so that `len` has no unchecked path left. `len`
      auto-dereferences pointers, as `.` does.
    - 5b. `xs[i]` and `xs[i] = v`, with a bounds check against `_len`.
@@ -1739,9 +1739,9 @@ Phase 1, value lists:
    - 5c. `for x in xs` ([D33](D33-iteration.md) step 8). The loop variable
      is a copy of each element, as `for` over an array is.
      Decided (2026-12-02): through D33's protocol, with `SliceIter{T}` in
-     the prelude, `__iter__(self)` on `Slice`, `MutSlice`, and `List`, and
-     `__next__(*self, *T out)`. This waited for D22's "Which methods can
-     modify self". While every `self` was a pointer, a prelude `__iter__`
+     the prelude, `$iter(self)` on `Slice`, `MutSlice`, and `List`, and
+     `$next(*self, *T out)`. This waited for D22's "Which methods can
+     modify self". While every `self` was a pointer, a prelude `$iter`
      couldn't be called on a by-value parameter, which is how slices are
      mostly used. A loop built into the compiler for these types is a later
      speed question, for when there's a backend to measure it on.
@@ -1851,7 +1851,7 @@ Arenas and strings, which don't depend on phase 2:
        function's luv name is its C name for now, so user code can call
        `luv_arena_acquire`. A mapping between the two, such as spelling the
        runtime's functions `luv$arena_acquire`, is to be worked out later.
-     - 7a. `str ==` and `!=` call the prelude's `str.__eq__`, which compares
+     - 7a. `str ==` and `!=` call the prelude's `str.$==`, which compares
        the lengths, then the bytes with `memcmp`. Other comparisons of `str`s
        aren't emitted.
      - 7a2. `Arena` gets `_exact_next`, the exact end of the last block that
@@ -1905,7 +1905,7 @@ Arenas and strings, which don't depend on phase 2:
          Otherwise the top stays where it is, and the dropped bytes are
          only filled if `fill_if_debug` is set.
        - 7b2. `memcpy` is declared `foreign` in the prelude, next to
-         `memcmp`, and `str.__eq__` returns true when both lengths are 0,
+         `memcmp`, and `str.$==` returns true when both lengths are 0,
          since `str s` starts as a null pointer with a length of 0. Calling
          C's `memcmp` and `memcpy` with a null pointer and a length of 0 is
          undefined, so the prelude checks for a length of 0 before calling
@@ -1924,7 +1924,7 @@ Arenas and strings, which don't depend on phase 2:
          them is safe, and catches a builder that was copied, as it does
          for a `List`. `finish` makes its `str` by assigning `_data` and
          `_len`. `str(p, n)` isn't used, so that `str(x)` can be only a
-         conversion, as in Python, once there's `__str__`. The builder
+         conversion, as in Python, once there's `$str`. The builder
          grows in the current arena, as a `str` does.
          `StrBuilder` was preferred over `List{u8}` with a `to_str()`,
          since a separate type is the one way to make a `str` from bytes.
@@ -1964,7 +1964,7 @@ Arenas and strings, which don't depend on phase 2:
          has its own function because its shortest digits aren't the
          `f64`'s (`0.1`, not `0.10000000149011612`).
        - The methods start with `_`. Their main caller is 7d, and D35's
-         `Writer` or `__str__` may replace them as the public way to format
+         `Writer` or `$str` may replace them as the public way to format
          a value.
        - `print` keeps its own `luv_print_*` functions until 7d3, which
          lowers it as interpolation is lowered (D35 "`print` and a scratch
@@ -2032,7 +2032,7 @@ Arenas and strings, which don't depend on phase 2:
      - 7d. Interpolation and `print`, both built in a `Scratch`, as
        [D35](D35-interpolation-formatting.md) "`print` and a scratch arena"
        decided (2026-12-04). Pieces of other types are "isn't supported
-       yet" until `__str__` (roadmap item 4 in
+       yet" until `$str` (roadmap item 4 in
        [implementation steps](implementation-steps.md)), which needs only
        the call, not a new lowering.
        - 7d1. The context gets two scratch arenas, which the runtime
@@ -2042,7 +2042,7 @@ Arenas and strings, which don't depend on phase 2:
          the one to restore), as in D35's "Two scratch arenas". `Arena`
          is an `_ArenaState` and an `_ArenaSwitch`. A prelude `Scratch` (an
          `_ArenaSwitch`, and the scratch arena's `_aligned_next` and
-         `_exact_next`), with `__enter__` and `__exit__` over foreign
+         `_exact_next`), with `$enter` and `$exit` over foreign
          `luv_scratch_begin(*Scratch)` and `luv_scratch_end(*Scratch)`
          around the switch, and `previous()`, which returns an
          `_ArenaSwitch`. `luv_scratch_end` traps if the
@@ -2063,7 +2063,7 @@ Arenas and strings, which don't depend on phase 2:
        - 7d3. `print` lowered the same way, adding `"\n"` and ending with
          one `luv_write_stdout(*u8, i64)`. The `luv_print_*` functions are
          removed. The output of the existing tests shouldn't change.
-     - 7e. `str + str` and `+=` (2026-12-04). The prelude's `str.__add__`
+     - 7e. `str + str` and `+=` (2026-12-04). The prelude's `str.$+`
        returns `self` if `other` is empty, and otherwise resizes `self`
        with `luv_alloc_resize` (no fill, since aliases may still read the
        old bytes) and copies `other` after it, so `self` grows in place
@@ -2112,7 +2112,7 @@ Arenas and strings, which don't depend on phase 2:
          outlives its `Scratch`, and the debug fill when the clone is left
          out.
        - 7g2. `Arena.use(*self)`, which checks that the arena is acquired
-         and returns `_ArenaSwitch(._arena=&self._state)`. `Arena.__enter__`
+         and returns `_ArenaSwitch(._arena=&self._state)`. `Arena.$enter`
          uses it for its own switch, so an `Arena` makes its switch only by
          constructing it. Tests: the loop above, nested `use()` of the
          arena that's already current, and `use()` after the release,
@@ -2120,7 +2120,7 @@ Arenas and strings, which don't depend on phase 2:
          (2026-12-04, revised)".
        - Left open: the lifetime rule, and lists that grow in the arena
          that holds their storage (step 8's misuse list).
-   - Not in step 7: `__str__`, `__format__` and printing structs and lists,
+   - Not in step 7: `$str`, `$format` and printing structs and lists,
      format specs and `\(x=)` ([D35](D35-interpolation-formatting.md)),
      iterating a `str` (needs a code point type), `in` (with `Dict`), and
      ordering of `str`s.
@@ -2149,9 +2149,9 @@ Arenas and strings, which don't depend on phase 2:
      the bump only checks for the committed end. Native arenas reserve
      64 GB. interp.py's reserve 16 MB, since it only runs tests of the
      front end. Arenas come from a free list.
-   - `Arena` is a prelude struct. Its `__enter__(*self)` takes a range from
+   - `Arena` is a prelude struct. Its `$enter(*self)` takes a range from
      the runtime, and saves the current arena in itself and makes itself
-     current. `__exit__(*self)` restores the saved arena and gives the
+     current. `$exit(*self)` restores the saved arena and gives the
      range back. Both are short prelude methods over builtins that read
      and write the context's arena field.
    - Native arenas could keep their fields in a header at the start of
@@ -2190,7 +2190,7 @@ Arenas and strings, which don't depend on phase 2:
      need it, since real code will show which form is hardest to misuse.
      Every form considered adds a way to get it wrong:
      - `with a.into():` on an `Arena` from `a = Arena()`. That reads as if
-       `Arena()` acquires, but acquiring is in `__enter__`, and `into()` on
+       `Arena()` acquires, but acquiring is in `$enter`, and `into()` on
        an `Arena` that wasn't acquired fails only at runtime.
      - `Arena.make()` and `a.release()`, with `with a:` only making `a`
        current, and `with Arena.make_scoped():` for scratch arenas. The
@@ -2198,12 +2198,12 @@ Arenas and strings, which don't depend on phase 2:
        Arena.make_scoped():` then `with g:`) acquires a second time.
      - Nesting the same arena (`with a:` inside `with a:`) loses the
        outer `with`'s saved arena if it's saved in the `Arena`. It belongs
-       to each `with`. One fix is for the compiler to keep `__enter__`'s
+       to each `with`. One fix is for the compiler to keep `$enter`'s
        result for the `with`, bind it to the name in `with NAME = EXPR:`
-       (as Python's `as` does), and pass it to `__exit__`. That changes
+       (as Python's `as` does), and pass it to `$exit`. That changes
        what [D38](D38-defer.md)'s named form binds, which is its own risk
        of misuse.
-     - `__enter__` acquiring only an `Arena` that isn't acquired yet. Using
+     - `$enter` acquiring only an `Arena` that isn't acquired yet. Using
        `with a:` twice on a forgotten `a = Arena()` silently gives two
        scratch arenas.
      - Decided (2026-12-04, done in 7g2, replaced by "Decided (2026-12-04,
@@ -2279,8 +2279,8 @@ Arenas and strings, which don't depend on phase 2:
        is for an arena with an owner, such as a struct that keeps results
        in it and releases it when it's done. The release is manual, since
        luv has no `defer` ([D38](D38-defer.md)).
-     - `Arena.new_scoped()` returns a manager whose `__enter__` creates an
-       arena, activates it, and returns it, and whose `__exit__` deactivates
+     - `Arena.new_scoped()` returns a manager whose `$enter` creates an
+       arena, activates it, and returns it, and whose `$exit` deactivates
        and releases it. R is the arena, so the arena that was current
        before is saved in the manager, which is a new temporary for each
        `with`. This is for an arena that lives for one block:
@@ -2299,12 +2299,12 @@ Arenas and strings, which don't depend on phase 2:
        off the misuse list.
      - Each `with a:` keeps its own record of the arena to restore. It can't
        be in the arena, which is shared, or in `a`, which nesting would
-       overwrite. It's the value `__enter__` returns, which
+       overwrite. It's the value `$enter` returns, which
        [D38](D38-defer.md)'s amendment keeps in the `with` and
-       passes to `__exit__`. The same amendment replaces `with NAME = EXPR:`
+       passes to `$exit`. The same amendment replaces `with NAME = EXPR:`
        with `with EXPR as NAME:`, binding `NAME` to that value, so that
        `results` above is the arena and not the manager. For `with a:`, R
-       is the arena to restore, a `*_ArenaState`, since `__enter__` can't
+       is the arena to restore, a `*_ArenaState`, since `$enter` can't
        return its own type by value. So `with a as x:` binds the previous
        arena, not `a`. An error for it would be better, if there's a
        reasonable way to say it.
@@ -2342,9 +2342,9 @@ Arenas and strings, which don't depend on phase 2:
        gone. Interpolation's lowering enters an `_ScratchScope`, and copies
        the result to the arena that the manager restores with
        `StrBuilder._dup_out_of`. The scratch arena is picked in
-       `__enter__`, so a manager that's made before it's entered still
+       `$enter`, so a manager that's made before it's entered still
        gets one that isn't current. `new_scoped()` also makes its arena in
-       `__enter__`, so a manager that's never entered doesn't leak one.
+       `$enter`, so a manager that's never entered doesn't leak one.
      - Names: `Arena.new()`, `Arena.new_scoped()`, and `Arena.scratch()`. A
        scratch arena isn't a separate concept, just a temporary arena.
        `new` was a keyword, so it couldn't be a method name ("Expected
@@ -2370,9 +2370,9 @@ are 6a–6h, with 5f as 6e:
      declaration, arguments, returns, literal elements, `new`). Rvalues,
      `return local` and `return param` are allowed. Phase 1 tests and the
      prelude are changed to use `move()` in the same pieces.
-   - 9d. `copy(x)` and `__copy__`, with `List.__copy__` in the prelude
+   - 9d. `copy(x)` and `$copy`, with `List.$copy` in the prelude
      replacing the byte copy from step 6. "X can't be copied, because it
-     has no __copy__."
+     has no $copy."
    - 9e. Loop variables over owning elements are an error, so `for *x in
      xs` (5f) is needed by here. Captures of owning locals are an error.
    - 9f. `swap` and `_relocate`, and `List.pop(i)` and `insert(i, x)`

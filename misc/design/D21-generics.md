@@ -312,7 +312,7 @@ After that, roughly in order:
      from the receiver's list (`*Pair{A, B}`). `declare_method()` records
      the method under the generic, with its dependent signature. The
      signature checks (duplicate methods, a field with the same name,
-     `__iter__`/`__next__` signatures) are the same as for other structs. Generic methods get `FUNC_NO_SYM`, so a
+     `$iter`/`$next` signatures) are the same as for other structs. Generic methods get `FUNC_NO_SYM`, so a
      call to one in the emitting build reports the existing "This method
      call isn't supported yet." The `SH_PARAM` case for an untyped `self`
      in postfix's field access is removed. Builtin receivers keep returning
@@ -320,7 +320,7 @@ After that, roughly in order:
      and a method with the same name as one of its fields.
    - c. One lookup, as a refactor with identical output: `method_materialize()`
      returns the `Method` to call, and postfix `.`, `static_call()` and
-     `for`'s `__iter__`/`__next__` lookup all use it.
+     `for`'s `$iter`/`$next` lookup all use it.
    - d. Finding methods of instances. For an instance, `method_materialize()`
      finds the method under `Inst.generic`. This removes postfix's "method
      calls on instances aren't checked" condition and `static_call()`'s

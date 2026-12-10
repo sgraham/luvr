@@ -201,7 +201,7 @@ uses Handler = def(int)       # another name for def(int)
 - **`struct Handle = u32`** is a new type with the same layout as `u32`.
   It's a struct in that it has none of `u32`'s operators or conversions,
   and gets methods with `on Handle`, including operators
-  (`on Handle def Handle __add__(self, Handle o):`). That's right for
+  (`on Handle def Handle $+(self, Handle o):`). That's right for
   handles and IDs, and means a units-style type (`Meters`) has to define
   its arithmetic. Go, Odin, and Nim distinct types keep the underlying
   operators instead, and Rust's wrapper structs don't.

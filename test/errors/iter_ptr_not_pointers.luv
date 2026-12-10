@@ -1,10 +1,10 @@
 # CRET: 1
 # CERR: {self}:11:15:    for *x in t:
-# CERR: {ssss}                     ^ error: Thing.$iter_ptr returns SliceIter{int}, which doesn't give pointers.
+# CERR: {ssss}                     ^ error: Thing.$iterptr returns SliceIter{int}, which doesn't give pointers.
 struct Thing:
     List{int} xs
 
-on Thing def SliceIter{int} $iter_ptr(self):
+on Thing def SliceIter{int} $iterptr(self):
     return self.xs.$iter()
 
 def f(Thing t):

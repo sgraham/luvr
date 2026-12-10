@@ -19,7 +19,7 @@ planned in detail in its own decision file.
    and interpolation outside `print`.
 4. **The prelude's string conversions and printing**, for lists, structs,
    and arrays, right after strings (2026-12-04), since `print`'s scratch
-   memory, `__str__`, and interpolation are designed together
+   memory, `$str`, and interpolation are designed together
    ([D35](D35-interpolation-formatting.md)). Dicts are printed once they
    exist.
 5. **Function pointers** ([D42](D42-function-pointers.md), mostly decided
@@ -35,7 +35,7 @@ planned in detail in its own decision file.
    prototype: if it gets stuck, or the code it asks for is too ugly, the
    branch is dropped and main goes on to the backend (item 10), with `Dict`
    as a reference (D43 option C) if it's done before then. A generated
-   `__copy__` and read-only loop variables (D43 option B) are left out
+   `$copy` and read-only loop variables (D43 option B) are left out
    unless the pieces below show they're needed. In pieces:
    - 6a. `own` on pointer fields, and the owning flag on struct, array,
      and instance types, computed with the layout. `List._data` becomes
@@ -51,13 +51,13 @@ planned in detail in its own decision file.
      Rvalues, `return local`, and `return param` are allowed. The tests
      and the prelude change to `move()` in the same pieces. This is where
      to judge whether E1 is worth keeping.
-   - 6d. `copy(x)` and `__copy__`, with `List.__copy__` in the prelude.
-     "X can't be copied, because it has no __copy__."
+   - 6d. `copy(x)` and `$copy`, with `List.$copy` in the prelude.
+     "X can't be copied, because it has no $copy."
    - 6e. `for *x in xs`, a pointer to each element (D23 5f).
    - 6f. Captures of owning locals are an error, and `&` captures are
      fine. Then `for *x` in comprehensions. Loop variables over owning
      elements were going to be an error too, but every copy of a stored
-     element happens in some `__next__`, which 6c already checks, so
+     element happens in some `$next`, which 6c already checks, so
      `for row in grid` is already rejected, at the loop since 6h
      (2026-12-07). A rule on the loop variable's type would also reject
      an iterator that makes a new value on each step.
@@ -67,9 +67,9 @@ planned in detail in its own decision file.
    - 6h. Errors inside a generic instance are reported at the instance's
      first use outside any generic body, with the line in the body as a
      note (2026-12-07). Done, after a prototype showed loop errors in the
-     prelude's `SliceIter.__next__` were hard to find.
+     prelude's `SliceIter.$next` were hard to find.
 7. **`Dict{K, V}`** ([D45](D45-dict.md), [D23](D23-arrays-lists.md) step 10), with `in` as
-   `__contains__`. It's done before a backend because it needs things that
+   `$contains`. It's done before a backend because it needs things that
    nothing else in the front end has needed yet: `==` and hashing of a type
    parameter in an instance's body, indexing a user type (and an lvalue
    from lookup-or-insert for `d[k] += 1`), what a missing key does, and
@@ -104,7 +104,7 @@ Moves from what's implemented (`with NAME = EXPR:`, `with Arena():`, an
 `Arena` that holds its state, and `with tmp = Scratch():`) to the design
 in [D38](D38-defer.md)'s proposed amendment and [D23](D23-arrays-lists.md)
 step 8's "Proposed (2026-12-04, revised)": `with EXPR as NAME:`, an
-`__exit__` that takes `__enter__`'s result, an `Arena` that's a handle,
+`$exit` that takes `$enter`'s result, an `Arena` that's a handle,
 `with a:` that only activates, and `Arena.new()`, `Arena.new_scoped()`,
 and `Arena.scratch()`. [D35](D35-interpolation-formatting.md)'s
 interpolation lowering changes with `Arena.scratch()`.
@@ -122,7 +122,7 @@ Every step leaves the tests passing, and each is one or more crit pieces.
    named `new` that shadows the builtin, and a field and method both named
    `new` (the existing error).
 
-2. **`with EXPR as NAME:`.** `__enter__` may return a value, R, and `as
+2. **`with EXPR as NAME:`.** `$enter` may return a value, R, and `as
    NAME` binds it. `with NAME = EXPR:` still works, so nothing else has to
    change in this step.
    - `NAME` is a new local kind that's stored in a slot like a variable,
@@ -130,9 +130,9 @@ Every step leaves the tests passing, and each is one or more crit pieces.
      it, or taking its address is an error ("'with' names are
      immutable."). Writing through a pointer that it holds is allowed. A
      nested function can capture it by value, and not by reference.
-   - `as` without a result is an error, and so is `__enter__` returning
-     its own receiver type by value ("__enter__ can't return Mgr by value.
-     Return *Mgr."). `__enter__`'s check allows a result.
+   - `as` without a result is an error, and so is `$enter` returning
+     its own receiver type by value ("$enter can't return Mgr by value.
+     Return *Mgr."). `$enter`'s check allows a result.
    - Tests: an R that's a plain value, a `*Mgr` from `return self` whose
      fields the body reads, `NAME` used in a nested function, and the
      errors above, one test each.
@@ -142,24 +142,24 @@ Every step leaves the tests passing, and each is one or more crit pieces.
      reused once the earlier `with`'s body has ended.
    - Done 2026-12-04, as `LK_WITH_AS`.
 
-3. **`__exit__` takes R.** `__exit__` may take one parameter after `self`,
+3. **`$exit` takes R.** `$exit` may take one parameter after `self`,
    which has to be R's type. `With` records `NAME`'s slot (a hidden one
    without `as`), and every exit passes it: falling off the end, `return`,
    `break`, and `continue`.
    - Errors: a parameter whose type isn't R's, and a parameter when
-     `__enter__` returns nothing.
-   - Tests: a manager whose `__exit__` prints R, left by each of the four
+     `$enter` returns nothing.
+   - Tests: a manager whose `$exit` prints R, left by each of the four
      ways, nested, and a `with` on one shared value entered twice, nested,
      each restoring its own R. That last one is the shape of `with a:`.
    - A `return` inside the body evaluates its value before the exits, as
-     now. Returning something that `__exit__` invalidates, such as the
+     now. Returning something that `$exit` invalidates, such as the
      arena from `new_scoped()`, is the same mistake as any use after
      release. A test returns `NAME`, and a field of a `*Mgr` R that
-     `__exit__` changes, to pin down what's seen.
-   - `__exit__`'s parameter is checked at each `with`, since the two
+     `$exit` changes, to pin down what's seen.
+   - `$exit`'s parameter is checked at each `with`, since the two
      methods can be defined in either order. A returned aggregate is copied
      to a temporary before the exits, since it was otherwise still an
-     address that `__exit__` could change. Done 2026-12-04.
+     address that `$exit` could change. Done 2026-12-04.
 
 4. **Arena runtime: the state in the arena's range.** `luv_arena_acquire`
    and `luv_arena_release`, which fill in and clear an `_ArenaState` that
@@ -171,15 +171,15 @@ Every step leaves the tests passing, and each is one or more crit pieces.
    `_arena_get_current`/`_set_current` don't change.
    - The prelude's `Arena` becomes `*_ArenaState _state` plus its
      `_ArenaSwitch`, so `with Arena():` still works unchanged, by calling
-     `luv_arena_new()` in `__enter__`.
+     `luv_arena_new()` in `$enter`.
    - Release fills the header with 0xDD along with the rest of the range,
      so using a released arena traps until its range is reused by another
      `new()`. After that, a stale handle points at a live header. That's
      the same as any stale pointer, and is noted in the misuse list.
    - Tests: the existing arena tests, and `arena_builtin_arg`'s message if
      it changes.
-   - 4a: the runtime and prelude change together. `Arena.__enter__` checks
-     that `_state` is null, and `__exit__` sets it back to null, so that
+   - 4a: the runtime and prelude change together. `Arena.$enter` checks
+     that `_state` is null, and `$exit` sets it back to null, so that
      `with_arena_reenter.luv` still traps. Done 2026-12-04.
    - 4b: interp.py's `luv_arena_release` and allocations check that the
      header's `_base` is its own address, and trap if it isn't, since a
@@ -190,10 +190,10 @@ Every step leaves the tests passing, and each is one or more crit pieces.
 5. **`Arena.new()`, `release()`, `with a:`, and `Arena.new_scoped()`.**
    - `Arena` is `*_ArenaState _state` only, and is safe to copy.
      `Arena.new()` and `a.release()` call the runtime.
-   - `with a:`: `__enter__(self)` returns the arena that was current as
-     R, and makes `a` current, and `__exit__(self, saved)` makes `saved`
+   - `with a:`: `$enter(self)` returns the arena that was current as
+     R, and makes `a` current, and `$exit(self, saved)` makes `saved`
      current again. Nested `with a:` is allowed. R is `*_ArenaState`,
-     since `__enter__` can't return `Arena` by value. `with a as x:`
+     since `$enter` can't return `Arena` by value. `with a as x:`
      binds the previous arena, which is odd, but isn't an error. So
      `with x as y:` inside it doesn't type-check. Making `as` an error for
      a `_` type was considered and not used, since that would give the
@@ -207,15 +207,15 @@ Every step leaves the tests passing, and each is one or more crit pieces.
      is current, isn't caught at the release. The released arena is made
      current again at that `with`'s end, and the next allocation from it
      traps at the commit check. A zeroed `Arena` (from `Arena()`, until
-     there's an opaque type) traps in `__enter__` and `release()`.
+     there's an opaque type) traps in `$enter` and `release()`.
      `with a:` on a released arena doesn't check, since the first
      allocation in the body traps.
    - `Arena.new_scoped()` returns a zeroed `_ArenaScope`, which holds the
-     arena and the arena to restore. `__enter__(*self)` makes a new arena,
+     arena and the arena to restore. `$enter(*self)` makes a new arena,
      saves the current arena, makes the new one current, and returns it.
-     Making the arena in `__enter__` means a manager that's never entered
+     Making the arena in `$enter` means a manager that's never entered
      doesn't leak one.
-     `__exit__(*self)` restores the saved arena and releases the arena,
+     `$exit(*self)` restores the saved arena and releases the arena,
      reading its own fields rather than taking R. Saving and restoring
      the arena's top is only needed for scratch arenas, so it's added in
      step 6.
@@ -242,14 +242,14 @@ Every step leaves the tests passing, and each is one or more crit pieces.
 
 6. **`Arena.scratch()`.** Replaces `Scratch()`.
    - `Arena.scratch()` returns a zeroed `_ScratchScope`. Its
-     `__enter__(*self)` picks the scratch arena that isn't current, saves
+     `$enter(*self)` picks the scratch arena that isn't current, saves
      that arena's top and the current arena, makes it current, and
-     returns it. `__exit__(*self)` puts the top back and restores the
-     saved arena. Picking in `__enter__` rather than in `scratch()` means
+     returns it. `$exit(*self)` puts the top back and restores the
+     saved arena. Picking in `$enter` rather than in `scratch()` means
      a manager that's kept and entered later still gets an arena that
      isn't current.
    - `_ArenaScope` and `_ScratchScope` are separate types rather than one
-     type with a flag, so neither `__exit__` branches. One releases its
+     type with a flag, so neither `$exit` branches. One releases its
      arena, and the other puts the top back.
    - The runtime has `luv_scratch_arena()`, which returns the scratch
      arena that isn't current, and `luv_arena_reset_top()`, which interp.py
@@ -278,7 +278,7 @@ Every step leaves the tests passing, and each is one or more crit pieces.
      move to the new form. `Scratch`, `previous()`, `_ArenaSwitch`,
      `clone_to_previous`, and `luv_scratch_begin`/`end` are removed.
      `with_scratch_unpaired.luv` is removed, along with the trap it tests.
-     A `with` can only be left unpaired by calling `__exit__` directly,
+     A `with` can only be left unpaired by calling `$exit` directly,
      and the check would cost a compare in every interpolation.
      `arena_alloc_released.luv`, `arena_release_twice.luv`, and the tests
      that check the current arena use `Arena` rather than the runtime and
@@ -290,7 +290,7 @@ Every step leaves the tests passing, and each is one or more crit pieces.
    `doc/front_end_design.luv` has to change in this step, since
    `m d doc` runs it. The syntax after the expression is checked before
    the manager's type, so that `with x = f():` is a syntax error and not
-   "has no __enter__". Done 2026-12-04, with the test renamed
+   "has no $enter". Done 2026-12-04, with the test renamed
    `with_assign.luv`.
 
 8. **Docs.** D38's amendment becomes decided, D23 7g2 and the misuse list

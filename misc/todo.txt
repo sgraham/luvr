@@ -7,7 +7,7 @@ languge:
 - __debug__ and similar for check
 - if DEBUG mechanism
 - source encoding in linter
-- figure out $iter_ptr for `for k, *v in dict:`
+- figure out $iterptr for `for k, *v in dict:`
 - alt syntax: []T for Slice{T}, something for List/Dict?
 - consider something like `foreign import "zlib.h"`, needs to figure out .c though too
 

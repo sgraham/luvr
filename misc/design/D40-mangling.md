@@ -12,17 +12,17 @@ identifier characters.
 | root function | `@helper` |
 | root method | `@Stuff.get` |
 | imported module's function | `@sub/util.helper` |
-| prelude method | `@prelude.Range.__iter__` |
-| nested function | `@main$inner` |
+| prelude method | `@prelude.Range.$iter` |
+| nested function | ``@main`inner`` |
 | instance's method, generic in `mod` | `@mod.Pair{int,sub.Box}.swap` |
 
 Instance arguments are written as types are in source, without spaces,
 with struct names qualified by their module other than the root's. A name
 can be read back without knowing anything about the program: module
 components are lowercase and can't contain `.` or `/`, struct names are
-capitalized, braces delimit arguments, and `$` only separates a nested
-function from its parent. No symbol contains a space, so the IL dump
-separates operands with spaces.
+capitalized, braces delimit arguments, `` ` `` only separates a nested
+function from its parent, and `$` only starts a protocol method's name. No
+symbol contains a space, so the IL dump separates operands with spaces.
 
 Foreign functions keep their C names, and so do the runtime's symbols
 (`luv_print_i64`).

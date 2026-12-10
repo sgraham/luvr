@@ -46,13 +46,13 @@ depends on the layout. Whether to enforce it is left for later.
 
 Later:
 
-- Methods on builtin types: `on str def int __len__(self)`, `__eq__`,
-  and something like `__str__` for `print`. Methods can only be defined in
+- Methods on builtin types: `on str def int $len(self)`, `$==`,
+  and something like `$str` for `print`. Methods can only be defined in
   their receiver type's module, so `str`'s methods have to be in the
   prelude anyway.
 - `range`, over `int` only, so it isn't generic. It needs the iteration
   protocol first.
-- `len`'s use of `__len__` for everything but fixed-size arrays (whose
+- `len`'s use of `$len` for everything but fixed-size arrays (whose
   length stays a constant from the builtin).
 
 `max` and `min` can't be written in the prelude as free functions, since
@@ -224,5 +224,5 @@ isn't a reason to put it there.
    temporary, and `print` of a `str`.
    Done 2026-11-23. The offsets of `_data` and `_len` are looked up by name
    once, at the end of the prelude's `struct str`.
-4. Later: typed methods (`__len__`, `__eq__`, dispatch for `print`), then
+4. Later: typed methods (`$len`, `$==`, dispatch for `print`), then
    generic containers and the runtime's `foreign` declarations.

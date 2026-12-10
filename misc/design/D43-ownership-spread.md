@@ -59,7 +59,7 @@ filled. That's D23's "Dicts" paragraph.
 Under D23's E1, a type is owning if it has an `own` field or contains an
 owning type. A value of an owning type can't be copied from an lvalue. The
 user's tools are `move(x)` (copy, then zero the source), `copy(x)` (which
-calls a `__copy__` the user writes), `&x` for functions that read or change
+calls a `$copy` the user writes), `&x` for functions that read or change
 it, and `for *x in xs` for loops that change elements. Implicit moves out
 of locals and parameters are a later option (D23 step 11).
 
@@ -102,7 +102,7 @@ struct Entity:
 |---|---|---|
 | `e = entities[i]` to look at one | stale copy if `entities[i]` grows later | error: use `e = &entities[i]` |
 | `for e in entities: print(e.name)` | fine | error (D23 9e): `for *e in entities` |
-| `spawn = template` | shares `inventory`, both go stale on growth | error: `spawn = copy(template)`, and `Entity` needs a hand-written `__copy__` |
+| `spawn = template` | shares `inventory`, both go stale on growth | error: `spawn = copy(template)`, and `Entity` needs a hand-written `$copy` |
 | `entities.append(e)` | shares with `e` | error: `entities.append(move(e))` |
 | `def Entity make(...)`, `return e` | fine | fine (a local) |
 | `return self.player` from a getter | shares | error: return `*Entity` |
@@ -113,11 +113,11 @@ but all of them change because `Entity` has one. Adding `inventory` to an
 `Entity` that didn't have it makes every existing line in the middle
 column an error, possibly in files that never touch `inventory`.
 
-`__copy__` for `Entity` is three lines, and has to be kept in step with the
+`$copy` for `Entity` is three lines, and has to be kept in step with the
 struct's fields by hand, because D23 doesn't generate it:
 
 ```
-on Entity def Entity __copy__(self):
+on Entity def Entity $copy(self):
     return Entity(.name=self.name, .pos=self.pos, .inventory=copy(self.inventory))
 ```
 
@@ -159,7 +159,7 @@ appear, since every node is owning.
 
 ### A. E1 as designed
 
-`own` fields, `move()`, `copy()` and hand-written `__copy__`, loop
+`own` fields, `move()`, `copy()` and hand-written `$copy`, loop
 variables over owning elements are an error, and implicit moves maybe
 later. D23 steps 9a–9g, then Dict. About seven review-sized steps before
 Dict, each split into pieces, plus `for *x in xs`, which doesn't exist
@@ -168,14 +168,14 @@ yet.
 - Catches every lvalue copy, for lists and dicts, at compile time.
 - Spreads to every type that contains a container, as above.
 - Adds four concepts to the language (owning types, `move`, `copy`, and
-  `__copy__`), and the rule that a struct can stop being copyable when a
+  `$copy`), and the rule that a struct can stop being copyable when a
   field is added.
 
 ### B. E1, with the spread reduced
 
 The same checks, with the parts users see cut down:
 
-- `__copy__` is generated when every field is copyable, so `copy(e)` works
+- `$copy` is generated when every field is copyable, so `copy(e)` works
   for `Entity` without writing anything. Hand-written only for containers.
 - Implicit moves out of locals and parameters from the start, with the
   "'x' was moved" error, so `entities.append(e)` and `return e` don't need
@@ -281,8 +281,8 @@ There are two rules:
 
 `move(x)` is D23's: copy, then zero the source, so a later use of `x` sees
 an empty container rather than one that shares. `copy(x)` calls
-`__copy__`, which is generated for a struct when every field can be copied
-or has a `__copy__`, and is written by hand only for the containers.
+`$copy`, which is generated for a struct when every field can be copied
+or has a `$copy`, and is written by hand only for the containers.
 
 #### `own` parameters
 
@@ -339,7 +339,7 @@ Entities:
 | `e = entities[i]` to look at one | stale copy if `entities[i]` grows later | error: use `e = &entities[i]` | fine, `e` is a view |
 | `for e in entities: print(e.name)` | fine | error: `for *e in entities` | fine, `e` is a view |
 | `e.pos = p` on that `e` | changes a copy | error | error: `e` is a view, use `&entities[i]` |
-| `spawn = template` | shares `inventory` | error: `copy(template)`, hand-written `__copy__` | fine as a view. To change or store it: `spawn = copy(template)`, generated `__copy__` |
+| `spawn = template` | shares `inventory` | error: `copy(template)`, hand-written `$copy` | fine as a view. To change or store it: `spawn = copy(template)`, generated `$copy` |
 | `entities.append(e)` | shares with `e` | error: `move(e)` | error: `move(e)`, or fine if `e` is an rvalue, `entities.append(make(...))` |
 | `Entity(.name=n, .inventory=inv)` | shares with `inv` | error: `move(inv)` | error: `move(inv)`, or fine if `inv` is an rvalue (a literal or comprehension) |
 | `def Entity make(...)`, `return e` | fine | fine (a local) | fine (a local) |
@@ -387,7 +387,7 @@ pointers (`&xs[i]`) have the same problem under every option.
 - `move()`, `copy()`, and `own` appear only where an owning value is
   stored.
 - New concepts: views (which generalize the parameter rule), `own`
-  parameters, `move`, `copy`, and generated `__copy__`. That's about as
+  parameters, `move`, `copy`, and generated `$copy`. That's about as
   many as B, but they apply in fewer places.
 - Dict is a value, and copies of it are either the one owner or views.
 - Owner or view is decided once per local, at its declaration, so a
@@ -418,7 +418,7 @@ pointers (`&xs[i]`) have the same problem under every option.
 | Dict copies | error | error | shared, coherent | corrupt | no Dict | views, read-only |
 | List copies | error | error | stale | stale | stale | views, read-only |
 | Spreads to user types | yes | yes, less to write | no | no | no | only at stores and changed copies |
-| New concepts | own, move, copy, `__copy__` | the same, plus implicit moves | null-dict rule | none | none | views, `own` parameters, move, copy, generated `__copy__` |
+| New concepts | own, move, copy, `$copy` | the same, plus implicit moves | null-dict rule | none | none | views, `own` parameters, move, copy, generated `$copy` |
 | Work before Dict | 9a–9g and `for *x` | more than A | Dict only | Dict only | none | views, `own`, move, copy, and `for *x` |
 
 ## Notes for deciding
