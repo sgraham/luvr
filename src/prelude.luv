@@ -261,6 +261,23 @@ struct MutSlice{T}:
     int _len
 
 
+# Sorts in ascending order.
+on MutSlice{T} def sort(self):
+    # Simple insertion sort for now (pg. 116 of Programming Pearls)
+    # Replace with something fancier once there's a backend.
+    for i in range(1, len(self)):
+        item = self._data@[i]
+        j = i
+        for j > 0 and self._data@[j - 1] > item:
+            self._data@[j] = self._data@[j - 1]
+            j -= 1
+        self._data@[j] = item
+
+
+on List{T} def sort(*self):
+    self![:].sort()
+
+
 #- The position of a loop over a Slice. The data pointer and length are
 #- copied when the loop starts, so changing the size of the list that the
 #- Slice came from during the loop leaves the loop reading stale storage.

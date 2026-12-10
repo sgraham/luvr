@@ -1,0 +1,54 @@
+# OUT: [1, 2, 3]
+# OUT: [9]
+# OUT: [1, 2, 3, 4, 5, 6, 7, 7, 7, 7, 7, 8, 9]
+# OUT: []
+# OUT: [352, -192, -19, -5, 67, -246, 203, -350, -74, -184, -209, -389, 320, -130, 56, 234, -367, 148, 467, 178]
+# OUT: [-389, -367, -350, -246, -209, -192, -184, -130, -74, -19, -5, 56, 67, 148, 178, 203, 234, 320, 352, 467]
+# OUT: ["f", "foe", "foo", "for", "forth"]
+# OUT: [Stable(.x=2, .y=9), Stable(.x=4, .y=2), Stable(.x=4, .y=1)]
+
+struct Stable:
+    int x
+    int y
+
+
+on Stable def bool $<(self, Stable other):
+    return self.x < other.x
+
+
+on Stable def str $str(self):
+    return "Stable(.x=\(self.x), .y=\(self.y))"
+
+
+def int main():
+    a = [1, 2, 3]
+    a.sort()
+    print a
+
+    f = [9]
+    f.sort()
+    print f
+
+    g = [9, 8, 7, 7, 7, 7, 7, 6, 5, 4, 3, 2, 1]
+    g.sort()
+    print g
+
+    List{int} b = []
+    b.sort()
+    print b
+
+    c = [352, 67, -192, -5, -19, -246, 203, -350, -74, -184, -209, -389, 320, -130, 56, 234, -367, 148, 467, 178]
+    c![1:5].sort()
+    print c
+    c.sort()
+    print c
+
+    d = ["foo", "for", "forth", "foe", "f"]
+    d.sort()
+    print d
+
+    e = [Stable(.x=4, .y=2), Stable(.x=4, .y=1), Stable(.x=2, .y=9)]
+    e.sort()
+    print e
+
+    return 0

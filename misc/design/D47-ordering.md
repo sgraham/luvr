@@ -1,8 +1,9 @@
 # D47 Ordering and sorting
 
-Written 2026-12-10 as an open note, after D23 step 1 (`xs![i:j]`) made
-`xs![:].sort()` possible. `MutSlice{T}.sort` is a stub, and
-`test/dict_collect_and_join.luv` fails until it sorts `str`s.
+Done 2026-12-10, all four [steps](#steps). Written the same day as an
+open note, after D23 step 1 (`xs![i:j]`) made `xs![:].sort()` possible.
+`MutSlice{T}.sort` was a stub, and `test/dict_collect_and_join.luv` failed
+until it could sort `str`s.
 
 `<`, `>`, `<=`, and `>=` work on numbers, `bool`, `codepoint`, and
 pointers. On a struct or array they're "Can't order %s.", and `str` is a
@@ -80,7 +81,9 @@ Each is one crit piece.
 4. **`MutSlice{T}.sort`.** Insertion sort to start, since it's short and
    has no edge cases. A faster sort waits for a backend to measure it on.
    `dict_collect_and_join` is re-enabled. Tests: sorting `int`s and
-   `str`s.
+   `str`s. Done 2026-12-10, also testing an empty list, one element,
+   duplicates, reversed input, and stability (a struct whose `$<` only
+   compares one field). `List{T}.sort(*self)` forwards to `self![:].sort()`.
 
 ## Later
 
