@@ -1945,7 +1945,7 @@ static void for_iter_find(Parser* p,
   // matter. Containers are more common than iterators, so $iter is first.
   Ctx* ctx = p->ls.ctx;
   TypeId iter = iterable;
-  NameId make = by_pointer ? ctx->name___iter_ptr__ : ctx->name_Diter;
+  NameId make = by_pointer ? ctx->name_Diter_ptr : ctx->name_Diter;
   it->has_make = method_materialize(p, iterable, make, at, &it->make);
   if (by_pointer && !it->has_make) {
     error_at(p, at, "%s can't be iterated by pointer.", type_str(p, iterable));
@@ -1973,7 +1973,7 @@ static void for_iter_find(Parser* p,
     it->types[i] =
         type_info(p, p->param_types.items[next_info->Func.first_param + 1 + i])->Ptr.pointee;
     if (by_pointer && !type_is_pointer(p, it->types[i])) {
-      error_at(p, at, "%s.__iter_ptr__ returns %s, which doesn't give pointers.",
+      error_at(p, at, "%s.$iter_ptr returns %s, which doesn't give pointers.",
                type_str(p, iterable), type_str(p, iter));
     }
   }
@@ -3642,10 +3642,10 @@ static void check_for_special_methods(Parser* p,
   if (is_iter && (!value_self || info->Func.num_params != 1)) {
     error_at(p, at, "$iter must take only self.");
   }
-  // __iter_ptr__ can take *self, for a container whose elements are stored
+  // $iter_ptr can take *self, for a container whose elements are stored
   // inside it, rather than in storage it points to.
-  if (name.u == ctx->name___iter_ptr__.u && (!has_self || info->Func.num_params != 1)) {
-    error_at(p, at, "__iter_ptr__ must take only self or *self.");
+  if (name.u == ctx->name_Diter_ptr.u && (!has_self || info->Func.num_params != 1)) {
+    error_at(p, at, "$iter_ptr must take only self or *self.");
   }
   if (is_next) {
     bool valid = star_self && info->Func.ret.u == TY_BOOL;

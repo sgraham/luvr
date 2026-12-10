@@ -29,7 +29,7 @@ stat          -> IF expr ':' suite { ELIF expr ':' suite } [ ELSE ':' suite ]
                | funcdef
                | simple_stat end
 
-for_header    -> '*' targets IN expr             # by pointer, through __iter_ptr__
+for_header    -> '*' targets IN expr             # by pointer, through $iter_ptr
                | targets IN expr
                | expr                            # loops while expr is true
 targets       -> NAME { ',' NAME }               # at most 8; a NAME-led expr

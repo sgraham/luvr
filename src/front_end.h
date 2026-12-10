@@ -630,7 +630,7 @@ typedef struct LogicalJoin {
 
 // The methods that a loop calls, and the types of its loop variables.
 typedef struct ForIter {
-  Method make;  // $iter or __iter_ptr__
+  Method make;  // $iter or $iter_ptr
   Method next;
   bool has_make;  // false if the iterable is the iterator
   bool has_next;  // false if the iterable isn't a struct

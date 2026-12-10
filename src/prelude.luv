@@ -298,11 +298,11 @@ struct PtrIter{T}:
     int _i
 
 
-on List{T} def PtrIter{T} __iter_ptr__(self):
+on List{T} def PtrIter{T} $iter_ptr(self):
     return PtrIter{T}(self._data, self._len, 0)
 
 
-on MutSlice{T} def PtrIter{T} __iter_ptr__(self):
+on MutSlice{T} def PtrIter{T} $iter_ptr(self):
     return PtrIter{T}(self._data, self._len, 0)
 
 

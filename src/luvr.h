@@ -1217,7 +1217,6 @@ struct Ctx {
   NameId name__alloc_zeroed;
   NameId name__arena_get_current;
   NameId name__arena_set_current;
-  NameId name___iter_ptr__;
   NameId name___contains__;
   NameId name___index__;
 #define CTX_PROTOCOL_NAME_(name, str) NameId name_D##name;

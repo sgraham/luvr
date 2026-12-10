@@ -8,7 +8,7 @@ struct Pair:
     [2]int items
 
 
-on Pair def PtrIter{int} __iter_ptr__(*self):
+on Pair def PtrIter{int} $iter_ptr(*self):
     return PtrIter{int}(&self.items[0], 2, 0)
 
 

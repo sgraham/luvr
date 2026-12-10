@@ -1,9 +1,9 @@
 # CRET: 1
-# CERR: {self}:8:27:on Thing def PtrIter{int} __iter_ptr__(self, int n):
-# CERR: {ssss}                                ^ error: __iter_ptr__ must take only self or *self.
+# CERR: {self}:8:27:on Thing def PtrIter{int} $iter_ptr(self, int n):
+# CERR: {ssss}                                ^ error: $iter_ptr must take only self or *self.
 
 struct Thing:
     List{int} xs
 
-on Thing def PtrIter{int} __iter_ptr__(self, int n):
-    return self.xs.__iter_ptr__()
+on Thing def PtrIter{int} $iter_ptr(self, int n):
+    return self.xs.$iter_ptr()
