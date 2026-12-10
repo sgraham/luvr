@@ -1353,6 +1353,10 @@ the default in signatures.
 **Making slices.** Without `&`, a slice is read-only. With `&`, it's
 writable.
 
+Revised (2026-12-10): `a![i:j]` replaces `&a[i:j]`, so `&` always gives a
+pointer. See "Decided (2026-12-10)" below. The rules for which slices can
+be made writable are unchanged, and the reasoning below is kept as it was.
+
 - `a[i:j]` (and `a[:]`) on a `List{T}`, a fixed array, a `Slice{T}` or a
   `MutSlice{T}` gives a `Slice{T}` of the same storage, as Go's slices do.
   `index_or_slice` already parses it.
@@ -1606,23 +1610,20 @@ Other spellings considered:
 - Nim's model: the parameter picks (`var openArray[T]`), and the call site
   shows nothing. Ranges are `toOpenArray(xs, i, j)`.
 
-**Go's model: one `Slice{T}`, always writable.** Being considered. There's
-no `MutSlice{T}`, and the elements of any slice can be written.
+**Go's model: one `Slice{T}`, always writable.** Not adopted
+(2026-12-10), because it gives up lending a list without write access (the
+first point under "Against"). There's no `MutSlice{T}`, and the elements of
+any slice can be written.
 
 For:
 
-- 5b already makes the elements of a by-value `List{T}` parameter
-  writable, because they're behind `_data`. Taking a `List{T}` never
-  promised the caller's elements were safe. Only `Slice{T}` promises it,
-  and only when the caller slices first. So less is given up than the
-  table above suggests.
 - `xs[1:].sort()` works with no marker, no fallthrough in method lookup,
   and no autoref. `sort(self)` on `Slice{T}` writes through `_data`, as
   `sort(self)` on `MutSlice{T}` does now, so value and `*self` receivers
   are unchanged.
 - E1 is unchanged. Writing an element through a slice is the same as
-  `xs[i] = v` on a by-value `List{T}` parameter, which is already allowed,
-  and owning elements follow the same rules.
+  `xs[i] = v` on the list it came from, and owning elements follow the
+  same rules.
 - `&` of a slice goes away, so `&` always gives a pointer.
 - Removes `MutSlice{T}` and its copies of `$iter`, `$iterptr`, and
   `$contains`, `SH_MUTABLE_SLICE`, the forwarders on `List{T}`, and the
@@ -1631,9 +1632,14 @@ For:
 
 Against:
 
-- A signature can't say that a function only reads. If that's wanted
-  later, it could be a marker on the parameter, which doesn't change slice
-  types or call sites.
+- A list can't be lent without write access. A by-value `List{T}` is
+  moved into the callee (`f(move(xs))`), so the caller has given it up,
+  and a `*List{T}` gives full access, including growing it. `Slice{T}` is
+  the only way to let a function see the caller's elements without being
+  able to change them, and that's what's given up. Every `f(xs[:])` could
+  write `xs`, and a signature can't say that a function only reads. If
+  that's wanted later, it could be a marker on the parameter, which
+  doesn't change slice types or call sites.
 - `s.bytes()` (see `str` above) can't give a `Slice{u8}` view any more,
   since it would make a `str`'s bytes writable, including literals in
   read-only data. It has to copy, as Go's `[]byte(s)` does.
@@ -1642,6 +1648,128 @@ Against:
   too, or would copy.
 
 Slicing a `str` stays a read-only `str` either way.
+
+**Decided (2026-12-10): `xs![i:j]` replaces `&xs[i:j]`.** The marker is
+part of the slicing, after the source, rather than wrapped around the
+result. `&xs[i:j]` and `mut(xs[i:j])` both read as converting a read-only
+slice into a writable one. But a slice value doesn't carry where it came
+from, so `s = xs[1:]` followed by `mut(s)` would fail for a reason that
+isn't visible in the code. With `xs![i:j]`, whether it's allowed depends on
+`xs`, by the same rule as assigning an element: `xs![i:j]` is allowed where
+`xs[i] = v` is. `s![1:]` on a `Slice{T}` local fails because of the type of
+`s`, as `s[0] = v` does. It's beside `p@[i]`: a different bracket for a
+different kind of access. It's postfix, so it has no precedence problem:
+`xs![:].sort()` and `fill(xs![1:], 9)`.
+
+*Step 1 (decided): `xs![i:j]`.*
+
+- `![` is one token, like `@[`. The lexer checks for it after `!=`, so
+  `a != [1]` is unchanged, and a lone `!` keeps its error.
+- It's parsed in the postfix loop beside `@[`, and has to be a slice:
+  `xs![i]` is an error, and the whole list is `xs![:]`. It auto-dereferences
+  pointers, as `p[i:j]` does (5d).
+- It's allowed on a `MutSlice{T}`, and on a `List{T}` or fixed array that
+  can be assigned, which is the rule `&` uses now. On a `Slice{T}` or a
+  `str` it's "Can't make a MutSlice from ...", as now. A parameter's array
+  or a constant array is an error. The result is a `MutSlice{T}`. Only the
+  type differs from `xs[i:j]`, since the layouts are the same.
+- `&` of a slice is removed, so `&xs[1:]` is "Can't take the address of
+  non-lvalue." and `&` always gives a pointer. `SH_MUTABLE_SLICE` and
+  `SH_READ_ONLY_SLICE` only exist for `&`'s checks. With the check in `![`,
+  which looks at the source directly, they may not be needed.
+- Pieces: (a) the `![` token and slicing, with the tests that write
+  `&x[i:j]` switched to `x![i:j]`, while `&` still works. (b) `&` of a slice
+  removed, with an error test for `&xs[1:]`. (c) the slice shapes removed,
+  if nothing else needs them. `doc/` is updated only if `m d doc` breaks.
+- The `List{T}` forwarder for `sort` stays as shorthand for `xs![:].sort()`.
+- "Making slices" and the step list have a revision line pointing here.
+  The other examples in this note that write `&a[i:j]` are left as they
+  were written.
+
+Alternatives considered (2026-12-10), after the ones in "Open" above:
+
+- `mut(xs[i:j])`, a builtin like `move`. It was implemented and reverted.
+  It reads as upgrading a read-only slice, but it only works on a slicing
+  expression, so `m = mut(s)` fails where `s` is a slice local. That's the
+  same split between shape and type as step 2 below.
+- `xs[mut i:j]`. It says what it means, and is postfix. But `mut` would be a
+  reserved keyword, the whole list `xs[mut :]` looks wrong with or without
+  the space, and `xs[mut]` for the whole list would make a slice with no
+  visible `:`.
+- `\xs[i:j]` is a prefix, with the same precedence problem as `&`.
+  `xs\[i:j]` looks like Python's line continuation. A backtick would make
+  writing about the code in markdown and doc comments miserable.
+  `xs~[i:j]` is free, since `~` is only unary, but reads as bitwise not.
+  `xs/[i:j]` and `xs|[i:j]` change meaning with spacing, as `xs&[i:j]`
+  does. `xs?[i:j]` is a null-conditional index in C#, Swift, Kotlin, and
+  JavaScript.
+- `!` reads as "not" or "force" to C, Swift, and Rust readers. That's
+  accepted, because the other options are worse, and because it's the same
+  kind of choice as `@[`.
+
+*Step 2 (possible later): a receiver with the `SH_MUTABLE_SLICE` shape
+sees `MutSlice{T}`'s methods.*
+
+`xs[1:].sort()` works with no marker, as `v[1..3].sort()` does in Rust.
+The type of `xs[1:]` is still `Slice{T}`. Only method lookup changes. With
+`![` this saves one character, so it's much less needed than it was with
+`&`, and it would need the slice shapes that step 1 may remove.
+
+- In the `.` postfix case, if the receiver's shape is `SH_MUTABLE_SLICE`,
+  the method is looked up on `MutSlice{T}` first. If it's found there, the
+  receiver's type becomes `MutSlice{T}`, as `![` makes it, and the call
+  goes ahead. Otherwise lookup is on `Slice{T}` as now. The same applies
+  to `for *x in xs[1:]`, which looks up `$iterptr`, which only
+  `MutSlice{T}` has.
+- Changing the type emits nothing, so the implementation is small if the
+  shape is still computed.
+
+*Step 3 (possible later): a `MutSlice{T}` receiver finds `Slice{T}`'s
+methods.* This is the other direction, as a `&mut [T]` can call any `&[T]`
+method in Rust. It's the safe direction, for receivers only, and removes
+`MutSlice{T}`'s copies of `$iter` and `$contains` (see "Conversions"). It
+doesn't depend on step 2, and lookup still only depends on the type.
+
+Benefits of step 2:
+
+- The common case (sorting, reversing, or filling part of a list) has no
+  marker. `![` is only needed for arguments and for a `MutSlice` kept in a
+  local, which is where seeing it at the call site helps most.
+- It's an extension of something luv already does. A `*self` method on an
+  lvalue takes its address without a marker (`xs.append(1)` changes `xs`),
+  and this does the same for a writable slice of an lvalue.
+- Writability still comes from the source, through the same rule as
+  `![`. A slice of a `Slice` parameter can't call `sort`, so lending
+  with `xs[:]` stays read-only.
+
+Drawbacks and costs of step 2:
+
+- Shape would select a method for the first time. Shape already decides
+  whether an operation is allowed: `*self` calls need an lvalue receiver,
+  `s[i] = v` is rejected for `SH_READ_ONLY_ELEMENT` though the element's
+  type is `T`, parameters are immutable through `SH_PARAM`, and `&`
+  depends only on shape. In all of those, it allows or rejects, and never
+  changes what's found. Rust's place mutability is the same kind of rule,
+  but Rust has `let mut` and borrowing to explain it, and luv has nothing
+  like them. Putting mutating methods on `Slice{T}` with a receiver
+  marker would keep shape as only allowing or rejecting, but brings back a
+  "mut" marker on receivers, and `MutSlice{T}` would still need to find
+  them.
+- The type that's written isn't the whole story. `xs[1:].sort()` works,
+  but `s = xs[1:]` then `s.sort()` doesn't, because `s` is a `Slice{T}`
+  local. Rust has the same split between `v[1..].sort()` and
+  `let s = &v[1..]; s.sort()`. The error for a `MutSlice` method on a
+  `Slice` should say that the slice is read-only, not that `Slice` has no
+  such method, which needs a lookup on `MutSlice{T}` when lookup on
+  `Slice{T}` fails.
+- Mutation isn't visible at the call site of a method on a slice. It isn't
+  for `*self` methods on lists either.
+- Method lookup depends on the receiver's shape as well as its type. If
+  `Slice{T}` and `MutSlice{T}` both have a method of the same name, a
+  writable slice gets `MutSlice{T}`'s. That's harmless while the prelude
+  keeps them consistent, and goes away for read methods with step 3.
+- More to explain in the manual: one paragraph on which methods a slice
+  expression can call, beside the paragraph on `*self`.
 
 ## Implementation (proposed 2026-11-30)
 
@@ -2491,6 +2619,7 @@ and 6 change, without renumbering the rest.
      cut a UTF-8 sequence, as in Go (2026-12-02). Walking code points is
      left to iteration.
   5. `&a[i:j]` is a `MutSlice{T}`, with the errors in "Making slices".
+     Revised (2026-12-10): it's `a![i:j]`.
      The layouts are the same, so it only changes the type.
   6. `join` takes `Slice{str}`.
 
