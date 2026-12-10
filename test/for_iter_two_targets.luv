@@ -15,7 +15,7 @@ on Words def WordsIter $iter(self):
     return WordsIter(0, self.count)
 
 
-on WordsIter def bool __next__(*self, *int index, *str word):
+on WordsIter def bool $next(*self, *int index, *str word):
     if self._i == self._count:
         return false
     *index = self._i

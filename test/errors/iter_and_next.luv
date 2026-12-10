@@ -1,6 +1,6 @@
 # CRET: 1
-# CERR: {self}:11:21:on Counter def bool __next__(*self, *int out):
-# CERR: {ssss}                           ^ error: Counter can't have both $iter and __next__.
+# CERR: {self}:11:21:on Counter def bool $next(*self, *int out):
+# CERR: {ssss}                           ^ error: Counter can't have both $iter and $next.
 
 struct Counter:
     int n
@@ -8,5 +8,5 @@ struct Counter:
 on Counter def Counter $iter(self):
     return self
 
-on Counter def bool __next__(*self, *int out):
+on Counter def bool $next(*self, *int out):
     return false

@@ -1932,7 +1932,7 @@ static TypeId sizeof_operand(Parser* p) {
 }
 
 // Finds the methods for a loop over iterable. The type of loop variable i is
-// the pointee of __next__'s out parameter i.
+// the pointee of $next's out parameter i.
 static void for_iter_find(Parser* p,
                           TypeId iterable,
                           u32 num_targets,
@@ -1952,20 +1952,20 @@ static void for_iter_find(Parser* p,
   }
   if (it->has_make) {
     iter = type_info(p, it->make.type)->Func.ret;
-    it->has_next = method_materialize(p, iter, ctx->name___next__, at, &it->next);
+    it->has_next = method_materialize(p, iter, ctx->name_Dnext, at, &it->next);
     if (!it->has_next) {
       error_at(p, at, "%s.%s returns %s, which isn't an iterator.", type_str(p, iterable),
                name_str(p, make), type_str(p, iter));
     }
   } else {
-    it->has_next = method_materialize(p, iterable, ctx->name___next__, at, &it->next);
+    it->has_next = method_materialize(p, iterable, ctx->name_Dnext, at, &it->next);
     if (!it->has_next) {
       error_at(p, at, "%s isn't iterable.", type_str(p, iterable));
     }
   }
   const TypeInfo* next_info = type_info(p, it->next.type);
   if (next_info->Func.num_params - 1 != num_targets) {
-    error_at(p, at, "The loop has %u variable%s, but %s.__next__ has %u out parameter%s.",
+    error_at(p, at, "The loop has %u variable%s, but %s.$next has %u out parameter%s.",
              num_targets, num_targets == 1 ? "" : "s", type_str(p, iter),
              next_info->Func.num_params - 1, next_info->Func.num_params == 2 ? "" : "s");
   }
@@ -2287,7 +2287,7 @@ static void unchecked_index(Parser* p, ExpDesc* e) {
   emit_index(p, e, base, offset, &idx);
 }
 
-// A receiver that's modified in place, through *self or by __next__, has to be
+// A receiver that's modified in place, through *self or by $next, has to be
 // somewhere that can be modified. Call results and struct literals are already
 // in temporaries of their own. verb is what's being done to it, for the error.
 static void check_modified_in_place(Parser* p, const ExpDesc* e, const char* verb, SrcLoc at) {
@@ -3618,9 +3618,8 @@ static Flow if_branch(Parser* p, BlockId* end) {
   return flow;
 }
 
-// The compiler calls special methods itself, as 'for' calls $iter and __next__,
-// so their signatures are checked where they're defined rather than at each
-// use.
+// The compiler calls special methods itself, as 'for' calls $iter and $next, so
+// their signatures are checked where they're defined rather than at each use.
 static void check_for_special_methods(Parser* p,
                                       TypeId receiver,
                                       NameId name,
@@ -3631,14 +3630,14 @@ static void check_for_special_methods(Parser* p,
   const TypeInfo* info = type_info(p, ft);
   // A type is either something to iterate over, or the iterator.
   bool is_iter = name.u == ctx->name_Diter.u;
-  bool is_next = name.u == ctx->name___next__.u;
-  // __next__ always modifies its receiver, so it takes *self. $enter and
-  // $exit can take either.
+  bool is_next = name.u == ctx->name_Dnext.u;
+  // $next always modifies its receiver, so it takes *self. $enter and $exit can
+  // take either.
   bool star_self = has_self && type_is_pointer(p, p->param_types.items[info->Func.first_param]);
   bool value_self = has_self && !star_self;
-  if ((is_iter && method_find(p, receiver, ctx->name___next__)) ||
+  if ((is_iter && method_find(p, receiver, ctx->name_Dnext)) ||
       (is_next && method_find(p, receiver, ctx->name_Diter))) {
-    error_at(p, at, "%s can't have both $iter and __next__.", type_str(p, receiver));
+    error_at(p, at, "%s can't have both $iter and $next.", type_str(p, receiver));
   }
   if (is_iter && (!value_self || info->Func.num_params != 1)) {
     error_at(p, at, "$iter must take only self.");
@@ -3654,7 +3653,7 @@ static void check_for_special_methods(Parser* p,
       valid &= type_is_pointer(p, p->param_types.items[info->Func.first_param + i]);
     }
     if (!valid) {
-      error_at(p, at, "__next__ must take *self and pointers, and return bool.");
+      error_at(p, at, "$next must take *self and pointers, and return bool.");
     }
   }
   if (name.u == ctx->name_Dlen.u &&

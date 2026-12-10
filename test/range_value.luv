@@ -19,6 +19,6 @@ def int main():
     print r.step
     it = range(10, 0, -3).$iter()
     int x
-    for it.__next__(&x):
+    for it.$next(&x):
         print x
     return 0

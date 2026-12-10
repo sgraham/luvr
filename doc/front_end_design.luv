@@ -1567,17 +1567,17 @@ def example_loops():
 
 # `for` over a value uses the value's methods:
 #
-# - If its type has `__next__`, the value is the iterator. It's advanced in
+# - If its type has `$next`, the value is the iterator. It's advanced in
 #   place, so it has to be something that can be assigned, or a temporary
 #   such as a struct literal or a call's result. Afterwards it's consumed, as
 #   much as the loop consumed it.
 # - Otherwise its type has to have `$iter`, which returns the iterator.
 #   The iterator is a temporary of the loop.
 #
-# `__next__` is `bool __next__(*self, *A a, *B b, ...)`. It returns false when
-# there are no more elements, and otherwise writes the next element through its
+# `$next` is `bool $next(*self, *A a, *B b, ...)`. It returns false when there
+# are no more elements, and otherwise writes the next element through its
 # pointer parameters, one for each loop variable. A type can't have both `$iter`
-# and `__next__`, since it's either something to iterate over or the iterator.
+# and `$next`, since it's either something to iterate over or the iterator.
 #
 # Fixed arrays are iterated as a slice of the whole array, and the prelude's
 # `List`, `Slice`, `MutSlice`, and `Range` define `$iter`. Iterating over a
@@ -1597,7 +1597,7 @@ struct WordsIter:
 on Words def WordsIter $iter(self):
     return WordsIter(0, self.n)
 
-on WordsIter def bool __next__(*self, *int index, *str word):
+on WordsIter def bool $next(*self, *int index, *str word):
     if self.i == self.n:
         return false
     *index = self.i
@@ -1624,7 +1624,7 @@ def example_iteration():
 #> 5
 #> 6
 
-#! The loop has 2 variables, but RangeIter.__next__ has 1 out parameter.
+#! The loop has 2 variables, but RangeIter.$next has 1 out parameter.
 #     def f():
 #         for a, b in range(3):
 #             pass
@@ -1746,11 +1746,10 @@ def example_flow():
 # `for` headers use `Parser.loop_var_at` to let an undefined name through
 # `primary()` when it's followed by `in` or `,`, since a loop variable is
 # declared after the expression that's iterated. `for_iter_find()` finds the
-# `$iter` and `__next__` methods once per loop, and the loop variables' types
-# are the pointees of `__next__`'s out parameters. The emitted loop calls
-# `__next__` at the head with hidden out slots, and copies them into the loop
-# variables at the start of the body, so that loop variables don't have their
-# addresses taken.
+# `$iter` and `$next` methods once per loop, and the loop variables' types are
+# the pointees of `$next`'s out parameters. The emitted loop calls `$next` at
+# the head with hidden out slots, and copies them into the loop variables at the
+# start of the body, so that loop variables don't have their addresses taken.
 
 #= Functions
 
@@ -2068,11 +2067,11 @@ def example_methods():
 #
 #     int $len(self)                          len(x)
 #     Iterator $iter(self)                    for ... in x
-#     bool __next__(*self, *A a, *B b, ...)   for a, b in x
+#     bool $next(*self, *A a, *B b, ...)      for a, b in x
 #     $enter(self) or $enter(*self)           with x:
 #     $exit(self) or $exit(*self)             with x:
 #
-# A type can't have both `$iter` and `__next__`.
+# A type can't have both `$iter` and `$next`.
 
 #! $len must take only self, and return int.
 #     struct Acc:

@@ -4,7 +4,7 @@
 struct Count{T}:
     T n
 
-on Count{T} def bool __next__(*self, *T out):
+on Count{T} def bool $next(*self, *T out):
     return false
 
 def main():

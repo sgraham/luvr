@@ -1843,11 +1843,10 @@ void emit_func_end(Parser* p, Flow flow, Ref outer_capture_block) {
 }
 
 // iterable is the iterator, which is $iter's result temporary, or the iterable
-// itself if it has __next__, so that it's advanced in place. Each pass calls
-// __next__ with the addresses of hidden out slots, and then loads them into the
-// loop variables, so that the loop variables aren't address-taken. The head
-// block is moved to the call of __next__, so that the setup before it only runs
-// once.
+// itself if it has $next, so that it's advanced in place. Each pass calls $next
+// with the addresses of hidden out slots, and then loads them into the loop
+// variables, so that the loop variables aren't address-taken. The head block is
+// moved to the call of $next, so that the setup before it only runs once.
 void emit_iterate(Parser* p,
                   Loop* loop,
                   ExpDesc* iterable,

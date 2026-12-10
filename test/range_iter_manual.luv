@@ -13,21 +13,21 @@ def int main():
     r = Range(0, 3, 1)
     it = r.$iter()
     int x
-    for it.__next__(&x):
+    for it.$next(&x):
         print x
     down = Range(5, 0, -2).$iter()
-    for down.__next__(&x):
+    for down.$next(&x):
         print x
     print x
     past = Range(0, 5, 3).$iter()
-    for past.__next__(&x):
+    for past.$next(&x):
         print x
     empty = Range(3, 3, 1).$iter()
-    for empty.__next__(&x):
+    for empty.$next(&x):
         print x
     print x
     # Stepping past the end of int doesn't wrap into another element.
     edge = Range(9223372036854775806, 9223372036854775807, 2).$iter()
-    for edge.__next__(&x):
+    for edge.$next(&x):
         print x
     return 0

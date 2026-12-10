@@ -2,7 +2,6 @@ languge:
 - multiple return values
 - forward reference skim
 - error union syntax (zig style)
-- __next__ vs $next
 - full allocating closures
 - interpolation format specs
 - __debug__ and similar for check

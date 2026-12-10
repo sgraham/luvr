@@ -55,7 +55,7 @@ on Range def RangeIter $iter(self):
     return RangeIter(start, step, left)
 
 
-on RangeIter def bool __next__(*self, *int out):
+on RangeIter def bool $next(*self, *int out):
     if self._left == 0:
         return false
     *out = cast int(self._cur)
@@ -282,7 +282,7 @@ on List{T} def SliceIter{T} $iter(self):
     return SliceIter{T}(self._data, self._len, 0)
 
 
-on SliceIter{T} def bool __next__(*self, *T out):
+on SliceIter{T} def bool $next(*self, *T out):
     if self._i == self._len:
         return false
     *out = self._data@[self._i]
@@ -306,7 +306,7 @@ on MutSlice{T} def PtrIter{T} __iter_ptr__(self):
     return PtrIter{T}(self._data, self._len, 0)
 
 
-on PtrIter{T} def bool __next__(*self, **T out):
+on PtrIter{T} def bool $next(*self, **T out):
     if self._i == self._len:
         return false
     *out = &self._data@[self._i]
@@ -415,7 +415,7 @@ def int _utf8_decode(str s, int i, *codepoint out):
 
 # A byte that doesn't start a valid sequence gives U+FFFD, and the next code
 # point starts at the byte after it.
-on StrIter def bool __next__(*self, *codepoint out):
+on StrIter def bool $next(*self, *codepoint out):
     if self._i == len(self._s):
         return false
     n = _utf8_decode(self._s, self._i, out)
@@ -787,7 +787,7 @@ on Dict{K, V} def DictIter{K, V} $iter(self):
     return DictIter{K, V}(self._t, 0)
 
 
-on DictIter{K, V} def bool __next__(*self, *K key, *V value):
+on DictIter{K, V} def bool $next(*self, *K key, *V value):
     size = sizeof(_DictEntry{K, V})
     e = cast *_DictEntry{K, V}(luv_dict_next(self._t, &self._cursor, size))
     if e == null:
