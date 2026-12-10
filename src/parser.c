@@ -1398,8 +1398,8 @@ static void eq_call(Parser* p, ExpDesc* e, SrcLoc e_at, const ExpDesc* rhs, SrcL
 }
 
 // Makes e, the left operand of 'in', the result of calling the right operand
-// container's __contains__ with it. e has already been evaluated, so the
-// operands are still evaluated from left to right.
+// container's $contains with it. e has already been evaluated, so the operands
+// are still evaluated from left to right.
 static void contains_call(Parser* p,
                           ExpDesc* e,
                           SrcLoc e_at,
@@ -1413,9 +1413,8 @@ static void contains_call(Parser* p,
     slice_whole_array(p, container, container_at);
   }
   Method method;
-  if (!method_materialize(p, container->type, p->ls.ctx->name___contains__, container_at,
-                          &method)) {
-    error_at(p, container_at, "%s has no __contains__.", type_str(p, container->type));
+  if (!method_materialize(p, container->type, p->ls.ctx->name_Dcontains, container_at, &method)) {
+    error_at(p, container_at, "%s has no $contains.", type_str(p, container->type));
   }
   const TypeInfo* info = type_info(p, method.type);
   TypeId param = p->param_types.items[info->Func.first_param + 1];
@@ -3664,9 +3663,9 @@ static void check_for_special_methods(Parser* p,
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_U64)) {
     error_at(p, at, "$hash must take only self, and return u64.");
   }
-  if (name.u == ctx->name___contains__.u &&
+  if (name.u == ctx->name_Dcontains.u &&
       (!value_self || info->Func.num_params != 2 || info->Func.ret.u != TY_BOOL)) {
-    error_at(p, at, "__contains__ must take self and one argument, and return bool.");
+    error_at(p, at, "$contains must take self and one argument, and return bool.");
   }
   if (name.u == ctx->name_Deq.u &&
       (!value_self || info->Func.num_params != 2 || info->Func.ret.u != TY_BOOL ||

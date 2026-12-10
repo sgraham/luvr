@@ -1,6 +1,6 @@
 # CRET: 1
 # CERR: {self}:9:16:    print 1 in s
-# CERR: {ssss}                     ^ error: Stack has no __contains__.
+# CERR: {ssss}                     ^ error: Stack has no $contains.
 struct Stack:
     int top
 

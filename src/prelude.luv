@@ -64,7 +64,7 @@ on RangeIter def bool $next(*self, *int out):
     return true
 
 
-on Range def bool __contains__(self, int x):
+on Range def bool $contains(self, int x):
     # The distances are unsigned for the same reason as in $iter.
     if self.step > 0 and self.start <= x and x < self.stop:
         return (cast u64(x) - cast u64(self.start)) % cast u64(self.step) == 0
@@ -316,18 +316,18 @@ on PtrIter{T} def bool $next(*self, **T out):
 
 # Elements are compared with ==, and read in place, since copying an element
 # that owns storage is an error.
-on Slice{T} def bool __contains__(self, T x):
+on Slice{T} def bool $contains(self, T x):
     for i in range(len(self)):
         if self[i] == x:
             return true
     return false
 
 
-on MutSlice{T} def bool __contains__(self, T x):
+on MutSlice{T} def bool $contains(self, T x):
     return x in self[:]
 
 
-on List{T} def bool __contains__(self, T x):
+on List{T} def bool $contains(self, T x):
     return x in self[:]
 
 
@@ -349,7 +349,7 @@ on str def bool $==(self, str other):
 
 
 # Whether sub is part of self.
-on str def bool __contains__(self, str sub):
+on str def bool $contains(self, str sub):
     if len(sub) == 0:
         return true
     # memchr finds the next place that sub could start, which is usually much
@@ -728,7 +728,7 @@ on Dict{K, V} def *V __index__(*self, K key):
     return &e._value
 
 
-on Dict{K, V} def bool __contains__(self, K key):
+on Dict{K, V} def bool $contains(self, K key):
     return self._find(key, hash(key)) != null
 
 
