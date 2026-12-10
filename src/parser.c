@@ -1870,7 +1870,7 @@ static void dict_literal(Parser* p, ExpDesc* e) {
   }
   Ref dict = emit_dict_literal_begin(p, e->type);
   if (has_first) {
-    Method index = prelude_method(p, e->type, p->ls.ctx->name___index__, at);
+    Method index = prelude_method(p, e->type, p->ls.ctx->name_Dindex, at);
     emit_dict_store(p, dict, &index, &pair);
     while (optional(p, TK_COMMA)) {
       if (T(p) == TK_RBRACE) {
@@ -2144,10 +2144,10 @@ static bool type_is_indexable(Parser* p, TypeId t) {
   return type_is_array(p, t) || type_is_list_or_slice(p, t) || t.u == TY_STR;
 }
 
-// Returns whether t is indexed by its __index__, rather than by the compiler.
+// Returns whether t is indexed by its $[], rather than by the compiler.
 static bool index_method_materialize(Parser* p, TypeId t, SrcLoc at, Method* method) {
   return type_is_struct(p, t) && !type_is_indexable(p, t) &&
-         method_materialize(p, t, p->ls.ctx->name___index__, at, method);
+         method_materialize(p, t, p->ls.ctx->name_Dindex, at, method);
 }
 
 // '[' expr ']' (index) or '[' [expr] ':' [expr] ']' (slice). e is the
@@ -2303,8 +2303,8 @@ static bool method_has_star_self(Parser* p, const Method* method) {
   return type_is_pointer(p, self_type);
 }
 
-// '[' expr ']' on a type with __index__, which makes e the value that
-// __index__'s result points to.
+// '[' expr ']' on a type with $[], which makes e the value that $[]'s result
+// points to.
 static void index_call(Parser* p, ExpDesc* e, const Method* method, SrcLoc at) {
   check_modified_in_place(p, e, "index", at);
   TypeId ret = type_info(p, method->type)->Func.ret;
@@ -3672,9 +3672,9 @@ static void check_for_special_methods(Parser* p,
        p->param_types.items[info->Func.first_param + 1].u != p->self_type.u)) {
     error_at(p, at, "$== must take self and another %s, and return bool.", type_str(p, receiver));
   }
-  if (name.u == ctx->name___index__.u &&
+  if (name.u == ctx->name_Dindex.u &&
       (!star_self || info->Func.num_params != 2 || !type_is_pointer(p, info->Func.ret))) {
-    error_at(p, at, "__index__ must take *self and one argument, and return a pointer.");
+    error_at(p, at, "$[] must take *self and one argument, and return a pointer.");
   }
   if (name.u == ctx->name_Dstr.u &&
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != TY_STR)) {

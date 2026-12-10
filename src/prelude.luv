@@ -705,7 +705,7 @@ on Dict{K, V} def int $len(self):
 
 
 #- Returns key's entry, or null if it isn't there. h is hash(key), which is
-#- passed in because __index__ needs it again to insert.
+#- passed in because $[] needs it again to insert.
 on Dict{K, V} def *_DictEntry{K, V} _find(self, K key, u64 h):
     size = sizeof(_DictEntry{K, V})
     i64 cursor = 0
@@ -717,7 +717,7 @@ on Dict{K, V} def *_DictEntry{K, V} _find(self, K key, u64 h):
 
 # Returns a pointer to key's value, after adding key with a zero value if it
 # isn't there.
-on Dict{K, V} def *V __index__(*self, K key):
+on Dict{K, V} def *V $[](*self, K key):
     h = hash(key)
     e = self._find(key, h)
     if e == null:

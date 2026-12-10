@@ -1474,8 +1474,8 @@ void emit_list_append(Parser* p, Ref list, const Method* append, const ExpDesc* 
   emit_method_call(p, &unused, append, list, v, at);
 }
 
-// Adds pair to the Dict at dict with its __index__, as d[key] = value does.
-// __index__ returns a pointer to the value.
+// Adds pair to the Dict at dict with its $[], as d[key] = value does.
+// $[] returns a pointer to the value.
 void emit_dict_store(Parser* p, Ref dict, const Method* index, const DictPair* pair) {
   ExpDesc dst;
   emit_method_call(p, &dst, index, dict, &pair->key, pair->value_at);

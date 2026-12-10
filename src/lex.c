@@ -179,7 +179,6 @@ void lex_intern_init(Ctx* ctx) {
   ctx->name__alloc_zeroed = lex_intern_safe(ctx, "_alloc_zeroed");
   ctx->name__arena_get_current = lex_intern_safe(ctx, "_arena_get_current");
   ctx->name__arena_set_current = lex_intern_safe(ctx, "_arena_set_current");
-  ctx->name___index__ = lex_intern_safe(ctx, "__index__");
   ctx->name__data = lex_intern_safe(ctx, "_data");
   ctx->name__len = lex_intern_safe(ctx, "_len");
   ctx->name__cap = lex_intern_safe(ctx, "_cap");
