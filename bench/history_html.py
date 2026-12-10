@@ -3,11 +3,13 @@
 
   python3 bench/history_html.py [--log bench/history.json] [--out out/history.html]
 
-The page has a section per input and mode. Each has a small sparkline per
-counter, with changes outside the noise marked, then a full width chart of one
-selected counter that can be zoomed to a range of commits, and a table of every
-commit, newest first, with the change from the previous measured commit.
-Sections with fewer than two successful runs only show the table. The data is
+The page has a tab per input and mode. Each has a small sparkline per counter,
+with changes outside the noise marked, then a full width chart of one selected
+counter that can be zoomed to a range of commits, and a scrolling table of every
+commit, newest first, with the change from the previous measured commit. A
+commit is pinned by clicking it in the chart or the table, and the arrow keys
+step the pin between commits. Sections with fewer than two successful runs only
+show the table. The data is
 embedded in the page, so it can be opened directly from disk.
 """
 
@@ -153,7 +155,31 @@ body {
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 h1 { font-size: 20px; margin: 0 0 4px; }
-h2 { font-size: 16px; margin: 32px 0 12px; }
+nav {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+  margin: 16px -32px 12px;
+  padding: 8px 32px;
+  background: var(--surface-0);
+  border-bottom: 1px solid var(--border);
+}
+nav button, .zooms button {
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+nav button:hover, .zooms button:hover { border-color: var(--text-muted); }
+nav button.sel, .zooms button.sel { color: var(--text-primary); border-color: var(--series-1); }
+.zooms { margin-left: auto; display: flex; gap: 4px; }
+.zooms button { font-size: 12px; padding: 1px 7px; }
 .meta { color: var(--text-secondary); font-size: 13px; }
 .meta code { font-size: 12px; }
 .tiles {
@@ -187,14 +213,6 @@ h2 { font-size: 16px; margin: 32px 0 12px; }
 }
 .bighead { display: flex; align-items: baseline; gap: 12px; font-size: 12px; color: var(--text-muted); }
 .bighead b { font-size: 13px; color: var(--text-primary); }
-.bighead button {
-  font: inherit;
-  color: var(--series-1);
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-}
 .big svg { display: block; user-select: none; cursor: crosshair; }
 .big svg text { fill: var(--text-muted); font-size: 10.5px; }
 .tip {
@@ -220,7 +238,8 @@ details { margin-top: 4px; }
 details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
 .tablewrap {
   margin-top: 12px;
-  overflow-x: auto;
+  max-height: 60vh;
+  overflow: auto;
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -229,6 +248,7 @@ table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
 th, td { padding: 5px 7px; text-align: right; white-space: nowrap; }
 th { color: var(--text-secondary); font-weight: 600; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface-1); }
 td { border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; }
+tbody tr { cursor: pointer; }
 tr.hl td { background: var(--grid); }
 td.l, th.l { text-align: left; }
 td.subject { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
@@ -242,6 +262,7 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
 <body>
 <h1>luvr perf history</h1>
 <div class="meta" id="meta"></div>
+<nav id="tabs"></nav>
 <div id="sections"></div>
 <script>
 const DATA = /*DATA*/;
@@ -393,25 +414,65 @@ function tipHtml(sec, p, metric) {
   }
   s += "</table>";
   if (sec.pinned) {
-    s += `<a href="${esc(DATA.repo)}/commit/${esc(p.r.commit)}" target="_blank" rel="noopener">diff on GitHub</a> &middot; <a href="#${rowId(sec.key, p.r)}">table row</a>`;
+    s += `<a href="${esc(DATA.repo)}/commit/${esc(p.r.commit)}" target="_blank" rel="noopener">diff on GitHub</a>`;
   }
   return s;
+}
+
+// The number of most recent commits each zoom button shows. 0 is all of them.
+const ZOOMS = [50, 100, 200, 0];
+const DEFAULT_ZOOM = 100;
+
+function zoomLast(sec, count) {
+  const last = DATA.rows.length - 1;
+  sec.i0 = count ? Math.max(0, last - count + 1) : 0;
+  sec.i1 = last;
+}
+
+// Pins p, or unpins if p is null, and moves the zoomed range to keep it in
+// view.
+function pin(sec, p) {
+  sec.pinned = p;
+  if (p && (p.i < sec.i0 || p.i > sec.i1)) {
+    const width = sec.i1 - sec.i0;
+    sec.i0 = Math.max(0, Math.min(p.i - Math.floor(width / 2), DATA.rows.length - 1 - width));
+    sec.i1 = sec.i0 + width;
+  }
+  bigChart(sec);
+}
+
+function highlightRow(sec) {
+  for (const tr of sec.el.querySelectorAll("tr.hl")) tr.classList.remove("hl");
+  const tr = sec.pinned && document.getElementById(rowId(sec.key, sec.pinned.r));
+  if (!tr) return;
+  tr.classList.add("hl");
+  const wrap = sec.table, wr = wrap.getBoundingClientRect(), rr = tr.getBoundingClientRect();
+  // The sticky header covers the top row of the box.
+  const head = wrap.querySelector("thead").offsetHeight;
+  if (rr.top < wr.top + head || rr.bottom > wr.bottom) {
+    wrap.scrollTop += rr.top - wr.top - wrap.clientHeight / 2;
+  }
 }
 
 function bigChart(sec) {
   const metric = METRICS.find(m => m.key === sec.metric);
   const all = sec.pts[metric.key];
   const box = sec.big;
-  const zoomed = sec.i0 > 0 || sec.i1 < DATA.rows.length - 1;
-  box.innerHTML = `<div class="bighead"><b>${metric.label}</b><span>drag to zoom, click a point to pin it</span>` +
-    (zoomed ? `<button>reset zoom</button>` : "") + `</div>`;
-  if (zoomed) {
-    box.querySelector("button").addEventListener("click", () => {
-      sec.i0 = 0;
-      sec.i1 = DATA.rows.length - 1;
+  const last = DATA.rows.length - 1;
+  const zooms = ZOOMS.map(count => {
+    const sel = sec.i1 === last && sec.i0 === (count ? Math.max(0, last - count + 1) : 0);
+    return `<button class="${sel ? "sel" : ""}" data-count="${count}">${count ? "last " + count : "all"}</button>`;
+  }).join("");
+  box.innerHTML = `<div class="bighead"><b>${metric.label}</b>` +
+    `<span>drag to zoom, click a point or row to pin it, &larr; &rarr; to step, esc to unpin</span>` +
+    `<span class="zooms">${zooms}</span></div>`;
+  for (const btn of box.querySelectorAll(".zooms button")) {
+    btn.addEventListener("click", () => {
+      zoomLast(sec, Number(btn.dataset.count));
       bigChart(sec);
     });
   }
+  highlightRow(sec);
   const pts = all.filter(p => p.i >= sec.i0 && p.i <= sec.i1);
   if (!pts.length) return;
   const W = Math.max(box.clientWidth - 24, 300), H = 300, L = 64, R = 12, T = 10, B = 26;
@@ -475,10 +536,6 @@ function bigChart(sec) {
     cross.setAttribute("visibility", "hidden");
     dot.setAttribute("visibility", "hidden");
   };
-  const highlight = () => {
-    for (const tr of sec.el.querySelectorAll("tr.hl")) tr.classList.remove("hl");
-    if (sec.pinned) document.getElementById(rowId(sec.key, sec.pinned.r))?.classList.add("hl");
-  };
   const pinned = sec.pinned && pts.find(p => p.i === sec.pinned.i);
   if (pinned) show(pinned);
 
@@ -518,13 +575,10 @@ function bigChart(sec) {
       return;
     }
     const p = nearest(px);
-    sec.pinned = sec.pinned && sec.pinned.i === p.i ? null : p;
-    highlight();
-    show(p);
+    pin(sec, sec.pinned && sec.pinned.i === p.i ? null : p);
   });
   svg.addEventListener("dblclick", () => {
-    sec.i0 = 0;
-    sec.i1 = DATA.rows.length - 1;
+    zoomLast(sec, 0);
     bigChart(sec);
   });
   svg.addEventListener("mouseleave", () => {
@@ -537,7 +591,7 @@ function table(key) {
   let s = "<table><thead><tr>" + head.map((h, k) => `<th class="${k < 3 ? "l" : ""}">${h}</th>`).join("") + "</tr></thead><tbody>";
   let prevCell = null;
   const out = [];
-  for (const r of DATA.rows) {
+  for (const [i, r] of DATA.rows.entries()) {
     const c = r.cells[key];
     let tds = `<td class="l">${commitLink(r)}</td><td class="l muted">${esc(r.date)}</td><td class="l subject" title="${esc(r.subject)}">${esc(r.subject)}</td>`;
     if (!r.build_ok) {
@@ -555,7 +609,7 @@ function table(key) {
       tds += `<td>${c.rss_mb.toFixed(0)} MB</td><td class="muted">${c.temp[0] ? c.temp[0].toFixed(0) + "&rarr;" + c.temp[1].toFixed(0) + "&deg;C" : "-"}</td>`;
       prevCell = c;
     }
-    out.push(`<tr id="${rowId(key, r)}">${tds}</tr>`);
+    out.push(`<tr id="${rowId(key, r)}" data-i="${i}">${tds}</tr>`);
   }
   s += out.reverse().join("") + "</tbody></table>";
   const wrap = document.createElement("div");
@@ -571,14 +625,18 @@ function renderSection(sec) {
 
 renderMeta();
 const sections = document.getElementById("sections");
-const live = [];
+const tabs = document.getElementById("tabs");
+const all = [];
 for (const key of DATA.keys) {
   const el = document.createElement("section");
   sections.appendChild(el);
-  const h = document.createElement("h2");
-  h.textContent = key;
-  el.appendChild(h);
-  const sec = {key, el, metric: "time", i0: 0, i1: DATA.rows.length - 1, pinned: null, redraw: [], pts: {}};
+  const tab = document.createElement("button");
+  tab.textContent = key;
+  tab.addEventListener("click", () => selectSection(sec));
+  tabs.appendChild(tab);
+  const sec = {key, el, tab, live: false, metric: "time", i0: 0, i1: 0, pinned: null, redraw: [], pts: {}};
+  zoomLast(sec, DEFAULT_ZOOM);
+  all.push(sec);
   for (const m of METRICS) sec.pts[m.key] = points(key, m.key);
   const ok = sec.pts.time.length;
   if (ok < 2) {
@@ -597,20 +655,67 @@ for (const key of DATA.keys) {
   sec.big = document.createElement("div");
   sec.big.className = "big";
   el.appendChild(sec.big);
-  el.appendChild(table(key));
-  live.push(sec);
+  sec.table = table(key);
+  sec.table.addEventListener("click", ev => {
+    const tr = ev.target.closest("tr[data-i]");
+    if (!tr || ev.target.closest("a")) return;
+    const p = sec.pts[sec.metric].find(p => p.i === Number(tr.dataset.i));
+    if (p) pin(sec, p);
+  });
+  el.appendChild(sec.table);
+  sec.live = true;
 }
-function redrawAll() {
-  for (const sec of live) {
-    for (const f of sec.redraw) f();
-    renderSection(sec);
+
+function hashOf(sec) {
+  return sec.key.replace(/\W+/g, "-");
+}
+
+let current = null;
+
+// Only one section is shown at a time, and it's drawn when it's shown,
+// because hidden elements have no width to draw to.
+function selectSection(sec) {
+  current = sec;
+  for (const other of all) {
+    other.el.hidden = other !== sec;
+    other.tab.classList.toggle("sel", other === sec);
   }
+  history.replaceState(null, "", "#" + hashOf(sec));
+  redraw();
 }
-redrawAll();
+
+function redraw() {
+  if (!current.live) return;
+  for (const f of current.redraw) f();
+  renderSection(current);
+}
+
+selectSection(all.find(sec => "#" + hashOf(sec) === location.hash) || all[0]);
 let resizeTimer = null;
 window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(redrawAll, 100);
+  resizeTimer = setTimeout(redraw, 100);
+});
+
+// The arrow keys step the pin to the neighbouring measured commit. With
+// nothing pinned, they start at the newest commit in view.
+document.addEventListener("keydown", ev => {
+  if (!current.live || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+  if (ev.key === "Escape") {
+    pin(current, null);
+    return;
+  }
+  const step = {ArrowLeft: -1, ArrowRight: 1}[ev.key];
+  if (!step) return;
+  ev.preventDefault();
+  const pts = current.pts[current.metric];
+  let k;
+  if (current.pinned) {
+    k = pts.findIndex(p => p.i === current.pinned.i) + step;
+  } else {
+    k = pts.findLastIndex(p => p.i <= current.i1);
+  }
+  pin(current, pts[Math.max(0, Math.min(k, pts.length - 1))]);
 });
 </script>
 </body>
