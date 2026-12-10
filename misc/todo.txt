@@ -11,6 +11,8 @@ languge:
 - alt syntax: []T for Slice{T}, something for List/Dict?
 - consider something like `foreign import "zlib.h"`, needs to figure out .c though too
 - methods on arrays maybe
+- implicit List -> Slice for call args (join needs parts[:] now)
+- disallow `on str` etc. outside the prelude (tests rely on it, need an override)
 
 compiler:
 - pull module loading into separate file out of parser
@@ -19,6 +21,8 @@ compiler:
 - unittest helper header
 - make clean under -Wpadded (kind of annoying with missing initializer warnings on)
 - 2-ended instruction vector like luajit
+- readability/simplification audit
+- recheck NOINLINE/FORCE_INLINE and LTO once there's a fast backend
 
 runtime:
 - float format optimizing

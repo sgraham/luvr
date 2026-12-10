@@ -23,14 +23,15 @@ planned in detail in its own decision file.
    ([D35](D35-interpolation-formatting.md)). Dicts are printed once they
    exist.
 5. **Function pointers** ([D42](D42-function-pointers.md), mostly decided
-   2026-12-05). There are no function values yet. They need
+   2026-12-05). Done 2026-12-06. They needed
    function types (`def int(int)`, [D18](D18-future-syntax.md)), taking
    a function's address, and calls through a value, which change the IL,
    so they come before a backend. They're before `Dict` (2026-12-04),
    since they're likely to affect the IL and backend more. Done
    2026-12-06 (D42 pieces 1–4). Methods as values (piece 5) wait for
    bound methods in item 9.
-6. **Ownership** ([D23](D23-arrays-lists.md) phase 2, step 9), on the
+6. **Ownership** ([D23](D23-arrays-lists.md) phase 2, step 9). Done and
+   merged to main 2026-12-07, except 6g. It was on the
    `own` branch (2026-12-06, see [D43](D43-ownership-spread.md)). It's a
    prototype: if it gets stuck, or the code it asks for is too ugly, the
    branch is dropped and main goes on to the backend (item 10), with `Dict`
@@ -63,19 +64,21 @@ planned in detail in its own decision file.
      an iterator that makes a new value on each step.
    - 6g. `swap` and `_relocate`, and `List.pop(i)` and `insert(i, x)`
      rewritten to use them. Deferred until `pop(i)`, `insert(i, x)` or
-     sorting is needed (2026-12-07). Three `move()`s swap two elements.
+     sorting is needed (2026-12-07). Sorting owning elements is in
+     [D47](D47-ordering.md)'s "Later". Three `move()`s swap two elements.
    - 6h. Errors inside a generic instance are reported at the instance's
      first use outside any generic body, with the line in the body as a
      note (2026-12-07). Done, after a prototype showed loop errors in the
      prelude's `SliceIter.$next` were hard to find.
 7. **`Dict{K, V}`** ([D45](D45-dict.md), [D23](D23-arrays-lists.md) step 10), with `in` as
-   `$contains`. It's done before a backend because it needs things that
+   `$contains`. Done 2026-12-08 (D45 pieces 1–9). It's done before a backend because it needs things that
    nothing else in the front end has needed yet: `==` and hashing of a type
    parameter in an instance's body, indexing a user type (and an lvalue
    from lookup-or-insert for `d[k] += 1`), what a missing key does, and
    two loop variables. After item 6, it's a value with its header inline,
    and the copy check covers it as it does `List`.
-8. **Split `parser.c`** into separate translation units. It was over 300KB
+8. **Split `parser.c`** into separate translation units. Done 2026-12-09
+   (D46 steps 1–7). It was over 300KB
    on 2026-12-07, which made it unwieldy while `Dict` was being written.
    Parts that are mostly separate from parsing, such as type management and
    emission, go in their own files. The goal is files that are separate
