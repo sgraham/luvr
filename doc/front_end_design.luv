@@ -1635,16 +1635,16 @@ def example_iteration():
 #     with_header -> name '=' expr | expr
 #
 # `with EXPR:` runs the suite with a **manager**, the value of `EXPR`, whose
-# type has `$enter` and `__exit__` methods. `with NAME = EXPR:` also declares or
+# type has `$enter` and `$exit` methods. `with NAME = EXPR:` also declares or
 # assigns `NAME` as an assignment would, and `NAME` is the manager. Both methods
 # take only `self` or `*self`, and return nothing, and both run on the manager
 # in place: the variable, the temporary, or whatever lvalue `EXPR` is.
 #
-# `$enter` runs before the suite. `__exit__` runs once on every way out of the
+# `$enter` runs before the suite. `$exit` runs once on every way out of the
 # suite: falling off its end, a `return` (after the returned value is
 # evaluated), and a `break` or `continue` to a loop outside it. Nested `with`
 # statements exit innermost first. A trap stops the program without running
-# `__exit__`.
+# `$exit`.
 
 struct Tracer:
     str name
@@ -1652,7 +1652,7 @@ struct Tracer:
 on Tracer def $enter(self):
     print "enter \(self.name)"
 
-on Tracer def __exit__(self):
+on Tracer def $exit(self):
     print "exit \(self.name)"
 
 def int traced(int x):
@@ -1735,14 +1735,14 @@ def example_flow():
 # and `funcdef()` uses for the missing return check.
 #
 # Each loop has a `Loop` on the C stack, linked to the enclosing one through
-# `Parser.loop`, with its head and exit blocks, whether a `break` targeted
-# it, and the innermost `with` when it started. Each `with` has a `With`,
-# linked through `Parser.with`, with the manager's address and its `__exit__`
-# method. `return`, `break`, and `continue` emit the `__exit__` calls of every
-# `With` from the innermost one out to the target, which is the function's
-# first `with` for `return`, or the loop's saved one for `break` and
-# `continue`. A nested function saves and clears both links, so its exits
-# don't run its parent's cleanups.
+# `Parser.loop`, with its head and exit blocks, whether a `break` targeted it,
+# and the innermost `with` when it started. Each `with` has a `With`, linked
+# through `Parser.with`, with the manager's address and its `$exit` method.
+# `return`, `break`, and `continue` emit the `$exit` calls of every `With` from
+# the innermost one out to the target, which is the function's first `with` for
+# `return`, or the loop's saved one for `break` and `continue`. A nested
+# function saves and clears both links, so its exits don't run its parent's
+# cleanups.
 #
 # `for` headers use `Parser.loop_var_at` to let an undefined name through
 # `primary()` when it's followed by `in` or `,`, since a loop variable is
@@ -2071,7 +2071,7 @@ def example_methods():
 #     Iterator __iter__(self)                 for ... in x
 #     bool __next__(*self, *A a, *B b, ...)   for a, b in x
 #     $enter(self) or $enter(*self)           with x:
-#     __exit__(self) or __exit__(*self)       with x:
+#     $exit(self) or $exit(*self)             with x:
 #
 # A type can't have both `__iter__` and `__next__`.
 

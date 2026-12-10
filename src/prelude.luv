@@ -120,7 +120,7 @@ on Arena def *_ArenaState $enter(self):
     return saved
 
 
-on Arena def __exit__(self, *_ArenaState saved):
+on Arena def $exit(self, *_ArenaState saved):
     _arena_set_current(saved)
 
 
@@ -145,7 +145,7 @@ on _ArenaScope def Arena $enter(*self):
     return self._arena
 
 
-on _ArenaScope def __exit__(*self):
+on _ArenaScope def $exit(*self):
     _arena_set_current(self._restore)
     self._arena.release()
 
@@ -188,7 +188,7 @@ on _ScratchScope def Arena $enter(*self):
     return self._arena
 
 
-on _ScratchScope def __exit__(*self):
+on _ScratchScope def $exit(*self):
     luv_arena_reset_top(self._arena._state, self._aligned_next, self._exact_next)
     _arena_set_current(self._restore)
 

@@ -6,7 +6,7 @@ struct Mgr:
 on Mgr def $enter(self):
     pass
 
-on Mgr def __exit__(self):
+on Mgr def $exit(self):
     pass
 
 def Mgr make_it():

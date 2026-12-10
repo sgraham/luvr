@@ -10,7 +10,7 @@ struct Mgr:
 on Mgr def int $enter(self):
     return self.a
 
-on Mgr def __exit__(self, int r):
+on Mgr def $exit(self, int r):
     print "exit \(self.how) \(r)"
 
 def int left_by_return():

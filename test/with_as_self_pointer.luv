@@ -10,7 +10,7 @@ on Mgr def *Mgr $enter(*self):
     self.b = self.a + 1
     return self
 
-on Mgr def __exit__(self):
+on Mgr def $exit(self):
     print "exit \(self.a) \(self.b)"
 
 def int main():

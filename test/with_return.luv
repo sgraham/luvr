@@ -8,7 +8,7 @@ struct Mgr:
 on Mgr def $enter(self):
     print "enter \(self.a)"
 
-on Mgr def __exit__(self):
+on Mgr def $exit(self):
     print "exit \(self.a)"
 
 def Mgr make_it():

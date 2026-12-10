@@ -3633,7 +3633,7 @@ static void check_for_special_methods(Parser* p,
   bool is_iter = name.u == ctx->name___iter__.u;
   bool is_next = name.u == ctx->name___next__.u;
   // __next__ always modifies its receiver, so it takes *self. $enter and
-  // __exit__ can take either.
+  // $exit can take either.
   bool star_self = has_self && type_is_pointer(p, p->param_types.items[info->Func.first_param]);
   bool value_self = has_self && !star_self;
   if ((is_iter && method_find(p, receiver, ctx->name___next__)) ||
@@ -3696,11 +3696,10 @@ static void check_for_special_methods(Parser* p,
     const char* receiver_str = type_str(p, receiver);
     error_at(p, at, "$enter can't return %s by value. Return *%s.", receiver_str, receiver_str);
   }
-  if (name.u == ctx->name___exit__.u &&
+  if (name.u == ctx->name_Dexit.u &&
       (!has_self || info->Func.num_params > 2 || info->Func.ret.u != TY_VOID)) {
-    error_at(
-        p, at,
-        "__exit__ must take self or *self and at most one other parameter, and return nothing.");
+    error_at(p, at,
+             "$exit must take self or *self and at most one other parameter, and return nothing.");
   }
 }
 
@@ -4161,33 +4160,32 @@ static void with_header(Parser* p, With* with, SrcLoc with_at) {
     error_at(p, at, "%s can't be used in 'with', because it has no $enter.",
              type_str(p, e.type));
   }
-  if (!method_materialize(p, e.type, ctx->name___exit__, at, &exit_method)) {
-    error_at(p, at, "%s can't be used in 'with', because it has no __exit__.", type_str(p, e.type));
+  if (!method_materialize(p, e.type, ctx->name_Dexit, at, &exit_method)) {
+    error_at(p, at, "%s can't be used in 'with', because it has no $exit.", type_str(p, e.type));
   }
   if (method_has_star_self(p, &enter_method)) {
     check_modified_in_place(p, &e, "call $enter on", at);
   }
   if (method_has_star_self(p, &exit_method)) {
-    check_modified_in_place(p, &e, "call __exit__ on", at);
+    check_modified_in_place(p, &e, "call $exit on", at);
   }
   TypeId result_type = type_info(p, enter_method.type)->Func.ret;
   if (has_as && result_type.u == TY_VOID) {
     error_at(p, as_at, "Can't use 'as' because $enter on %s has no return type.",
              type_str(p, e.type));
   }
-  // The two methods can be defined in either order, so __exit__'s parameter is
+  // The two methods can be defined in either order, so $exit's parameter is
   // checked against $enter's result here rather than at either definition.
   const TypeInfo* exit_info = type_info(p, exit_method.type);
   bool exit_takes_result = exit_info->Func.num_params == 2;
   if (exit_takes_result) {
     TypeId param = p->param_types.items[exit_info->Func.first_param + 1];
     if (result_type.u == TY_VOID) {
-      error_at(p, at,
-               "__exit__ on %s can't take a parameter, because $enter has no return type.",
+      error_at(p, at, "$exit on %s can't take a parameter, because $enter has no return type.",
                type_str(p, e.type));
     }
     if (param.u != result_type.u) {
-      error_at(p, at, "__exit__ on %s takes %s, but $enter returns %s.", type_str(p, e.type),
+      error_at(p, at, "$exit on %s takes %s, but $enter returns %s.", type_str(p, e.type),
                type_str(p, param), type_str(p, result_type));
     }
   }

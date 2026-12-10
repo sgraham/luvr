@@ -1,6 +1,6 @@
 # CRET: 1
 # CERR: {self}:15:10:    with Mgr(.a=1):
-# CERR: {ssss}                ^ error: __exit__ on Mgr takes bool, but $enter returns int.
+# CERR: {ssss}                ^ error: $exit on Mgr takes bool, but $enter returns int.
 
 struct Mgr:
     int a
@@ -8,7 +8,7 @@ struct Mgr:
 on Mgr def int $enter(self):
     return self.a
 
-on Mgr def __exit__(self, bool r):
+on Mgr def $exit(self, bool r):
     pass
 
 def int main():

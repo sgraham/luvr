@@ -12,7 +12,7 @@ struct Mgr:
 on Mgr def Pair $enter(self):
     return Pair(.x=self.a, .y=self.a)
 
-on Mgr def __exit__(self):
+on Mgr def $exit(self):
     pass
 
 def int main():

@@ -11,7 +11,7 @@ on Mgr def int $enter(self):
     print "enter \(self.a)"
     return self.a * 10
 
-on Mgr def __exit__(self, int r):
+on Mgr def $exit(self, int r):
     print "exit \(self.a) \(r)"
 
 def int main():

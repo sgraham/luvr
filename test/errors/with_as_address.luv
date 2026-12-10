@@ -8,7 +8,7 @@ struct Mgr:
 on Mgr def int $enter(self):
     return self.a
 
-on Mgr def __exit__(self):
+on Mgr def $exit(self):
     pass
 
 def int main():

@@ -1,6 +1,6 @@
 # CRET: 1
 # CERR: {self}:14:10:    with make_it():
-# CERR: {ssss}                ^ error: Mgr can't be used in 'with', because it has no __exit__.
+# CERR: {ssss}                ^ error: Mgr can't be used in 'with', because it has no $exit.
 struct Mgr:
     int a
 

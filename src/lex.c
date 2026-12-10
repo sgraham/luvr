@@ -187,7 +187,6 @@ void lex_intern_init(Ctx* ctx) {
   ctx->name___contains__ = lex_intern_safe(ctx, "__contains__");
   ctx->name___index__ = lex_intern_safe(ctx, "__index__");
   ctx->name___add__ = lex_intern_safe(ctx, "__add__");
-  ctx->name___exit__ = lex_intern_safe(ctx, "__exit__");
   ctx->name___copy__ = lex_intern_safe(ctx, "__copy__");
   ctx->name__data = lex_intern_safe(ctx, "_data");
   ctx->name__len = lex_intern_safe(ctx, "_len");

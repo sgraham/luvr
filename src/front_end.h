@@ -353,14 +353,14 @@ typedef enum GlobalKind {
 #define GLOBAL_KIND_BITS 3
 #define GLOBAL_KIND_MASK ((1u << GLOBAL_KIND_BITS) - 1)
 
-// A 'with' whose body is being parsed. __exit__ is called on the manager at
-// every way out of the body.
+// A 'with' whose body is being parsed. $exit is called on the manager at every
+// way out of the body.
 typedef struct With {
   Ref manager;  // the manager's address
   Method exit;
   SrcLoc at;
-  // $enter's result. It's only kept if there's an 'as' name, or if __exit__
-  // takes it, either of which can be without the other.
+  // $enter's result. It's only kept if there's an 'as' name, or if $exit takes
+  // it, either of which can be without the other.
   SlotId result;
   struct With* outer;  // the enclosing 'with' in the same function, or NULL
 } With;

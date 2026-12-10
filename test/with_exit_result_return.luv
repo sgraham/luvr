@@ -7,14 +7,14 @@
 # OUT: 5
 
 # A return's value is computed before the exits run, so it's the value from
-# before __exit__.
+# before $exit.
 struct Counter:
     int n
 
 on Counter def int $enter(self):
     return self.n
 
-on Counter def __exit__(self, int r):
+on Counter def $exit(self, int r):
     print "exit \(r)"
 
 struct Pair:
@@ -28,7 +28,7 @@ struct Mgr:
 on Mgr def *Mgr $enter(*self):
     return self
 
-on Mgr def __exit__(*self):
+on Mgr def $exit(*self):
     self.b = 99
     self.pr.x = 99
     print "exit \(self.b)"

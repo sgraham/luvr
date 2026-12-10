@@ -4,7 +4,7 @@
 struct Mgr:
     int a
 
-on Mgr def __exit__(self):
+on Mgr def $exit(self):
     print "exit \(self.a)"
 
 def Mgr make_it():

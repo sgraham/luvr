@@ -19,7 +19,7 @@ on Level def int $enter(self):
     current = self.n
     return saved
 
-on Level def __exit__(self, int saved):
+on Level def $exit(self, int saved):
     global current
     current = saved
 

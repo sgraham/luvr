@@ -802,7 +802,7 @@ static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at) {
   emit_prelude_method_call(p, e, ty_str, p->ls.ctx->name___add__, self, rhs, at);
 }
 
-// Calls __exit__ on with's manager, passing $enter's result if __exit__
+// Calls $exit on with's manager, passing $enter's result if $exit
 // takes it.
 void emit_with_exit(Parser* p, const With* with) {
   const TypeInfo* info = type_info(p, with->exit.type);
@@ -817,7 +817,7 @@ void emit_with_exit(Parser* p, const With* with) {
   emit_method_call(p, &unused, &with->exit, with->manager, arg, with->at);
 }
 
-// Calls __exit__ on each enclosing 'with', innermost first, up to but not
+// Calls $exit on each enclosing 'with', innermost first, up to but not
 // including until.
 static void emit_with_exits(Parser* p, const With* until) {
   for (const With* w = p->with; w != until; w = w->outer) {
@@ -826,7 +826,7 @@ static void emit_with_exits(Parser* p, const With* until) {
 }
 
 // Returns from the current function with e, or with no value if e is NULL.
-// The value is evaluated before the __exit__ of each enclosing 'with' is
+// The value is evaluated before the $exit of each enclosing 'with' is
 // called.
 void emit_return(Parser* p, const ExpDesc* e) {
   if (!e) {
@@ -837,7 +837,7 @@ void emit_return(Parser* p, const ExpDesc* e) {
     // hidden pointer or the result registers, so the RET has the address of
     // the value.
     Ref addr = emit_agg_addr(p, e);
-    // An __exit__ could change the value in place, so it's copied first.
+    // An $exit could change the value in place, so it's copied first.
     if (p->with) {
       AggId agg = type_agg(p, p->ret_type);
       Ref temp = emit_agg_temp(p, agg);
@@ -1489,8 +1489,7 @@ void emit_interp_begin(Parser* p, Interp* in, SrcLoc at) {
   AggId agg = type_agg(p, p->scratch);
   in->scratch = emit_agg_temp(p, agg);
   ExpDesc unused;
-  emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name_Denter, in->scratch, NULL,
-                           at);
+  emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name_Denter, in->scratch, NULL, at);
   agg = type_agg(p, p->str_builder);
   in->builder = emit_agg_temp(p, agg);
   il_emit(&p->il, OP_ZERO, IT_VOID, in->builder, agg.u);
@@ -1570,7 +1569,7 @@ void emit_interp_end(Parser* p, const Interp* in, ExpDesc* e, SrcLoc at) {
   emit_prelude_method_call(p, e, p->str_builder, p->ls.ctx->name__dup_out_of, in->builder, &scratch,
                            at);
   ExpDesc unused;
-  emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name___exit__, in->scratch, NULL, at);
+  emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name_Dexit, in->scratch, NULL, at);
 }
 
 // Writes the text and a newline, and ends the scratch arena's `with`.
@@ -1578,7 +1577,7 @@ void emit_print_end(Parser* p, const Interp* in, SrcLoc at) {
   ExpDesc unused;
   emit_prelude_method_call(p, &unused, p->str_builder, p->ls.ctx->name__write_line, in->builder,
                            NULL, at);
-  emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name___exit__, in->scratch, NULL, at);
+  emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name_Dexit, in->scratch, NULL, at);
 }
 
 // Makes e a pointer to a new copy of e, which is t. A struct literal that's
@@ -1881,7 +1880,7 @@ void emit_iterate(Parser* p,
 }
 
 // Calls $enter on the manager e, makes result its result, and returns the
-// manager's address. The address is only found once, so __exit__ runs on the
+// manager's address. The address is only found once, so $exit runs on the
 // same manager even if the body changes what e refers to.
 Ref emit_with_enter(Parser* p, ExpDesc* e, const Method* enter_method, ExpDesc* result, SrcLoc at) {
   Ref manager = emit_agg_addr(p, e);

@@ -1,6 +1,6 @@
 # CRET: 1
 # CERR: {self}:15:10:    with Mgr(.a=1):
-# CERR: {ssss}                ^ error: __exit__ on Mgr can't take a parameter, because $enter has no return type.
+# CERR: {ssss}                ^ error: $exit on Mgr can't take a parameter, because $enter has no return type.
 
 struct Mgr:
     int a
@@ -8,7 +8,7 @@ struct Mgr:
 on Mgr def $enter(self):
     pass
 
-on Mgr def __exit__(self, int r):
+on Mgr def $exit(self, int r):
     pass
 
 def int main():
