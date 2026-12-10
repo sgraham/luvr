@@ -532,10 +532,6 @@ typedef enum Shape {
   // a struct or array. Parameters are immutable, so this isn't assignable,
   // and its address can't be taken.
   SH_PARAM,
-  // A slice whose elements can be written, of a MutSlice or of an assignable
-  // array or List. '![' makes a MutSlice of it.
-  SH_MUTABLE_SLICE,
-  SH_READ_ONLY_SLICE,  // a slice of a Slice or a str
   // An element of a Slice or a str, or a part of one. Like SH_PARAM, it
   // isn't assignable, and its address can't be taken.
   SH_READ_ONLY_ELEMENT,

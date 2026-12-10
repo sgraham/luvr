@@ -1364,7 +1364,7 @@ static void slice_whole_array(Parser* p, ExpDesc* e, SrcLoc at) {
   u32 offset;
   Ref base = emit_index_base(p, e, &offset);
   TypeId array = e->type;
-  e->shape = SH_READ_ONLY_SLICE;
+  e->shape = SH_VALUE;
   e->type = slice_type(p, array, at);
   emit_slice(p, e, array, base, offset, NULL, NULL);
 }
@@ -2139,6 +2139,24 @@ static bool index_method_materialize(Parser* p, TypeId t, SrcLoc at, Method* met
          method_materialize(p, t, p->ls.ctx->name_Dindex, at, method);
 }
 
+// Checks that the elements of e, the source of a '![' slice, can be written.
+// e has already been checked to be something that can be sliced, so anything
+// other than a Slice, str, or MutSlice is a List or array. The elements of a
+// MutSlice can be written even if the MutSlice itself can't be assigned, such
+// as a parameter.
+static void check_mutslice_source(Parser* p, const ExpDesc* e, SrcLoc at) {
+  TypeId t = e->type;
+  if (type_is_instance_of(p, t, p->slice_generic) || t.u == TY_STR) {
+    error_at(p, at, "Can't make a MutSlice from %s.", type_str(p, t));
+  }
+  if (type_is_instance_of(p, t, p->mutslice_generic)) {
+    return;
+  }
+  if (exp_part_shape(e) != SH_LVALUE) {
+    error_at(p, at, "'![' needs a List or array that can be assigned.");
+  }
+}
+
 // '[' expr ']' (index), '[' [expr] ':' [expr] ']' (slice), or '![' [expr] ':'
 // [expr] ']' (MutSlice). e is the expression being indexed, and is replaced by
 // the result. A constant index into an array is checked against its size.
@@ -2199,31 +2217,16 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
     }
     check_match(p, TK_RSQUARE, open, at);
     TypeId sliced = e->type;
-    // The elements of a MutSlice can be written even if the MutSlice itself
-    // can't be assigned, such as a parameter.
-    if (type_is_instance_of(p, sliced, p->mutslice_generic) ||
-        ((is_array || type_is_instance_of(p, sliced, p->list_generic)) &&
-         exp_part_shape(e) == SH_LVALUE)) {
-      e->shape = SH_MUTABLE_SLICE;
-    } else if (type_is_instance_of(p, sliced, p->slice_generic) || sliced.u == TY_STR) {
-      e->shape = SH_READ_ONLY_SLICE;
-    } else {
-      e->shape = SH_VALUE;
-    }
-    e->type = slice_type(p, sliced, at);
-    emit_slice(p, e, sliced, base, offset, has_first ? &first : NULL, has_end ? &end : NULL);
-    // A MutSlice has the same layout as a Slice, so only the type changes.
+    TypeId result = slice_type(p, sliced, at);
+    // A MutSlice has the same layout as a Slice, so only the type differs.
     if (open == TK_BANG_LSQUARE) {
-      if (e->shape == SH_READ_ONLY_SLICE) {
-        error_at(p, at, "Can't make a MutSlice from %s.", type_str(p, e->type));
-      }
-      if (e->shape != SH_MUTABLE_SLICE) {
-        error_at(p, at, "'![' needs a List or array that can be assigned.");
-      }
-      TypeId elem = type_first_arg(p, e->type);
-      e->type = type_instance(p, p->mutslice_generic, &elem, at);
-      e->shape = SH_VALUE;
+      check_mutslice_source(p, e, at);
+      TypeId elem = type_first_arg(p, result);
+      result = type_instance(p, p->mutslice_generic, &elem, at);
     }
+    e->shape = SH_VALUE;
+    e->type = result;
+    emit_slice(p, e, sliced, base, offset, has_first ? &first : NULL, has_end ? &end : NULL);
     return;
   }
   if (open == TK_BANG_LSQUARE) {

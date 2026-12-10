@@ -1341,8 +1341,6 @@ def example_builtins():
 #   of one have the same shape.
 # - `SH_READ_ONLY_ELEMENT` is an element of a `Slice` or `str`, or a part of
 #   one.
-# - `SH_MUTABLE_SLICE` and `SH_READ_ONLY_SLICE` are slicing expressions.
-#   `![` makes a `MutSlice` of the first, and rejects the second.
 # - `SH_CALL` is a call, the only expression that can be a statement.
 # - `SH_TYPE` is a type, which can only be followed by `(`, `.`, or type
 #   arguments, or start a declaration.

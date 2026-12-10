@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:6:14:    m = move(xs[1:])
+# CERR: {ssss}                   ^ error: move() of a value that isn't stored anywhere does nothing.
+def int main():
+    List{int} xs
+    m = move(xs[1:])
+    return 0
