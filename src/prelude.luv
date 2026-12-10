@@ -113,7 +113,7 @@ on Arena def release(self):
 
 # The arena to restore is R, since each `with` needs its own when the same arena
 # is entered more than once, nested.
-on Arena def *_ArenaState __enter__(self):
+on Arena def *_ArenaState $enter(self):
     check self._state != null
     saved = _arena_get_current()
     _arena_set_current(self._state)
@@ -132,13 +132,13 @@ struct _ArenaScope:
     *_ArenaState _restore
 
 
-# The arena is made in __enter__, so that a manager that's never entered doesn't
+# The arena is made in $enter, so that a manager that's never entered doesn't
 # leave an arena that's never released.
 on Arena def _ArenaScope new_scoped():
     return _ArenaScope()
 
 
-on _ArenaScope def Arena __enter__(*self):
+on _ArenaScope def Arena $enter(*self):
     self._arena = Arena.new()
     self._restore = _arena_get_current()
     _arena_set_current(self._arena._state)
@@ -168,9 +168,9 @@ struct _ScratchScope:
     *u8 _exact_next
 
 
-# The scratch arena is picked in __enter__ and not here, since it has to be the
-# one that isn't current when the body begins, and a manager can be made before
-# it's entered.
+# The scratch arena is picked in $enter and not here, since it has to be the one
+# that isn't current when the body begins, and a manager can be made before it's
+# entered.
 on Arena def _ScratchScope scratch():
     return _ScratchScope()
 
@@ -179,7 +179,7 @@ on Arena def Arena current():
     return Arena(._state=_arena_get_current())
 
 
-on _ScratchScope def Arena __enter__(*self):
+on _ScratchScope def Arena $enter(*self):
     self._restore = _arena_get_current()
     self._arena = Arena(._state=luv_scratch_arena())
     self._aligned_next = self._arena._state._aligned_next

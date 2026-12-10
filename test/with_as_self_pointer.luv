@@ -5,7 +5,7 @@ struct Mgr:
     int a
     int b
 
-on Mgr def *Mgr __enter__(*self):
+on Mgr def *Mgr $enter(*self):
     print "enter \(self.a)"
     self.b = self.a + 1
     return self

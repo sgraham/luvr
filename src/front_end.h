@@ -101,7 +101,7 @@ typedef enum LocalKind {
   LK_CAPTURE_VALUE,
   LK_CAPTURE_REF,
   LK_FUNC,     // a nested function's name
-  LK_WITH_AS,  // the name after 'as' in a 'with', which holds __enter__'s result
+  LK_WITH_AS,  // the name after 'as' in a 'with', which holds $enter's result
   // The kinds that need special handling when a name is used are last, so
   // that one comparison finds them.
   LK_CONST,
@@ -359,7 +359,7 @@ typedef struct With {
   Ref manager;  // the manager's address
   Method exit;
   SrcLoc at;
-  // __enter__'s result. It's only kept if there's an 'as' name, or if __exit__
+  // $enter's result. It's only kept if there's an 'as' name, or if __exit__
   // takes it, either of which can be without the other.
   SlotId result;
   struct With* outer;  // the enclosing 'with' in the same function, or NULL

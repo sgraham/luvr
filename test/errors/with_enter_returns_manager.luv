@@ -1,11 +1,11 @@
 # CRET: 1
-# CERR: {self}:8:16:on Mgr def Mgr __enter__(self):
-# CERR: {ssss}                     ^ error: __enter__ can't return Mgr by value. Return *Mgr.
+# CERR: {self}:8:16:on Mgr def Mgr $enter(self):
+# CERR: {ssss}                     ^ error: $enter can't return Mgr by value. Return *Mgr.
 
 struct Mgr:
     int a
 
-on Mgr def Mgr __enter__(self):
+on Mgr def Mgr $enter(self):
     return self
 
 on Mgr def __exit__(self):

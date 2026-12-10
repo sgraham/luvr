@@ -1,10 +1,10 @@
 # CRET: 1
 # CERR: {self}:14:10:    with m:
-# CERR: {ssss}                ^ error: Can't call __enter__ on a non-lvalue.
+# CERR: {ssss}                ^ error: Can't call $enter on a non-lvalue.
 struct Mgr:
     int a
 
-on Mgr def __enter__(*self):
+on Mgr def $enter(*self):
     self.a += 1
 
 on Mgr def __exit__(self):

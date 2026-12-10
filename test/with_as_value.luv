@@ -4,7 +4,7 @@
 struct Mgr:
     int a
 
-on Mgr def int __enter__(self):
+on Mgr def int $enter(self):
     print "enter \(self.a)"
     return self.a * 10
 

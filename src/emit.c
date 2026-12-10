@@ -802,7 +802,7 @@ static void emit_str_add(Parser* p, ExpDesc* e, const ExpDesc* rhs, SrcLoc at) {
   emit_prelude_method_call(p, e, ty_str, p->ls.ctx->name___add__, self, rhs, at);
 }
 
-// Calls __exit__ on with's manager, passing __enter__'s result if __exit__
+// Calls __exit__ on with's manager, passing $enter's result if __exit__
 // takes it.
 void emit_with_exit(Parser* p, const With* with) {
   const TypeInfo* info = type_info(p, with->exit.type);
@@ -1489,7 +1489,7 @@ void emit_interp_begin(Parser* p, Interp* in, SrcLoc at) {
   AggId agg = type_agg(p, p->scratch);
   in->scratch = emit_agg_temp(p, agg);
   ExpDesc unused;
-  emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name___enter__, in->scratch, NULL,
+  emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name_Denter, in->scratch, NULL,
                            at);
   agg = type_agg(p, p->str_builder);
   in->builder = emit_agg_temp(p, agg);
@@ -1880,7 +1880,7 @@ void emit_iterate(Parser* p,
   }
 }
 
-// Calls __enter__ on the manager e, makes result its result, and returns the
+// Calls $enter on the manager e, makes result its result, and returns the
 // manager's address. The address is only found once, so __exit__ runs on the
 // same manager even if the body changes what e refers to.
 Ref emit_with_enter(Parser* p, ExpDesc* e, const Method* enter_method, ExpDesc* result, SrcLoc at) {
@@ -1895,7 +1895,7 @@ void emit_with_begin(With* with, Ref manager, const Method* exit_method, SrcLoc 
   with->at = at;
 }
 
-// Stores __enter__'s result in a new slot. The slot is l's if l isn't NULL.
+// Stores $enter's result in a new slot. The slot is l's if l isn't NULL.
 void emit_with_result(Parser* p, With* with, Local* l, const ExpDesc* result) {
   NameId name = l ? l->name : (NameId){IL_SLOT_UNNAMED};
   with->result = emit_slot_add(p, result->type, name);

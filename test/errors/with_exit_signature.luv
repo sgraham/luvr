@@ -5,7 +5,7 @@
 struct Mgr:
     int a
 
-on Mgr def __enter__(self):
+on Mgr def $enter(self):
     pass
 
 on Mgr def int __exit__(self):

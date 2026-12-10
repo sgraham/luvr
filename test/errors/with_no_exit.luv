@@ -4,7 +4,7 @@
 struct Mgr:
     int a
 
-on Mgr def __enter__(self):
+on Mgr def $enter(self):
     print "enter \(self.a)"
 
 def Mgr make_it():

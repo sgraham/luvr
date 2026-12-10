@@ -4,7 +4,7 @@
 struct Mgr:
     int n
 
-on Mgr def __enter__(self):
+on Mgr def $enter(self):
     pass
 
 on Mgr def __exit__(self):

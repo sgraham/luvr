@@ -1,11 +1,11 @@
 # CRET: 1
 # CERR: {self}:15:23:    with Mgr(.a=4) as r:
-# CERR: {ssss}                             ^ error: Can't use 'as' because __enter__ on Mgr has no return type.
+# CERR: {ssss}                             ^ error: Can't use 'as' because $enter on Mgr has no return type.
 
 struct Mgr:
     int a
 
-on Mgr def __enter__(self):
+on Mgr def $enter(self):
     pass
 
 on Mgr def __exit__(self):

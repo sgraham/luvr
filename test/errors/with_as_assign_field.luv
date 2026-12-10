@@ -9,7 +9,7 @@ struct Pair:
 struct Mgr:
     int a
 
-on Mgr def Pair __enter__(self):
+on Mgr def Pair $enter(self):
     return Pair(.x=self.a, .y=self.a)
 
 on Mgr def __exit__(self):

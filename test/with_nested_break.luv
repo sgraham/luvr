@@ -7,7 +7,7 @@
 struct CustomManager:
     str value
 
-on CustomManager def __enter__(self):
+on CustomManager def $enter(self):
     print "enter CustomManager, value=\(self.value)"
 
 on CustomManager def __exit__(self):

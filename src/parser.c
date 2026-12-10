@@ -3632,7 +3632,7 @@ static void check_for_special_methods(Parser* p,
   // A type is either something to iterate over, or the iterator.
   bool is_iter = name.u == ctx->name___iter__.u;
   bool is_next = name.u == ctx->name___next__.u;
-  // __next__ always modifies its receiver, so it takes *self. __enter__ and
+  // __next__ always modifies its receiver, so it takes *self. $enter and
   // __exit__ can take either.
   bool star_self = has_self && type_is_pointer(p, p->param_types.items[info->Func.first_param]);
   bool value_self = has_self && !star_self;
@@ -3687,14 +3687,14 @@ static void check_for_special_methods(Parser* p,
       (!value_self || info->Func.num_params != 1 || info->Func.ret.u != p->self_type.u)) {
     error_at(p, at, "__copy__ must take only self, and return %s.", type_str(p, receiver));
   }
-  if (name.u == ctx->name___enter__.u && (!has_self || info->Func.num_params != 1)) {
-    error_at(p, at, "__enter__ must take only self or *self.");
+  if (name.u == ctx->name_Denter.u && (!has_self || info->Func.num_params != 1)) {
+    error_at(p, at, "$enter must take only self or *self.");
   }
   // The body of a 'with' can change the manager, and a copy of it wouldn't
   // see those changes.
-  if (name.u == ctx->name___enter__.u && info->Func.ret.u == p->self_type.u) {
+  if (name.u == ctx->name_Denter.u && info->Func.ret.u == p->self_type.u) {
     const char* receiver_str = type_str(p, receiver);
-    error_at(p, at, "__enter__ can't return %s by value. Return *%s.", receiver_str, receiver_str);
+    error_at(p, at, "$enter can't return %s by value. Return *%s.", receiver_str, receiver_str);
   }
   if (name.u == ctx->name___exit__.u &&
       (!has_self || info->Func.num_params > 2 || info->Func.ret.u != TY_VOID)) {
@@ -4133,15 +4133,15 @@ static void for_header(Parser* p, Loop* loop) {
 
 // with_header -> expr ['as' name]
 //
-// The name after 'as' is declared with __enter__'s result, and can't already
-// be defined in the function. Calls __enter__, and fills in with for the body's
+// The name after 'as' is declared with $enter's result, and can't already be
+// defined in the function. Calls $enter, and fills in with for the body's
 // exits. with_at is the position of 'with'.
 static void with_header(Parser* p, With* with, SrcLoc with_at) {
   SrcLoc at = p->ls.pos.t.loc;
   ExpDesc e;
   subexpr(p, -1, &e);
   // The syntax is checked before the manager's type, since an undefined name
-  // followed by '=' would otherwise be reported as having no __enter__.
+  // followed by '=' would otherwise be reported as having no $enter.
   if (T(p) != TK_AS && T(p) != TK_COLON) {
     error_expected(p, "':'");
   }
@@ -4157,38 +4157,37 @@ static void with_header(Parser* p, With* with, SrcLoc with_at) {
   Ctx* ctx = p->ls.ctx;
   Method enter_method;
   Method exit_method;
-  if (!method_materialize(p, e.type, ctx->name___enter__, at, &enter_method)) {
-    error_at(p, at, "%s can't be used in 'with', because it has no __enter__.",
+  if (!method_materialize(p, e.type, ctx->name_Denter, at, &enter_method)) {
+    error_at(p, at, "%s can't be used in 'with', because it has no $enter.",
              type_str(p, e.type));
   }
   if (!method_materialize(p, e.type, ctx->name___exit__, at, &exit_method)) {
     error_at(p, at, "%s can't be used in 'with', because it has no __exit__.", type_str(p, e.type));
   }
   if (method_has_star_self(p, &enter_method)) {
-    check_modified_in_place(p, &e, "call __enter__ on", at);
+    check_modified_in_place(p, &e, "call $enter on", at);
   }
   if (method_has_star_self(p, &exit_method)) {
     check_modified_in_place(p, &e, "call __exit__ on", at);
   }
   TypeId result_type = type_info(p, enter_method.type)->Func.ret;
   if (has_as && result_type.u == TY_VOID) {
-    error_at(p, as_at, "Can't use 'as' because __enter__ on %s has no return type.",
+    error_at(p, as_at, "Can't use 'as' because $enter on %s has no return type.",
              type_str(p, e.type));
   }
-  // The two methods can be defined in either order, so __exit__'s parameter
-  // is checked against __enter__'s result here rather than at either
-  // definition.
+  // The two methods can be defined in either order, so __exit__'s parameter is
+  // checked against $enter's result here rather than at either definition.
   const TypeInfo* exit_info = type_info(p, exit_method.type);
   bool exit_takes_result = exit_info->Func.num_params == 2;
   if (exit_takes_result) {
     TypeId param = p->param_types.items[exit_info->Func.first_param + 1];
     if (result_type.u == TY_VOID) {
       error_at(p, at,
-               "__exit__ on %s can't take a parameter, because __enter__ has no return type.",
+               "__exit__ on %s can't take a parameter, because $enter has no return type.",
                type_str(p, e.type));
     }
     if (param.u != result_type.u) {
-      error_at(p, at, "__exit__ on %s takes %s, but __enter__ returns %s.", type_str(p, e.type),
+      error_at(p, at, "__exit__ on %s takes %s, but $enter returns %s.", type_str(p, e.type),
                type_str(p, param), type_str(p, result_type));
     }
   }

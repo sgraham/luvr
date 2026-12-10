@@ -1635,14 +1635,13 @@ def example_iteration():
 #     with_header -> name '=' expr | expr
 #
 # `with EXPR:` runs the suite with a **manager**, the value of `EXPR`, whose
-# type has `__enter__` and `__exit__` methods. `with NAME = EXPR:` also
-# declares or assigns `NAME` as an assignment would, and `NAME` is the
-# manager. Both methods take only `self` or `*self`, and return nothing, and
-# both run on the manager in place: the variable, the temporary, or whatever
-# lvalue `EXPR` is.
+# type has `$enter` and `__exit__` methods. `with NAME = EXPR:` also declares or
+# assigns `NAME` as an assignment would, and `NAME` is the manager. Both methods
+# take only `self` or `*self`, and return nothing, and both run on the manager
+# in place: the variable, the temporary, or whatever lvalue `EXPR` is.
 #
-# `__enter__` runs before the suite. `__exit__` runs once on every way out of
-# the suite: falling off its end, a `return` (after the returned value is
+# `$enter` runs before the suite. `__exit__` runs once on every way out of the
+# suite: falling off its end, a `return` (after the returned value is
 # evaluated), and a `break` or `continue` to a loop outside it. Nested `with`
 # statements exit innermost first. A trap stops the program without running
 # `__exit__`.
@@ -1650,7 +1649,7 @@ def example_iteration():
 struct Tracer:
     str name
 
-on Tracer def __enter__(self):
+on Tracer def $enter(self):
     print "enter \(self.name)"
 
 on Tracer def __exit__(self):
@@ -1679,7 +1678,7 @@ def example_with():
 #> exit outer
 #> 0
 
-#! an integer constant can't be used in 'with', because it has no __enter__.
+#! an integer constant can't be used in 'with', because it has no $enter.
 #     def f():
 #         with 5:
 #             pass
@@ -2071,7 +2070,7 @@ def example_methods():
 #     int $len(self)                          len(x)
 #     Iterator __iter__(self)                 for ... in x
 #     bool __next__(*self, *A a, *B b, ...)   for a, b in x
-#     __enter__(self) or __enter__(*self)     with x:
+#     $enter(self) or $enter(*self)           with x:
 #     __exit__(self) or __exit__(*self)       with x:
 #
 # A type can't have both `__iter__` and `__next__`.

@@ -1,11 +1,11 @@
 # CRET: 1
-# CERR: {self}:8:12:on Mgr def __enter__(self, int x):
-# CERR: {ssss}                 ^ error: __enter__ must take only self or *self.
+# CERR: {self}:8:12:on Mgr def $enter(self, int x):
+# CERR: {ssss}                 ^ error: $enter must take only self or *self.
 
 struct Mgr:
     int a
 
-on Mgr def __enter__(self, int x):
+on Mgr def $enter(self, int x):
     pass
 
 on Mgr def __exit__(self):

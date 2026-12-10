@@ -13,7 +13,7 @@ current = 0
 struct Level:
     int n
 
-on Level def int __enter__(self):
+on Level def int $enter(self):
     global current
     saved = current
     current = self.n
