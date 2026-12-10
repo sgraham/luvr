@@ -1566,6 +1566,83 @@ through the string builder's `finish`. D gets the same distinction with its
   is needed, as for `List`. The zero value `{null, 0}` is a valid empty
   slice.
 
+**Open (2026-12-09): replacing `&a[i:j]`.** Writing `sort` on
+`MutSlice{T}` showed that `&` binds the wrong way for a method call.
+`&xs[1:].sort()` is `&(xs[1:].sort())`, because postfix binds tighter than
+unary operators, the same as `&a.b` taking the address of `a.b`. That can't
+change without changing `&` everywhere. The spelling that works,
+`(&xs[1:]).sort()`, doesn't parse, because a statement can't start with
+`(`. Allowing that was tried and rejected: code that looks like it should
+parse shouldn't need parentheses at the start of a statement to do so. For
+now, `List{T}` has a `sort(*self)` that forwards to `MutSlice{T}`'s through
+a local. `&` giving something other than a pointer for this one shape
+looks like a mistake in hindsight.
+
+Other spellings considered:
+
+- `xs&[i:j]` or `xs![i:j]`. Both could be single tokens like `@[`, so
+  they're LL(1). `&[` changes meaning with spacing (`a&[b]` and
+  `a & [b]`) and reads as a bitwise and. `!` means "not" or "force".
+- `xs[!i:j]`. Odd to have the marker inside the brackets.
+- `mut(xs[i:j])`, replacing `&` rather than being an alternative. No
+  precedence problem, since it's a primary followed by postfix:
+  `mut(xs[1:]).sort()`. The operand is checked as `&` checks it now, so it
+  can't be a prelude function, which would make any `Slice` writable. But
+  luv has no "mut" anywhere else except the type name, and adding a
+  keyword for this one case is a lot. Writing it occasionally is fine.
+  Writing it on every call to `sort` or `reverse` would be tiresome.
+- Rust's model: method calls pick the receiver's mutability. Rust needs
+  `&mut v[..]` for an argument, but `v[1..3].sort()` works, because method
+  calls add the reference that the receiver needs. Here, a receiver with
+  the `SH_MUTABLE_SLICE` shape would look up `MutSlice{T}`'s methods
+  before `Slice{T}`'s. Arguments still need a marker (`mut()` above). More
+  to explain and implement, and it's unclear how it combines with a
+  List to MutSlice to Slice fallthrough in method lookup.
+- Zig's, D's, and C++ `std::span`'s model: the source picks. Slicing
+  storage that can be written gives a writable slice, and that converts
+  implicitly to a read-only one. No syntax at all, but the type of
+  `xs[i:j]` depends on whether `xs` can be written, and `MutSlice{T}` to
+  `Slice{T}` becomes implicit everywhere, against "Conversions" above.
+- Nim's model: the parameter picks (`var openArray[T]`), and the call site
+  shows nothing. Ranges are `toOpenArray(xs, i, j)`.
+
+**Go's model: one `Slice{T}`, always writable.** Being considered. There's
+no `MutSlice{T}`, and the elements of any slice can be written.
+
+For:
+
+- 5b already makes the elements of a by-value `List{T}` parameter
+  writable, because they're behind `_data`. Taking a `List{T}` never
+  promised the caller's elements were safe. Only `Slice{T}` promises it,
+  and only when the caller slices first. So less is given up than the
+  table above suggests.
+- `xs[1:].sort()` works with no marker, no fallthrough in method lookup,
+  and no autoref. `sort(self)` on `Slice{T}` writes through `_data`, as
+  `sort(self)` on `MutSlice{T}` does now, so value and `*self` receivers
+  are unchanged.
+- E1 is unchanged. Writing an element through a slice is the same as
+  `xs[i] = v` on a by-value `List{T}` parameter, which is already allowed,
+  and owning elements follow the same rules.
+- `&` of a slice goes away, so `&` always gives a pointer.
+- Removes `MutSlice{T}` and its copies of `$iter`, `$iterptr`, and
+  `$contains`, `SH_MUTABLE_SLICE`, the forwarders on `List{T}`, and the
+  open question of an implicit `MutSlice{T}` to `Slice{T}` conversion.
+- Go, Odin, and C without `const` work this way.
+
+Against:
+
+- A signature can't say that a function only reads. If that's wanted
+  later, it could be a marker on the parameter, which doesn't change slice
+  types or call sites.
+- `s.bytes()` (see `str` above) can't give a `Slice{u8}` view any more,
+  since it would make a `str`'s bytes writable, including literals in
+  read-only data. It has to copy, as Go's `[]byte(s)` does.
+- Constant arrays (`[3]int PRIMES = [2, 3, 5]`) can't be sliced as they
+  are now. `&PRIMES[i]` is already an error, so `PRIMES[:]` would be one
+  too, or would copy.
+
+Slicing a `str` stays a read-only `str` either way.
+
 ## Implementation (proposed 2026-11-30)
 
 The language side (lists, literals, comprehensions, allocating strings) can
