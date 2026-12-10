@@ -1097,9 +1097,9 @@ def example_arithmetic():
 #
 # `a[i:j]` is a slice from index `i` up to `j`, where either can be left out,
 # and the bounds are checked as `0 <= i <= j <= len(a)`. Slicing a `str` gives
-# a `str`, and slicing anything else gives a `Slice` of the same storage. `&`
-# of a slicing expression gives a `MutSlice` instead, if the storage can be
-# written. See {Memory/Lists and slices}.
+# a `str`, and slicing anything else gives a `Slice` of the same storage.
+# `a![i:j]` gives a `MutSlice` instead, if the storage can be written. See
+# {Memory/Lists and slices}.
 #
 # Indexing and slicing look through any number of pointers, as `.` does. A
 # pointer itself can't be indexed with `[`. `p@[i]` is the unchecked index,
@@ -1115,7 +1115,7 @@ def example_indexing():
     s = "hello"
     print s[1:4]
     print s[0]
-    m = &xs[1:3]
+    m = xs![1:3]
     m[0] = 99
     print xs[1]
 #> 20
@@ -1341,8 +1341,8 @@ def example_builtins():
 #   of one have the same shape.
 # - `SH_READ_ONLY_ELEMENT` is an element of a `Slice` or `str`, or a part of
 #   one.
-# - `SH_MUTABLE_SLICE` and `SH_READ_ONLY_SLICE` are slicing expressions,
-#   which `&` turns into a `MutSlice` or rejects.
+# - `SH_MUTABLE_SLICE` and `SH_READ_ONLY_SLICE` are slicing expressions.
+#   `![` makes a `MutSlice` of the first, and rejects the second.
 # - `SH_CALL` is a call, the only expression that can be a statement.
 # - `SH_TYPE` is a type, which can only be followed by `(`, `.`, or type
 #   arguments, or start a declaration.
@@ -2372,7 +2372,7 @@ def int sum_in_arena(int n):
 #
 # Slices don't own their storage, so copying one only copies two words, and
 # a slice is only valid while the storage it points into is. Slicing with
-# `a[i:j]` gives a `Slice`, and `&a[i:j]` gives a `MutSlice` of storage that
+# `a[i:j]` gives a `Slice`, and `a![i:j]` gives a `MutSlice` of storage that
 # can be written.
 #
 # A `List` is a struct like any other, so copying one copies its header, and
@@ -2404,11 +2404,11 @@ def example_lists():
     xs.append(2)
     push_twice(&xs, 3)
     print len(xs)
-    double_all(&xs[:])
+    double_all(xs![:])
     print total_of(xs[:])
     print total_of(xs[1:3])
     [4]int arr = [1, 2, 3, 4]
-    double_all(&arr[2:])
+    double_all(arr![2:])
     print total_of(arr[:])
     print sum_in_arena(100)
 #> 0
@@ -2424,7 +2424,7 @@ def example_lists():
 
 #! Can't make a MutSlice from Slice{int}.
 #     def f(Slice{int} xs):
-#         m = &xs[0:1]
+#         m = xs![0:1]
 
 #== Strings
 

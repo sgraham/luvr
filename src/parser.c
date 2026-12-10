@@ -1232,17 +1232,6 @@ static void subexpr(Parser* p, int limit, ExpDesc* e) {
       // Only valid if the operand turns out to be a bare name.
       NameId name = p->ls.pos.t.v.name;
       subexpr(p, PRIORITY_UNARY, e);
-      // & of a slice is write access to its elements, so it's a MutSlice of
-      // them, not a pointer. The layouts are the same.
-      if (e->shape == SH_MUTABLE_SLICE) {
-        TypeId elem = type_first_arg(p, e->type);
-        e->type = type_instance(p, p->mutslice_generic, &elem, at);
-        e->shape = SH_VALUE;
-        break;
-      }
-      if (e->shape == SH_READ_ONLY_SLICE) {
-        error_at(p, at, "Can't make a MutSlice from %s.", type_str(p, e->type));
-      }
       if (e->shape == SH_READ_ONLY_ELEMENT) {
         error_at(p, at, "Can't take the address of an element of a Slice or str.");
       }
