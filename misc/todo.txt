@@ -29,7 +29,6 @@ runtime:
 - integrate with asan, arena diagnositics
 - prelude audit to see if anything can go move out
 - segment array container
-- List.sort()
 - useful stdlib
 
 backend:
