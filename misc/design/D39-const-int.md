@@ -74,10 +74,11 @@ so a call is allowed there.
 
 The symbols clang-cl can't find are the compiler-rt routines that clang
 calls instead of inlining: `__divti3`, `__modti3`, `__udivti3` and
-`__umodti3` (divide and remainder), `__muloti4` (signed multiply with
-overflow), and `__floattidf`, `__floattisf` and `__fixdfti` (conversions to
-and from floats). Add, subtract, shifts and compares are inlined, which is
-why they don't show up.
+`__umodti3` (divide and remainder), and `__floattidf`, `__floattisf` and
+`__fixdfti` (conversions to and from floats). Add, subtract, multiply,
+shifts and compares are inlined, which is why they don't show up. (Checked
+2026-12-10 with clang 23, which inlines `__builtin_mul_overflow` on
+`__int128`, rather than calling `__muloti4`.)
 
 ## Options
 
@@ -324,16 +325,16 @@ change across the five front-end files, nearly all mechanically.
      `ci_lo`, `ci_is_neg`, and `ci_is_zero`. The typedef leaves
      `front_end.h`.
    - b. The differential test's edge values and seeded random values,
-     checking the functions from a. None of the functions before g need
+     checking the functions from a. None of the functions before h need
      compiler-rt, since clang inlines them on `__int128`.
    - c. The compares and the bitwise ops.
    - d. `ci_add_ovf`, `ci_sub_ovf`, and `ci_neg_ovf`.
    - e. `ci_fits_bits`.
    - f. `src/const_int.c` in the targets, with `ci_shl` and `ci_sar`.
-   - g. `ci_mul_ovf`, and compiler-rt linked into `unittest` under
-     `--clang`, since the multiply is the first operation that needs it
-     (`__muloti4`).
-   - h. `ci_udivmod_u64` and `ci_divmod`.
+   - g. `ci_mul_ovf`.
+   - h. `ci_udivmod_u64` and `ci_divmod`, and compiler-rt linked into
+     `unittest` under `--clang`, since divide is the first operation that
+     needs it (`__divti3`).
    - i. `ci_to_double` and `ci_to_float`.
    - j. `ci_from_double`.
 2. Add the `.luv` tests for the paths past 64 bits, and check that they

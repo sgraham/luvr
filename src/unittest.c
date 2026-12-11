@@ -522,6 +522,46 @@ static void test_ci_shifts(void) {
   }
 }
 
+static void test_ci_mul_ovf(void) {
+  static const struct {
+    u64 a_hi, a_lo, b_hi, b_lo, hi, lo;
+    bool ovf;
+  } cases[] = {
+      {0, 3, 0, 4, 0, 12, false},
+      {UINT64_MAX, 0xfffffffffffffffdull, 0, 4, UINT64_MAX, 0xfffffffffffffff4ull, false},
+      {UINT64_MAX, 0xfffffffffffffffdull, UINT64_MAX, 0xfffffffffffffffcull, 0, 12, false},
+      {0, 0, 0x8000000000000000ull, 0, 0, 0, false},
+      // The minimum times 1 and -1.
+      {0x8000000000000000ull, 0, 0, 1, 0x8000000000000000ull, 0, false},
+      {0x8000000000000000ull, 0, UINT64_MAX, UINT64_MAX, 0x8000000000000000ull, 0, true},
+      // 2^64 * 2^63 is 2^127, which is one past the maximum. Negated, it's
+      // the minimum.
+      {1, 0, 0, 0x8000000000000000ull, 0x8000000000000000ull, 0, true},
+      {UINT64_MAX, 0, 0, 0x8000000000000000ull, 0x8000000000000000ull, 0, false},
+      // Both high words are nonzero.
+      {1, 0, 1, 0, 0, 0, true},
+      {0, UINT64_MAX, 0, UINT64_MAX, 0xfffffffffffffffeull, 1, true},
+      {0, 0x8000000000000000ull, 0, 0x8000000000000000ull, 0x4000000000000000ull, 0, false},
+      {0x7fffffffffffffffull, UINT64_MAX, 0, 2, UINT64_MAX, 0xfffffffffffffffeull, true},
+      {0x7fffffffffffffffull, UINT64_MAX, UINT64_MAX, UINT64_MAX, 0x8000000000000000ull, 1, false},
+      // (2^64 + 2) * (2^64 - 1) is 2^128 + 2^64 - 2. Only adding a cross
+      // product to the high word shows the overflow, with a carry, since the
+      // wrapped result is small. Swapping the operands moves it to the other
+      // cross product.
+      {1, 2, 0, UINT64_MAX, 0, 0xfffffffffffffffeull, true},
+      {0, UINT64_MAX, 1, 2, 0, 0xfffffffffffffffeull, true},
+      // Only the high half of a cross product is nonzero, and then the other.
+      {2, 0, 0, 0x8000000000000000ull, 0, 0, true},
+      {0, 0x8000000000000000ull, 2, 0, 0, 0, true},
+  };
+  for (size_t i = 0; i < COUNTOF(cases); ++i) {
+    ConstInt r;
+    bool ovf = ci_mul_ovf(ci_join(cases[i].a_hi, cases[i].a_lo),
+                          ci_join(cases[i].b_hi, cases[i].b_lo), &r);
+    check_ci_ovf("ci_mul_ovf", r, ovf, cases[i].hi, cases[i].lo, cases[i].ovf);
+  }
+}
+
 // clang-cl has __int128, but uses the two-u64 ConstInt, so every ConstInt
 // function can be checked against the same operation on __int128. The inputs
 // are edge values and pseudo-random values from a fixed seed, so a failure
@@ -707,6 +747,10 @@ static void diff_binary(u128 x, u128 y) {
   ovf = ci_sub_ovf(a, b, &r);
   if (ovf != __builtin_sub_overflow(sx, sy, &want) || !ci_matches(r, (u128)want)) {
     diff_failed_pair("ci_sub_ovf", x, y);
+  }
+  ovf = ci_mul_ovf(a, b, &r);
+  if (ovf != __builtin_mul_overflow(sx, sy, &want) || !ci_matches(r, (u128)want)) {
+    diff_failed_pair("ci_mul_ovf", x, y);
   }
 }
 
@@ -1151,6 +1195,7 @@ int main(void) {
   test_ci_add_sub_neg_ovf();
   test_ci_fits_bits();
   test_ci_shifts();
+  test_ci_mul_ovf();
   test_ci_differential();
   test_il_const_int();
   test_il_dump();

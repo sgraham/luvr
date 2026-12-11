@@ -283,6 +283,10 @@ static inline ConstInt ci_sar(ConstInt v, u32 n) {
   return v >> n;
 }
 
+static inline bool ci_mul_ovf(ConstInt a, ConstInt b, ConstInt* r) {
+  return __builtin_mul_overflow(a, b, r);
+}
+
 #else  // !CONST_INT_IS_INT128
 
 static inline ConstInt ci_from_i64(int64_t v) {
@@ -396,6 +400,7 @@ static inline bool ci_fits_bits(ConstInt v, u32 bits, bool is_unsigned) {
 // In const_int.c.
 ConstInt ci_shl(ConstInt v, u32 n);
 ConstInt ci_sar(ConstInt v, u32 n);
+bool ci_mul_ovf(ConstInt a, ConstInt b, ConstInt* r);
 
 #endif  // CONST_INT_IS_INT128
 
