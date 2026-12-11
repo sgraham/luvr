@@ -213,6 +213,38 @@ static inline bool ci_is_zero(ConstInt v) {
   return v == 0;
 }
 
+static inline int ci_cmp(ConstInt a, ConstInt b) {
+  return (a > b) - (a < b);
+}
+
+static inline bool ci_lt(ConstInt a, ConstInt b) {
+  return a < b;
+}
+
+static inline bool ci_eq(ConstInt a, ConstInt b) {
+  return a == b;
+}
+
+static inline int ci_cmp_i64(ConstInt a, int64_t b) {
+  return (a > b) - (a < b);
+}
+
+static inline ConstInt ci_and(ConstInt a, ConstInt b) {
+  return a & b;
+}
+
+static inline ConstInt ci_or(ConstInt a, ConstInt b) {
+  return a | b;
+}
+
+static inline ConstInt ci_xor(ConstInt a, ConstInt b) {
+  return a ^ b;
+}
+
+static inline ConstInt ci_not(ConstInt v) {
+  return ~v;
+}
+
 #else
 
 static inline ConstInt ci_from_i64(int64_t v) {
@@ -233,6 +265,43 @@ static inline bool ci_is_neg(ConstInt v) {
 
 static inline bool ci_is_zero(ConstInt v) {
   return (v.lo | v.hi) == 0;
+}
+
+// Only the high words carry the sign, so they're compared as signed. When they
+// are equal, the low words are compared as unsigned.
+static inline int ci_cmp(ConstInt a, ConstInt b) {
+  if (a.hi != b.hi) {
+    return (int64_t)a.hi < (int64_t)b.hi ? -1 : 1;
+  }
+  return (a.lo > b.lo) - (a.lo < b.lo);
+}
+
+static inline bool ci_lt(ConstInt a, ConstInt b) {
+  return (int64_t)a.hi < (int64_t)b.hi || (a.hi == b.hi && a.lo < b.lo);
+}
+
+static inline bool ci_eq(ConstInt a, ConstInt b) {
+  return a.lo == b.lo && a.hi == b.hi;
+}
+
+static inline int ci_cmp_i64(ConstInt a, int64_t b) {
+  return ci_cmp(a, ci_from_i64(b));
+}
+
+static inline ConstInt ci_and(ConstInt a, ConstInt b) {
+  return (ConstInt){.lo = a.lo & b.lo, .hi = a.hi & b.hi};
+}
+
+static inline ConstInt ci_or(ConstInt a, ConstInt b) {
+  return (ConstInt){.lo = a.lo | b.lo, .hi = a.hi | b.hi};
+}
+
+static inline ConstInt ci_xor(ConstInt a, ConstInt b) {
+  return (ConstInt){.lo = a.lo ^ b.lo, .hi = a.hi ^ b.hi};
+}
+
+static inline ConstInt ci_not(ConstInt v) {
+  return (ConstInt){.lo = ~v.lo, .hi = ~v.hi};
 }
 
 #endif

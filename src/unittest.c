@@ -253,6 +253,90 @@ static void test_ci_lo_is_neg_is_zero(void) {
   }
 }
 
+static void test_ci_cmp(void) {
+  static const struct {
+    u64 a_hi, a_lo, b_hi, b_lo;
+    int want;
+  } cases[] = {
+      {0, 0, 0, 0, 0},
+      {0, 1, 0, 2, -1},
+      // -1 and 0. The high words differ in sign.
+      {UINT64_MAX, UINT64_MAX, 0, 0, -1},
+      // 2^64 and UINT64_MAX. Only the high words decide.
+      {1, 0, 0, UINT64_MAX, 1},
+      // The minimum and the maximum.
+      {0x8000000000000000ull, 0, 0x7fffffffffffffffull, UINT64_MAX, -1},
+      // -1 and -2. The high words are equal, and the low words decide.
+      {UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX - 1, 1},
+      // The low words are compared as unsigned, so 2^63 is above 2^63 - 1.
+      {0, 0x8000000000000000ull, 0, 0x7fffffffffffffffull, 1},
+  };
+  for (size_t i = 0; i < COUNTOF(cases); ++i) {
+    ConstInt a = ci_join(cases[i].a_hi, cases[i].a_lo);
+    ConstInt b = ci_join(cases[i].b_hi, cases[i].b_lo);
+    int want = cases[i].want;
+    int cmp = ci_cmp(a, b);
+    bool lt = ci_lt(a, b);
+    bool eq = ci_eq(a, b);
+    if (cmp != want || lt != (want < 0) || eq != (want == 0)) {
+      printf("%#" PRIx64 ":%#" PRIx64 " vs %#" PRIx64 ":%#" PRIx64
+             ": ci_cmp %d, ci_lt %d, ci_eq %d, want ci_cmp %d\n",
+             cases[i].a_hi, cases[i].a_lo, cases[i].b_hi, cases[i].b_lo, cmp, lt, eq, want);
+      ++failures;
+    }
+  }
+}
+
+static void test_ci_cmp_i64(void) {
+  static const struct {
+    u64 a_hi, a_lo;
+    int64_t b;
+    int want;
+  } cases[] = {
+      {0, 0, 0, 0},
+      {0, 128, 127, 1},
+      {UINT64_MAX, UINT64_MAX, -1, 0},
+      {UINT64_MAX, UINT64_MAX, 0, -1},
+      // UINT64_MAX isn't -1 when it's extended to 128 bits.
+      {0, UINT64_MAX, -1, 1},
+      {UINT64_MAX, 0x8000000000000000ull, INT64_MIN, 0},
+      // 2^64 - 2^63 and INT64_MIN, which differ only in the high word.
+      {0, 0x8000000000000000ull, INT64_MIN, 1},
+  };
+  for (size_t i = 0; i < COUNTOF(cases); ++i) {
+    int got = ci_cmp_i64(ci_join(cases[i].a_hi, cases[i].a_lo), cases[i].b);
+    if (got != cases[i].want) {
+      printf("ci_cmp_i64(%#" PRIx64 ":%#" PRIx64 ", %" PRId64 ") = %d, want %d\n", cases[i].a_hi,
+             cases[i].a_lo, cases[i].b, got, cases[i].want);
+      ++failures;
+    }
+  }
+}
+
+static void test_ci_bitwise(void) {
+  ConstInt a = ci_join(0x0123456789abcdefull, 0xfedcba9876543210ull);
+  ConstInt b = ci_join(0xff00ff00ff00ff00ull, 0x0f0f0f0f0f0f0f0full);
+  struct {
+    const char* name;
+    ConstInt got;
+    u64 hi, lo;
+  } cases[] = {
+      {"ci_and", ci_and(a, b), 0x010045008900cd00ull, 0x0e0c0a0806040200ull},
+      {"ci_or", ci_or(a, b), 0xff23ff67ffabffefull, 0xffdfbf9f7f5f3f1full},
+      {"ci_xor", ci_xor(a, b), 0xfe23ba6776ab32efull, 0xf1d3b597795b3d1full},
+      {"ci_not", ci_not(a), 0xfedcba9876543210ull, 0x0123456789abcdefull},
+  };
+  for (size_t i = 0; i < COUNTOF(cases); ++i) {
+    u64 hi, lo;
+    ci_split(cases[i].got, &hi, &lo);
+    if (hi != cases[i].hi || lo != cases[i].lo) {
+      printf("%s = %#" PRIx64 ":%#" PRIx64 ", want %#" PRIx64 ":%#" PRIx64 "\n", cases[i].name, hi,
+             lo, cases[i].hi, cases[i].lo);
+      ++failures;
+    }
+  }
+}
+
 // clang-cl has __int128, but uses the two-u64 ConstInt, so every ConstInt
 // function can be checked against the same operation on __int128. The inputs
 // are edge values and pseudo-random values from a fixed seed, so a failure
@@ -321,12 +405,22 @@ static bool ci_matches(ConstInt v, u128 want) {
 
 // A random failure is likely to repeat thousands of times, so only the first
 // few are printed.
+static int diff_printed;
+
 static void diff_failed(const char* what, u128 x) {
-  static int printed;
   ++failures;
-  if (++printed <= 10) {
+  if (++diff_printed <= 10) {
     printf("%s differs from __int128 for %#" PRIx64 ":%#" PRIx64 "\n", what, (u64)(x >> 64),
            (u64)x);
+  }
+}
+
+static void diff_failed_pair(const char* what, u128 x, u128 y) {
+  ++failures;
+  if (++diff_printed <= 10) {
+    printf("%s differs from __int128 for %#" PRIx64 ":%#" PRIx64 " and %#" PRIx64 ":%#" PRIx64
+           "\n",
+           what, (u64)(x >> 64), (u64)x, (u64)(y >> 64), (u64)y);
   }
 }
 
@@ -350,6 +444,40 @@ static void diff_unary(u128 x) {
   if (ci_is_zero(v) != (x == 0)) {
     diff_failed("ci_is_zero", x);
   }
+  if (!ci_matches(ci_not(v), ~x)) {
+    diff_failed("ci_not", x);
+  }
+}
+
+static void diff_binary(u128 x, u128 y) {
+  ConstInt a = ci_from_u128(x);
+  ConstInt b = ci_from_u128(y);
+  i128 sx = (i128)x;
+  i128 sy = (i128)y;
+  if (ci_cmp(a, b) != (sx > sy) - (sx < sy)) {
+    diff_failed_pair("ci_cmp", x, y);
+  }
+  if (ci_lt(a, b) != (sx < sy)) {
+    diff_failed_pair("ci_lt", x, y);
+  }
+  if (ci_eq(a, b) != (x == y)) {
+    diff_failed_pair("ci_eq", x, y);
+  }
+  // The low word of y, read as signed, is a value with both signs and the
+  // range of i64.
+  int64_t y64 = (int64_t)y;
+  if (ci_cmp_i64(a, y64) != (sx > y64) - (sx < y64)) {
+    diff_failed_pair("ci_cmp_i64", x, (u128)(i128)y64);
+  }
+  if (!ci_matches(ci_and(a, b), x & y)) {
+    diff_failed_pair("ci_and", x, y);
+  }
+  if (!ci_matches(ci_or(a, b), x | y)) {
+    diff_failed_pair("ci_or", x, y);
+  }
+  if (!ci_matches(ci_xor(a, b), x ^ y)) {
+    diff_failed_pair("ci_xor", x, y);
+  }
 }
 
 static void test_ci_differential(void) {
@@ -359,10 +487,19 @@ static void test_ci_differential(void) {
   for (u32 i = 0; i < num_edges; ++i) {
     diff_from_64((u64)edges[i]);
     diff_unary(edges[i]);
+    for (u32 j = 0; j < num_edges; ++j) {
+      diff_binary(edges[i], edges[j]);
+    }
   }
   for (u32 i = 0; i < DIFF_RANDOM_COUNT; ++i) {
     diff_from_64(diff_rng_next());
     diff_unary(diff_random_value());
+    // Random pairs are rarely equal or close, so each random value is also
+    // compared with itself and with an edge value.
+    u128 x = diff_random_value();
+    diff_binary(x, diff_random_value());
+    diff_binary(x, x);
+    diff_binary(x, edges[i % num_edges]);
   }
 }
 
@@ -766,6 +903,9 @@ int main(void) {
   test_float_as_str_precise_slow();
   test_ci_from_i64_u64();
   test_ci_lo_is_neg_is_zero();
+  test_ci_cmp();
+  test_ci_cmp_i64();
+  test_ci_bitwise();
   test_ci_differential();
   test_il_const_int();
   test_il_dump();
