@@ -2212,7 +2212,7 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
   Ref base = emit_index_base(p, e, &offset);
   next(p);  // '[' or '!['
   // The index, or the slice's start, which can be left out.
-  ExpDesc first;
+  ExpDesc first = {0};
   SrcLoc first_at = p->ls.pos.t.loc;
   bool has_first = T(p) != TK_COLON;
   if (has_first) {
@@ -2226,7 +2226,7 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
       emit_infix(p, &first);
     }
     // The end, which can also be left out.
-    ExpDesc end;
+    ExpDesc end = {0};
     SrcLoc end_at = p->ls.pos.t.loc;
     bool has_end = T(p) != TK_RSQUARE;
     if (has_end) {
@@ -4179,8 +4179,8 @@ static void with_header(Parser* p, With* with, SrcLoc with_at) {
     error_expected(p, "':'");
   }
   bool has_as = optional(p, TK_AS);
-  NameId as_name;
-  SrcLoc as_at;
+  NameId as_name = {0};
+  SrcLoc as_at = {0};
   if (has_as) {
     as_name = expect_name(p, "name", &as_at);
     if (lookup_in_func(p, as_name)) {
