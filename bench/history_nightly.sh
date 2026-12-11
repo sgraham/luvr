@@ -18,6 +18,14 @@ if ! flock -n 9; then
     exit 0
 fi
 echo "$(date -Is) start"
+# The Windows VM (misc/winvm) is paused while measuring so that it doesn't add
+# noise. Nothing happens if it isn't running.
+vm_monitor="$HOME/luvr/scratch/windows-11/windows-11-monitor.socket"
+vm() {
+    [ -S "$vm_monitor" ] && echo "$1" | socat - "unix-connect:$vm_monitor" > /dev/null 2>&1 || true
+}
+vm stop
+trap 'vm cont' EXIT
 if [ ! -d repo.git ]; then
     git init -q --bare repo.git
 fi
@@ -26,6 +34,7 @@ git -C repo.git show main:bench/history.py > history.py
 python3 history.py --repo repo.git --log history.json \
     --input betterbench="$inputs/betterbench.luv" --input dumbbench="$inputs/dumbbench.luv"
 echo "$(date -Is) done"
+vm cont
 # history_sync.sh --now doesn't pass --fuzz, so that it doesn't wait for it.
 # The lock is still held, so a measurement can't start while fuzzing.
 if [ "$1" = "--fuzz" ] && git -C repo.git cat-file -e main:bench/fuzz_nightly.sh 2>/dev/null; then

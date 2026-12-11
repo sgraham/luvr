@@ -83,8 +83,9 @@ Dumps from crashed tests are in `C:\dumps` and open in WinDbg.
 
 ## Benchmarks
 
-The VM should be paused while the nightly bench runs, through the QEMU
-monitor socket that quickemu creates in the VM's directory:
+`bench/history_nightly.sh` pauses the VM while it measures, and resumes
+it before fuzzing, through the QEMU monitor socket that quickemu creates in
+the VM's directory. By hand:
 
     echo stop | socat - unix-connect:windows-11/windows-11-monitor.socket
     echo cont | socat - unix-connect:windows-11/windows-11-monitor.socket
