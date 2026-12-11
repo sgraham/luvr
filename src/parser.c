@@ -932,16 +932,16 @@ static u32 array_size(Parser* p) {
   if (e.kind != EK_CONST || !type_is_integer(e.type)) {
     error_at(p, at, "Array size must be a constant integer.");
   }
-  if (e.cv.i < 0) {
+  if (ci_is_neg(e.cv.i)) {
     error_at(p, at, "Array size can't be negative.");
   }
-  if (e.cv.i == 0) {
+  if (ci_is_zero(e.cv.i)) {
     error_at(p, at, "Array size can't be zero.");
   }
-  if (e.cv.i > UINT32_MAX) {
+  if (ci_cmp_i64(e.cv.i, UINT32_MAX) > 0) {
     error_at(p, at, "Array size %s is too large.", int_str(p, e.cv.i));
   }
-  return (u32)e.cv.i;
+  return (u32)ci_lo(e.cv.i);
 }
 
 // Whether a name that primary() has just parsed is being declared. A
@@ -1179,8 +1179,12 @@ static void unary_arith(Parser* p, bool neg, ExpDesc* e, SrcLoc at) {
   if (!neg) {
     // Complementing a two's complement value of unlimited width gives
     // -x - 1, which is also right for signed types of any width.
-    r = type_is_unsigned(t) ? (((ConstInt)1 << type_int_bits(t)) - 1) ^ e->cv.i : ~e->cv.i;
-  } else if (__builtin_sub_overflow((ConstInt)0, e->cv.i, &r)) {
+    if (type_is_unsigned(t)) {
+      r = ci_xor(ci_from_u64(UINT64_MAX >> (64 - type_int_bits(t))), e->cv.i);
+    } else {
+      r = ci_not(e->cv.i);
+    }
+  } else if (ci_neg_ovf(e->cv.i, &r)) {
     error_at(p, at, "Constant overflows.");
   }
   check_int_fits(p, r, t, at);
@@ -2142,8 +2146,8 @@ static void check_slice_bound(Parser* p, TypeId t, const ExpDesc* bound, SrcLoc 
   if (bound->kind != EK_CONST) {
     return;
   }
-  bool past_end = type_is_array(p, t) && bound->cv.i > type_info(p, t)->Arr.count;
-  if (bound->cv.i < 0 || past_end) {
+  bool past_end = type_is_array(p, t) && ci_cmp_i64(bound->cv.i, type_info(p, t)->Arr.count) > 0;
+  if (ci_is_neg(bound->cv.i) || past_end) {
     error_at(p, at, "Slice bound %s is out of range for %s.", int_str(p, bound->cv.i),
              type_str(p, t));
   }
@@ -2231,7 +2235,7 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
       check_slice_bound(p, e->type, &end, end_at);
     }
     if (has_first && has_end && first.kind == EK_CONST && end.kind == EK_CONST &&
-        first.cv.i > end.cv.i) {
+        ci_lt(end.cv.i, first.cv.i)) {
       error_at(p, first_at, "Slice start %s is greater than its end %s.", int_str(p, first.cv.i),
                int_str(p, end.cv.i));
     }
@@ -2265,7 +2269,8 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
   Shape shape = SH_READ_ONLY_ELEMENT;
   if (is_array) {
     const TypeInfo* info = type_info(p, e->type);
-    if (first.kind == EK_CONST && (first.cv.i < 0 || first.cv.i >= info->Arr.count)) {
+    if (first.kind == EK_CONST &&
+        (ci_is_neg(first.cv.i) || ci_cmp_i64(first.cv.i, info->Arr.count) >= 0)) {
       error_at(p, first_at, "Index %s is out of range for %s.", int_str(p, first.cv.i),
                type_str(p, e->type));
     }
@@ -2642,7 +2647,7 @@ static void len_call(Parser* p, ExpDesc* e) {
   Method method;
   if (type_is_array(p, t)) {
     e->kind = EK_CONST;
-    e->cv.i = type_info(p, t)->Arr.count;
+    e->cv.i = ci_from_u64(type_info(p, t)->Arr.count);
   } else if (type_is_list_or_slice(p, t) || t.u == TY_STR) {
     *e = arg;
     emit_field(p, e, struct_field(p, t, p->ls.ctx->name__len));
@@ -2941,7 +2946,7 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
     case TK_INTLIT:
       e->type = literal_type(p);
       e->kind = EK_CONST;
-      e->cv.i = p->ls.pos.t.v.i;
+      e->cv.i = ci_from_u64(p->ls.pos.t.v.i);
       if (!type_is_untyped(e->type)) {
         check_const_fits(p, e, e->type, at);
       }
@@ -2959,7 +2964,7 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
     case TK_CODEPOINTLIT:
       e->type = ty_codepoint;
       e->kind = EK_CONST;
-      e->cv.i = (ConstInt)p->ls.pos.t.v.i;
+      e->cv.i = ci_from_u64(p->ls.pos.t.v.i);
       next(p);
       break;
     case TK_STRING:
@@ -2979,7 +2984,7 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
       next(p);
       e->type = ty_null;
       e->kind = EK_CONST;
-      e->cv.i = 0;
+      e->cv.i = ci_from_i64(0);
       break;
     case TK_STRING_BEGIN:
       interpolated_string(p, e);
@@ -3164,7 +3169,7 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
       ASSERT(type_has_layout(p, t));
       e->type = ty_untyped_int;
       e->kind = EK_CONST;
-      e->cv.i = is_size ? type_size(p, t) : type_align(p, t);
+      e->cv.i = ci_from_u64(is_size ? type_size(p, t) : type_align(p, t));
       break;
     }
     case TK_OFFSETOF: {
@@ -3187,7 +3192,7 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
         if (type_has_layout(p, t)) {
           e->type = ty_untyped_int;
           e->kind = EK_CONST;
-          e->cv.i = f->offset;
+          e->cv.i = ci_from_u64(f->offset);
         }
       } else {
         error_at(p, type_at, "offsetof expects a struct, not %s.", type_str(p, t));
@@ -3255,7 +3260,7 @@ static void declare_const(Parser* p,
     c.cv = v->cv;
   }
   if (type_is_float(t) && type_is_integer(v->type)) {
-    c.cv.f = (double)v->cv.i;
+    c.cv.f = ci_to_double(v->cv.i);
   } else if (t.u == TY_F32) {
     c.cv.f = (float)v->cv.f;
   }
