@@ -4,6 +4,12 @@ Investigated 2026-11-14, then revised the same day after the user's answers.
 The survey is unchanged. The direction, the IL discussion and the
 recommendation near the end reflect those answers. Not yet marked decided.
 
+Revisited 2026-12-10 (draft), when the front end was complete enough to
+start: [State on 2026-12-10](#state-on-2026-12-10) lists what changed
+since, [Questions for the user](#questions-for-the-user-2026-12-10) the
+choices that the order of work depends on, and
+[Bring-up](#bring-up-draft-2026-12-10) the steps.
+
 ## What's being asked of a backend
 
 - Native code for x64 and aarch64 on Windows, Linux and macOS. That's six
@@ -452,7 +458,9 @@ named local lives.
    emitter only for platforms without a native generator.
 
 Not planned: an interpreter, `.s` output, any third-party backend as a
-dependency.
+dependency. (2026-12-10: `misc/interp.py` is an interpreter of the IL dump,
+but it's a test oracle written in Python, not a tier that luv ships. See
+below.)
 
 sqbe is the fallback and the comparison. If the backward-pass generator
 turns out harder than expected, lowering this IL to QBE's is mechanical,
@@ -474,6 +482,9 @@ What this gives up:
 
 ## Still open
 
+(2026-12-10: 2 is settled, the context is in a pinned register,
+[D26](D26-il.md). See also [Questions for the user](#questions-for-the-user-2026-12-10).)
+
 1. The exact IL. See [D26](D26-il.md) (provisional).
 2. Whether the current arena ([D23](D23-arrays-lists.md)) is a pinned register or a hidden
    argument. [D26](D26-il.md) proposes a pinned register that holds the context, with
@@ -485,6 +496,136 @@ What this gives up:
    so whether the executable writers get written.
 6. Whether loading external `.o` files is wanted, beyond C code in the host
    program or a shared library. If so it's a loader below every consumer.
+
+## State on 2026-12-10
+
+What's changed since this note was written, and what it means for the
+plan above:
+
+- **The front end is done enough.** Items 1–8 of "Toward a first complete
+  front end" in [implementation steps](implementation-steps.md) are done.
+  Closures (item 9) may come after the backend. The front end is about 13k
+  lines of C, not 3.5k, so the "two to three times the front end" estimate
+  for the fast tier is now under its size.
+- **The raw IL exists, the SSA pass doesn't.** [D26](D26-il.md)'s first
+  stage is what `luv il` dumps. Every local is still a frame slot, and
+  there are no phis. The op list has grown `CALLENV`
+  ([D42](D42-function-pointers.md)), `ALLOC` (an arena allocation, expanded
+  by the backend), `TRAP`, and `CTX`.
+- **There is an interpreter, as a test oracle.** `misc/interp.py` runs the
+  IL dump, and the test runner uses it for every test that runs (391 of
+  them). It's what the native code is checked against: the same test,
+  the same expected output, a second implementation that's already right.
+  It also means the IL's semantics are written down somewhere executable.
+- **The runtime only exists in Python.** The prelude's `foreign`
+  functions into the runtime (`luv_arena_new`, `luv_scratch_arena`,
+  `luv_alloc_resize`, the `luv_format_*` functions, `luv_write_stdout`,
+  the `luv_dict_*` functions) and the context's initial state are
+  implemented in `interp.py`. Native code needs them in C, compiled into
+  the host. Of the 401 tests that run, 343 print, so almost nothing past
+  `return` runs natively without the runtime.
+- **luvr doesn't build on Windows.** `ConstInt` is `__int128`
+  ([D39](D39-const-int.md), decided but not implemented), and the
+  "windows port" todo says there's more. A Windows target first means that
+  port first.
+- **The context register is confirmed** ([D26](D26-il.md), 2026-11-23),
+  and so is the environment register for `CALLENV`
+  ([D42](D42-function-pointers.md)).
+
+## Questions for the user (2026-12-10)
+
+1. **Which target first.** This note said aarch64 macOS first (the
+   laptop), then x64 Linux, then x64 Windows. `misc/todo.txt` says
+   "probably win x64 first". What each costs:
+   - *aarch64 macOS:* the machine the work is done on, so every test run
+     is native from the start. Regular fixed-width encoding is the smaller
+     encoder. Needs `MAP_JIT` and `pthread_jit_write_protect_np`. Apple's
+     arm64 ABI is the second simplest for structs.
+   - *x64 Windows:* Win64 is the simplest struct ABI, and the x64 encoder
+     is shared with Linux. But luvr has to be ported first (`ConstInt`
+     and the rest), unwind tables (`RtlAddFunctionTable`) are needed as
+     soon as anything unwinds through a frame, and testing is on another
+     machine.
+   - *x64 Linux:* the desktop, where the benchmarks already run. Shares
+     the encoder with Windows, so Windows is then the Win64 classifier and
+     unwind tables. SysV's struct classification is the hardest of the
+     three, but it's only reached at the aggregate step.
+
+   Suggested: aarch64 macOS first for the edit-test loop, with x64 Linux
+   second so that the desktop benchmarks can measure the backend, and
+   Windows after the port. If Windows matters most for the demo game, x64
+   Linux first and Windows second share the most work.
+2. **JIT or executable writer first.** The code generator emits into
+   sections with relocations either way (see "Execution models"), so this
+   only decides the first consumer. A JIT fits the hot reload direction
+   and needs no file format. An executable writer runs each test in its
+   own process, so a miscompile can't take the compiler down with it, but
+   the test runner already starts a `luv` process per test, so that
+   matters less. Suggested: the JIT, as `luv run`, with an ELF writer
+   later only if it's useful for comparing against or for shipping.
+3. **Where the C runtime lives.** In `src/runtime.c`, built into `luv`
+   and into a host program that embeds `libluvc`, so that the JIT resolves
+   the runtime's symbols from the host like any other `foreign`. The
+   question is whether it's part of the single-header bundle or a second
+   file that the host compiles.
+4. **What the test runner runs.** Each test that runs today runs under
+   `interp.py`. Once `luv run` exists, the same test runs natively too and
+   has to match. Whether `interp.py` keeps running every test (a second
+   opinion, and the only mode on a host without a backend) or is only
+   used to diagnose a failure is a speed question for later.
+
+## Bring-up (draft, 2026-12-10)
+
+Each step is one or more crit pieces, and each leaves the existing tests
+passing. Steps 1 and 2 don't depend on the answers above.
+
+1. **The SSA pass** ([D26](D26-il.md), "The SSA pass"). Target-
+   independent, and checked by `interp.py` like the raw stage: `luv il`
+   gets an option to dump after the pass, `interp.py` learns `PHI`, and the
+   test runner runs both stages. In pieces: copying the raw buffer to the
+   final one with references remapped and nothing promoted, then
+   promotion without loops (straight-line code and `if`), then loop
+   headers from the stored lists, then folding, then CSE. Includes the
+   long-function bench input from D26 ("Could the SSA pass be removed?").
+2. **The C runtime.** `src/runtime.c` with the functions `interp.py`
+   implements, with the same behaviour (arena growth, the
+   debug fill, dict probing, float formatting). Before there's native code
+   to call it, it's tested from `unittest.c`. Could be done before or
+   alongside step 1.
+3. **Sections, symbols, and the JIT** for the first target. A code buffer
+   and data buffer with relocation records, the symbol resolver callback
+   on `Ctx` (with `dlsym` as the default), executable memory, and
+   `luv run`. The first function is hand-encoded (`mov` 0 to the return
+   register, `ret`) to test the plumbing before there's a code generator.
+4. **The code generator, integers only.** The backward pass from "The IL"
+   above: selection, register allocation, and encoding for integer
+   arithmetic, compares, `BLOCK`, `JMP`, `BR`, `RET`, `PARAM`, direct
+   `CALL`s between luv functions, and `SLOT`/`LOAD`/`STORE` for slots that
+   weren't promoted. Phis at joins and loops are the part that's not
+   designed yet ([D26](D26-il.md), "What's likely to change" 7), so this
+   step starts with a short design note for them. Milestone: the 58 tests
+   that only check a return value run natively.
+5. **Calls into the runtime, and `CTX`.** Scalar `foreign` calls, the
+   context register and its initial value from the runtime, and `ALLOC`'s
+   expansion. Milestone: `print` works, so most tests run natively. The
+   test runner adds the native mode here.
+6. **Aggregates.** The target's classifier for `PARAMAGG`, `ARGAGG`, and
+   `RESULTAGG`, `COPY` and `ZERO`, and the generated struct-passing test
+   against the C compiler.
+7. **Floats**, `TRAP`, `CALLENV` and function values, and the second entry
+   point for functions that C can call.
+8. **The second and third targets.** Each is a classifier, an encoder (or
+   only the classifier, for Windows after Linux), and the JIT's OS glue.
+   Then the "keep the modes equal" rule applies: every test on every
+   target.
+
+After that, the optimizing tier's passes ([Recommendation](#recommendation-revised-2026-11-14)
+4) and the "recheck NOINLINE/FORCE_INLINE and LTO once there's a fast
+backend" todo.
+
+Small things that could be tidied before step 1, since the backend will
+add code next to them: pulling module loading out of the parser, and the
+`unittest.c` helper header (both in `misc/todo.txt`).
 
 ## Sources
 
