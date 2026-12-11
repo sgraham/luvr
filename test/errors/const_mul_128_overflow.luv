@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:20:    x = (1 << 126) * 2
+# CERR: {ssss}                         ^ error: 85070591730234615865843651857942052864 multiplied by 2 overflows.
+def int main():
+    x = (1 << 126) * 2
+    return 0

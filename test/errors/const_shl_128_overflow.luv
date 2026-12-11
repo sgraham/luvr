@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:11:    x = 1 << 127
+# CERR: {ssss}                ^ error: 1 shifted left by 127 overflows.
+def int main():
+    x = 1 << 127
+    return 0

@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:13:    i64 x = -(1 << 126) * 2
+# CERR: {ssss}                  ^ error: -170141183460469231731687303715884105728 doesn't fit in i64.
+def int main():
+    i64 x = -(1 << 126) * 2
+    return 0

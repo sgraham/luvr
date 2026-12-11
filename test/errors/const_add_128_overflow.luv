@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:39:    x = (1 << 126) + ((1 << 126) - 1) + 1
+# CERR: {ssss}                                            ^ error: 1 added to 170141183460469231731687303715884105727 overflows.
+def int main():
+    x = (1 << 126) + ((1 << 126) - 1) + 1
+    return 0

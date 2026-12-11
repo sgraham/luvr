@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:25:    x = -(1 << 126) * 2 - 1
+# CERR: {ssss}                              ^ error: 1 subtracted from -170141183460469231731687303715884105728 overflows.
+def int main():
+    x = -(1 << 126) * 2 - 1
+    return 0

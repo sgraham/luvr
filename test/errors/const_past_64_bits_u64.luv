@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:13:    u64 x = 1 << 64
+# CERR: {ssss}                  ^ error: 18446744073709551616 doesn't fit in u64.
+def int main():
+    u64 x = 1 << 64
+    return 0
