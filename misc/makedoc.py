@@ -879,7 +879,7 @@ def check_error(luv, out, example, failures):
     stem = os.path.splitext(os.path.basename(example.loc.path))[0]
     path = os.path.join(out, "errors", f"{stem}_{example.loc.line}.luv")
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(example.lines) + "\n")
     r = subprocess.run(luv + ["parse", "-q", path], capture_output=True, text=True)
     # The error can be followed by a note, so it isn't always the last line.
