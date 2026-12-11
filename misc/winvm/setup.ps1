@@ -18,6 +18,13 @@ Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 | Out-Null
 Set-Service sshd -StartupType Automatic
 Start-Service sshd
 
+# The rule that comes with the capability doesn't always cover the Public
+# profile, which is what the VM's network is.
+if (-not (Get-NetFirewallRule -Name sshd-luvr -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -Name sshd-luvr -DisplayName 'OpenSSH Server (luvr)' -Enabled True `
+        -Direction Inbound -Protocol TCP -Action Allow -LocalPort 22 -Profile Any | Out-Null
+}
+
 # cmd rather than PowerShell, so that binary stdin (the tar stream from
 # sync.sh) reaches the command unchanged, and so that m.bat in the current
 # directory is found without a .\ prefix.

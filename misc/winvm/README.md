@@ -15,6 +15,13 @@ unattended. Do it at the desktop's own display, since it needs a window.
 The VM can't activate on the dual boot licence, because its hardware ID is
 different. Unactivated Windows is fine for this.
 
+fedorapeople.org puts a bot check in front of downloads, so quickget can
+save the check's HTML page as `windows-11/virtio-win.iso`. Setup then finds
+no disk. `file windows-11/virtio-win.iso` should say ISO 9660. If it
+doesn't, download
+https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/stable-virtio/virtio-win.iso
+in a browser and replace it.
+
 quickemu prints the host port that's forwarded to the VM's port 22 when
 it starts (22220 unless that's taken).
 
