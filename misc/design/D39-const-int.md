@@ -1,4 +1,4 @@
-# D39 ConstInt without `__int128` (steps 0–3 and 5 done 2026-12-11, step 4 waiting on `--clang` on Windows)
+# D39 ConstInt without `__int128` (done 2026-12-11)
 
 Written 2026-11-29, revised 2026-12-11. [D28](D28-constants.md) made
 untyped integer constants `__int128` behind a `ConstInt` typedef, and said
@@ -346,7 +346,7 @@ change across the five front-end files, nearly all mechanically.
    and the `#error`. Done as pieces 0–5 (see "How step 3 went").
 4. Test everywhere: `m d test` and `m r test` on Linux and macOS, and each
    with and without `--clang` on Windows. Benchmark on Linux or macOS
-   against before step 3. Done 2026-12-11, except `--clang` on Windows:
+   against before step 3. Done 2026-12-11:
    - macOS: `m d test` and `m r test` pass.
    - `cl`: `m d --wine test` and `m r --wine test` (msvc-wine on the
      Linux desktop, run with wine) pass the whole suite, including
@@ -355,11 +355,10 @@ change across the five front-end files, nearly all mechanically.
      `luv parse` instructions are the same (dumbbench 8824.9M both,
      betterbench 8339.7M and 8338.2M), and times are within noise (1.117 s
      and 1.118 s, 1.698 s and 1.702 s, σ about 0.01 to 0.02 s).
-   - Left: `m d --clang` and `m r --clang` on a real Windows machine, for
-     the differential test and clang-cl's warnings.
+   - Windows: `m d test`, `m r test`, `m d --clang test` and
+     `m r --clang test` all pass, including the differential test.
 5. Done 2026-12-11. Update D28's representation section, D41's
-   `NamedConst` entry, and the README log. Move D39 to done once step 4's
-   `--clang` run passes.
+   `NamedConst` entry, and the README log. Move D39 to done.
 
 ## How step 3 went
 
