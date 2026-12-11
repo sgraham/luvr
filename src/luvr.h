@@ -175,6 +175,68 @@ static inline u64 align_up_u64(u64 v, u64 align) {
   return (v + align - 1) & ~(align - 1);
 }
 
+// The value of an untyped integer constant. It needs more than 64 bits so
+// that every value of every integer type fits, as well as intermediates like
+// (1 << 64) - 1. MSVC doesn't have __int128, and clang-cl doesn't link the
+// runtime functions it needs, so on Windows it's two u64s in two's
+// complement, with hi read as signed.
+#if defined(__SIZEOF_INT128__) && !OS_WINDOWS
+#  define CONST_INT_IS_INT128 1
+typedef __int128 ConstInt;
+#else
+#  define CONST_INT_IS_INT128 0
+typedef struct ConstInt {
+  u64 lo;
+  u64 hi;
+} ConstInt;
+#endif
+
+#if CONST_INT_IS_INT128
+
+static inline ConstInt ci_from_i64(int64_t v) {
+  return v;
+}
+
+static inline ConstInt ci_from_u64(u64 v) {
+  return v;
+}
+
+static inline u64 ci_lo(ConstInt v) {
+  return (u64)v;
+}
+
+static inline bool ci_is_neg(ConstInt v) {
+  return v < 0;
+}
+
+static inline bool ci_is_zero(ConstInt v) {
+  return v == 0;
+}
+
+#else
+
+static inline ConstInt ci_from_i64(int64_t v) {
+  return (ConstInt){.lo = (u64)v, .hi = v < 0 ? UINT64_MAX : 0};
+}
+
+static inline ConstInt ci_from_u64(u64 v) {
+  return (ConstInt){.lo = v, .hi = 0};
+}
+
+static inline u64 ci_lo(ConstInt v) {
+  return v.lo;
+}
+
+static inline bool ci_is_neg(ConstInt v) {
+  return (int64_t)v.hi < 0;
+}
+
+static inline bool ci_is_zero(ConstInt v) {
+  return (v.lo | v.hi) == 0;
+}
+
+#endif
+
 // The bits of v as an f64, or rounded to f32 in the low 32 bits.
 static inline u64 float_bits(double v, bool is_f32) {
   if (is_f32) {

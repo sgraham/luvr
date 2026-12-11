@@ -171,6 +171,88 @@ static void test_float_as_str_precise_slow(void) {
   }
 }
 
+// ConstInt test values are written as their two 64-bit halves, so that the
+// same tables work for both representations.
+static ConstInt ci_join(u64 hi, u64 lo) {
+#if CONST_INT_IS_INT128
+  return (ConstInt)(((unsigned __int128)hi << 64) | lo);
+#else
+  return (ConstInt){.lo = lo, .hi = hi};
+#endif
+}
+
+static void ci_split(ConstInt v, u64* hi, u64* lo) {
+#if CONST_INT_IS_INT128
+  *hi = (u64)((unsigned __int128)v >> 64);
+  *lo = (u64)v;
+#else
+  *hi = v.hi;
+  *lo = v.lo;
+#endif
+}
+
+static void test_ci_from_i64_u64(void) {
+  static const struct {
+    int64_t v;
+    u64 hi, lo;
+  } signed_cases[] = {
+      {0, 0, 0},
+      {1, 0, 1},
+      {-1, UINT64_MAX, UINT64_MAX},
+      {INT64_MAX, 0, 0x7fffffffffffffffull},
+      {INT64_MIN, UINT64_MAX, 0x8000000000000000ull},
+  };
+  for (size_t i = 0; i < COUNTOF(signed_cases); ++i) {
+    u64 hi, lo;
+    ci_split(ci_from_i64(signed_cases[i].v), &hi, &lo);
+    if (hi != signed_cases[i].hi || lo != signed_cases[i].lo) {
+      printf("ci_from_i64(%" PRId64 ") = %#" PRIx64 ":%#" PRIx64 ", want %#" PRIx64 ":%#" PRIx64
+             "\n",
+             signed_cases[i].v, hi, lo, signed_cases[i].hi, signed_cases[i].lo);
+      ++failures;
+    }
+  }
+  static const u64 unsigned_cases[] = {0, 1, 0x8000000000000000ull, UINT64_MAX};
+  for (size_t i = 0; i < COUNTOF(unsigned_cases); ++i) {
+    u64 hi, lo;
+    ci_split(ci_from_u64(unsigned_cases[i]), &hi, &lo);
+    if (hi != 0 || lo != unsigned_cases[i]) {
+      printf("ci_from_u64(%#" PRIx64 ") = %#" PRIx64 ":%#" PRIx64 ", want 0:%#" PRIx64 "\n",
+             unsigned_cases[i], hi, lo, unsigned_cases[i]);
+      ++failures;
+    }
+  }
+}
+
+static void test_ci_lo_is_neg_is_zero(void) {
+  static const struct {
+    u64 hi, lo;
+    bool is_neg, is_zero;
+  } cases[] = {
+      {0, 0, false, true},
+      {0, 1, false, false},
+      {UINT64_MAX, UINT64_MAX, true, false},
+      // 2^64, which is zero in the low word only.
+      {1, 0, false, false},
+      // The minimum and maximum.
+      {0x8000000000000000ull, 0, true, false},
+      {0x7fffffffffffffffull, UINT64_MAX, false, false},
+  };
+  for (size_t i = 0; i < COUNTOF(cases); ++i) {
+    ConstInt v = ci_join(cases[i].hi, cases[i].lo);
+    u64 lo = ci_lo(v);
+    bool is_neg = ci_is_neg(v);
+    bool is_zero = ci_is_zero(v);
+    if (lo != cases[i].lo || is_neg != cases[i].is_neg || is_zero != cases[i].is_zero) {
+      printf("%#" PRIx64 ":%#" PRIx64 ": ci_lo %#" PRIx64 ", ci_is_neg %d, ci_is_zero %d, want %#" PRIx64
+             ", %d, %d\n",
+             cases[i].hi, cases[i].lo, lo, is_neg, is_zero, cases[i].lo, cases[i].is_neg,
+             cases[i].is_zero);
+      ++failures;
+    }
+  }
+}
+
 static void test_il_const_int(void) {
   Ctx ctx;
   CHECK(ctx_init(&ctx));
@@ -562,6 +644,8 @@ int main(void) {
   test_path_import_is_invalid();
   test_path_normalize();
   test_float_as_str_precise_slow();
+  test_ci_from_i64_u64();
+  test_ci_lo_is_neg_is_zero();
   test_il_const_int();
   test_il_dump();
   test_il_blocks();

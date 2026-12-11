@@ -111,10 +111,7 @@ typedef enum LocalKind {
 } LocalKind;
 static_assert(LK_CONST < LK_HIDDEN, "LocalKind values must be below LK_HIDDEN");
 
-// Untyped integer constants need more than 64 bits so that every value of
-// every integer type fits, as well as intermediates like (1 << 64) - 1.
-#if defined(__SIZEOF_INT128__)
-typedef __int128 ConstInt;
+#if CONST_INT_IS_INT128
 typedef unsigned __int128 ConstUInt;
 #else
 #  error "ConstInt needs an implementation without __int128"
