@@ -287,6 +287,22 @@ static inline bool ci_mul_ovf(ConstInt a, ConstInt b, ConstInt* r) {
   return __builtin_mul_overflow(a, b, r);
 }
 
+// C's division, which truncates toward zero, with a remainder that has a's
+// sign. b can't be 0, and the minimum divided by -1 overflows, so callers
+// handle both first.
+static inline ConstInt ci_divmod(ConstInt a, ConstInt b, ConstInt* rem) {
+  ASSERT(b != 0 && !(b == -1 && a == (ConstInt)((unsigned __int128)1 << 127)));
+  *rem = a % b;
+  return a / b;
+}
+
+// Divides n, read as unsigned, by d.
+static inline ConstInt ci_udivmod_u64(ConstInt n, u64 d, u64* rem) {
+  ASSERT(d != 0);
+  *rem = (u64)((unsigned __int128)n % d);
+  return (ConstInt)((unsigned __int128)n / d);
+}
+
 #else  // !CONST_INT_IS_INT128
 
 static inline ConstInt ci_from_i64(int64_t v) {
@@ -401,6 +417,8 @@ static inline bool ci_fits_bits(ConstInt v, u32 bits, bool is_unsigned) {
 ConstInt ci_shl(ConstInt v, u32 n);
 ConstInt ci_sar(ConstInt v, u32 n);
 bool ci_mul_ovf(ConstInt a, ConstInt b, ConstInt* r);
+ConstInt ci_divmod(ConstInt a, ConstInt b, ConstInt* rem);
+ConstInt ci_udivmod_u64(ConstInt n, u64 d, u64* rem);
 
 #endif  // CONST_INT_IS_INT128
 

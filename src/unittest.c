@@ -562,6 +562,86 @@ static void test_ci_mul_ovf(void) {
   }
 }
 
+static void test_ci_udivmod_u64(void) {
+  static const struct {
+    u64 hi, lo, d, q_hi, q_lo, rem;
+  } cases[] = {
+      {0, 7, 2, 0, 3, 1},
+      {1, 0, 2, 0, 0x8000000000000000ull, 0},
+      // The magnitude of the minimum, which int_str() divides by 10.
+      {0x8000000000000000ull, 0, 10, 0x0ccccccccccccccc, 0xccccccccccccccccull, 8},
+      // n is read as unsigned, so this is 2^128 - 1, not -1.
+      {UINT64_MAX, UINT64_MAX, 10, 0x1999999999999999ull, 0x9999999999999999ull, 5},
+      {0, UINT64_MAX, UINT64_MAX, 0, 1, 0},
+      {0x123, 0x456, 1, 0x123, 0x456, 0},
+      // The largest remainder of the high word, which the second divide
+      // still allows.
+      {0xfffffffffffffffeull, UINT64_MAX, UINT64_MAX, 0, UINT64_MAX, 0xfffffffffffffffeull},
+  };
+  for (size_t i = 0; i < COUNTOF(cases); ++i) {
+    u64 rem, q_hi, q_lo;
+    ConstInt q = ci_udivmod_u64(ci_join(cases[i].hi, cases[i].lo), cases[i].d, &rem);
+    ci_split(q, &q_hi, &q_lo);
+    if (q_hi != cases[i].q_hi || q_lo != cases[i].q_lo || rem != cases[i].rem) {
+      printf("ci_udivmod_u64(%#" PRIx64 ":%#" PRIx64 ", %#" PRIx64 ") = %#" PRIx64 ":%#" PRIx64
+             " rem %#" PRIx64 ", want %#" PRIx64 ":%#" PRIx64 " rem %#" PRIx64 "\n",
+             cases[i].hi, cases[i].lo, cases[i].d, q_hi, q_lo, rem, cases[i].q_hi, cases[i].q_lo,
+             cases[i].rem);
+      ++failures;
+    }
+  }
+}
+
+static void test_ci_divmod(void) {
+  static const struct {
+    u64 a_hi, a_lo, b_hi, b_lo, q_hi, q_lo, r_hi, r_lo;
+  } cases[] = {
+      // Truncation toward zero, with the remainder's sign from a.
+      {0, 7, 0, 2, 0, 3, 0, 1},
+      {UINT64_MAX, 0xfffffffffffffff9ull, 0, 2, UINT64_MAX, 0xfffffffffffffffdull, UINT64_MAX,
+       UINT64_MAX},
+      {0, 7, UINT64_MAX, 0xfffffffffffffffeull, UINT64_MAX, 0xfffffffffffffffdull, 0, 1},
+      {UINT64_MAX, 0xfffffffffffffff9ull, UINT64_MAX, 0xfffffffffffffffeull, 0, 3, UINT64_MAX,
+       UINT64_MAX},
+      // The minimum, whose magnitude only fits when it's read as unsigned.
+      {0x8000000000000000ull, 0, 0, 1, 0x8000000000000000ull, 0, 0, 0},
+      {0x8000000000000000ull, 0, 0, 2, 0xc000000000000000ull, 0, 0, 0},
+      {0x8000000000000000ull, 0, 0x7fffffffffffffffull, UINT64_MAX, UINT64_MAX, UINT64_MAX,
+       UINT64_MAX, UINT64_MAX},
+      {0x7fffffffffffffffull, UINT64_MAX, 0x8000000000000000ull, 0, 0, 0, 0x7fffffffffffffffull,
+       UINT64_MAX},
+      {0x7fffffffffffffffull, UINT64_MAX, UINT64_MAX, UINT64_MAX, 0x8000000000000000ull, 1, 0, 0},
+      // Divisors of 2^64 or more. The quotient's estimate is 0, then it's
+      // decremented and right, and then it's decremented and corrected by
+      // checking the remainder.
+      {0, 5, 1, 0, 0, 0, 0, 5},
+      {0x59b6e68e7669458dull, 0x6944c6480b0cb7e5ull, 3, 0xc5c66cca137151adull, 0,
+       0x17c7e23fc49b4d9cull, 3, 0xc4ec579334aee979ull},
+      {0x5017795b929eull, 0x9a9a80fdea7b5bf5ull, 0xa163, 0x8b529b4a97b75092ull, 0, 0x7f0b3f64,
+       0x10dc, 0x2ca606aba5c5f4edull},
+      // -(2^100 + 5) / -(2^64 + 1), with both signs negative.
+      {0xffffffefffffffffull, 0xfffffffffffffffbull, 0xfffffffffffffffeull, UINT64_MAX, 0,
+       0xfffffffff, UINT64_MAX, 0xffffffffa},
+  };
+  for (size_t i = 0; i < COUNTOF(cases); ++i) {
+    ConstInt rem;
+    ConstInt q = ci_divmod(ci_join(cases[i].a_hi, cases[i].a_lo),
+                           ci_join(cases[i].b_hi, cases[i].b_lo), &rem);
+    u64 q_hi, q_lo, r_hi, r_lo;
+    ci_split(q, &q_hi, &q_lo);
+    ci_split(rem, &r_hi, &r_lo);
+    if (q_hi != cases[i].q_hi || q_lo != cases[i].q_lo || r_hi != cases[i].r_hi ||
+        r_lo != cases[i].r_lo) {
+      printf("ci_divmod(%#" PRIx64 ":%#" PRIx64 ", %#" PRIx64 ":%#" PRIx64 ") = %#" PRIx64
+             ":%#" PRIx64 " rem %#" PRIx64 ":%#" PRIx64 ", want %#" PRIx64 ":%#" PRIx64
+             " rem %#" PRIx64 ":%#" PRIx64 "\n",
+             cases[i].a_hi, cases[i].a_lo, cases[i].b_hi, cases[i].b_lo, q_hi, q_lo, r_hi, r_lo,
+             cases[i].q_hi, cases[i].q_lo, cases[i].r_hi, cases[i].r_lo);
+      ++failures;
+    }
+  }
+}
+
 // clang-cl has __int128, but uses the two-u64 ConstInt, so every ConstInt
 // function can be checked against the same operation on __int128. The inputs
 // are edge values and pseudo-random values from a fixed seed, so a failure
@@ -751,6 +831,22 @@ static void diff_binary(u128 x, u128 y) {
   ovf = ci_mul_ovf(a, b, &r);
   if (ovf != __builtin_mul_overflow(sx, sy, &want) || !ci_matches(r, (u128)want)) {
     diff_failed_pair("ci_mul_ovf", x, y);
+  }
+  // These need compiler-rt's __divti3, __modti3, __udivti3, and __umodti3.
+  bool min_by_neg_one = x == (u128)1 << 127 && sy == -1;
+  if (y != 0 && !min_by_neg_one) {
+    ConstInt q = ci_divmod(a, b, &r);
+    if (!ci_matches(q, (u128)(sx / sy)) || !ci_matches(r, (u128)(sx % sy))) {
+      diff_failed_pair("ci_divmod", x, y);
+    }
+  }
+  u64 d = (u64)y;
+  if (d != 0) {
+    u64 rem;
+    ConstInt q = ci_udivmod_u64(a, d, &rem);
+    if (!ci_matches(q, x / d) || rem != (u64)(x % d)) {
+      diff_failed_pair("ci_udivmod_u64", x, d);
+    }
   }
 }
 
@@ -1196,6 +1292,8 @@ int main(void) {
   test_ci_fits_bits();
   test_ci_shifts();
   test_ci_mul_ovf();
+  test_ci_udivmod_u64();
+  test_ci_divmod();
   test_ci_differential();
   test_il_const_int();
   test_il_dump();

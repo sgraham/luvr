@@ -65,6 +65,93 @@ bool ci_mul_ovf(ConstInt a, ConstInt b, ConstInt* r) {
   return ovf;
 }
 
+// Divides (hi:lo) by d. The quotient has to fit in 64 bits, which is hi < d,
+// or the divide instruction faults.
+static u64 udiv128(u64 hi, u64 lo, u64 d, u64* rem) {
+  ASSERT(hi < d);
+#if COMPILER_MSVC
+  return _udiv128(hi, lo, d, rem);
+#else
+  // clang-cl doesn't have _udiv128. divq divides rdx:rax by its operand, and
+  // leaves the quotient in rax and the remainder in rdx.
+  u64 q, r;
+  __asm__("divq %4" : "=a"(q), "=d"(r) : "a"(lo), "d"(hi), "rm"(d));
+  *rem = r;
+  return q;
+#endif
+}
+
+ConstInt ci_udivmod_u64(ConstInt n, u64 d, u64* rem) {
+  ASSERT(d != 0);
+  // Long division in base 2^64, with two digits. The remainder of the high
+  // digit is less than d, so the second divide can't fault.
+  u64 r = n.hi % d;
+  u64 q_hi = n.hi / d;
+  u64 q_lo = udiv128(r, n.lo, d, rem);
+  return (ConstInt){.lo = q_lo, .hi = q_hi};
+}
+
+static bool unsigned_lt(ConstInt a, ConstInt b) {
+  return a.hi < b.hi || (a.hi == b.hi && a.lo < b.lo);
+}
+
+// The unsigned quotient and remainder of n / d, for a nonzero d.
+static ConstInt udivmod(ConstInt n, ConstInt d, ConstInt* rem) {
+  if (d.hi == 0) {
+    u64 r;
+    ConstInt q = ci_udivmod_u64(n, d.lo, &r);
+    *rem = ci_from_u64(r);
+    return q;
+  }
+  // The divisor is at least 2^64, so the quotient fits in 64 bits. It's
+  // estimated by dividing by only the divisor's top 64 bits, after shifting
+  // the divisor left so that its highest bit is set. n is shifted right by 1
+  // so that the divide can't fault, and the quotient is shifted right to undo
+  // both shifts. The estimate is either right or one too large. Subtracting 1
+  // makes it right or one too small, so that q * d can't be more than n, and
+  // one check of the remainder corrects it.
+  unsigned long top;
+  _BitScanReverse64(&top, d.hi);
+  u32 s = 63 - (u32)top;
+  u64 d_top = __shiftleft128(d.lo, d.hi, (unsigned char)s);
+  u64 n_hi = n.hi >> 1;
+  u64 n_lo = __shiftright128(n.lo, n.hi, 1);
+  u64 unused;
+  u64 q = udiv128(n_hi, n_lo, d_top, &unused) >> (63 - s);
+  if (q != 0) {
+    --q;
+  }
+  // n - q * d. The product can't be more than n, so it fits in 128 bits.
+  ConstInt qd;
+  qd.lo = _umul128(q, d.lo, &qd.hi);
+  qd.hi += q * d.hi;
+  ConstInt r;
+  ci_sub_ovf(n, qd, &r);
+  if (!unsigned_lt(r, d)) {
+    ++q;
+    ci_sub_ovf(r, d, &r);
+  }
+  *rem = r;
+  return ci_from_u64(q);
+}
+
+ConstInt ci_divmod(ConstInt a, ConstInt b, ConstInt* rem) {
+  ASSERT(!ci_is_zero(b));
+  ASSERT(!(ci_cmp_i64(b, -1) == 0 && ci_eq(a, ci_shl(ci_from_u64(1), 127))));
+  bool a_neg = ci_is_neg(a);
+  bool b_neg = ci_is_neg(b);
+  ConstInt r;
+  ConstInt q = udivmod(magnitude(a), magnitude(b), &r);
+  if (a_neg != b_neg) {
+    ci_neg_ovf(q, &q);
+  }
+  if (a_neg) {
+    ci_neg_ovf(r, &r);
+  }
+  *rem = r;
+  return q;
+}
+
 #else
 
 typedef int const_int_is_empty;

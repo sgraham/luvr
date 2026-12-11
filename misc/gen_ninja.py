@@ -18,6 +18,7 @@ import glob
 import os
 import posixpath
 import re
+import subprocess
 import sys
 
 # The front end, without a main(). lex.c is first so that changes to the
@@ -243,9 +244,23 @@ rule cc
   description = CC $in
 
 rule link
-  command = link $ldflags $in /out:$out
+  command = link $ldflags $in $libs /out:$out
   description = LINK $out
 """
+
+
+# clang-cl's compiler-rt builtins library, which has the runtime functions
+# for __int128. Only unittest links it, so that it can compare ConstInt with
+# __int128. If the compiler or runtime used __int128 by mistake, their links
+# would still fail.
+def clang_builtins_lib():
+    r = subprocess.run(["clang-cl", "/clang:--rtlib=compiler-rt", "/clang:-print-libgcc-file-name"],
+                       capture_output=True,
+                       text=True)
+    path = r.stdout.strip()
+    if r.returncode != 0 or not os.path.isfile(path):
+        sys.exit(f"couldn't find clang-cl's compiler-rt builtins library (got '{path}')")
+    return path
 
 
 def posix_rules(out, config):
@@ -328,12 +343,15 @@ def generate(args):
     text += "\n"
     # Objects are linked in the order listed in TARGETS, since that decides
     # where functions land in the executable.
+    libs = {"unittest": clang_builtins_lib()} if win and not msvc and not fuzz else {}
     exes = []
     for name, ss in targets.items():
         exe = f"{out}/{name}{EXE_EXT}"
         exes.append(exe)
         text += f"build {name}: phony {exe}\n"
         text += f"build {exe}: link {' '.join(obj[s] for s in ss)}\n"
+        if name in libs:
+            text += f'  libs = "{libs[name]}"\n'
     text += f"\ndefault {' '.join(exes)}\n"
     if fuzz:
         text += fuzz_edges(out)
