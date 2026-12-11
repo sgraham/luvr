@@ -18,7 +18,7 @@ and debug builds have the same holes.
 | Struct | Size | Padding | Fixable by reordering? |
 |---|---|---|---|
 | `Parser` | 66528 | 32 bytes in 7 holes, between scalars and bools among its arrays | Yes, but there's one instance |
-| `NamedConst` | 32 | 12 bytes after `type` | No. `ConstInt` is `__int128`, with 16-byte alignment |
+| `NamedConst` | 32 | 12 bytes after `type` | No. `ConstInt` is `__int128` on Linux and macOS, with 16-byte alignment. On Windows it's two `u64`s ([D39](D39-const-int.md)), and `NamedConst` is 24 bytes with 4 after `type` |
 | `ExpDesc` | 32 | 2 bytes after `shape` and `kind` | No, the same 16-byte alignment |
 | `Module` | 80 | 7 bytes at the end of `FileBuf` (after `is_static`), 7 after `loading` | Only by moving `is_static` out of `FileBuf`, which saves 8 bytes |
 | `Name` | 24 | 2 bytes after `kind` and `is_const` | No, it stays 24 |
@@ -43,9 +43,9 @@ not about memory.
   it, by index in `locals`. Pages that aren't touched cost nothing, so it's
   only tidiness. It'll likely change with the compiler's own allocation
   (D16's arenas).
-- `NamedConst`'s 12-byte hole goes away if `ConstInt` has 8-byte alignment,
-  which happens if [D39](D39-const-int.md) ends up with option A. The
-  checking build's `ExpDesc` would also go from 32 to 24.
+- `NamedConst`'s 12-byte hole is there because `ConstInt` is `__int128`,
+  with 16-byte alignment. [D39](D39-const-int.md) kept `__int128` on Linux
+  and macOS, so it stays. `ExpDesc` is 32 bytes either way.
 - `Parser`'s scalars (`num_locals`, `func_base`, `func_depth`,
   `type_params`, ...) are after its arrays, about 66 KB from the start.
   Almost every field is past offset 127 anyway (`ls` alone is 144 bytes),
@@ -71,8 +71,9 @@ not about memory.
 1. The small structs: `Name`, `Method`, `Local`, `LexPos`, `IlFunc`,
    `Ctx`, `TypeInfo`'s union, `ForIter`, `Loop`, and the keyword table.
 2. `Module` and `FileBuf`.
-3. `NamedConst` and `ExpDesc`, after [D39](D39-const-int.md) decides
-   `ConstInt`'s alignment.
+3. `NamedConst` and `ExpDesc`. `ConstInt`'s alignment differs between
+   Linux and macOS (16) and Windows (8), so explicit padding has to be
+   right for both.
 4. `Parser`, last, since the compiler's allocation work will likely
    change its fixed arrays.
 5. `-Wpadded` in `gen_ninja.py`'s cflags for clang and gcc.

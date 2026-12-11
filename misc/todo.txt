@@ -37,7 +37,7 @@ backend:
 - maybe someday riscv64 or other arm64s
 
 general:
-- windows port (__int128 and probably more)
+- windows: run `m d --clang test` and `m r --clang test` on a real Windows machine (D39 step 4's differential test), then move D39 to done
 - how to deal with compilation units (D36)
 - luv-format in luv
 - demo game to exercise ffi, iteration time, etc.

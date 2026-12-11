@@ -524,10 +524,9 @@ plan above:
   implemented in `interp.py`. Native code needs them in C, compiled into
   the host. Of the 401 tests that run, 343 print, so almost nothing past
   `return` runs natively without the runtime.
-- **luvr doesn't build on Windows.** `ConstInt` is `__int128`
-  ([D39](D39-const-int.md), decided but not implemented), and the
-  "windows port" todo says there's more. A Windows target first means that
-  port first.
+- **luvr builds on Windows** with `cl` since [D39](D39-const-int.md)
+  (2026-12-11), and the whole suite passes under `m d --wine test` and
+  `m r --wine test` (msvc-wine on Linux).
 - **The context register is confirmed** ([D26](D26-il.md), 2026-11-23),
   and so is the environment register for `CALLENV`
   ([D42](D42-function-pointers.md)).
@@ -542,10 +541,10 @@ plan above:
      encoder. Needs `MAP_JIT` and `pthread_jit_write_protect_np`. Apple's
      arm64 ABI is the second simplest for structs.
    - *x64 Windows:* Win64 is the simplest struct ABI, and the x64 encoder
-     is shared with Linux. But luvr has to be ported first (`ConstInt`
-     and the rest), unwind tables (`RtlAddFunctionTable`) are needed as
-     soon as anything unwinds through a frame, and testing is on another
-     machine.
+     is shared with Linux. luvr builds with `cl` and its tests pass under
+     wine, but unwind tables (`RtlAddFunctionTable`) are needed as
+     soon as anything unwinds through a frame, and native code can only be
+     tested under wine or on another machine.
    - *x64 Linux:* the desktop, where the benchmarks already run. Shares
      the encoder with Windows, so Windows is then the Win64 classifier and
      unwind tables. SysV's struct classification is the hardest of the

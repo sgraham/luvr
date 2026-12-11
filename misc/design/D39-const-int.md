@@ -1,4 +1,4 @@
-# D39 ConstInt without `__int128` (approach decided, revised 2026-12-11)
+# D39 ConstInt without `__int128` (steps 0–3 and 5 done 2026-12-11, step 4 waiting on `--clang` on Windows)
 
 Written 2026-11-29, revised 2026-12-11. [D28](D28-constants.md) made
 untyped integer constants `__int128` behind a `ConstInt` typedef, and said
@@ -319,7 +319,7 @@ change across the five front-end files, nearly all mechanically.
 
 0. Done: `cl` as the default on Windows, `--clang` for clang-cl, and
    `lex.c` building under `cl`.
-1. Add `ConstInt` and the `ci_*` functions in `luvr.h` and
+1. Done 2026-12-11. Add `ConstInt` and the `ci_*` functions in `luvr.h` and
    `src/const_int.c`, not yet used by the front end, with tests in
    `unittest.c`. In small pieces, each with its tests:
    - a. The type, the selection `#if`, and `ci_from_i64`, `ci_from_u64`,
@@ -338,16 +338,52 @@ change across the five front-end files, nearly all mechanically.
      needs it (`__divti3`).
    - i. `ci_to_double` and `ci_to_float`.
    - j. `ci_from_double`.
-2. Add the `.luv` tests for the paths past 64 bits, and check that they
+2. Done 2026-12-11. Add the `.luv` tests for the paths past 64 bits, and check that they
    pass with the current code on Linux or macOS.
-3. Switch the front end to `ci_*`, file by file: `fold.c`, `parser.c`,
-   `emit.c`, `error.c`, and `front_end.h`'s inline functions. Remove
-   `ConstUInt`, the direct `__builtin_*_overflow` calls, and the `#error`.
+3. Done 2026-12-11. Switch the front end to `ci_*`, file by file:
+   `fold.c`, `parser.c`, `emit.c`, `error.c`, and `front_end.h`'s inline
+   functions. Remove `ConstUInt`, the direct `__builtin_*_overflow` calls,
+   and the `#error`. Done as pieces 0–5 (see "How step 3 went").
 4. Test everywhere: `m d test` and `m r test` on Linux and macOS, and each
    with and without `--clang` on Windows. Benchmark on Linux or macOS
-   against before step 3.
-5. Update D28's representation section, D41's `NamedConst` entry, and the
-   README log. Move D39 to done.
+   against before step 3. Done 2026-12-11, except `--clang` on Windows:
+   - macOS: `m d test` and `m r test` pass.
+   - `cl`: `m d --wine test` and `m r --wine test` (msvc-wine on the
+     Linux desktop, run with wine) pass the whole suite, including
+     `unittest` and the manual's examples.
+   - Benchmark on the desktop, 64b7361 (before piece 0) against 42042eb:
+     `luv parse` instructions are the same (dumbbench 8824.9M both,
+     betterbench 8339.7M and 8338.2M), and times are within noise (1.117 s
+     and 1.118 s, 1.698 s and 1.702 s, σ about 0.01 to 0.02 s).
+   - Left: `m d --clang` and `m r --clang` on a real Windows machine, for
+     the differential test and clang-cl's warnings.
+5. Done 2026-12-11. Update D28's representation section, D41's
+   `NamedConst` entry, and the README log. Move D39 to done once step 4's
+   `--clang` run passes.
+
+## How step 3 went
+
+Each piece is one commit, and none of them changed how a constant folds.
+
+- 0: the `ExpDesc` designated initializers that set `cv.i` (`one`, `num`,
+  and `zero`) became `ci_from_i64`/`ci_from_u64`. On the struct, `cl`
+  accepts `.cv.i = 1` with brace elision, setting only `lo`, and warns
+  only for negative values (C4245), so the compile errors didn't find
+  these. clang's `-Wmissing-braces` (in `-Wall`) does, so `--clang` on
+  Windows catches new ones. `cl` has nothing for it even at `/Wall`.
+- 1: `#pragma warning(disable : 4100)` around `emitters.h`, next to the
+  clang pragma, for the checking build's unused emitter parameters.
+- 2a, 2b: `fold.c`. `const_fits_in_type()` is `ci_fits_bits()`.
+- 3: `parser.c`. The unsigned complement's mask is
+  `ci_from_u64(UINT64_MAX >> (64 - bits))`.
+- 3b: C4701 false positives in `parser.c` (`first`/`end` in slicing,
+  `as_name`/`as_at` in `with`), zero-initialized rather than disabling
+  C4701.
+- 4: `emit.c`. `emit_index()` computes `offset + i * size` in `u64` and
+  uses the field offset when that's at most `UINT32_MAX`, with no check of
+  the index first. The index is an i64, and the IL's add wraps at 64 bits
+  too, so it's the same address either way.
+- 5: `int_str()`, and `ConstUInt` and the `#error` removed.
 
 ## Decided
 

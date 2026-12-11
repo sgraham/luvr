@@ -11,20 +11,20 @@ limits on precision.
 an integer, a `double` or a `bool`. Literal values are already in the token,
 so a literal only costs a copy.
 
-Untyped integer constants are `__int128`, behind a `ConstInt` typedef, with
-all arithmetic in helpers. Go uses arbitrary precision. 128 bits covers
-every value of every integer type, and intermediates such as
+Untyped integer constants are a `ConstInt`, which is `__int128` on Linux
+and macOS, and a struct of two `u64`s on Windows
+([D39](D39-const-int.md)). All arithmetic on it is in the `ci_*`
+functions in `luvr.h` and `const_int.c`. Go uses arbitrary precision. 128
+bits covers every value of every integer type, and intermediates such as
 `(1 << 64) - 1` that go past 64 bits and come back. A result past 128 bits
-is an overflow error at the operator, like a typed one. MSVC has no `__int128`,
-so the helpers will need a version over two `u64`s there. Callers don't
-change.
+is an overflow error at the operator, like a typed one.
 
 Untyped float constants are a `double`, not arbitrary precision.
 
 Typed constants fold at their own width, and overflow is an error at the
-operator: `0x4000_0000_0000_0000i64 * 2`. The overflow checks use the
-`__builtin_*_overflow` functions in helpers, which will be `#ifdef`ed to
-MSVC's equivalents (such as `_mul_overflow_u64`).
+operator: `0x4000_0000_0000_0000i64 * 2`. The result is folded in
+`ConstInt`, with `ci_add_ovf`, `ci_sub_ovf`, `ci_mul_ovf` and `ci_neg_ovf`
+for 128-bit overflow, and then range checked against the type.
 
 ## Untyped constants
 
