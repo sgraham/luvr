@@ -1,8 +1,7 @@
 #include "front_end.h"
 
 static bool const_fits_in_type(ConstInt v, TypeId t) {
-  ConstInt limit = (ConstInt)1 << (type_int_bits(t) - !type_is_unsigned(t));
-  return v < limit && v >= (type_is_unsigned(t) ? 0 : -limit);
+  return ci_fits_bits(v, type_int_bits(t), type_is_unsigned(t));
 }
 
 // An untyped integer can hold any ConstInt.
@@ -25,8 +24,8 @@ static void check_f32_fits(Parser* p, double v, SrcLoc at) {
 // The bound keeps the conversion back to ConstInt in range when v rounds up
 // to 2^127.
 static bool const_exact_in_float(ConstInt v, TypeId t) {
-  double d = t.u == TY_F32 ? (double)(float)v : (double)v;
-  return d < 0x1p127 && (ConstInt)d == v;
+  double d = t.u == TY_F32 ? (double)ci_to_float(v) : ci_to_double(v);
+  return d < 0x1p127 && ci_eq(ci_from_double(d), v);
 }
 
 // Out of line, since check_const_conversion() handles nearly all constants
@@ -60,7 +59,7 @@ static const char* const overflow_error[] = {
 static bool const_is_zero(const ExpDesc* e) {
   ASSERT(e->kind == EK_CONST);
   if (type_is_integer(e->type)) {
-    return e->cv.i == 0;
+    return ci_is_zero(e->cv.i);
   }
   return type_is_float(e->type) && e->cv.f == 0;
 }
@@ -78,10 +77,10 @@ static void check_shift_count(Parser* p, BinOpr op, TypeId t, const ExpDesc* rhs
   if ((op != OPR_SHL && op != OPR_SHR) || rhs->kind != EK_CONST || !type_is_integer(rhs->type)) {
     return;
   }
-  if (rhs->cv.i < 0) {
+  if (ci_is_neg(rhs->cv.i)) {
     error_at(p, at, "Shift count %s is negative.", int_str(p, rhs->cv.i));
   }
-  if (type_is_integer(t) && !type_is_untyped(t) && rhs->cv.i >= type_int_bits(t)) {
+  if (type_is_integer(t) && !type_is_untyped(t) && ci_cmp_i64(rhs->cv.i, type_int_bits(t)) >= 0) {
     error_at(p, at, "Shift count %s is too large for %s.", int_str(p, rhs->cv.i), type_str(p, t));
   }
 }
@@ -227,7 +226,7 @@ NOINLINE void fold_cast(Parser* p, ExpDesc* e, TypeId t, SrcLoc at) {
     double d;
     if (type_is_integer(e->type)) {
       // Every ConstInt is in range of f32.
-      d = t.u == TY_F32 ? (double)(float)e->cv.i : (double)e->cv.i;
+      d = t.u == TY_F32 ? (double)ci_to_float(e->cv.i) : ci_to_double(e->cv.i);
     } else if (t.u == TY_F32) {
       check_f32_fits(p, e->cv.f, at);
       d = (double)(float)e->cv.f;
@@ -242,13 +241,13 @@ NOINLINE void fold_cast(Parser* p, ExpDesc* e, TypeId t, SrcLoc at) {
     // the range check.
     double d = e->cv.f;
     bool in_range = d >= -0x1p127 && d < 0x1p127;
-    if (in_range && (double)(ConstInt)d != d) {
+    if (in_range && ci_to_double(ci_from_double(d)) != d) {
       error_at(p, at, "%s isn't an integer.", float_str(p, d));
     }
-    if (!in_range || !const_fits_in_type((ConstInt)d, t)) {
+    if (!in_range || !const_fits_in_type(ci_from_double(d), t)) {
       error_at(p, at, "%s doesn't fit in %s.", float_str(p, d), type_str(p, t));
     }
-    e->cv.i = (ConstInt)d;
+    e->cv.i = ci_from_double(d);
     return;
   }
   check_int_fits(p, e->cv.i, t, at);
@@ -265,7 +264,7 @@ NOINLINE bool fold_compare(BinOpr op, const ExpDesc* a, const ExpDesc* b) {
     double y = const_as_f64(b);
     c = (x > y) - (x < y);
   } else {
-    c = (a->cv.i > b->cv.i) - (a->cv.i < b->cv.i);
+    c = ci_cmp(a->cv.i, b->cv.i);
   }
   switch (op) {
     case OPR_EQ:
@@ -302,7 +301,7 @@ void fold_minmax(bool is_max, ExpDesc* e, const ExpDesc* rhs, TypeId t) {
       v = (a > b) == is_max ? a : b;
     }
     e->cv.f = v;
-  } else if ((e->cv.i > rhs->cv.i) != is_max) {
+  } else if (ci_lt(rhs->cv.i, e->cv.i) != is_max) {
     e->cv.i = rhs->cv.i;
   }
   e->type = t;
