@@ -114,8 +114,12 @@ rule check_test
   command = {py} misc/check_test.py one $verbose{wine_flag} {out} $out $test
   description = TEST $test
 
+# The results are passed in a file, since there are too many for a command
+# line on Windows.
 rule test_summary
-  command = {py} misc/check_test.py summary $in
+  command = {py} misc/check_test.py summary $out.rsp
+  rspfile = $out.rsp
+  rspfile_content = $in
   description = SUMMARY
 
 rule run

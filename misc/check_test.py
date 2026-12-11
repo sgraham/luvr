@@ -179,7 +179,9 @@ def run_one(verbose, wine, out, result, path):
     return True
 
 
-def summary(results):
+def summary(rsp):
+    with open(rsp, encoding="utf-8") as f:
+        results = f.read().split()
     statuses = [open(r, encoding="utf-8").read() for r in results]
     tests = [s for s in statuses if s not in ("imported", "disabled")]
     disabled = statuses.count("disabled")
@@ -189,7 +191,7 @@ def summary(results):
 
 
 # check_test.py one [-v] [--wine] <out> <result> <path>
-# check_test.py summary <result>...
+# check_test.py summary <file of results>
 def main():
     args = sys.argv[2:]
     verbose = args[:1] == ["-v"]
@@ -200,11 +202,11 @@ def main():
         args = args[1:]
     if sys.argv[1:2] == ["one"] and len(args) == 3:
         sys.exit(0 if run_one(verbose, wine, *args) else 1)
-    if len(sys.argv) > 2 and sys.argv[1] == "summary":
-        summary(sys.argv[2:])
+    if sys.argv[1:2] == ["summary"] and len(sys.argv) == 3:
+        summary(sys.argv[2])
         return
     sys.exit("usage: check_test.py one [-v] [--wine] <out> <result> <path>\n"
-             "       check_test.py summary <result>...")
+             "       check_test.py summary <file of results>")
 
 
 if __name__ == "__main__":

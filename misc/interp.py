@@ -8,6 +8,9 @@
 #
 # The exit status is main's return value, as it would be for a native program.
 
+# Annotations aren't evaluated, so that `X | Y` works before Python 3.10.
+from __future__ import annotations
+
 import ast
 import math
 import struct
