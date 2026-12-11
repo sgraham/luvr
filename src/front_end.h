@@ -958,9 +958,14 @@ AggId type_agg(Parser* p, TypeId t);
 #if COMPILER_CLANG
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-parameter"
+#elif COMPILER_MSVC
+#pragma warning(push)
+#pragma warning(disable : 4100)  // unreferenced parameter
 #endif
 #include "emitters.h"
 #if COMPILER_CLANG
 #pragma clang diagnostic pop
+#elif COMPILER_MSVC
+#pragma warning(pop)
 #endif
 #undef EMITTER
