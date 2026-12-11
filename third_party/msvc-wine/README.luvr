@@ -1,0 +1,12 @@
+https://github.com/mstorsjo/msvc-wine
+5dd115047b7ddcbb53cbc8b5b14163a20f4334fe
+unmodified
+
+To set up locally:
+
+apt-get install -y wine64 python3 msitools ca-certificates winbind
+cd ~/luvr/scratch
+../third_party/msvc-wine/vsdownload.py --dest ~/luvr/scratch/msvc --accept-license
+../third_party/msvc-wine/install.sh ~/luvr/scratch/msvc
+export PATH=~/luvr/scratch/msvc/bin/x64:$PATH
+cl
