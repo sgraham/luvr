@@ -111,12 +111,6 @@ typedef enum LocalKind {
 } LocalKind;
 static_assert(LK_CONST < LK_HIDDEN, "LocalKind values must be below LK_HIDDEN");
 
-#if CONST_INT_IS_INT128
-typedef unsigned __int128 ConstUInt;
-#else
-#error "ConstInt needs an implementation without __int128"
-#endif
-
 // The value of a constant, which is chosen by its type.
 typedef union ConstValue {
   ConstInt i;

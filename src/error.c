@@ -151,17 +151,23 @@ const char* token_str(Parser* p) {
 const char* int_str(Parser* p, ConstInt v) {
   // A sign, up to 39 digits, and the terminator.
   char buf[41];
-  ConstUInt u = v < 0 ? -(ConstUInt)v : (ConstUInt)v;
+  // Negating the minimum wraps to itself, which is its magnitude when read
+  // as unsigned.
+  ConstInt mag = v;
+  if (ci_is_neg(v)) {
+    ci_neg_ovf(v, &mag);
+  }
   char* s = buf + sizeof(buf) - 1;
   *s = 0;
   for (;;) {
-    *--s = (char)('0' + (int)(u % 10));
-    u /= 10;
-    if (!u) {
+    u64 digit;
+    mag = ci_udivmod_u64(mag, 10, &digit);
+    *--s = (char)('0' + digit);
+    if (ci_is_zero(mag)) {
       break;
     }
   }
-  if (v < 0) {
+  if (ci_is_neg(v)) {
     *--s = '-';
   }
   return ctx_err_str(p->ls.ctx, "%s", s);
