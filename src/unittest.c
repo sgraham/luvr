@@ -687,6 +687,46 @@ static void test_ci_to_double_float(void) {
   }
 }
 
+static void test_ci_from_double(void) {
+  static const struct {
+    double d;
+    u64 hi, lo;
+  } cases[] = {
+      {0.0, 0, 0},
+      {-0.0, 0, 0},
+      {1.0, 0, 1},
+      {-1.0, UINT64_MAX, UINT64_MAX},
+      {123456789.0, 0, 123456789},
+      // Fractions truncate toward zero.
+      {0.5, 0, 0},
+      {-0.5, 0, 0},
+      {1.5, 0, 1},
+      {-1.5, UINT64_MAX, UINT64_MAX},
+      // 2^52 - 0.5, the largest double with a fraction.
+      {0x1.fffffffffffffp51, 0, 0xfffffffffffff},
+      // Either side of 2^63, which is where the shifting starts.
+      {0x1.fffffffffffffp62, 0, 0x7ffffffffffffc00ull},
+      {-0x1.fffffffffffffp62, UINT64_MAX, 0x8000000000000400ull},
+      {0x1p63, 0, 0x8000000000000000ull},
+      {-0x1p63, UINT64_MAX, 0x8000000000000000ull},
+      {0x1p64, 1, 0},
+      {0x1.0000000000001p64, 1, 0x1000},
+      {-0x1.0000000000001p64, 0xfffffffffffffffeull, 0xfffffffffffff000ull},
+      // The largest double below 2^127, and the minimum.
+      {0x1.fffffffffffffp126, 0x7ffffffffffffc00ull, 0},
+      {-0x1p127, 0x8000000000000000ull, 0},
+  };
+  for (size_t i = 0; i < COUNTOF(cases); ++i) {
+    u64 hi, lo;
+    ci_split(ci_from_double(cases[i].d), &hi, &lo);
+    if (hi != cases[i].hi || lo != cases[i].lo) {
+      printf("ci_from_double(%a) = %#" PRIx64 ":%#" PRIx64 ", want %#" PRIx64 ":%#" PRIx64 "\n",
+             cases[i].d, hi, lo, cases[i].hi, cases[i].lo);
+      ++failures;
+    }
+  }
+}
+
 // clang-cl has __int128, but uses the two-u64 ConstInt, so every ConstInt
 // function can be checked against the same operation on __int128. The inputs
 // are edge values and pseudo-random values from a fixed seed, so a failure
@@ -816,6 +856,19 @@ static void diff_to_double_float(u128 x) {
   }
   if (memcmp(&f, &want_f, sizeof(f)) != 0) {
     diff_failed("ci_to_float", x);
+  }
+  // Back from the double, which is integral, unless it rounded up to 2^127,
+  // which is out of range. This needs compiler-rt's __fixdfti.
+  if (d >= 0x1p127) {
+    return;
+  }
+  if (!ci_matches(ci_from_double(d), (u128)(i128)d)) {
+    diff_failed("ci_from_double of ci_to_double", x);
+  }
+  // Scaled down, which gives values with fractions.
+  double frac = ldexp(d, -(int)(diff_rng_next() % 64));
+  if (!ci_matches(ci_from_double(frac), (u128)(i128)frac)) {
+    diff_failed("ci_from_double of a fraction from", x);
   }
 }
 
@@ -1387,6 +1440,7 @@ int main(void) {
   test_ci_udivmod_u64();
   test_ci_divmod();
   test_ci_to_double_float();
+  test_ci_from_double();
   test_ci_differential();
   test_il_const_int();
   test_il_dump();

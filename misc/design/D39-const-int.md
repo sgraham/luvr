@@ -167,7 +167,7 @@ All take and return by value. Under `__int128`, each is a
 | `ci_shl`, `ci_sar` | `<<` through `ConstUInt`, `>>` | `__shiftleft128`/`__shiftright128` for counts below 64, which use the count mod 64, and a word move for 64 to 127 |
 | `ci_fits_bits(v, bits, is_unsigned)` | `const_fits_in_type()`'s `1 << bits` compares | for signed, `hi` is `lo`'s sign extension and `lo` is in range. For unsigned, `hi == 0` and `lo` is in range |
 | `ci_to_double`, `ci_to_float` | `(double)v`, `(float)v` | see below |
-| `ci_from_double` | `(ConstInt)d` | `d` is integral and in `[-2^127, 2^127)`, which callers already check |
+| `ci_from_double` | `(ConstInt)d` | truncates toward zero, as C's conversion does, since `fold_cast()` uses it to test whether `d` is integral. `d` is in `[-2^127, 2^127)`, which callers already check |
 | `ci_udivmod_u64` | `/ 10`, `% 10` in `int_str()` | two 128-by-64 divides |
 
 Callers keep their structure, with two exceptions. `const_fits_in_type()`
@@ -239,9 +239,10 @@ one `cvtsi2sd`/`cvtsi2ss`, which rounds once. How `cl` lowers a `u64` to
 `float` without AVX-512 isn't something to depend on. The current
 `(double)(float)v` for f32 becomes `(double)ci_to_float(v)`.
 
-`ci_from_double()` is the reverse and doesn't round. Below 2^63 in
-magnitude it's `(i64)d`. Otherwise `frexp` gives the exponent, the 53-bit
-mantissa becomes a `u64`, and that's shifted left into place.
+`ci_from_double()` is the reverse, and truncates. Below 2^63 in magnitude
+it's `(i64)d`, which truncates. Doubles of 2^63 or more are integers, so
+there `frexp` gives the exponent, the 53-bit significand becomes a `u64`,
+and that's shifted left into place.
 
 ### Where it lives
 

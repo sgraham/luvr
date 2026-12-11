@@ -312,6 +312,13 @@ static inline float ci_to_float(ConstInt v) {
   return (float)v;
 }
 
+// Truncates toward zero, as C's conversion does. d has to be in
+// [-2^127, 2^127), so that the result is in range.
+static inline ConstInt ci_from_double(double d) {
+  ASSERT(d >= -0x1p127 && d < 0x1p127);
+  return (ConstInt)d;
+}
+
 #else  // !CONST_INT_IS_INT128
 
 static inline ConstInt ci_from_i64(int64_t v) {
@@ -430,6 +437,7 @@ ConstInt ci_divmod(ConstInt a, ConstInt b, ConstInt* rem);
 ConstInt ci_udivmod_u64(ConstInt n, u64 d, u64* rem);
 double ci_to_double(ConstInt v);
 float ci_to_float(ConstInt v);
+ConstInt ci_from_double(double d);
 
 #endif  // CONST_INT_IS_INT128
 

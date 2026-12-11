@@ -194,6 +194,26 @@ float ci_to_float(ConstInt v) {
   return ci_is_neg(v) ? -f : f;
 }
 
+// Doubles of 2^63 or more in magnitude are integers, since they only have 53
+// significant bits, so only the i64 conversion truncates. Above that, the 53
+// significant bits are shifted into place.
+ConstInt ci_from_double(double d) {
+  ASSERT(d >= -0x1p127 && d < 0x1p127);
+  if (d > -0x1p63 && d < 0x1p63) {
+    return ci_from_i64((int64_t)d);
+  }
+  int exp;
+  double frac = frexp(fabs(d), &exp);
+  // d is frac * 2^exp, with frac in [0.5, 1), so the significand is
+  // frac * 2^53, and the shift is exp - 53.
+  u64 significand = (u64)ldexp(frac, 53);
+  ConstInt m = ci_shl(ci_from_u64(significand), (u32)(exp - 53));
+  if (d < 0) {
+    ci_neg_ovf(m, &m);
+  }
+  return m;
+}
+
 ConstInt ci_divmod(ConstInt a, ConstInt b, ConstInt* rem) {
   ASSERT(!ci_is_zero(b));
   ASSERT(!(ci_cmp_i64(b, -1) == 0 && ci_eq(a, ci_shl(ci_from_u64(1), 127))));
