@@ -414,6 +414,53 @@ static void test_ci_add_sub_neg_ovf(void) {
   }
 }
 
+static void test_ci_fits_bits(void) {
+  static const struct {
+    u64 hi, lo;
+    u32 bits;
+    bool is_unsigned, want;
+  } cases[] = {
+      // The limits of i8 and u8, and one past each.
+      {0, 0x7f, 8, false, true},
+      {0, 0x80, 8, false, false},
+      {UINT64_MAX, 0xffffffffffffff80ull, 8, false, true},
+      {UINT64_MAX, 0xffffffffffffff7full, 8, false, false},
+      {0, 0xff, 8, true, true},
+      {0, 0x100, 8, true, false},
+      {UINT64_MAX, UINT64_MAX, 8, true, false},
+      // The limits of i64 and u64, and one past each, where the high word
+      // decides.
+      {0, 0x7fffffffffffffffull, 64, false, true},
+      {0, 0x8000000000000000ull, 64, false, false},
+      {UINT64_MAX, 0x8000000000000000ull, 64, false, true},
+      {UINT64_MAX, 0x7fffffffffffffffull, 64, false, false},
+      {0, UINT64_MAX, 64, true, true},
+      {1, 0, 64, true, false},
+      {UINT64_MAX, UINT64_MAX, 64, true, false},
+      {0, 0, 64, true, true},
+      {0, 0xffffffff, 32, true, true},
+      {0, 0x100000000ull, 32, true, false},
+      // A 1-bit signed type holds only 0 and -1.
+      {0, 0, 1, false, true},
+      {UINT64_MAX, UINT64_MAX, 1, false, true},
+      {0, 1, 1, false, false},
+      {0, 1, 1, true, true},
+      {0, 2, 1, true, false},
+      // -2^64 + 1, which has a small low word, but doesn't fit in 64 bits.
+      {UINT64_MAX, 1, 64, false, false},
+      // The maximum.
+      {0x7fffffffffffffffull, UINT64_MAX, 64, false, false},
+  };
+  for (size_t i = 0; i < COUNTOF(cases); ++i) {
+    bool got = ci_fits_bits(ci_join(cases[i].hi, cases[i].lo), cases[i].bits, cases[i].is_unsigned);
+    if (got != cases[i].want) {
+      printf("ci_fits_bits(%#" PRIx64 ":%#" PRIx64 ", %u, %d) = %d, want %d\n", cases[i].hi,
+             cases[i].lo, cases[i].bits, cases[i].is_unsigned, got, cases[i].want);
+      ++failures;
+    }
+  }
+}
+
 // clang-cl has __int128, but uses the two-u64 ConstInt, so every ConstInt
 // function can be checked against the same operation on __int128. The inputs
 // are edge values and pseudo-random values from a fixed seed, so a failure
@@ -531,6 +578,23 @@ static void diff_unary(u128 x) {
   }
 }
 
+// Every width and signedness, which is cheap enough to do for every value.
+static void diff_fits_bits(u128 x) {
+  ConstInt v = ci_from_u128(x);
+  i128 sx = (i128)x;
+  for (u32 bits = 1; bits <= 64; ++bits) {
+    i128 limit = (i128)1 << (bits - 1);
+    bool want_signed = sx >= -limit && sx < limit;
+    bool want_unsigned = sx >= 0 && sx < (i128)1 << bits;
+    if (ci_fits_bits(v, bits, false) != want_signed) {
+      diff_failed_pair("ci_fits_bits signed with width", x, bits);
+    }
+    if (ci_fits_bits(v, bits, true) != want_unsigned) {
+      diff_failed_pair("ci_fits_bits unsigned with width", x, bits);
+    }
+  }
+}
+
 static void diff_binary(u128 x, u128 y) {
   ConstInt a = ci_from_u128(x);
   ConstInt b = ci_from_u128(y);
@@ -576,9 +640,19 @@ static void test_ci_differential(void) {
   u128 edges[DIFF_MAX_EDGE_VALUES];
   u32 num_edges = diff_edge_values(edges);
   ASSERT(num_edges <= DIFF_MAX_EDGE_VALUES);
+  // The values on either side of each power of two and its negation are where
+  // the range of a width ends.
+  for (u32 k = 0; k < 128; ++k) {
+    u128 p = (u128)1 << k;
+    diff_fits_bits(p - 1);
+    diff_fits_bits(p);
+    diff_fits_bits(-p);
+    diff_fits_bits(-p - 1);
+  }
   for (u32 i = 0; i < num_edges; ++i) {
     diff_from_64((u64)edges[i]);
     diff_unary(edges[i]);
+    diff_fits_bits(edges[i]);
     for (u32 j = 0; j < num_edges; ++j) {
       diff_binary(edges[i], edges[j]);
     }
@@ -586,6 +660,7 @@ static void test_ci_differential(void) {
   for (u32 i = 0; i < DIFF_RANDOM_COUNT; ++i) {
     diff_from_64(diff_rng_next());
     diff_unary(diff_random_value());
+    diff_fits_bits(diff_random_value());
     // Random pairs are rarely equal or close, so each random value is also
     // compared with itself and with an edge value.
     u128 x = diff_random_value();
@@ -998,6 +1073,7 @@ int main(void) {
   test_ci_cmp_i64();
   test_ci_bitwise();
   test_ci_add_sub_neg_ovf();
+  test_ci_fits_bits();
   test_ci_differential();
   test_il_const_int();
   test_il_dump();

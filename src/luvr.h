@@ -176,11 +176,13 @@ static inline u64 align_up_u64(u64 v, u64 align) {
   return (v + align - 1) & ~(align - 1);
 }
 
-// The value of an untyped integer constant. It needs more than 64 bits so
-// that every value of every integer type fits, as well as intermediates like
-// (1 << 64) - 1. MSVC doesn't have __int128, and clang-cl doesn't link the
-// runtime functions it needs, so on Windows it's two u64s in two's
-// complement, with hi read as signed.
+// The value of an integer constant. It needs more than 64 bits so that every
+// value of every integer type fits, as well as intermediates like
+// (1 << 64) - 1. Values of unsigned types are signed here too, since every
+// u64 fits. Typed results are range checked against their type after
+// folding, so there's no unsigned version. MSVC doesn't have __int128, and
+// clang-cl doesn't link the runtime functions it needs, so on Windows it's
+// two u64s in two's complement, with hi read as signed.
 #if defined(__SIZEOF_INT128__) && !OS_WINDOWS
 #define CONST_INT_IS_INT128 1
 typedef __int128 ConstInt;
@@ -256,6 +258,17 @@ static inline bool ci_sub_ovf(ConstInt a, ConstInt b, ConstInt* r) {
 
 static inline bool ci_neg_ovf(ConstInt v, ConstInt* r) {
   return __builtin_sub_overflow((ConstInt)0, v, r);
+}
+
+// Whether v is in the range of an integer type with the given width, from 1
+// to 64 bits.
+static inline bool ci_fits_bits(ConstInt v, u32 bits, bool is_unsigned) {
+  ASSERT(bits >= 1 && bits <= 64);
+  if (is_unsigned) {
+    return v >= 0 && v < (ConstInt)1 << bits;
+  }
+  ConstInt limit = (ConstInt)1 << (bits - 1);
+  return v >= -limit && v < limit;
 }
 
 #else  // !CONST_INT_IS_INT128
@@ -351,6 +364,21 @@ static inline bool ci_sub_ovf(ConstInt a, ConstInt b, ConstInt* r) {
 // out of range.
 static inline bool ci_neg_ovf(ConstInt v, ConstInt* r) {
   return ci_sub_ovf(ci_from_u64(0), v, r);
+}
+
+// Whether v is in the range of an integer type with the given width, from 1
+// to 64 bits. Every such value fits in lo, so hi has to be lo's extension to
+// 128 bits. For a signed type, lo also has to be unchanged by sign extending
+// it from the type's width.
+static inline bool ci_fits_bits(ConstInt v, u32 bits, bool is_unsigned) {
+  ASSERT(bits >= 1 && bits <= 64);
+  if (is_unsigned) {
+    // Shifting a u64 by 64 is undefined.
+    return v.hi == 0 && (bits == 64 || v.lo >> bits == 0);
+  }
+  int64_t s = (int64_t)v.lo;
+  u32 unused = 64 - bits;
+  return v.hi == (u64)(s >> 63) && (int64_t)(v.lo << unused) >> unused == s;
 }
 
 #endif  // CONST_INT_IS_INT128
