@@ -265,7 +265,9 @@ static inline bool ci_neg_ovf(ConstInt v, ConstInt* r) {
 static inline bool ci_fits_bits(ConstInt v, u32 bits, bool is_unsigned) {
   ASSERT(bits >= 1 && bits <= 64);
   if (is_unsigned) {
-    return v >= 0 && v < (ConstInt)1 << bits;
+    // Negative values are at least 2^127 when unsigned, so one compare checks
+    // both ends.
+    return (unsigned __int128)v < (unsigned __int128)1 << bits;
   }
   ConstInt limit = (ConstInt)1 << (bits - 1);
   return v >= -limit && v < limit;

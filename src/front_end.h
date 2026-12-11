@@ -898,7 +898,7 @@ static inline void check_const_conversion(Parser* p, TypeId to, const ExpDesc* e
   if (e->kind != EK_CONST || !type_is_untyped(e->type)) {
     return;
   }
-  if (e->type.u != TY_UNTYPED_INT || (ConstUInt)e->cv.i >= 128) {
+  if (e->type.u != TY_UNTYPED_INT || !ci_fits_bits(e->cv.i, 7, /*is_unsigned=*/true)) {
     check_const_fits(p, e, to, at);
   }
 }
@@ -907,7 +907,7 @@ static inline void check_const_conversion(Parser* p, TypeId to, const ExpDesc* e
 // float. An integer can be an untyped constant, which converts to any float
 // type.
 static inline double const_as_f64(const ExpDesc* e) {
-  return type_is_float(e->type) ? e->cv.f : (double)e->cv.i;
+  return type_is_float(e->type) ? e->cv.f : ci_to_double(e->cv.i);
 }
 
 //
