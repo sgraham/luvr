@@ -13,6 +13,8 @@
 
 #include "libluvc.h"
 
+#pragma warning(disable: 4200)  // zero-sized array
+
 // A file's contents, in a list of every file that was loaded.
 typedef struct LoadedFile {
   struct LoadedFile* next;
