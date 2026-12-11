@@ -1092,7 +1092,7 @@ void emit_alloc(Parser* p, ExpDesc* e, bool zeroed, TypeId t, const ExpDesc* cou
 
 // Allocates space for one t, and returns its address.
 static Ref emit_alloc_one(Parser* p, bool zeroed, TypeId t) {
-  ExpDesc one = {.type = ty_i64, .kind = EK_CONST, .cv.i = 1};
+  ExpDesc one = {.type = ty_i64, .kind = EK_CONST, .cv.i = ci_from_i64(1)};
   ExpDesc ptr;
   emit_alloc(p, &ptr, zeroed, t, &one);
   return ptr.ref;
@@ -1177,7 +1177,7 @@ void emit_list_literal_begin(Parser* p, LiteralEmit* lit, TypeId elem) {
   }
   // A negative count is an error in the runtime, so a count that isn't set
   // fails at the allocation rather than allowing stores past it.
-  ExpDesc num = {.type = ty_i64, .kind = EK_CONST, .cv.i = -1};
+  ExpDesc num = {.type = ty_i64, .kind = EK_CONST, .cv.i = ci_from_i64(-1)};
   ExpDesc data;
   emit_alloc(p, &data, /*zeroed=*/false, elem, &num);
   lit->temp = data.ref;
@@ -1205,7 +1205,7 @@ void emit_list_literal_end(Parser* p, const LiteralEmit* lit, ExpDesc* e, TypeId
   il_alloc_set_count(&p->il, lit->temp, il_const_int(&p->il, IT_I64, count));
   TypeId data_type = type_pointer_to(p, type_list_elem(p, t));
   ExpDesc data = {.type = data_type, .kind = EK_REF, .ref = lit->temp};
-  ExpDesc num = {.type = ty_i64, .kind = EK_CONST, .cv.i = count};
+  ExpDesc num = {.type = ty_i64, .kind = EK_CONST, .cv.i = ci_from_u64(count)};
   emit_named_field_store(p, list, t, p->ls.ctx->name__data, &data);
   emit_named_field_store(p, list, t, p->ls.ctx->name__len, &num);
   emit_named_field_store(p, list, t, p->ls.ctx->name__cap, &num);
@@ -1427,7 +1427,7 @@ void emit_slice(Parser* p,
     elems = emit_load_data(p, t, base, offset);
     elems_offset = 0;
   }
-  ExpDesc zero = {.type = ty_i64, .kind = EK_CONST, .cv.i = 0};
+  ExpDesc zero = {.type = ty_i64, .kind = EK_CONST};
   const ExpDesc* lo = start ? start : &zero;
   const ExpDesc* hi = end ? end : &count;
   // The bounds have to be 0 <= start <= end <= count. A bound that's left

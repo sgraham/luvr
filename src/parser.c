@@ -2678,7 +2678,7 @@ static void range_call(Parser* p, ExpDesc* e) {
     error_at(p, p->ls.pos.t.loc, "range expects 1 to 3 arguments.");
   }
   ExpDesc zero = {.type = ty_i64, .kind = EK_CONST};
-  ExpDesc one = {.type = ty_i64, .kind = EK_CONST, .cv.i = 1};
+  ExpDesc one = {.type = ty_i64, .kind = EK_CONST, .cv.i = ci_from_i64(1)};
   ExpDesc arg;
   builtin_int_arg(p, &arg, 1);
   // The first argument is start if there's a second, and otherwise it's stop.
