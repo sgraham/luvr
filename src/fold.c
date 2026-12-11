@@ -115,7 +115,7 @@ NOINLINE void check_const_operands(Parser* p,
 void fold_arith(Parser* p, BinOpr op, TypeId t, ExpDesc* e, const ExpDesc* rhs, SrcLoc at) {
   bool overflow = false;
   double fr = 0;
-  ConstInt ir = 0;
+  ConstInt ir = ci_from_i64(0);
   if (type_is_float(t)) {
     double a = const_as_f64(e);
     double b = const_as_f64(rhs);
@@ -145,52 +145,58 @@ void fold_arith(Parser* p, BinOpr op, TypeId t, ExpDesc* e, const ExpDesc* rhs, 
     ConstInt b = rhs->cv.i;
     switch (op) {
       case OPR_ADD:
-        overflow = __builtin_add_overflow(a, b, &ir);
+        overflow = ci_add_ovf(a, b, &ir);
         break;
       case OPR_SUB:
-        overflow = __builtin_sub_overflow(a, b, &ir);
+        overflow = ci_sub_ovf(a, b, &ir);
         break;
       case OPR_MUL:
-        overflow = __builtin_mul_overflow(a, b, &ir);
+        overflow = ci_mul_ovf(a, b, &ir);
         break;
-      // C's / and % truncate toward zero, but are undefined for the minimum
-      // ConstInt and -1.
+      // ci_divmod truncates toward zero, but can't divide the minimum ConstInt
+      // by -1.
       case OPR_DIV:
-        if (b == -1) {
-          overflow = __builtin_sub_overflow((ConstInt)0, a, &ir);
+        if (ci_cmp_i64(b, -1) == 0) {
+          overflow = ci_neg_ovf(a, &ir);
         } else {
-          ir = a / b;
+          ConstInt rem;
+          ir = ci_divmod(a, b, &rem);
         }
         break;
       case OPR_MOD:
-        ir = b == -1 ? 0 : a % b;
+        if (ci_cmp_i64(b, -1) == 0) {
+          ir = ci_from_i64(0);
+        } else {
+          ci_divmod(a, b, &ir);
+        }
         break;
       case OPR_BOR:
-        ir = a | b;
+        ir = ci_or(a, b);
         break;
       case OPR_BXOR:
-        ir = a ^ b;
+        ir = ci_xor(a, b);
         break;
       case OPR_BAND:
-        ir = a & b;
+        ir = ci_and(a, b);
         break;
-      // An untyped count can be as large as ConstInt's limit. Shifting in
-      // ConstUInt is required to keep overflow defined. Overflow is tested by
-      // checking for any 1s that are lost by shifting left and then right.
+      // An untyped count can be as large as ConstInt's limit. Overflow is
+      // tested by checking for any 1s that are lost by shifting left and then
+      // right.
       case OPR_SHL:
-        if (b >= 128) {
-          overflow = a != 0;
+        if (ci_cmp_i64(b, 128) >= 0) {
+          overflow = !ci_is_zero(a);
         } else {
-          ir = (ConstInt)((ConstUInt)a << b);
-          overflow = ir >> b != a;
+          u32 count = (u32)ci_lo(b);
+          ir = ci_shl(a, count);
+          overflow = !ci_eq(ci_sar(ir, count), a);
         }
         break;
       // Negative values shift in sign bits, so they stay negative.
       case OPR_SHR:
-        if (b >= 128) {
-          ir = a < 0 ? -1 : 0;
+        if (ci_cmp_i64(b, 128) >= 0) {
+          ir = ci_from_i64(ci_is_neg(a) ? -1 : 0);
         } else {
-          ir = a >> b;
+          ir = ci_sar(a, (u32)ci_lo(b));
         }
         break;
       default:
