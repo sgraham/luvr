@@ -253,6 +253,126 @@ static void test_ci_lo_is_neg_is_zero(void) {
   }
 }
 
+// clang-cl has __int128, but uses the two-u64 ConstInt, so every ConstInt
+// function can be checked against the same operation on __int128. The inputs
+// are edge values and pseudo-random values from a fixed seed, so a failure
+// can be reproduced.
+#if !CONST_INT_IS_INT128 && defined(__SIZEOF_INT128__)
+
+typedef __int128 i128;
+typedef unsigned __int128 u128;
+
+static u64 diff_rng_state = 0x2545f4914f6cdd1dull;
+
+// splitmix64.
+static u64 diff_rng_next(void) {
+  u64 z = (diff_rng_state += HASH_GOLDEN);
+  z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+  z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+  return z ^ (z >> 31);
+}
+
+// Values near the boundaries of i64, u64, and the 128-bit range, where carries,
+// sign extension, and overflow change.
+static u32 diff_edge_values(u128* out) {
+  static const u128 bases[] = {
+      0,
+      2,
+      (u128)-2,
+      (u128)(i128)INT64_MIN,
+      (u128)INT64_MAX,
+      (u128)UINT64_MAX,
+      (u128)1 << 64,
+      (u128)1 << 126,
+      (u128)1 << 127,                  // the minimum
+      ((u128)1 << 127) - 1,            // the maximum
+  };
+  u32 n = 0;
+  for (size_t i = 0; i < COUNTOF(bases); ++i) {
+    out[n++] = bases[i] - 1;
+    out[n++] = bases[i];
+    out[n++] = bases[i] + 1;
+  }
+  return n;
+}
+
+#  define DIFF_MAX_EDGE_VALUES 30
+
+// A random width from 0 to 128 bits, then a random sign, so that small and
+// large magnitudes of both signs are common.
+static u128 diff_random_value(void) {
+  u32 width = (u32)(diff_rng_next() % 129);
+  u128 v = ((u128)diff_rng_next() << 64) | diff_rng_next();
+  v = width == 0 ? 0 : v >> (128 - width);
+  return diff_rng_next() & 1 ? -v : v;
+}
+
+#  define DIFF_RANDOM_COUNT 10000
+
+static ConstInt ci_from_u128(u128 v) {
+  return ci_join((u64)(v >> 64), (u64)v);
+}
+
+static bool ci_matches(ConstInt v, u128 want) {
+  u64 hi, lo;
+  ci_split(v, &hi, &lo);
+  return hi == (u64)(want >> 64) && lo == (u64)want;
+}
+
+// A random failure is likely to repeat thousands of times, so only the first
+// few are printed.
+static void diff_failed(const char* what, u128 x) {
+  static int printed;
+  ++failures;
+  if (++printed <= 10) {
+    printf("%s differs from __int128 for %#" PRIx64 ":%#" PRIx64 "\n", what, (u64)(x >> 64),
+           (u64)x);
+  }
+}
+
+static void diff_from_64(u64 bits) {
+  if (!ci_matches(ci_from_i64((int64_t)bits), (u128)(i128)(int64_t)bits)) {
+    diff_failed("ci_from_i64", bits);
+  }
+  if (!ci_matches(ci_from_u64(bits), bits)) {
+    diff_failed("ci_from_u64", bits);
+  }
+}
+
+static void diff_unary(u128 x) {
+  ConstInt v = ci_from_u128(x);
+  if (ci_lo(v) != (u64)x) {
+    diff_failed("ci_lo", x);
+  }
+  if (ci_is_neg(v) != ((i128)x < 0)) {
+    diff_failed("ci_is_neg", x);
+  }
+  if (ci_is_zero(v) != (x == 0)) {
+    diff_failed("ci_is_zero", x);
+  }
+}
+
+static void test_ci_differential(void) {
+  u128 edges[DIFF_MAX_EDGE_VALUES];
+  u32 num_edges = diff_edge_values(edges);
+  ASSERT(num_edges <= DIFF_MAX_EDGE_VALUES);
+  for (u32 i = 0; i < num_edges; ++i) {
+    diff_from_64((u64)edges[i]);
+    diff_unary(edges[i]);
+  }
+  for (u32 i = 0; i < DIFF_RANDOM_COUNT; ++i) {
+    diff_from_64(diff_rng_next());
+    diff_unary(diff_random_value());
+  }
+}
+
+#else
+
+static void test_ci_differential(void) {
+}
+
+#endif
+
 static void test_il_const_int(void) {
   Ctx ctx;
   CHECK(ctx_init(&ctx));
@@ -646,6 +766,7 @@ int main(void) {
   test_float_as_str_precise_slow();
   test_ci_from_i64_u64();
   test_ci_lo_is_neg_is_zero();
+  test_ci_differential();
   test_il_const_int();
   test_il_dump();
   test_il_blocks();

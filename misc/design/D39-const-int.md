@@ -323,14 +323,16 @@ change across the five front-end files, nearly all mechanically.
    - a. The type, the selection `#if`, and `ci_from_i64`, `ci_from_u64`,
      `ci_lo`, `ci_is_neg`, and `ci_is_zero`. The typedef leaves
      `front_end.h`.
-   - b. compiler-rt linked into `unittest` under `--clang`, and the
-     differential test's edge values and seeded random values, checking
-     the functions from a.
+   - b. The differential test's edge values and seeded random values,
+     checking the functions from a. None of the functions before g need
+     compiler-rt, since clang inlines them on `__int128`.
    - c. The compares and the bitwise ops.
    - d. `ci_add_ovf`, `ci_sub_ovf`, and `ci_neg_ovf`.
    - e. `ci_fits_bits`.
    - f. `src/const_int.c` in the targets, with `ci_shl` and `ci_sar`.
-   - g. `ci_mul_ovf`.
+   - g. `ci_mul_ovf`, and compiler-rt linked into `unittest` under
+     `--clang`, since the multiply is the first operation that needs it
+     (`__muloti4`).
    - h. `ci_udivmod_u64` and `ci_divmod`.
    - i. `ci_to_double` and `ci_to_float`.
    - j. `ci_from_double`.
