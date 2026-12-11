@@ -214,7 +214,7 @@ Ref emit_int_cast(Parser* p, Ref v, TypeId from, TypeId t) {
 ExpDesc exp_element_count(Parser* p, TypeId t, Ref base, u32 offset) {
   ExpDesc count = {.type = ty_i64, .kind = EK_CONST};
   if (type_is_array(p, t)) {
-    count.cv.i = type_info(p, t)->Arr.count;
+    count.cv.i = ci_from_u64(type_info(p, t)->Arr.count);
   } else {
     const Field* f = struct_field(p, t, p->ls.ctx->name__len);
     exp_set_addr(&count, base, offset + f->offset);
@@ -474,7 +474,7 @@ void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offset) {
   } else if (t.u == TY_BOOL) {
     p->image.items[offset] = defval->cv.b;
   } else if (type_is_integer(t) || t.u == TY_CODEPOINT) {
-    store_le(&p->image.items[offset], (u64)defval->cv.i, type_size(p, t));
+    store_le(&p->image.items[offset], ci_lo(defval->cv.i), type_size(p, t));
   } else if (type_is_float(t)) {
     double v = const_as_f64(defval);
     store_le(&p->image.items[offset], float_bits(v, /*is_f32=*/t.u == TY_F32), type_size(p, t));
@@ -586,7 +586,7 @@ Ref emit_to_ref(Parser* p, const ExpDesc* e, TypeId t) {
     return il_const_int(&p->il, ty, e->cv.b);
   }
   if (e->kind == EK_CONST && (type_is_integer(t) || t.u == TY_CODEPOINT || type_is_pointer(p, t))) {
-    return il_const_int(&p->il, ty, (u64)e->cv.i);
+    return il_const_int(&p->il, ty, ci_lo(e->cv.i));
   }
   if (e->kind == EK_CONST && type_is_float(t)) {
     return il_const_float(&p->il, ty, const_as_f64(e));
@@ -1352,11 +1352,13 @@ void emit_index(Parser* p, ExpDesc* elem, Ref base, u32 offset, const ExpDesc* i
   u32 size = type_size(p, elem->type);
   exp_set_addr(elem, base, offset);
   if (idx->kind == EK_CONST) {
-    ConstInt total = offset + idx->cv.i * size;
-    if (total >= 0 && total <= UINT32_MAX) {
+    // Addresses wrap at 64 bits, so computing in u64 gives the same address
+    // as the add would, even when the index is negative or the product wraps.
+    u64 total = offset + ci_lo(idx->cv.i) * size;
+    if (total <= UINT32_MAX) {
       elem->offset = (u32)total;
     } else {
-      Ref delta = il_const_int(&p->il, IT_I64, (u64)total);
+      Ref delta = il_const_int(&p->il, IT_I64, total);
       elem->base = il_emit(&p->il, OP_ADD, IT_I64, base, delta);
       elem->offset = 0;
     }
@@ -1371,7 +1373,7 @@ void emit_index(Parser* p, ExpDesc* elem, Ref base, u32 offset, const ExpDesc* i
 
 static Ref emit_bound_to_i64(Parser* p, const ExpDesc* bound) {
   if (bound->kind == EK_CONST) {
-    return il_const_int(&p->il, IT_I64, (u64)bound->cv.i);
+    return il_const_int(&p->il, IT_I64, ci_lo(bound->cv.i));
   }
   return emit_extend_if_necessary(p, emit_to_ref(p, bound, bound->type), bound->type);
 }
@@ -1446,7 +1448,8 @@ void emit_slice(Parser* p,
   data.ref = emit_addr(p, &first);
   ExpDesc len = {.type = ty_i64, .kind = EK_CONST};
   if (lo->kind == EK_CONST && hi->kind == EK_CONST) {
-    len.cv.i = hi->cv.i - lo->cv.i;
+    // Both bounds are non-negative i64s, so this can't overflow.
+    ci_sub_ovf(hi->cv.i, lo->cv.i, &len.cv.i);
   } else {
     len.kind = EK_REF;
     len.ref = il_emit(&p->il, OP_SUB, IT_I64, to, from);
