@@ -642,6 +642,51 @@ static void test_ci_divmod(void) {
   }
 }
 
+static void test_ci_to_double_float(void) {
+  static const struct {
+    u64 hi, lo;
+    double d;
+    float f;
+  } cases[] = {
+      {0, 0, 0.0, 0.0f},
+      {0, 1, 1.0, 1.0f},
+      {UINT64_MAX, UINT64_MAX, -1.0, -1.0f},
+      // 2^53 + 1 is a tie, which rounds to even, and 2^53 + 3 rounds up.
+      {0, 0x20000000000001ull, 0x1p53, 0x1p53f},
+      {0, 0x20000000000003ull, 0x1.0000000000002p53, 0x1p53f},
+      // 2^24 + 1 and 2^24 + 3, the same for float.
+      {0, 0x1000001, 0x1.000001p24, 0x1p24f},
+      {0, 0x1000003, 0x1.000003p24, 0x1.000004p24f},
+      // Either side of 2^63, which is where the shifting starts.
+      {0, 0x7fffffffffffffffull, 0x1p63, 0x1p63f},
+      {0, 0x8000000000000000ull, 0x1p63, 0x1p63f},
+      {0, UINT64_MAX, 0x1p64, 0x1p64f},
+      // 2^64 + 2^11 is a tie for double, which rounds down to even. Adding 1
+      // only changes a bit that's shifted out, which has to round it up.
+      // 2^64 + 3 * 2^11 is a tie that rounds up to even.
+      {1, 0x800, 0x1p64, 0x1p64f},
+      {1, 0x801, 0x1.0000000000001p64, 0x1p64f},
+      {1, 0x1800, 0x1.0000000000002p64, 0x1p64f},
+      // 2^64 + 2^40, and adding 1, the same for float.
+      {1, 0x10000000000ull, 0x1.000001p64, 0x1p64f},
+      {1, 0x10000000001ull, 0x1.000001p64, 0x1.000002p64f},
+      {0xfffffffffffffffeull, 0xfffffeffffffffffull, -0x1.000001p64, -0x1.000002p64f},
+      // The maximum rounds up to 2^127, and the minimum is exactly -2^127.
+      {0x7fffffffffffffffull, UINT64_MAX, 0x1p127, 0x1p127f},
+      {0x8000000000000000ull, 0, -0x1p127, -0x1p127f},
+  };
+  for (size_t i = 0; i < COUNTOF(cases); ++i) {
+    ConstInt v = ci_join(cases[i].hi, cases[i].lo);
+    double d = ci_to_double(v);
+    float f = ci_to_float(v);
+    if (d != cases[i].d || f != cases[i].f) {
+      printf("%#" PRIx64 ":%#" PRIx64 ": ci_to_double %a, ci_to_float %a, want %a, %a\n",
+             cases[i].hi, cases[i].lo, d, (double)f, cases[i].d, (double)cases[i].f);
+      ++failures;
+    }
+  }
+}
+
 // clang-cl has __int128, but uses the two-u64 ConstInt, so every ConstInt
 // function can be checked against the same operation on __int128. The inputs
 // are edge values and pseudo-random values from a fixed seed, so a failure
@@ -759,6 +804,48 @@ static void diff_unary(u128 x) {
   }
 }
 
+// Compared by their bits, so that a sign of zero would be checked too.
+static void diff_to_double_float(u128 x) {
+  ConstInt v = ci_from_u128(x);
+  double d = ci_to_double(v);
+  double want_d = (double)(i128)x;
+  float f = ci_to_float(v);
+  float want_f = (float)(i128)x;
+  if (memcmp(&d, &want_d, sizeof(d)) != 0) {
+    diff_failed("ci_to_double", x);
+  }
+  if (memcmp(&f, &want_f, sizeof(f)) != 0) {
+    diff_failed("ci_to_float", x);
+  }
+}
+
+// Values whose bits below where a double or float rounds are exactly a tie,
+// and one either side of it. Random values almost never are.
+static void diff_float_ties(u128 x) {
+  if (x == 0) {
+    return;
+  }
+  u128 m = (i128)x < 0 ? -x : x;
+  u32 top = 127;
+  while (!(m >> top)) {
+    --top;
+  }
+  // double has 53 significant bits, and float has 24.
+  static const u32 precisions[] = {53, 24};
+  for (size_t i = 0; i < COUNTOF(precisions); ++i) {
+    if (top < precisions[i]) {
+      continue;
+    }
+    u32 lost = top + 1 - precisions[i];
+    u128 tie = (m >> lost << lost) | ((u128)1 << (lost - 1));
+    bool neg = (i128)x < 0;
+    for (int delta = -1; delta <= 1; ++delta) {
+      u128 t = tie + (u128)(i128)delta;
+      diff_to_double_float(neg ? -t : t);
+    }
+  }
+}
+
 // Every width and signedness, which is cheap enough to do for every value.
 static void diff_fits_bits(u128 x) {
   ConstInt v = ci_from_u128(x);
@@ -868,6 +955,8 @@ static void test_ci_differential(void) {
     diff_unary(edges[i]);
     diff_fits_bits(edges[i]);
     diff_shifts(edges[i]);
+    diff_to_double_float(edges[i]);
+    diff_float_ties(edges[i]);
     for (u32 j = 0; j < num_edges; ++j) {
       diff_binary(edges[i], edges[j]);
     }
@@ -877,6 +966,9 @@ static void test_ci_differential(void) {
     diff_unary(diff_random_value());
     diff_fits_bits(diff_random_value());
     diff_shifts(diff_random_value());
+    u128 f = diff_random_value();
+    diff_to_double_float(f);
+    diff_float_ties(f);
     // Random pairs are rarely equal or close, so each random value is also
     // compared with itself and with an edge value.
     u128 x = diff_random_value();
@@ -1294,6 +1386,7 @@ int main(void) {
   test_ci_mul_ovf();
   test_ci_udivmod_u64();
   test_ci_divmod();
+  test_ci_to_double_float();
   test_ci_differential();
   test_il_const_int();
   test_il_dump();

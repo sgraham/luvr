@@ -303,6 +303,15 @@ static inline ConstInt ci_udivmod_u64(ConstInt n, u64 d, u64* rem) {
   return (ConstInt)((unsigned __int128)n / d);
 }
 
+// Rounded to nearest, with ties to even.
+static inline double ci_to_double(ConstInt v) {
+  return (double)v;
+}
+
+static inline float ci_to_float(ConstInt v) {
+  return (float)v;
+}
+
 #else  // !CONST_INT_IS_INT128
 
 static inline ConstInt ci_from_i64(int64_t v) {
@@ -419,6 +428,8 @@ ConstInt ci_sar(ConstInt v, u32 n);
 bool ci_mul_ovf(ConstInt a, ConstInt b, ConstInt* r);
 ConstInt ci_divmod(ConstInt a, ConstInt b, ConstInt* rem);
 ConstInt ci_udivmod_u64(ConstInt n, u64 d, u64* rem);
+double ci_to_double(ConstInt v);
+float ci_to_float(ConstInt v);
 
 #endif  // CONST_INT_IS_INT128
 

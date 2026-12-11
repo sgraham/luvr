@@ -135,6 +135,65 @@ static ConstInt udivmod(ConstInt n, ConstInt d, ConstInt* rem) {
   return ci_from_u64(q);
 }
 
+// Converting the two words separately and adding them would round twice, which
+// gets some values wrong. Instead, a magnitude of 2^63 or more is shifted right
+// so that its highest set bit is bit 62, and it's rounded once, by converting
+// it as an i64. A u64 has one more bit, but x64 has no instruction that
+// converts one without AVX-512, so the compiler's sequence for it would have
+// to be trusted to round only once. If any of the bits that
+// are shifted out are set, bit 0 is set. That's far below where a double or
+// float rounds, so it doesn't change the result, except to break what would
+// otherwise look like a tie. The result is scaled back up by the shift, which
+// is exact.
+static int64_t to_63_bits(ConstInt m, int* scale) {
+  unsigned long top = 63;
+  if (m.hi != 0) {
+    _BitScanReverse64(&top, m.hi);
+    top += 64;
+  }
+  u32 shift = (u32)top - 62;
+  u64 bits, lost;
+  if (shift < 64) {
+    bits = __shiftright128(m.lo, m.hi, (unsigned char)shift);
+    lost = m.lo << (64 - shift);
+  } else {
+    // shift is 64 or 65, since the top bit is at most 127.
+    u32 k = shift - 64;
+    bits = m.hi >> k;
+    lost = m.lo | (k != 0 ? m.hi << (64 - k) : 0);
+  }
+  *scale = (int)shift;
+  return (int64_t)(bits | (lost != 0));
+}
+
+double ci_to_double(ConstInt v) {
+  ConstInt m = magnitude(v);
+  double d;
+  if (m.hi == 0 && (int64_t)m.lo >= 0) {
+    d = (double)(int64_t)m.lo;
+  } else {
+    int scale;
+    int64_t bits = to_63_bits(m, &scale);
+    d = ldexp((double)bits, scale);
+  }
+  return ci_is_neg(v) ? -d : d;
+}
+
+// A magnitude of at most 2^127 rounds to at most 2^127, so it's always in
+// range of float.
+float ci_to_float(ConstInt v) {
+  ConstInt m = magnitude(v);
+  float f;
+  if (m.hi == 0 && (int64_t)m.lo >= 0) {
+    f = (float)(int64_t)m.lo;
+  } else {
+    int scale;
+    int64_t bits = to_63_bits(m, &scale);
+    f = ldexpf((float)bits, scale);
+  }
+  return ci_is_neg(v) ? -f : f;
+}
+
 ConstInt ci_divmod(ConstInt a, ConstInt b, ConstInt* rem) {
   ASSERT(!ci_is_zero(b));
   ASSERT(!(ci_cmp_i64(b, -1) == 0 && ci_eq(a, ci_shl(ci_from_u64(1), 127))));
