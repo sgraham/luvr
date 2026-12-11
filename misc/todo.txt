@@ -32,8 +32,9 @@ runtime:
 - useful stdlib
 
 backend:
-- decide on jit vs exe writer, and how/what they can share
-- write one! probably win x64 first, then mac arm64, then linux x64
+- D25 bring-up: SSA lessons in misc/ssa/, SSA pass, runtime.c, win x64 .obj writer, codegen, loader (see D25 "Bring-up")
+- set up a win11 VM on the desktop (KVM, ssh, msvc, clang) for native tests
+- install graphviz on the laptop for the SSA lessons
 - maybe someday riscv64 or other arm64s
 
 general:

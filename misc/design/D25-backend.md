@@ -1,4 +1,4 @@
-# D25 Backend and execution model (open)
+# D25 Backend and execution model (decided)
 
 Investigated 2026-11-14, then revised the same day after the user's answers.
 The survey is unchanged. The direction, the IL discussion and the
@@ -8,7 +8,13 @@ Revisited 2026-12-10 (draft), when the front end was complete enough to
 start: [State on 2026-12-10](#state-on-2026-12-10) lists what changed
 since, [Questions for the user](#questions-for-the-user-2026-12-10) the
 choices that the order of work depends on, and
-[Bring-up](#bring-up-draft-2026-12-10) the steps.
+[Bring-up](#bring-up-2026-12-11) the steps.
+
+Decided 2026-12-11: [Decisions](#decisions-2026-12-11) answers those
+questions. The first target is x64 Windows, the backend's output is an
+object that a COFF `.obj` writer and an in-memory loader both consume, the
+runtime is C that's never part of the compiler, and the work starts with
+the SSA pass and a tutorial on SSA.
 
 ## What's being asked of a backend
 
@@ -449,7 +455,9 @@ named local lives.
    `GetProcAddress` as the default. C code is linked into the host program
    by the user. Order of bring-up: aarch64 macOS (the laptop), x64 Linux
    (the desktop), then x64 Windows, which adds only Win64 and unwind tables
-   to the x64 work.
+   to the x64 work. (2026-12-11: replaced. x64 Windows is first, and the
+   first consumer is a COFF object writer. See
+   [Decisions](#decisions-2026-12-11).)
 4. **The optimized tier is passes on the same IL**, added when there's
    real code that's too slow. Nothing needs to be designed for it now
    beyond choosing SSA.
@@ -483,7 +491,10 @@ What this gives up:
 ## Still open
 
 (2026-12-10: 2 is settled, the context is in a pinned register,
-[D26](D26-il.md). See also [Questions for the user](#questions-for-the-user-2026-12-10).)
+[D26](D26-il.md). See also [Questions for the user](#questions-for-the-user-2026-12-10).
+2026-12-11: 5 is partly settled. Object files are written first, linked by
+the system linker, so an executable without a host program exists from the
+start. Writing executables directly is still later.)
 
 1. The exact IL. See [D26](D26-il.md) (provisional).
 2. Whether the current arena ([D23](D23-arrays-lists.md)) is a pinned register or a hidden
@@ -573,12 +584,136 @@ plan above:
    opinion, and the only mode on a host without a backend) or is only
    used to diagnose a failure is a speed question for later.
 
-## Bring-up (draft, 2026-12-10)
+## Decisions (2026-12-11)
 
-Each step is one or more crit pieces, and each leaves the existing tests
-passing. Steps 1 and 2 don't depend on the answers above.
+1. **x64 Windows first**, then x64 Linux, then aarch64 macOS. The user
+   knows x64 and Win64 in detail and doesn't know arm64 assembly. x64 code
+   can be reviewed properly from the first piece, and arm64 later can be
+   read as a port of x64 code that's already understood. x64 Linux second
+   shares the encoder and adds SysV's classifier and ELF.
 
-1. **The SSA pass** ([D26](D26-il.md), "The SSA pass"). Target-
+   Native tests run in a Windows 11 VM on the Linux desktop (KVM), with the
+   MSVC build tools and clang, reached by ssh. The correctness tests don't
+   need speed, and the desktop stays on Linux so that the nightly bench and
+   fuzz keep running. The VM is suspended while benchmarks run, so that it
+   doesn't add noise. wine stays for building and testing luvr itself.
+
+2. **The compiler and the runtime are kept apart.** Nothing allocated by
+   the compiler is referred to at run time. Anything the running program
+   needs (constant data, the context's initial state, descriptions of
+   types for the runtime) is produced by the backend from the IL, the same
+   way it would be for a file on disk. The front end already works this
+   way: data is bytes plus relocations ([D34](D34-constant-data.md)), and
+   addresses in the IL are `KSYM` and `IT_DATA` constants, not pointers.
+
+   The boundary is after the backend. Its output is an object: section
+   bytes (code, read-only data, data, and later Windows' `.pdata` and
+   `.xdata`), a symbol table by name, and relocations. The object owns its
+   memory and holds no pointers into `Ctx`, and code never contains an
+   absolute address. An address is always a relocation.
+
+   The text IL isn't the interface. It's slow to write and parse, and it's
+   for `interp.py` and unit tests only.
+
+   This is checked rather than relied on. `luv run` frees the `Ctx` (and
+   fills it with the debug fill first) before it loads the object, so a
+   pointer into the compiler that leaked into the object fails at once.
+
+3. **The first consumer is a COFF `.obj` writer.** `luv build` writes an
+   `.obj`, and `link.exe` (or `lld-link`) links it with the runtime into an
+   executable. `dumpbin` and the linker check the output independently of
+   anything we wrote, and the linker supplies the CRT's startup, the import
+   tables and the placement of `.pdata`. CodeView debug info, when it's
+   done, is more sections in the same file.
+
+   **The second consumer is an in-memory loader**, for `luv run`, the
+   tests, and later code reload. It takes the object directly, not `.obj`
+   bytes, so there's no file format on the fast path. It lays out the
+   sections in executable memory, applies the relocations, resolves
+   external symbols through the host's callback on `Ctx`
+   (`GetProcAddress`, `dlsym`), and registers unwind tables
+   (`RtlAddFunctionTable`). It's most of what a PE writer does, applied to
+   memory. The writer and the loader share the relocation kinds and the
+   symbol resolution.
+
+   The writer comes first because it makes the boundary concrete from the
+   first piece. Running a linker per test is slow, under wine or in the VM,
+   so the loader follows soon after.
+
+   Reading a `.obj` file into an object, so that external objects can be
+   loaded, is a third producer of objects and still the open question 6.
+   Executable writers (PE, then the others) are still later, as a
+   consumer for when no linker is installed. Each later target needs its
+   own object writer (ELF, then Mach-O). The loader is shared, apart from
+   executable memory and unwind registration.
+
+4. **The runtime is `src/runtime.c`, and it's never part of `libluvc`.**
+   The compiler doesn't call the runtime and doesn't need its symbols. The
+   `luv` driver is the compiler, the runtime and the loader linked
+   together. A host program that embeds luv is the runtime and the loader,
+   and the compiler only if it compiles at run time. For `luv build`, the
+   runtime is compiled for the target into an object or library and linked
+   with the program's `.obj`. So it isn't part of the single header
+   compiler bundle. The context's initial state, which is in `interp.py`
+   today, is set up by the runtime's entry code, not by the compiler.
+
+5. **What the test runner runs** is still a speed question for later.
+   Native runs are added in bring-up step 6, and `interp.py` keeps running
+   every test until there's a reason to stop.
+
+6. **The SSA pass is first, with a tutorial on SSA.** It's the part of the
+   project the user knows least and wants to learn most. The lessons are in
+   the repo in `misc/ssa/`, as markdown with graphviz `.dot` sources
+   rendered to SVG. Each one starts from a small luv function and its
+   `luv il` dump, draws its control flow graph, works the transformation by
+   hand, and ends with exercises. Lessons:
+   1. Why SSA. What the raw, slot-based IL makes hard, and use-def chains.
+   2. Control flow graphs, predecessors and dominance, and why luv's
+      structured control flow makes one forward walk exact.
+   3. What a phi means: parallel copies on the incoming edges. `and`, `or`
+      and comprehension accumulators as examples.
+   4. The classic construction (Cytron et al.): dominance frontiers, phi
+      placement, then renaming. QBE's `ssa.c` works this way.
+   5. Braun et al.'s construction, and [D26](D26-il.md)'s variant, which
+      uses each loop's stored list so that it never needs provisional phis.
+   6. Which slots to promote: escapes and address-taken locals.
+   7. Folding, CSE and value numbering under dominance.
+   8. Leaving SSA: critical edges, the lost copy and swap problems, and
+      turning parallel copies into a sequence. This is
+      [D26](D26-il.md)'s "What's likely to change" 7.
+   9. Liveness and register allocation on SSA, chordal interference (Hack),
+      and how that relates to TPDE's design and the backward pass.
+
+   Alongside the lessons is a throwaway SSA pass in Python over the IL
+   dump, using `interp.py`'s parser. It's for experimenting, and its output
+   is checked by running it in `interp.py`. It can also write a `.dot` file
+   for each step of the walk, which is the step-through: a sequence of
+   graphs showing each block's current definitions and the phis as they're
+   placed. The C pass is written after the lessons up to 7, with the
+   prototype's output to compare against.
+
+   Reading, roughly in order:
+   - Braun, Buchwald, Hack, Leißa, Mallon, Zwinkau, "Simple and Efficient
+     Construction of Static Single Assignment Form", CC 2013.
+   - Cooper, Harvey, Kennedy, "A Simple, Fast Dominance Algorithm", 2001.
+   - Cytron, Ferrante, Rosen, Wegman, Zadeck, "Efficiently Computing
+     Static Single Assignment Form and the Control Dependence Graph",
+     TOPLAS 1991.
+   - Rastello and Bouchez Tichadou (eds.), *SSA-based Compiler Design*,
+     Springer 2022, the chapters on construction, destruction and register
+     allocation.
+   - Boissinot, Darte, Rastello, Dupont de Dinechin, Guillon, "Revisiting
+     Out-of-SSA Translation for Correctness, Code Quality, and
+     Efficiency", CGO 2009.
+
+## Bring-up (2026-12-11)
+
+Replaces the draft of 2026-12-10. Each step is one or more crit pieces,
+and each leaves the existing tests passing.
+
+1. **SSA lessons and the Python prototype** (Decisions 6). Lessons 1–7
+   come before step 2, and 8–9 before step 5.
+2. **The SSA pass** ([D26](D26-il.md), "The SSA pass"). Target
    independent, and checked by `interp.py` like the raw stage: `luv il`
    gets an option to dump after the pass, `interp.py` learns `PHI`, and the
    test runner runs both stages. In pieces: copying the raw buffer to the
@@ -586,43 +721,47 @@ passing. Steps 1 and 2 don't depend on the answers above.
    promotion without loops (straight-line code and `if`), then loop
    headers from the stored lists, then folding, then CSE. Includes the
    long-function bench input from D26 ("Could the SSA pass be removed?").
-2. **The C runtime.** `src/runtime.c` with the functions `interp.py`
-   implements, with the same behaviour (arena growth, the
-   debug fill, dict probing, float formatting). Before there's native code
-   to call it, it's tested from `unittest.c`. Could be done before or
-   alongside step 1.
-3. **Sections, symbols, and the JIT** for the first target. A code buffer
-   and data buffer with relocation records, the symbol resolver callback
-   on `Ctx` (with `dlsym` as the default), executable memory, and
-   `luv run`. The first function is hand-encoded (`mov` 0 to the return
-   register, `ret`) to test the plumbing before there's a code generator.
-4. **The code generator, integers only.** The backward pass from "The IL"
+3. **The C runtime.** `src/runtime.c` with the functions `interp.py`
+   implements, with the same behaviour (arena growth, the debug fill, dict
+   probing, float formatting), and the entry code that sets up the
+   context. Before there's native code to call it, it's tested from
+   `unittest.c`. Could be done alongside step 2.
+4. **The Windows VM, objects, and the `.obj` writer.** The VM set up on the
+   desktop with ssh, MSVC and clang. The object (sections, symbols,
+   relocations), the COFF writer, and `luv build`. The first function is
+   hand-encoded (`xor eax, eax`, `ret`) and linked with `link.exe` to test
+   the plumbing before there's a code generator.
+5. **The code generator, integers only.** The backward pass from "The IL"
    above: selection, register allocation, and encoding for integer
    arithmetic, compares, `BLOCK`, `JMP`, `BR`, `RET`, `PARAM`, direct
    `CALL`s between luv functions, and `SLOT`/`LOAD`/`STORE` for slots that
-   weren't promoted. Phis at joins and loops are the part that's not
-   designed yet ([D26](D26-il.md), "What's likely to change" 7), so this
-   step starts with a short design note for them. Milestone: the 58 tests
-   that only check a return value run natively.
-5. **Calls into the runtime, and `CTX`.** Scalar `foreign` calls, the
+   weren't promoted, with Win64's prologues, epilogues and unwind data.
+   Phis at joins and loops start with a short design note, after lessons
+   8 and 9. Milestone: the 58 tests that only check a return value run
+   natively, built with `luv build` and linked.
+6. **The loader and `luv run`.** The object loaded in memory, with the
+   `Ctx` freed first (Decisions 2), external symbols from the host, and
+   `RtlAddFunctionTable`. The test runner adds the native mode here,
+   through `luv run`, and `luv build` plus link stays as a second check.
+7. **Calls into the runtime, and `CTX`.** Scalar `foreign` calls, the
    context register and its initial value from the runtime, and `ALLOC`'s
-   expansion. Milestone: `print` works, so most tests run natively. The
-   test runner adds the native mode here.
-6. **Aggregates.** The target's classifier for `PARAMAGG`, `ARGAGG`, and
+   expansion. Milestone: `print` works, so most tests run natively.
+8. **Aggregates.** Win64's classifier for `PARAMAGG`, `ARGAGG`, and
    `RESULTAGG`, `COPY` and `ZERO`, and the generated struct-passing test
    against the C compiler.
-7. **Floats**, `TRAP`, `CALLENV` and function values, and the second entry
+9. **Floats**, `TRAP`, `CALLENV` and function values, and the second entry
    point for functions that C can call.
-8. **The second and third targets.** Each is a classifier, an encoder (or
-   only the classifier, for Windows after Linux), and the JIT's OS glue.
-   Then the "keep the modes equal" rule applies: every test on every
-   target.
+10. **x64 Linux, then aarch64 macOS.** x64 Linux is SysV's classifier, an
+    ELF object writer, and the loader's OS glue. aarch64 macOS is an
+    encoder, Apple's classifier, a Mach-O object writer, and `MAP_JIT`.
+    Then the "keep the modes equal" rule applies: every test on every
+    target.
 
 After that, the optimizing tier's passes ([Recommendation](#recommendation-revised-2026-11-14)
 4) and the "recheck NOINLINE/FORCE_INLINE and LTO once there's a fast
 backend" todo.
 
-Small things that could be tidied before step 1, since the backend will
+Small things that could be tidied before step 2, since the backend will
 add code next to them: pulling module loading out of the parser, and the
 `unittest.c` helper header (both in `misc/todo.txt`).
 
