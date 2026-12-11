@@ -3,10 +3,11 @@
 # Builds the reference manual as 80 column text and as a single HTML page, and
 # checks its examples with luv.
 #
-# makedoc.py [--luv <luv>] [--out <dir>] <manual.luv>
+# makedoc.py [--luv <luv>] [--wine] [--out <dir>] <manual.luv>
 #
 # Writes <dir>/luv.txt and <dir>/luv.html. With --luv, the examples are also
-# checked, and the exit status is 1 if any of them fail.
+# checked, and the exit status is 1 if any of them fail. --wine runs <luv>
+# with wine.
 #
 # The manual is written as .luv files, so that every example in it is parsed
 # and checked by the compiler. A line that starts with '#' in column 0 is part
@@ -831,13 +832,13 @@ def is_prelude(path):
 def check(manual, root_path, luv, out):
     failures = []
     counts = {"run": 0, "skipped": 0, "errors": 0}
-    r = subprocess.run([luv, "parse", "-q", root_path], capture_output=True, text=True)
+    r = subprocess.run(luv + ["parse", "-q", root_path], capture_output=True, text=True)
     if r.returncode != 0:
         failures.append(r.stderr.rstrip())
         return failures, counts
     for chapter in manual.chapters:
         if chapter.library and not is_prelude(chapter.path):
-            r = subprocess.run([luv, "parse", "-q", chapter.path], capture_output=True, text=True)
+            r = subprocess.run(luv + ["parse", "-q", chapter.path], capture_output=True, text=True)
             if r.returncode != 0:
                 failures.append(r.stderr.rstrip())
         codes = [b for b in chapter.blocks if isinstance(b, Code) and b.examples]
@@ -852,7 +853,7 @@ def check(manual, root_path, luv, out):
 
 def check_examples(luv, path, codes, failures, counts):
     nexamples = sum(len(c.examples) for c in codes)
-    r = subprocess.run([luv, "il", path], capture_output=True, text=True)
+    r = subprocess.run(luv + ["il", path], capture_output=True, text=True)
     if r.returncode != 0:
         if re.search(r"(isn't|aren't) supported yet\.$", r.stderr.rstrip()):
             counts["skipped"] += nexamples
@@ -880,7 +881,7 @@ def check_error(luv, out, example, failures):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(example.lines) + "\n")
-    r = subprocess.run([luv, "parse", "-q", path], capture_output=True, text=True)
+    r = subprocess.run(luv + ["parse", "-q", path], capture_output=True, text=True)
     # The error can be followed by a note, so it isn't always the last line.
     m = re.search(r"\^ error: (.*)$", r.stderr, re.MULTILINE)
     got = m.group(1) if m else ""
@@ -898,6 +899,7 @@ def write(path, text):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--luv")
+    ap.add_argument("--wine", action="store_true")
     ap.add_argument("--out", default=".")
     ap.add_argument("manual")
     args = ap.parse_args()
@@ -910,7 +912,8 @@ def main():
         sys.exit(f"makedoc: {err}")
     if not args.luv:
         return
-    failures, counts = check(manual, args.manual, args.luv, args.out)
+    luv = ["wine", args.luv] if args.wine else [args.luv]
+    failures, counts = check(manual, args.manual, luv, args.out)
     for f in failures:
         print(f)
     summary = f"{counts['run']} examples run, {counts['errors']} error examples"

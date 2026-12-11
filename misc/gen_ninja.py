@@ -7,7 +7,11 @@
 # as when building by hand. Everything written by the build is under <out>, so
 # configurations don't share any state.
 #
-# gen_ninja.py <d|r|f> [--msvc] [ninja arguments...]
+# gen_ninja.py <d|r|f> [--clang | --wine] [ninja arguments...]
+#
+# On Windows, --clang builds with clang-cl rather than cl. On Linux, --wine
+# builds for Windows with cl and link from msvc-wine, installed in
+# scratch/msvc, and runs the tests and unittest with wine.
 #
 # Prints the arguments for ninja: the build file, -k 0, and the rest of the
 # arguments. m and m.bat pass them to ninja as they are, so that the shell
@@ -42,10 +46,10 @@ FRONT_END = [
 EMITTING = ["src/parser_emit.c", "src/emit.c"]
 
 TARGETS = {
-    "luv": FRONT_END + ["src/luv.c"] + EMITTING,
-    "unittest": [
-        "src/unittest.c", "src/const_int.c", "src/il.c", "src/path.c", "src/lex.c", "src/ctx.c"
-    ],
+    "luv":
+    FRONT_END + ["src/luv.c"] + EMITTING,
+    "unittest":
+    ["src/unittest.c", "src/const_int.c", "src/il.c", "src/path.c", "src/lex.c", "src/ctx.c"],
 }
 
 # The f configuration only builds the fuzzer, since every object is built with
@@ -98,14 +102,16 @@ def quote(arg):
 # for flaky tests, and because a test's result also depends on the modules it
 # imports. `test` runs all of them, then prints a summary. Tests named on the
 # command line are run with -v, so that a single test run shows what it did.
-def test_edges(out, named):
+def test_edges(out, exe_ext, wine, named):
     py = quote(sys.executable)
-    luv = f"{out}/luv{EXE_EXT}"
-    unittest = f"{out}/unittest{EXE_EXT}"
+    luv = f"{out}/luv{exe_ext}"
+    unittest = f"{out}/unittest{exe_ext}"
+    wine_flag = " --wine" if wine else ""
+    run = "wine " if wine else ""
     paths = sorted(p.replace("\\", "/") for p in glob.glob("test/**/*.luv", recursive=True))
     text = f"""
 rule check_test
-  command = {py} misc/check_test.py one $verbose {out} $out $test
+  command = {py} misc/check_test.py one $verbose{wine_flag} {out} $out $test
   description = TEST $test
 
 rule test_summary
@@ -127,7 +133,7 @@ build FORCE: phony
             text += "  verbose = -v\n"
         text += f"build {p}: phony {result}\n"
     # The unittest edge's output is never written, so it always runs.
-    text += f"build {out}/results/unittest: run | {unittest}\n  cmd = {unittest}\n"
+    text += f"build {out}/results/unittest: run | {unittest}\n  cmd = {run}{unittest}\n"
     text += f"build {out}/results/summary: test_summary {' '.join(results)} | FORCE\n"
     text += f"build test: phony {out}/results/summary {out}/results/unittest {out}/doc/luv.txt\n"
     return text
@@ -136,12 +142,13 @@ build FORCE: phony
 # The manual's chapters are found by makedoc.py from doc/manual.luv, so its edge
 # always runs rather than listing them as inputs. `m d doc` writes <out>/doc/luv.txt
 # and luv.html and checks the examples, and `test` includes it.
-def doc_edges(out):
+def doc_edges(out, exe_ext, wine):
     py = quote(sys.executable)
-    luv = f"{out}/luv{EXE_EXT}"
+    luv = f"{out}/luv{exe_ext}"
+    wine_flag = " --wine" if wine else ""
     return f"""
 rule makedoc
-  command = {py} misc/makedoc.py --luv {luv} --out {out}/doc doc/manual.luv
+  command = {py} misc/makedoc.py{wine_flag} --luv {luv} --out {out}/doc doc/manual.luv
   description = DOC doc/manual.luv
 
 build {out}/doc/luv.txt {out}/doc/luv.html: makedoc | {luv} FORCE
@@ -221,8 +228,10 @@ build fuzz: fuzz {out}/luv_fuzz | FORCE
 """
 
 
-def windows_rules(out, debug, msvc):
-    cc = "cl" if msvc else "clang-cl"
+# tools is the directory of cl and link, with a trailing /, or empty to find
+# them on PATH.
+def windows_rules(out, debug, msvc, tools):
+    cc = f"{tools}cl" if msvc else "clang-cl"
     # /Z7 keeps debug info in each .obj rather than a shared compiler .pdb, so
     # that compiles can run in parallel.
     cflags = ["/nologo", "-D_CRT_SECURE_NO_WARNINGS=0", "/Z7", "/W4", "/WX", f"/I{out}/gen"]
@@ -244,7 +253,7 @@ rule cc
   description = CC $in
 
 rule link
-  command = link $ldflags $in $libs /out:$out
+  command = {tools}link $ldflags $in $libs /out:$out
   description = LINK $out
 """
 
@@ -265,9 +274,8 @@ def clang_builtins_lib():
 
 def posix_rules(out, config):
     cflags = [
-        "-g", "-std=c11",
-        "-Wall", "-Wextra", "-Werror", "-Wpedantic", "-Wunreachable-code", "-Wimplicit-fallthrough",
-        f"-I{out}/gen"
+        "-g", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wpedantic", "-Wunreachable-code",
+        "-Wimplicit-fallthrough", f"-I{out}/gen"
     ]
     ldflags = ["-g"]
     if config == "d":
@@ -304,12 +312,12 @@ rule link
 
 
 PLATFORM = {"win32": "win", "linux": "linux", "darwin": "mac"}[sys.platform]
-EXE_EXT = ".exe" if PLATFORM == "win" else ""
 
 
 # Parses the configuration from the start of args and writes its files. Each
 # platform and configuration builds into its own directory, e.g. out/wd for
-# Windows debug or out/lr for Linux release. Returns the directory and the
+# Windows debug or out/lr for Linux release. A --wine build is in the same
+# directory as a build on Windows, e.g. out/wd. Returns the directory and the
 # rest of args, or None if args don't start with a configuration.
 def generate(args):
     if not args or args[0] not in ("d", "r", "f"):
@@ -318,22 +326,38 @@ def generate(args):
     debug = config == "d"
     fuzz = config == "f"
     rest = args[1:]
-    win = PLATFORM == "win"
-    msvc = win
-    if win:
-        if "--clang" in rest:
-            msvc = False
-            rest.remove("--clang")
+    target = PLATFORM
+    msvc = PLATFORM == "win"
+    wine = False
+    if PLATFORM == "win" and "--clang" in rest:
+        msvc = False
+        rest.remove("--clang")
+    if "--wine" in rest:
+        if PLATFORM != "linux":
+            sys.exit("--wine is only supported on Linux")
+        target = "win"
+        msvc = True
+        wine = True
+        rest.remove("--wine")
+    win = target == "win"
     if fuzz and PLATFORM != "linux":
         sys.exit("m f is only supported on Linux")
-    out = f"out/{PLATFORM[0]}{args[0]}"
+    if fuzz and wine:
+        sys.exit("m f doesn't support --wine")
+    out = f"out/{target[0]}{args[0]}"
     out += "c" if win and not msvc else ""
     obj_ext = ".obj" if win else ".o"
+    exe_ext = ".exe" if win else ""
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     os.chdir(root)
+    tools = ""
+    if wine:
+        tools = "scratch/msvc/bin/x64/"
+        if not os.path.isfile(f"{tools}cl"):
+            sys.exit(f"--wine needs msvc-wine installed in {tools}")
     text = f"ninja_required_version = 1.10\nbuilddir = {out}\n\n"
-    text += windows_rules(out, debug, msvc) if win else posix_rules(out, config)
+    text += windows_rules(out, debug, msvc, tools) if win else posix_rules(out, config)
     targets = FUZZ_TARGETS if fuzz else TARGETS
     srcs = sorted({s for ss in targets.values() for s in ss})
     obj = {s: f"{out}/obj/{os.path.splitext(s)[0]}{obj_ext}" for s in srcs}
@@ -346,7 +370,7 @@ def generate(args):
     libs = {"unittest": clang_builtins_lib()} if win and not msvc and not fuzz else {}
     exes = []
     for name, ss in targets.items():
-        exe = f"{out}/{name}{EXE_EXT}"
+        exe = f"{out}/{name}{exe_ext}"
         exes.append(exe)
         text += f"build {name}: phony {exe}\n"
         text += f"build {exe}: link {' '.join(obj[s] for s in ss)}\n"
@@ -356,8 +380,8 @@ def generate(args):
     if fuzz:
         text += fuzz_edges(out)
     else:
-        text += test_edges(out, {a.replace("\\", "/") for a in rest})
-        text += doc_edges(out)
+        text += test_edges(out, exe_ext, wine, {a.replace("\\", "/") for a in rest})
+        text += doc_edges(out, exe_ext, wine)
 
     write_if_changed(os.path.join(out, "build.ninja"), text)
     write_if_changed(os.path.join(out, "gen", "prelude.h"), prelude_header("src/prelude.luv"))
@@ -367,7 +391,7 @@ def generate(args):
 def main():
     generated = generate(sys.argv[1:])
     if not generated:
-        sys.exit("usage: m <d|r|f> [--clang] [ninja arguments...]")
+        sys.exit("usage: m <d|r|f> [--clang | --wine] [ninja arguments...]")
     out, rest = generated
     # -k 0 keeps going after a failure, so that every failing test is shown.
     print(" ".join([f"-f {out}/build.ninja -k 0"] + rest))

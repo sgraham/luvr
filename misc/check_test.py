@@ -46,7 +46,7 @@ def is_error_test(path):
 # errors that the parser doesn't detect yet. test/errors/*.luv must fail with
 # the error given in their CERR header.
 def check_parse(luv, path, text):
-    r = subprocess.run([luv, "parse", "-q", path], capture_output=True, text=True)
+    r = subprocess.run(luv + ["parse", "-q", path], capture_output=True, text=True)
     if not is_error_test(path):
         if r.returncode != 0:
             return f"{path}: expected to parse\n  got: {r.stderr.strip()}"
@@ -115,7 +115,7 @@ def interpret(dump, name="main"):
 # the RET (or TRAP) and OUT headers, which default to 0 and nothing. Returns whether the
 # test emitted, the failure if there was one, and what happened for -v.
 def check_il(luv, path, text):
-    r = subprocess.run([luv, "il", path], capture_output=True, text=True)
+    r = subprocess.run(luv + ["il", path], capture_output=True, text=True)
     if r.returncode != 0:
         if re.search(r"(isn't|aren't) supported yet\.$", r.stderr.rstrip()):
             return False, None, f"{path}: skipped by luv il\n{r.stderr.rstrip()}"
@@ -145,13 +145,15 @@ def check_il(luv, path, text):
 # that isn't implemented yet, so they aren't run, and their result is
 # "disabled". Otherwise it's "il ok" or "il todo" for the tests that are run
 # with luv il, and empty for the rest.
-def run_one(verbose, out, result, path):
+def run_one(verbose, wine, out, result, path):
     # The result is only ever written under the build directory, so that a
     # mistake in the arguments can't overwrite a test.
     if not os.path.abspath(result).startswith(os.path.abspath(out) + os.sep):
         sys.exit(f"check_test.py: result {result} isn't under {out}")
-    exe = ".exe" if sys.platform == "win32" else ""
-    luv = os.path.join(out, "luv" + exe)
+    if wine:
+        luv = ["wine", os.path.join(out, "luv.exe")]
+    else:
+        luv = [os.path.join(out, "luv.exe" if sys.platform == "win32" else "luv")]
     text = open(path, encoding="utf-8").read()
     failure = None
     status = ""
@@ -186,19 +188,22 @@ def summary(results):
     print(f"{il.count('il ok')}/{len(il)} tests run with luv il")
 
 
-# check_test.py one [-v] <out> <result> <path>
+# check_test.py one [-v] [--wine] <out> <result> <path>
 # check_test.py summary <result>...
 def main():
     args = sys.argv[2:]
     verbose = args[:1] == ["-v"]
     if verbose:
         args = args[1:]
+    wine = args[:1] == ["--wine"]
+    if wine:
+        args = args[1:]
     if sys.argv[1:2] == ["one"] and len(args) == 3:
-        sys.exit(0 if run_one(verbose, *args) else 1)
+        sys.exit(0 if run_one(verbose, wine, *args) else 1)
     if len(sys.argv) > 2 and sys.argv[1] == "summary":
         summary(sys.argv[2:])
         return
-    sys.exit("usage: check_test.py one [-v] <out> <result> <path>\n"
+    sys.exit("usage: check_test.py one [-v] [--wine] <out> <result> <path>\n"
              "       check_test.py summary <result>...")
 
 
