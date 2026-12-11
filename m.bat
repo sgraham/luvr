@@ -5,7 +5,7 @@ rem See m. gen_ninja.py prints the arguments for ninja, or nothing if the
 rem arguments are wrong.
 setlocal
 cd /d "%~dp0"
-ctags src/*
+ctags src/* >nul
 set ninja_args=
 for /f "delims=" %%a in ('python misc\gen_ninja.py %*') do set ninja_args=%%a
 if not defined ninja_args exit /b 1

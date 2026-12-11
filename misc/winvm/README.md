@@ -56,7 +56,11 @@ printed:
         HostName localhost
         Port 22220
         User <windows user>
+        HostKeyAlias winvm
         ProxyJump scott@192.168.1.146
+
+`HostKeyAlias` keeps the VM's host key separate from anything else that
+has been forwarded to `localhost:22220`.
 
 Then from the repo:
 
