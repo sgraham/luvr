@@ -337,6 +337,83 @@ static void test_ci_bitwise(void) {
   }
 }
 
+static void check_ci_ovf(const char* name,
+                         ConstInt got,
+                         bool ovf,
+                         u64 want_hi,
+                         u64 want_lo,
+                         bool want_ovf) {
+  u64 hi, lo;
+  ci_split(got, &hi, &lo);
+  if (hi != want_hi || lo != want_lo || ovf != want_ovf) {
+    printf("%s = %#" PRIx64 ":%#" PRIx64 " overflow %d, want %#" PRIx64 ":%#" PRIx64
+           " overflow %d\n",
+           name, hi, lo, ovf, want_hi, want_lo, want_ovf);
+    ++failures;
+  }
+}
+
+// The wanted results are wrapped to 128 bits even when they overflow.
+static void test_ci_add_sub_neg_ovf(void) {
+  static const struct {
+    u64 a_hi, a_lo, b_hi, b_lo, hi, lo;
+    bool ovf;
+  } adds[] = {
+      {0, 1, 0, 2, 0, 3, false},
+      // The maximum plus 1, and the minimum plus -1.
+      {0x7fffffffffffffffull, UINT64_MAX, 0, 1, 0x8000000000000000ull, 0, true},
+      {0x8000000000000000ull, 0, UINT64_MAX, UINT64_MAX, 0x7fffffffffffffffull, UINT64_MAX, true},
+      // -1 + 1 carries out of the high word, but doesn't overflow.
+      {UINT64_MAX, UINT64_MAX, 0, 1, 0, 0, false},
+      // A carry from the low word into the high word.
+      {0, UINT64_MAX, 0, 1, 1, 0, false},
+      {0x7fffffffffffffffull, UINT64_MAX, 0x8000000000000000ull, 0, UINT64_MAX, UINT64_MAX, false},
+      {0x4000000000000000ull, 0, 0x4000000000000000ull, 0, 0x8000000000000000ull, 0, true},
+  };
+  for (size_t i = 0; i < COUNTOF(adds); ++i) {
+    ConstInt r;
+    bool ovf =
+        ci_add_ovf(ci_join(adds[i].a_hi, adds[i].a_lo), ci_join(adds[i].b_hi, adds[i].b_lo), &r);
+    check_ci_ovf("ci_add_ovf", r, ovf, adds[i].hi, adds[i].lo, adds[i].ovf);
+  }
+  static const struct {
+    u64 a_hi, a_lo, b_hi, b_lo, hi, lo;
+    bool ovf;
+  } subs[] = {
+      {0, 3, 0, 5, UINT64_MAX, 0xfffffffffffffffeull, false},
+      // The minimum minus 1, and the maximum minus -1.
+      {0x8000000000000000ull, 0, 0, 1, 0x7fffffffffffffffull, UINT64_MAX, true},
+      {0x7fffffffffffffffull, UINT64_MAX, UINT64_MAX, UINT64_MAX, 0x8000000000000000ull, 0, true},
+      {0, 0, 0x8000000000000000ull, 0, 0x8000000000000000ull, 0, true},
+      // A borrow from the high word into the low word.
+      {1, 0, 0, 1, 0, UINT64_MAX, false},
+      {UINT64_MAX, UINT64_MAX, 0x7fffffffffffffffull, UINT64_MAX, 0x8000000000000000ull, 0, false},
+      {0x8000000000000000ull, 0, 0x8000000000000000ull, 0, 0, 0, false},
+  };
+  for (size_t i = 0; i < COUNTOF(subs); ++i) {
+    ConstInt r;
+    bool ovf =
+        ci_sub_ovf(ci_join(subs[i].a_hi, subs[i].a_lo), ci_join(subs[i].b_hi, subs[i].b_lo), &r);
+    check_ci_ovf("ci_sub_ovf", r, ovf, subs[i].hi, subs[i].lo, subs[i].ovf);
+  }
+  static const struct {
+    u64 v_hi, v_lo, hi, lo;
+    bool ovf;
+  } negs[] = {
+      {0, 0, 0, 0, false},
+      {0, 1, UINT64_MAX, UINT64_MAX, false},
+      {0x8000000000000000ull, 0, 0x8000000000000000ull, 0, true},
+      {0x7fffffffffffffffull, UINT64_MAX, 0x8000000000000000ull, 1, false},
+      {1, 0, UINT64_MAX, 0, false},
+      {UINT64_MAX, UINT64_MAX, 0, 1, false},
+  };
+  for (size_t i = 0; i < COUNTOF(negs); ++i) {
+    ConstInt r;
+    bool ovf = ci_neg_ovf(ci_join(negs[i].v_hi, negs[i].v_lo), &r);
+    check_ci_ovf("ci_neg_ovf", r, ovf, negs[i].hi, negs[i].lo, negs[i].ovf);
+  }
+}
+
 // clang-cl has __int128, but uses the two-u64 ConstInt, so every ConstInt
 // function can be checked against the same operation on __int128. The inputs
 // are edge values and pseudo-random values from a fixed seed, so a failure
@@ -446,6 +523,12 @@ static void diff_unary(u128 x) {
   if (!ci_matches(ci_not(v), ~x)) {
     diff_failed("ci_not", x);
   }
+  ConstInt r;
+  i128 want;
+  bool ovf = ci_neg_ovf(v, &r);
+  if (ovf != __builtin_sub_overflow((i128)0, (i128)x, &want) || !ci_matches(r, (u128)want)) {
+    diff_failed("ci_neg_ovf", x);
+  }
 }
 
 static void diff_binary(u128 x, u128 y) {
@@ -476,6 +559,16 @@ static void diff_binary(u128 x, u128 y) {
   }
   if (!ci_matches(ci_xor(a, b), x ^ y)) {
     diff_failed_pair("ci_xor", x, y);
+  }
+  ConstInt r;
+  i128 want;
+  bool ovf = ci_add_ovf(a, b, &r);
+  if (ovf != __builtin_add_overflow(sx, sy, &want) || !ci_matches(r, (u128)want)) {
+    diff_failed_pair("ci_add_ovf", x, y);
+  }
+  ovf = ci_sub_ovf(a, b, &r);
+  if (ovf != __builtin_sub_overflow(sx, sy, &want) || !ci_matches(r, (u128)want)) {
+    diff_failed_pair("ci_sub_ovf", x, y);
   }
 }
 
@@ -904,6 +997,7 @@ int main(void) {
   test_ci_cmp();
   test_ci_cmp_i64();
   test_ci_bitwise();
+  test_ci_add_sub_neg_ovf();
   test_ci_differential();
   test_il_const_int();
   test_il_dump();

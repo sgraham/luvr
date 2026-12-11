@@ -101,6 +101,7 @@
 #include "libluvc.h"
 
 #if OS_WINDOWS
+#include <intrin.h>
 #include <malloc.h>
 #define ALLOCA(size) _alloca(size)
 #else
@@ -245,7 +246,19 @@ static inline ConstInt ci_not(ConstInt v) {
   return ~v;
 }
 
-#else
+static inline bool ci_add_ovf(ConstInt a, ConstInt b, ConstInt* r) {
+  return __builtin_add_overflow(a, b, r);
+}
+
+static inline bool ci_sub_ovf(ConstInt a, ConstInt b, ConstInt* r) {
+  return __builtin_sub_overflow(a, b, r);
+}
+
+static inline bool ci_neg_ovf(ConstInt v, ConstInt* r) {
+  return __builtin_sub_overflow((ConstInt)0, v, r);
+}
+
+#else  // !CONST_INT_IS_INT128
 
 static inline ConstInt ci_from_i64(int64_t v) {
   return (ConstInt){.lo = (u64)v, .hi = v < 0 ? UINT64_MAX : 0};
@@ -304,7 +317,43 @@ static inline ConstInt ci_not(ConstInt v) {
   return (ConstInt){.lo = ~v.lo, .hi = ~v.hi};
 }
 
-#endif
+// The overflowing functions store the result wrapped to 128 bits, as
+// __builtin_add_overflow() and __builtin_sub_overflow() do. The carry or
+// borrow out of the high word isn't overflow, since the values are signed.
+// For example, -1 + 1 carries out, and the result, 0, is correct.
+//
+// Overflow is found from the signs alone, which are the top bit of each hi.
+// In x ^ y, the top bit is set when x and y have different signs, so the
+// expressions below build a top bit that's set only when there's overflow,
+// and the cast to int64_t tests that bit.
+static inline bool ci_add_ovf(ConstInt a, ConstInt b, ConstInt* r) {
+  unsigned char carry = _addcarry_u64(0, a.lo, b.lo, &r->lo);
+  _addcarry_u64(carry, a.hi, b.hi, &r->hi);
+  // Adding values with different signs can't overflow, since the result is
+  // between them. Adding values with the same sign overflows when the
+  // result's sign is different, as for the maximum + 1, which wraps to the
+  // minimum. ~(a.hi ^ b.hi) is set when a and b have the same sign, and
+  // a.hi ^ r->hi is set when the result's sign differs from a's.
+  return (int64_t)(~(a.hi ^ b.hi) & (a.hi ^ r->hi)) < 0;
+}
+
+static inline bool ci_sub_ovf(ConstInt a, ConstInt b, ConstInt* r) {
+  unsigned char borrow = _subborrow_u64(0, a.lo, b.lo, &r->lo);
+  _subborrow_u64(borrow, a.hi, b.hi, &r->hi);
+  // a - b is a + -b, so this is the test for add with b's sign flipped, which
+  // drops the ~. Subtracting can only overflow when a and b have different
+  // signs, and then it overflows when the result's sign differs from a's, as
+  // for the minimum - 1, which wraps to the maximum.
+  return (int64_t)((a.hi ^ b.hi) & (a.hi ^ r->hi)) < 0;
+}
+
+// Only the minimum overflows, since it's the only value whose negation is
+// out of range.
+static inline bool ci_neg_ovf(ConstInt v, ConstInt* r) {
+  return ci_sub_ovf(ci_from_u64(0), v, r);
+}
+
+#endif  // CONST_INT_IS_INT128
 
 // The bits of v as an f64, or rounded to f32 in the low 32 bits.
 static inline u64 float_bits(double v, bool is_f32) {
