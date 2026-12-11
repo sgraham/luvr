@@ -38,7 +38,6 @@ backend:
 
 general:
 - windows: luv.c should turn '\' into '/' in the root path, so `luv parse doc\tour.luv` works (path.c ASSERTs there's no '\'; makedoc passes '/')
-- test/array_large_zeroed.luv takes ~6 s, nearly all in interp.py allocating its 4 GB global and Wide{u8} local (luv il is 0.05 s). Make interp.py's memory sparse or lazily zeroed, or shrink the test
 - how to deal with compilation units (D36)
 - luv-format in luv
 - demo game to exercise ffi, iteration time, etc.

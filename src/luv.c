@@ -13,7 +13,9 @@
 
 #include "libluvc.h"
 
+#ifdef _MSC_VER
 #pragma warning(disable: 4200)  // zero-sized array
+#endif
 
 // A file's contents, in a list of every file that was loaded.
 typedef struct LoadedFile {

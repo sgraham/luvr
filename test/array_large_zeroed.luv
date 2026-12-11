@@ -1,8 +1,6 @@
-# OUT: 4294967295 4294967295 4294967288 4294967288
+# OUT: 4294967295 4294967288 4294967288
 # Large types without nonzero defaults don't build images, so none of these
 # allocate their size while compiling.
-
-[4294967295]u8 big_global
 
 struct Big:
     int x
@@ -16,5 +14,4 @@ def u8 unused():
     return big_local[0]
 
 def main():
-    Wide{u8} w
-    print "\(sizeof(big_global)) \(sizeof([4294967295]u8)) \(sizeof(Big)) \(sizeof(Wide{u8}))"
+    print "\(sizeof([4294967295]u8)) \(sizeof(Big)) \(sizeof(Wide{u8}))"
