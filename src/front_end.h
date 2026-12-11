@@ -114,7 +114,7 @@ static_assert(LK_CONST < LK_HIDDEN, "LocalKind values must be below LK_HIDDEN");
 #if CONST_INT_IS_INT128
 typedef unsigned __int128 ConstUInt;
 #else
-#  error "ConstInt needs an implementation without __int128"
+#error "ConstInt needs an implementation without __int128"
 #endif
 
 // The value of a constant, which is chosen by its type.
@@ -947,20 +947,20 @@ AggId func_agg(Parser* p);
 AggId type_agg(Parser* p, TypeId t);
 
 #if defined(EMIT) && !EMIT
-#  define EMITTER(ret, name, params, check_body) \
-    static inline ret name params {              \
-      check_body                                 \
-    }
+#define EMITTER(ret, name, params, check_body) \
+  static inline ret name params {              \
+    check_body                                 \
+  }
 #else
-#  define EMITTER(ret, name, params, check_body) ret name params;
+#define EMITTER(ret, name, params, check_body) ret name params;
 #endif
 // The checking build's emitters don't use most of their parameters.
 #if COMPILER_CLANG
-#  pragma clang diagnostic push
-#  pragma clang diagnostic ignored "-Wunused-parameter"
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunused-parameter"
 #endif
 #include "emitters.h"
 #if COMPILER_CLANG
-#  pragma clang diagnostic pop
+#pragma clang diagnostic pop
 #endif
 #undef EMITTER

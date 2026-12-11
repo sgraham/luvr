@@ -5,5 +5,3 @@ SortIncludes: true
 PointerAlignment: Left
 DerivePointerAlignment: false
 InsertBraces: true
-IndentPPDirectives: AfterHash
-PPIndentWidth: 2

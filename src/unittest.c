@@ -244,8 +244,8 @@ static void test_ci_lo_is_neg_is_zero(void) {
     bool is_neg = ci_is_neg(v);
     bool is_zero = ci_is_zero(v);
     if (lo != cases[i].lo || is_neg != cases[i].is_neg || is_zero != cases[i].is_zero) {
-      printf("%#" PRIx64 ":%#" PRIx64 ": ci_lo %#" PRIx64 ", ci_is_neg %d, ci_is_zero %d, want %#" PRIx64
-             ", %d, %d\n",
+      printf("%#" PRIx64 ":%#" PRIx64 ": ci_lo %#" PRIx64
+             ", ci_is_neg %d, ci_is_zero %d, want %#" PRIx64 ", %d, %d\n",
              cases[i].hi, cases[i].lo, lo, is_neg, is_zero, cases[i].lo, cases[i].is_neg,
              cases[i].is_zero);
       ++failures;
@@ -368,8 +368,8 @@ static u32 diff_edge_values(u128* out) {
       (u128)UINT64_MAX,
       (u128)1 << 64,
       (u128)1 << 126,
-      (u128)1 << 127,                  // the minimum
-      ((u128)1 << 127) - 1,            // the maximum
+      (u128)1 << 127,        // the minimum
+      ((u128)1 << 127) - 1,  // the maximum
   };
   u32 n = 0;
   for (size_t i = 0; i < COUNTOF(bases); ++i) {
@@ -380,7 +380,7 @@ static u32 diff_edge_values(u128* out) {
   return n;
 }
 
-#  define DIFF_MAX_EDGE_VALUES 30
+#define DIFF_MAX_EDGE_VALUES 30
 
 // A random width from 0 to 128 bits, then a random sign, so that small and
 // large magnitudes of both signs are common.
@@ -391,7 +391,7 @@ static u128 diff_random_value(void) {
   return diff_rng_next() & 1 ? -v : v;
 }
 
-#  define DIFF_RANDOM_COUNT 10000
+#define DIFF_RANDOM_COUNT 10000
 
 static ConstInt ci_from_u128(u128 v) {
   return ci_join((u64)(v >> 64), (u64)v);
@@ -418,8 +418,7 @@ static void diff_failed(const char* what, u128 x) {
 static void diff_failed_pair(const char* what, u128 x, u128 y) {
   ++failures;
   if (++diff_printed <= 10) {
-    printf("%s differs from __int128 for %#" PRIx64 ":%#" PRIx64 " and %#" PRIx64 ":%#" PRIx64
-           "\n",
+    printf("%s differs from __int128 for %#" PRIx64 ":%#" PRIx64 " and %#" PRIx64 ":%#" PRIx64 "\n",
            what, (u64)(x >> 64), (u64)x, (u64)(y >> 64), (u64)y);
   }
 }
@@ -505,8 +504,7 @@ static void test_ci_differential(void) {
 
 #else
 
-static void test_ci_differential(void) {
-}
+static void test_ci_differential(void) {}
 
 #endif
 

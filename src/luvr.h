@@ -4,82 +4,82 @@
 
 #if defined(__clang__)
 
-#  define COMPILER_CLANG 1
+#define COMPILER_CLANG 1
 
-#  if defined(_WIN32)
-#    define OS_WINDOWS 1
-#  elif defined(__gnu_linux__) || defined(__linux__)
-#    define OS_LINUX 1
-#  elif defined(__APPLE__) && defined(__MACH__)
-#    define OS_MAC 1
-#  else
-#    error port
-#  endif
+#if defined(_WIN32)
+#define OS_WINDOWS 1
+#elif defined(__gnu_linux__) || defined(__linux__)
+#define OS_LINUX 1
+#elif defined(__APPLE__) && defined(__MACH__)
+#define OS_MAC 1
+#else
+#error port
+#endif
 
-#  if defined(__amd64__) || defined(__amd64) || defined(__x86_64__) || defined(__x86_64)
-#    define ARCH_X64 1
-#  elif defined(__aarch64__)
-#    define ARCH_ARM64 1
-#  else
-#    error port
-#  endif
+#if defined(__amd64__) || defined(__amd64) || defined(__x86_64__) || defined(__x86_64)
+#define ARCH_X64 1
+#elif defined(__aarch64__)
+#define ARCH_ARM64 1
+#else
+#error port
+#endif
 
 #elif defined(_MSC_VER)
 
-#  define COMPILER_MSVC 1
+#define COMPILER_MSVC 1
 
-#  if defined(_WIN32)
-#    define OS_WINDOWS 1
-#  else
-#    error port
-#  endif
+#if defined(_WIN32)
+#define OS_WINDOWS 1
+#else
+#error port
+#endif
 
-#  if defined(_M_AMD64)
-#    define ARCH_X64 1
-#  elif defined(_M_ARM64)
-#    define ARCH_ARM64 1
-#  else
-#    error port
-#  endif
+#if defined(_M_AMD64)
+#define ARCH_X64 1
+#elif defined(_M_ARM64)
+#define ARCH_ARM64 1
+#else
+#error port
+#endif
 
 #else
 
-#  error Compiler not supported.
+#error Compiler not supported.
 
 #endif
 
 #if defined(__BYTE_ORDER__) && __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
-#  error little-endian only
+#error little-endian only
 #endif
 
 #if !defined(BUILD_DEBUG)
-#  define BUILD_DEBUG 1
+#define BUILD_DEBUG 1
 #endif
 
 #if !defined(ARCH_X64)
-#  define ARCH_X64 0
+#define ARCH_X64 0
 #endif
 #if !defined(ARCH_ARM64)
-#  define ARCH_ARM64 0
+#define ARCH_ARM64 0
 #endif
 #if !defined(COMPILER_MSVC)
-#  define COMPILER_MSVC 0
+#define COMPILER_MSVC 0
 #endif
 #if !defined(COMPILER_CLANG)
-#  define COMPILER_CLANG 0
+#define COMPILER_CLANG 0
 #endif
 #if !defined(OS_WINDOWS)
-#  define OS_WINDOWS 0
+#define OS_WINDOWS 0
 #endif
 #if !defined(OS_LINUX)
-#  define OS_LINUX 0
+#define OS_LINUX 0
 #endif
 #if !defined(OS_MAC)
-#  define OS_MAC 0
+#define OS_MAC 0
 #endif
 
 #if COMPILER_MSVC
-#  pragma warning(disable : 4201)  // nameless union/struct
+#pragma warning(disable : 4201)  // nameless union/struct
 #endif
 
 // Base
@@ -101,47 +101,47 @@
 #include "libluvc.h"
 
 #if OS_WINDOWS
-#  include <malloc.h>
-#  define ALLOCA(size) _alloca(size)
+#include <malloc.h>
+#define ALLOCA(size) _alloca(size)
 #else
-#  include <alloca.h>
-#  define ALLOCA(size) alloca(size)
+#include <alloca.h>
+#define ALLOCA(size) alloca(size)
 #endif
 
 #if COMPILER_MSVC
-#  define FORCE_INLINE __forceinline
+#define FORCE_INLINE __forceinline
 #elif COMPILER_CLANG || COMPILER_GCC
-#  define FORCE_INLINE __attribute__((always_inline))
+#define FORCE_INLINE __attribute__((always_inline))
 #endif
 
 #if COMPILER_MSVC
-#  define NOINLINE __declspec(noinline)
+#define NOINLINE __declspec(noinline)
 #elif COMPILER_CLANG || COMPILER_GCC
-#  define NOINLINE __attribute__((noinline))
+#define NOINLINE __attribute__((noinline))
 #endif
 
 #if COMPILER_MSVC
-#  define NORETURN __declspec(noreturn)
+#define NORETURN __declspec(noreturn)
 #elif COMPILER_CLANG || COMPILER_GCC
-#  define NORETURN __attribute__((noreturn))
+#define NORETURN __attribute__((noreturn))
 #else
-#  error port
+#error port
 #endif
 
 #if COMPILER_MSVC
-#  define FALLTHROUGH
+#define FALLTHROUGH
 #elif COMPILER_CLANG || COMPILER_GCC
-#  define FALLTHROUGH __attribute__((fallthrough))
+#define FALLTHROUGH __attribute__((fallthrough))
 #else
-#  error port
+#error port
 #endif
 
 #if COMPILER_MSVC
-#  define TRAP() __debugbreak()
+#define TRAP() __debugbreak()
 #elif COMPILER_CLANG || COMPILER_GCC
-#  define TRAP() __builtin_trap()
+#define TRAP() __builtin_trap()
 #else
-#  error port
+#error port
 #endif
 
 #define COUNTOF(a) (sizeof(a) / sizeof((a)[0]))
@@ -155,9 +155,9 @@
   } while (0)
 
 #if BUILD_DEBUG
-#  define ASSERT(x) CHECK(x)
+#define ASSERT(x) CHECK(x)
 #else
-#  define ASSERT(x)
+#define ASSERT(x)
 #endif
 
 typedef uint8_t u8;
@@ -181,10 +181,10 @@ static inline u64 align_up_u64(u64 v, u64 align) {
 // runtime functions it needs, so on Windows it's two u64s in two's
 // complement, with hi read as signed.
 #if defined(__SIZEOF_INT128__) && !OS_WINDOWS
-#  define CONST_INT_IS_INT128 1
+#define CONST_INT_IS_INT128 1
 typedef __int128 ConstInt;
 #else
-#  define CONST_INT_IS_INT128 0
+#define CONST_INT_IS_INT128 0
 typedef struct ConstInt {
   u64 lo;
   u64 hi;

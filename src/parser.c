@@ -5,12 +5,12 @@
 // This file is compiled twice, by parser_check.c with EMIT 0 and by
 // parser_emit.c with EMIT 1.
 #if !defined(EMIT)
-#  error "parser.c is only compiled through parser_check.c or parser_emit.c"
+#error "parser.c is only compiled through parser_check.c or parser_emit.c"
 #endif
 #if EMIT
-#  define PARSE_FILE parse_file_emit
+#define PARSE_FILE parse_file_emit
 #else
-#  define PARSE_FILE parse_file
+#define PARSE_FILE parse_file
 #endif
 
 static void subexpr(Parser* p, int limit, ExpDesc* e);
