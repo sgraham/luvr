@@ -1,5 +1,5 @@
 @echo off
-rem m <d|r> [--msvc] [ninja arguments...]
+rem m <d|r> [--clang] [ninja arguments...]
 rem
 rem See m. gen_ninja.py prints the arguments for ninja, or nothing if the
 rem arguments are wrong.

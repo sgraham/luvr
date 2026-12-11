@@ -300,15 +300,16 @@ def generate(args):
     debug = config == "d"
     fuzz = config == "f"
     rest = args[1:]
-    msvc = "--msvc" in rest
-    if msvc:
-        rest.remove("--msvc")
     win = PLATFORM == "win"
-    if msvc and not win:
-        sys.exit("--msvc is only supported on Windows")
+    msvc = win
+    if win:
+        if "--clang" in rest:
+            msvc = False
+            rest.remove("--clang")
     if fuzz and PLATFORM != "linux":
-        sys.exit("m f is only supported on Linux, since Apple's clang doesn't include libFuzzer")
-    out = f"out/{PLATFORM[0]}{args[0]}" + ("-msvc" if msvc else "")
+        sys.exit("m f is only supported on Linux")
+    out = f"out/{PLATFORM[0]}{args[0]}"
+    out += "c" if win and not msvc else ""
     obj_ext = ".obj" if win else ".o"
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -345,7 +346,7 @@ def generate(args):
 def main():
     generated = generate(sys.argv[1:])
     if not generated:
-        sys.exit("usage: m <d|r|f> [--msvc] [ninja arguments...]")
+        sys.exit("usage: m <d|r|f> [--clang] [ninja arguments...]")
     out, rest = generated
     # -k 0 keeps going after a failure, so that every failing test is shown.
     print(" ".join([f"-f {out}/build.ninja -k 0"] + rest))

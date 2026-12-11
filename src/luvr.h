@@ -78,6 +78,10 @@
 #  define OS_MAC 0
 #endif
 
+#if COMPILER_MSVC
+#  pragma warning(disable : 4201)  // nameless union/struct
+#endif
+
 // Base
 
 #include <assert.h>
