@@ -60,6 +60,7 @@ import argparse
 import dataclasses
 import html
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -458,7 +459,8 @@ def parse_manual(path):
             elif word == "part":
                 manual.parts[len(manual.chapters)] = Part(line.loc, arg)
             elif word == "api":
-                manual.chapters.append(parse_chapter(os.path.join(root, arg), library=True))
+                # Paths given to luv always use '/', even on Windows.
+                manual.chapters.append(parse_chapter(posixpath.join(root, arg), library=True))
             elif word == "appendices":
                 manual.appendix_start = len(manual.chapters)
             else:
@@ -468,8 +470,8 @@ def parse_manual(path):
         if line.kind != "code" or not m:
             raise DocError(f"{line.loc}: the root file has only #@ directives, prose, and "
                            "imports")
-        manual.chapters.append(parse_chapter(os.path.join(root,
-                                                          m.group(1) + ".luv"), library=False))
+        chapter_path = posixpath.join(root, m.group(1) + ".luv")
+        manual.chapters.append(parse_chapter(chapter_path, library=False))
     if text:
         manual.front += parse_text(text)
     if not manual.title:
@@ -877,7 +879,7 @@ def check_examples(luv, path, codes, failures, counts):
 
 def check_error(luv, out, example, failures):
     stem = os.path.splitext(os.path.basename(example.loc.path))[0]
-    path = os.path.join(out, "errors", f"{stem}_{example.loc.line}.luv")
+    path = posixpath.join(out, "errors", f"{stem}_{example.loc.line}.luv")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(example.lines) + "\n")
