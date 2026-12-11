@@ -461,6 +461,67 @@ static void test_ci_fits_bits(void) {
   }
 }
 
+static void test_ci_shifts(void) {
+  static const struct {
+    u64 hi, lo;
+    u32 n;
+    u64 want_hi, want_lo;
+  } shls[] = {
+      {0, 1, 0, 0, 1},
+      {0, 1, 1, 0, 2},
+      {0, 1, 63, 0, 0x8000000000000000ull},
+      // 64 and more move the low word into the high word.
+      {0, 1, 64, 1, 0},
+      {0, 1, 127, 0x8000000000000000ull, 0},
+      {0x1234, 0x5678, 64, 0x5678, 0},
+      // Bits that cross from the low word into the high word.
+      {0, 0x8000000000000001ull, 1, 1, 2},
+      {0, UINT64_MAX, 4, 0xf, 0xfffffffffffffff0ull},
+      {UINT64_MAX, UINT64_MAX, 127, 0x8000000000000000ull, 0},
+      {0x1234, 0x5678, 0, 0x1234, 0x5678},
+  };
+  for (size_t i = 0; i < COUNTOF(shls); ++i) {
+    u64 hi, lo;
+    ci_split(ci_shl(ci_join(shls[i].hi, shls[i].lo), shls[i].n), &hi, &lo);
+    if (hi != shls[i].want_hi || lo != shls[i].want_lo) {
+      printf("ci_shl(%#" PRIx64 ":%#" PRIx64 ", %u) = %#" PRIx64 ":%#" PRIx64 ", want %#" PRIx64
+             ":%#" PRIx64 "\n",
+             shls[i].hi, shls[i].lo, shls[i].n, hi, lo, shls[i].want_hi, shls[i].want_lo);
+      ++failures;
+    }
+  }
+  static const struct {
+    u64 hi, lo;
+    u32 n;
+    u64 want_hi, want_lo;
+  } sars[] = {
+      // The minimum, which shifts in 1s.
+      {0x8000000000000000ull, 0, 127, UINT64_MAX, UINT64_MAX},
+      {0x8000000000000000ull, 0, 64, UINT64_MAX, 0x8000000000000000ull},
+      {0x7fffffffffffffffull, UINT64_MAX, 127, 0, 0},
+      {0x7fffffffffffffffull, UINT64_MAX, 126, 0, 1},
+      {UINT64_MAX, 0xfffffffffffffffeull, 1, UINT64_MAX, UINT64_MAX},
+      // Bits that cross from the high word into the low word.
+      {1, 0, 1, 0, 0x8000000000000000ull},
+      {UINT64_MAX, 0, 1, UINT64_MAX, 0x8000000000000000ull},
+      {0x8000000000000000ull, 5, 63, UINT64_MAX, 0},
+      {UINT64_MAX, 0xfffffffffffffffdull, 0, UINT64_MAX, 0xfffffffffffffffdull},
+      // -2^70 >> 70 is -1.
+      {0xffffffffffffffc0ull, 0, 70, UINT64_MAX, UINT64_MAX},
+      {0x1234, 0x5678, 64, 0, 0x1234},
+  };
+  for (size_t i = 0; i < COUNTOF(sars); ++i) {
+    u64 hi, lo;
+    ci_split(ci_sar(ci_join(sars[i].hi, sars[i].lo), sars[i].n), &hi, &lo);
+    if (hi != sars[i].want_hi || lo != sars[i].want_lo) {
+      printf("ci_sar(%#" PRIx64 ":%#" PRIx64 ", %u) = %#" PRIx64 ":%#" PRIx64 ", want %#" PRIx64
+             ":%#" PRIx64 "\n",
+             sars[i].hi, sars[i].lo, sars[i].n, hi, lo, sars[i].want_hi, sars[i].want_lo);
+      ++failures;
+    }
+  }
+}
+
 // clang-cl has __int128, but uses the two-u64 ConstInt, so every ConstInt
 // function can be checked against the same operation on __int128. The inputs
 // are edge values and pseudo-random values from a fixed seed, so a failure
@@ -595,6 +656,19 @@ static void diff_fits_bits(u128 x) {
   }
 }
 
+// Every shift count, which is cheap enough to do for every value.
+static void diff_shifts(u128 x) {
+  ConstInt v = ci_from_u128(x);
+  for (u32 n = 0; n < 128; ++n) {
+    if (!ci_matches(ci_shl(v, n), x << n)) {
+      diff_failed_pair("ci_shl by", x, n);
+    }
+    if (!ci_matches(ci_sar(v, n), (u128)((i128)x >> n))) {
+      diff_failed_pair("ci_sar by", x, n);
+    }
+  }
+}
+
 static void diff_binary(u128 x, u128 y) {
   ConstInt a = ci_from_u128(x);
   ConstInt b = ci_from_u128(y);
@@ -653,6 +727,7 @@ static void test_ci_differential(void) {
     diff_from_64((u64)edges[i]);
     diff_unary(edges[i]);
     diff_fits_bits(edges[i]);
+    diff_shifts(edges[i]);
     for (u32 j = 0; j < num_edges; ++j) {
       diff_binary(edges[i], edges[j]);
     }
@@ -661,6 +736,7 @@ static void test_ci_differential(void) {
     diff_from_64(diff_rng_next());
     diff_unary(diff_random_value());
     diff_fits_bits(diff_random_value());
+    diff_shifts(diff_random_value());
     // Random pairs are rarely equal or close, so each random value is also
     // compared with itself and with an edge value.
     u128 x = diff_random_value();
@@ -1074,6 +1150,7 @@ int main(void) {
   test_ci_bitwise();
   test_ci_add_sub_neg_ovf();
   test_ci_fits_bits();
+  test_ci_shifts();
   test_ci_differential();
   test_il_const_int();
   test_il_dump();

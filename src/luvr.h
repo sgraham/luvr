@@ -271,6 +271,18 @@ static inline bool ci_fits_bits(ConstInt v, u32 bits, bool is_unsigned) {
   return v >= -limit && v < limit;
 }
 
+// Shifting a negative signed value left is undefined, so it's shifted as
+// unsigned.
+static inline ConstInt ci_shl(ConstInt v, u32 n) {
+  ASSERT(n < 128);
+  return (ConstInt)((unsigned __int128)v << n);
+}
+
+static inline ConstInt ci_sar(ConstInt v, u32 n) {
+  ASSERT(n < 128);
+  return v >> n;
+}
+
 #else  // !CONST_INT_IS_INT128
 
 static inline ConstInt ci_from_i64(int64_t v) {
@@ -380,6 +392,10 @@ static inline bool ci_fits_bits(ConstInt v, u32 bits, bool is_unsigned) {
   u32 unused = 64 - bits;
   return v.hi == (u64)(s >> 63) && (int64_t)(v.lo << unused) >> unused == s;
 }
+
+// In const_int.c.
+ConstInt ci_shl(ConstInt v, u32 n);
+ConstInt ci_sar(ConstInt v, u32 n);
 
 #endif  // CONST_INT_IS_INT128
 

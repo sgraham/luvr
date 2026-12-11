@@ -28,6 +28,7 @@ FRONT_END = [
     "src/parser_check.c",
     "src/error.c",
     "src/fold.c",
+    "src/const_int.c",
     "src/types.c",
     "src/il.c",
     "src/path.c",
@@ -41,7 +42,9 @@ EMITTING = ["src/parser_emit.c", "src/emit.c"]
 
 TARGETS = {
     "luv": FRONT_END + ["src/luv.c"] + EMITTING,
-    "unittest": ["src/unittest.c", "src/il.c", "src/path.c", "src/lex.c", "src/ctx.c"],
+    "unittest": [
+        "src/unittest.c", "src/const_int.c", "src/il.c", "src/path.c", "src/lex.c", "src/ctx.c"
+    ],
 }
 
 # The f configuration only builds the fuzzer, since every object is built with
