@@ -1,0 +1,44 @@
+// clamp_add from `luv il`, before the SSA pass. Loads and stores of the
+// slot for x are highlighted.
+digraph clamp_raw {
+    node [shape=plaintext, fontname="monospace", fontsize=11];
+    edge [fontname="monospace", fontsize=10];
+
+    b0 [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="2">
+        <TR><TD ALIGN="LEFT"><B>:0</B></TD></TR>
+        <TR><TD ALIGN="LEFT">%1 = PARAM i64 0</TD></TR>
+        <TR><TD ALIGN="LEFT">%2 = PARAM i64 1</TD></TR>
+        <TR><TD ALIGN="LEFT">%3 = PARAM i64 2</TD></TR>
+        <TR><TD ALIGN="LEFT">%4 = ADD i64 %1 %2</TD></TR>
+        <TR><TD ALIGN="LEFT">%5 = SLOT $0</TD></TR>
+        <TR><TD ALIGN="LEFT" BGCOLOR="#cfe2ff">STORE i64 %4 %5</TD></TR>
+        <TR><TD ALIGN="LEFT">%7 = SLOT $0</TD></TR>
+        <TR><TD ALIGN="LEFT" BGCOLOR="#ffe0b3">%8 = LOAD i64 %7</TD></TR>
+        <TR><TD ALIGN="LEFT">%9 = GT i64 %8 %3</TD></TR>
+        <TR><TD ALIGN="LEFT">BR %9 :1</TD></TR>
+        </TABLE>>];
+
+    b2 [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="2">
+        <TR><TD ALIGN="LEFT"><B>:2</B></TD></TR>
+        <TR><TD ALIGN="LEFT">%12 = SLOT $0</TD></TR>
+        <TR><TD ALIGN="LEFT" BGCOLOR="#cfe2ff">STORE i64 %3 %12</TD></TR>
+        <TR><TD ALIGN="LEFT">JMP :3</TD></TR>
+        </TABLE>>];
+
+    b1 [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="2">
+        <TR><TD ALIGN="LEFT"><B>:1</B></TD></TR>
+        </TABLE>>];
+
+    b3 [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="2">
+        <TR><TD ALIGN="LEFT"><B>:3</B></TD></TR>
+        <TR><TD ALIGN="LEFT">%17 = SLOT $0</TD></TR>
+        <TR><TD ALIGN="LEFT" BGCOLOR="#ffe0b3">%18 = LOAD i64 %17</TD></TR>
+        <TR><TD ALIGN="LEFT">%19 = MUL i64 %18 2</TD></TR>
+        <TR><TD ALIGN="LEFT">RET i64 %19</TD></TR>
+        </TABLE>>];
+
+    b0 -> b2 [label=" %9 != 0\n (x > hi)"];
+    b0 -> b1 [label=" %9 == 0"];
+    b2 -> b3;
+    b1 -> b3;
+}
