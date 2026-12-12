@@ -189,6 +189,51 @@ For any CFG, the dominators of `B` are `B` plus the dominators that all of
 so general compilers iterate it until nothing changes. Cooper, Harvey, and
 Kennedy's algorithm (in the reading) is a fast form of that iteration.
 
+### From sets to one immediate dominator
+
+The iteration is easiest to see with sets:
+
+```
+dom[entry] = {entry}
+dom[n] = {n} ∪ (the intersection of dom[p] for each predecessor p of n)
+```
+
+For `first_multiple`, that gives:
+
+| Block | `dom` |
+|---|---|
+| `:0` | `{:0}` |
+| `:1` | `{:0 :1}` (the back edge from `:4` adds nothing, see below) |
+| `:3` | `{:0 :1 :3}` |
+| `:5` | `{:0 :1 :3 :5}` |
+| `:4` | `{:0 :1 :3 :4}` |
+| `:2` | `{:2}` ∪ (`{:0 :1}` ∩ `{:0 :1 :3 :5}`) = `{:0 :1 :2}` |
+
+Each of these sets is a chain. Of any two blocks in one, one dominates the
+other: `:0` dominates `:1`, which dominates `:3`, and so on. That's always
+true, because every path to `n` passes through all of its dominators, and
+if one path went through `a` before `b` and another went through `b`
+before `a`, the two could be spliced into a path that skips one of them.
+
+So a block's set is the block followed by its immediate dominator, then
+that block's immediate dominator, and so on up to the entry. Storing
+`idom[n]` stores the whole set, as a linked list that `idom[idom[n]]`
+and so on walks. A set is named by its lowest block, the one every other
+block in it dominates.
+
+The intersection of two of these sets is also a chain, ending at the
+entry, and its lowest block is where walking up from both meet. That's
+what `common` (Cooper, Harvey, and Kennedy's `intersect`) finds. Its
+result is one block, but that block names the whole intersected set. For
+`:2`, the walk from `:5` goes up to `:3`, then `:1`, and meets the walk
+from `:1`, so the intersection is the chain named by `:1`, which is
+`{:0 :1}`. Adding `:2` at the bottom means making `:1` its parent, so
+`idom[:2]` is `:1`.
+
+Note that the walk starts at the predecessors themselves, not at their
+immediate dominators, since a block is in its own set. If `:5` were `:2`'s
+only predecessor, `idom[:2]` would be `:5`.
+
 With rule 2, one walk in order is enough:
 
 ```python
