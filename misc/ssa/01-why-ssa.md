@@ -417,9 +417,33 @@ load was ever replaced by its value, so nothing refers to it.
 
 `total` is loaded at `%13` in `:3` and at `%27` in `:2`. Both are reached
 by `total = 0` in `:0` and by the store of `%16` at the end of `:3`, which
-comes around through the back edge and `:1`. Both paths meet at `:1`, so
-the phi goes there, even though `:1` doesn't use `total` itself. Both
-loads are replaced by it. It needs a new number, `%28` here:
+comes around through the back edge and `:1`.
+
+One way to find where the phi goes is to ask, at each load, "what is
+`total` here?", and work backwards:
+
+1. At `%13` in `:3`, there's no store of `total` earlier in `:3`, so the
+   answer is whatever `total` is at the end of `:3`'s predecessors. `:3`
+   has one predecessor, `:1`, so ask `:1`.
+2. `:1` has no store of `total` either. It has two predecessors, so ask
+   both: at the end of `:0`, it's `0`. At the end of `:3`, it's `%16`.
+3. The answers differ, so `:1` needs a phi, `PHI [:0 0] [:3 %16]`, and
+   that phi is the answer to step 1.
+4. At `%27` in `:2`, the same steps go to `:2`'s only predecessor, `:1`,
+   which already has the phi.
+
+So a phi can only be in a block with more than one predecessor, since one
+predecessor can only give one answer. In `sum_below` that's only `:1`. A
+block with one predecessor gets its answer from that predecessor, however
+far back that goes. That's why the phi is in `:1`, even though `:1` doesn't
+use `total` itself.
+
+Step 2 has a catch. Asking `:3` what `total` is at its end works here,
+because `:3` stores `total`. If it didn't, `:3` would ask `:1` again, and
+the question would go around the loop forever. Lesson 5 is about handling
+that cycle, and it's this lookup with that fixed.
+
+Both loads are replaced by the phi. It needs a new number, `%28` here:
 
 ```
 func i64 @sum_below
