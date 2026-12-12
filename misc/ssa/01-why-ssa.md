@@ -438,6 +438,12 @@ block with one predecessor gets its answer from that predecessor, however
 far back that goes. That's why the phi is in `:1`, even though `:1` doesn't
 use `total` itself.
 
+This also gives a check on a guess. A phi has one operand for each of its
+block's predecessors. Putting the phi in `:3`, next to `%13`, would mean
+operands for `:0` and `:3`, but `:3`'s only predecessor is `:1`. When the
+operands a phi seems to need don't match its block's predecessors, it
+belongs further back, in the block whose predecessors they are.
+
 Step 2 has a catch. Asking `:3` what `total` is at its end works here,
 because `:3` stores `total`. If it didn't, `:3` would ask `:1` again, and
 the question would go around the loop forever. Lesson 5 is about handling

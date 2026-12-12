@@ -1,0 +1,21 @@
+// first_multiple's CFG, with each block's source line instead of its
+// instructions. Blocks are listed in the dump's order.
+digraph first_cfg {
+    node [shape=box, fontname="monospace", fontsize=11];
+    edge [fontname="monospace", fontsize=10];
+
+    b0 [label=":0\li = 1\l"];
+    b1 [label=":1\lfor i < n:\l"];
+    b3 [label=":3\lif i % k == 0:\l"];
+    b5 [label=":5\lbreak\l"];
+    b4 [label=":4\li += 1\l"];
+    b2 [label=":2\lreturn i\l"];
+
+    b0 -> b1;
+    b1 -> b3 [label=" i < n"];
+    b1 -> b2 [label=" not i < n"];
+    b3 -> b5 [label=" i % k == 0"];
+    b3 -> b4 [label=" i % k != 0"];
+    b5 -> b2;
+    b4 -> b1 [style=bold, label=" back edge"];
+}

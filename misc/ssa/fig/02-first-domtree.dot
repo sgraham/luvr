@@ -1,0 +1,19 @@
+// first_multiple's dominator tree. Each block's parent is its immediate
+// dominator.
+digraph first_domtree {
+    node [shape=box, fontname="monospace", fontsize=11];
+    edge [arrowhead=none];
+
+    b0 [label=":0"];
+    b1 [label=":1"];
+    b3 [label=":3"];
+    b5 [label=":5"];
+    b4 [label=":4"];
+    b2 [label=":2"];
+
+    b0 -> b1;
+    b1 -> b3;
+    b1 -> b2;
+    b3 -> b5;
+    b3 -> b4;
+}
