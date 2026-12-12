@@ -332,17 +332,22 @@ stores stay as they are. Lesson 6 is about which slots are promoted.
      %1 = PARAM i64 0
      %2 = PARAM i64 1
      %3 = PARAM i32 2
+     ;     x = 0
      %4 = SLOT $0
      STORE i64 0 %4
+     ;     if c:
      BR %3 :1
    :2
+     ;         x = a
      %8 = SLOT $0
      STORE i64 %1 %8
      JMP :3
    :1
+     ;         x = b
      %12 = SLOT $0
      STORE i64 %2 %12
    :3
+     ;     return x + 1
      %15 = SLOT $0
      %16 = LOAD i64 %15
      %17 = ADD i64 %16 1

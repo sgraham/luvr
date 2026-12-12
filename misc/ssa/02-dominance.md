@@ -327,29 +327,36 @@ the SSA pass skips it.
      slot $1 i64 i
    :0
      %1 = PARAM i64 0
+     ;     count = 0
      %2 = SLOT $0
      STORE i64 0 %2
+     ;     i = 0
      %4 = SLOT $1
      STORE i64 0 %4
    :1
+     ;     for i < n:
      %7 = SLOT $1
      %8 = LOAD i64 %7
      %9 = LT i64 %8 %1
      BR %9 :2
    :3
+     ;         i += 1
      %12 = SLOT $1
      %13 = LOAD i64 %12
      %14 = ADD i64 %13 1
      %15 = SLOT $1
      STORE i64 %14 %15
+     ;         if i % 2 == 0:
      %17 = SLOT $1
      %18 = LOAD i64 %17
      %19 = REM i64 %18 2
      %20 = EQ i64 %19 0
      BR %20 :4
    :5
+     ;             continue
      JMP :1
    :4
+     ;         count += 1
      %25 = SLOT $0
      %26 = LOAD i64 %25
      %27 = ADD i64 %26 1
@@ -357,6 +364,7 @@ the SSA pass skips it.
      STORE i64 %27 %28
      JMP :1
    :2
+     ;     return count
      %32 = SLOT $0
      %33 = LOAD i64 %32
      RET i64 %33
@@ -385,8 +393,10 @@ the SSA pass skips it.
    :0
      %1 = PARAM i64 0
      %2 = PARAM i64 1
+     ;     r = 0
      %3 = SLOT $0
      STORE i64 0 %3
+     ;     if a > 0 and b > 0:
      %5 = GT i64 %1 0
      %6 = SLOT $1
      STORE i32 %5 %6
@@ -400,11 +410,13 @@ the SSA pass skips it.
      %15 = LOAD i32 %14
      BR %15 :3
    :4
+     ;         r = 1
      %18 = SLOT $0
      STORE i64 1 %18
      JMP :5
    :3
    :5
+     ;     return r
      %23 = SLOT $0
      %24 = LOAD i64 %23
      RET i64 %24
