@@ -432,14 +432,17 @@ the SSA pass skips it.
 
 ## Reading
 
-- Cooper, Harvey, and Kennedy, "A Simple, Fast Dominance Algorithm"
-  (2001). About ten pages. Its `intersect` is `common` above. It numbers
-  blocks in postorder, so its comparisons are the other way round, and it
-  repeats the walk until nothing changes because it handles any CFG.
-  Sections 1 to 3 are the part that matters here.
-- *SSA-based Compiler Design*, chapter 2 (the dominance property of SSA)
-  and the first part of chapter 3 (dominance frontiers). Chapter 3 goes on
-  into the classic construction, which is lesson 4.
+*Engineering a Compiler* (Cooper and Torczon, 3rd ed.):
+
+- 9.2.1 (p. 452), dominance as an iterative data-flow problem, with full
+  `DOM` sets.
+- 9.5.2 (p. 508), the same calculation storing only `IDOM`, which is this
+  lesson's `find_idoms`. It's the book's version of the Cooper, Harvey, and
+  Kennedy paper. It repeats the walk until nothing changes, because it
+  handles any CFG.
+- 9.5.1 (p. 505), reducibility, for why luv's CFGs only need one walk.
+- 9.3.2 (p. 472), dominator trees and dominance frontiers, including the
+  join walk from [the cheat sheet](cheatsheet.md).
 
 ## Answers
 

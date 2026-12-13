@@ -432,10 +432,11 @@ leaves two different values, `0` and `%27`.
 
 ## Reading
 
-*Engineering a Compiler* (Cooper and Torczon, 3rd ed.), the start of 9.3,
-where phi-functions are defined, including that a block's phis are
-evaluated in parallel. The end of 9.3, on translating out of SSA, covers
-the swap problem and is lesson 8.
+*Engineering a Compiler* (Cooper and Torczon, 3rd ed.), 9.3 and 9.3.1
+(pp. 469–471), where phi-functions are defined, including that a block's
+phis read their arguments in parallel and then define their results in
+parallel. 9.3.5 (p. 485), on translating out of SSA, covers the swap
+problem and is lesson 8.
 
 ## Answers
 
