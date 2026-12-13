@@ -13,6 +13,7 @@ languge:
 - methods on arrays maybe
 - implicit List -> Slice for call args (join needs parts[:] now)
 - disallow `on str` etc. outside the prelude (tests rely on it, need an override)
+- D48: error for `Type name` without a value inside a loop body (fix test/list_elements.luv:41)
 
 compiler:
 - pull module loading into separate file out of parser
@@ -23,6 +24,7 @@ compiler:
 - 2-ended instruction vector like luajit
 - readability/simplification audit
 - recheck NOINLINE/FORCE_INLINE and LTO once there's a fast backend
+- D48: decide what reading a skipped declaration gives, before the C SSA pass (interp.py reads a stale slot now)
 
 runtime:
 - float format optimizing

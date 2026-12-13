@@ -1,17 +1,19 @@
 # D48 Uninitialized locals
 
 Open 2026-12-13. Found while reading Braun et al.'s SSA construction for
-the SSA lessons. To be decided when the SSA pass is written, since the
-answer changes what the lookup returns when it finds no store.
+the SSA lessons. Declarations without a value in loops are
+[decided](#declarations-in-loops). What a read of a local gives when its
+declaration was skipped is [open](#open-reading-a-skipped-declaration),
+and needs to be decided before the C SSA pass, since it's what the lookup
+returns at the entry block.
 
 Locals are function-scoped ([Function scope](../../doc/front_end_design.luv)):
 a local is visible from its declaration to the end of the function,
 including after the block that declared it. A declaration without a value
 is documented as "zero, or has its type's defaults", and the front end
 implements that as an ordinary assignment at the point of declaration
-(`emit.c`, the zero `ExpDesc` passed to `emit_assign`, or
-`emit_agg_init` for aggregates). That point doesn't have to run before
-every use.
+(`emit_local_init` in `emit.c`, with `emit_agg_init` for aggregates).
+That point doesn't have to run before every use.
 
 ## The bug: a declaration that doesn't dominate its use
 
@@ -58,6 +60,11 @@ stack slot or register.
 The same happens with no value at all (`if c: int x`), since the zeroing
 store is also inside the `if`.
 
+Only locals declared inside a nested block (`if`, `with`, and so on) can
+be read this way. A declaration at the top level of the function body
+runs before everything after it. Temporaries are always written before
+they're read.
+
 ## What SSA construction does with it
 
 Braun's lookup walks back through predecessors for the most recent store.
@@ -65,32 +72,19 @@ At `:3` it asks both predecessors. `:2` answers `5`. `:1` has one
 predecessor, `:0`, which is the entry block and has no store, so the
 answer is undefined. The result is `phi(5, undef)`.
 
-The lookup needs some answer at the entry block. Whatever is chosen here
-is also what the language means by reading a local that was never
-assigned.
-
-## Options
-
-**A. Zero from function entry.** Every local is zero when the function
-starts, and the declaration's position only affects visibility. The SSA
-lookup returns the constant zero at the entry block, so promoted slots
-cost nothing. Slots that aren't promoted (aggregates, and scalars whose
-address is taken) are zeroed in the entry block. `f(false)` prints `0`.
-
-**B. Compile error (definite assignment, as in Java and C#).** Reading a
-local that isn't assigned on every path to the read is an error. This
-needs a flow analysis in the front end, or in the checking build, and
-the error wouldn't be found until that analysis exists. The SSA lookup
-would assert at the entry block for anything that isn't a parameter.
-
-**C. Block scoping.** `x` isn't visible after the `if`. This is a
-language change that conflicts with the Python-like function scoping
-in the manual (`for i in range(3): last = i * 10` then `print last`).
+The IL has to mean the same thing with and without the SSA pass, so
+whatever the lookup returns at the entry block has to match what
+`interp.py` and a backend do for the IL as the front end emitted it. If
+the IL guarantees every read is preceded by a store, the lookup asserts
+instead.
 
 ## Declarations in loops
 
-A related question, about what a declaration without a value means when
-it runs more than once:
+Decided 2026-12-13, not implemented: **a declaration without a value
+(`Type name`) is an error anywhere inside a loop body,** including inside
+an `if` or `with` nested in the loop, since those also run more than
+once. A nested `def` in a loop isn't in the loop. `Type name = value` and
+`name = value` are still allowed.
 
 ```
 for i in range(3):
@@ -100,30 +94,79 @@ for i in range(3):
 ```
 
 This prints `1`, `1`, `1` now, because `int x` is a statement that stores
-zero each time it runs. With function scoping, it reads as if the
-declaration should happen once, and that `int x = 0` would be the way to
-ask for a reset on each iteration.
+zero each time it runs. With function scoping, it could just as well be
+read as one declaration for the whole function, which would print `1`,
+`2`, `3`. `int x = 0` says which is meant.
 
-If declarations without a value are hoisted, as option A suggests:
+On 2026-12-13, every `.luv` file in `test/`, `doc/`, and `bench/`, and the
+prelude, had only two declarations without a value nested inside any
+block. Both were aggregates:
 
-- The loop prints `1`, `2`, `3`, the same as with `int x` written at the
-  top of the function.
-- `int x = 0` still stores zero on each iteration, since it's an
-  assignment.
-- A scalar `int x` emits no IL. The SSA lookup's zero at the entry block
-  provides the value, and for unpromoted scalars, the entry block zeroing
-  does.
-- Aggregate declarations move their `ZERO` (or image copy) to the entry
-  block. That's not more work, but it does run for declarations on paths
-  that aren't taken.
+- `test/list_elements.luv:41`, in a `for`: `List{int} row` then
+  `nested.append(move(row))`. This depends on `row` being empty on each
+  iteration, and will be `List{int} row = []`.
+- `doc/front_end_design.luv`, in a `with Arena.new_scoped():`, which
+  isn't affected.
 
-Keeping the current statement meaning with option A is also possible:
-`int x` still stores zero where it is, and the entry zeroing only matters
-for paths that skip the declaration.
+With this rule, a declaration without a value runs at most once. It
+doesn't fix the stale read, which also happens with a value
+(`if c: int x = 5`).
+
+## Open: reading a skipped declaration
+
+**A. Every slot is zero at function entry, as a rule of the IL.**
+`interp.py` zeroes each frame's slots on entry, and the SSA lookup returns
+zero at the entry block. `f(false)` prints `0`. A declaration without a
+value that's outside a loop always finds its slot already zero, so it
+could emit nothing. Two problems:
+
+1. A type whose default isn't all zeros gets zeros, not its defaults,
+   when its declaration was skipped. A struct with a field that defaults
+   to 1, or a non-zero sentinel, would silently have 0. An error would be
+   better.
+2. It's a cost on every call of every function, not only those with
+   nested declarations. Promoted slots are free, since their zero is an
+   SSA constant, but a backend has to clear every slot that isn't
+   promoted (aggregates, and scalars whose address is taken), even when
+   the code initializes it anyway, so a large local array is zeroed
+   twice. Removing the redundant zeroing is a dead store elimination that
+   doesn't exist yet.
+
+**A2. A per-slot flag instead of all slots.** `slot $0 i64 x zeroed`, set
+only for locals declared inside a nested block. `interp.py` and a backend
+initialize flagged slots on entry, and the lookup returns zero for a
+flagged slot and asserts for any other. This limits problem 2 to the
+nested case. The flag could also name the type's image
+(`slot $0 #3 p init @.dat5`), which gives defaults rather than zeros and
+fixes problem 1, at the cost of an image copy on every call of a function
+that has one.
+
+**A3. Explicit stores in the entry block.** The same as A2, but as IL
+instructions rather than a flag, so the IL needs no new rule and the
+lookup always asserts. The front end is single-pass and `:0` has already
+been emitted when it reaches a nested declaration, so this needs a way
+to add to `:0` later, or an entry block that's emitted last and jumped
+to.
+
+**B. Compile error (definite assignment, as in Java and C#).** Reading a
+local that isn't assigned on every path to the read is an error, and the
+lookup asserts. Needs a flow analysis on every compile, which is slower.
+A narrower check could cover only problem 1, for example an error for a
+local of a type with non-zero defaults that's declared in a nested block
+and used after it, with A or A2 for everything else.
+
+**C. Block scoping.** `x` isn't visible after the `if`. This conflicts
+with function scoping, which the manual relies on
+(`for i in range(3): last = i * 10` then `print last`).
+
+**Runtime check.** Python raises `UnboundLocalError` (a `NameError`) when
+a local is read before it's assigned, because an unassigned local is an
+empty slot it checks on every read. luvr would need a flag per local or a
+reserved value, and integers don't have one to spare.
 
 ## Unreachable blocks
 
-The lookup can also reach a block with no predecessors that isn't the
+The lookup could also reach a block with no predecessors that isn't the
 entry. The front end accepts code after an infinite loop:
 
 ```
@@ -142,13 +185,8 @@ Code after `break` and `return` is a parse error, so this is the only
 known source. `if false:` isn't one, since its body has a predecessor
 through `BR 0`.
 
-Either drop unreachable blocks before construction, or treat any block
-without predecessors the same way as the entry block. This doesn't depend
-on the choice above, since the code never runs.
-
-## Not affected
-
-`ZERO` stays in the IL whatever is decided. It's only emitted for
-aggregates (structs, arrays, list and dict headers, and `null` function
-values), and aggregates aren't promoted, so the SSA lookup never sees
-them.
+This isn't a problem in practice. The SSA pass finds the blocks reachable
+from the entry before construction and drops the rest, as
+`misc/ssa/ssa.py` does (`reachable_labels`). Lookups only happen in
+reachable blocks, so they can't reach a block without predecessors other
+than the entry.
