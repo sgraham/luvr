@@ -187,8 +187,7 @@ back edge's copies at the end of `:3`, one at a time:
 ```
 
 With `fib(3)`, the first time through `:3`, `a` (`%40`) is 0 and `b`
-(`%41`) is 1. `%18` is 1. The copies set `a` to 1 (the old `b`) and `b` to
-1. Correct.
+(`%41`) is 1. `%18` is 1. The copies set `a` to 1 (the old `b`) and `b` to 1. Correct.
 
 Swap the last two copies:
 
