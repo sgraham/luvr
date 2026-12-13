@@ -8,7 +8,11 @@ if [ -n "$1" ]; then
 fi
 cat a.luv
 echo -------------------------------------------------------------
-out/mr/luv il a.luv | tee a.luvil
+case "$(uname -s)" in
+Darwin) bin=out/mr/luv ;;
+*) bin=out/lr/luv ;;
+esac
+$bin il a.luv | tee a.luvil
 echo -------------------------------------------------------------
 set +e
 misc/interp.py a.luvil
