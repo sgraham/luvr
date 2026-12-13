@@ -1,0 +1,15 @@
+# The swap problem: x and y's phis each have the other as their operand from
+# the back edge. alternate(2) swaps twice, so it returns 1.
+def int alternate(int n):
+    x = 1
+    y = 2
+    i = 0
+    for i < n:
+        t = x
+        x = y
+        y = t
+        i += 1
+    return x
+
+def int main():
+    return alternate(2)

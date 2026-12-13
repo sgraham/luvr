@@ -14,11 +14,11 @@ next to each `.dot`, and the `.svg` files are checked in.
 | [2](02-dominance.md) | CFGs, predecessors, and dominance, and why luv's structured control flow makes one forward walk exact | EaC 9.2.1 (p. 452), 9.3.2 (p. 472) |
 | [3](03-phis.md) | What a phi means: parallel copies on incoming edges, swaps, `and` and `or`, trivial phis | EaC 9.3 and 9.3.1 (pp. 469–471) |
 | [4](04-classic-construction.md) | The classic construction: phi placement, minimal, semi-pruned, and pruned SSA, and renaming | EaC 9.3.3 (p. 475), 9.3.4 (p. 479) |
-| 5 | Braun et al.'s construction, and D26's variant with per-loop stored lists | |
-| 6 | Which slots to promote: escapes and address-taken locals | |
-| 7 | Folding, CSE, and value numbering under dominance | EaC 8.4.1 (p. 395), 8.5.1 (p. 411) |
-| 8 | Leaving SSA: critical edges, the lost copy and swap problems, sequencing parallel copies | EaC 9.3.5 (p. 485) |
-| 9 | Liveness and register allocation on SSA, and the backward pass | EaC 9.2.2 (p. 456), 13.2 and 13.5.3, "Allocation Based on SSA Names" (p. 704) |
+| [5](05-luvr-construction.md) | How luvr's pass builds SSA: the forward walk, lookups, and loop header phis from each loop's stored slots | |
+| [6](06-promotion.md) | Which slots are promoted: escaped addresses and aggregates | |
+| [7](07-fold-cse.md) | Folding, and CSE limited to dominating blocks | EaC 8.4.1 (p. 395), 10.5.2 (p. 544) |
+| [8](08-leaving-ssa.md) | Leaving SSA: critical edges, the lost-copy and swap problems, ordering copies | EaC 9.3.5 (p. 485) |
+| [9](09-registers.md) | Liveness, assigning registers on SSA, and the backward pass | EaC 9.2.2 (p. 456), 13.2 (p. 665), 13.3.2 (p. 677), 13.5.3 (p. 704) |
 
 EaC is *Engineering a Compiler* (Cooper and Torczon, 3rd ed., 2023), with
 the book's printed page numbers. The papers below are the original sources,
@@ -27,8 +27,27 @@ and are denser than the lessons or EaC.
 [The cheat sheet](cheatsheet.md) lists the steps for working through a
 function by hand, in order.
 
-Lessons 1 to 4 are written. Later lessons are written one at a time, and
-the topics and readings may change as they are.
+Lessons 5 to 9 are built around `ssa.py`, a model of the pass in Python.
+It reads `luv il` output (or compiles a `.luv` file with `out/md/luv`) and
+prints the SSA version. Its options show each step, so the lessons' exercises
+are "predict, then run it" rather than working through by hand:
+
+```
+ssa.py file.luv                # SSA for each function
+ssa.py --trace file.luv        # each lookup and phi, as it happens
+ssa.py --fold --cse file.luv   # with folding and CSE
+ssa.py --copies file.luv       # phis replaced by copies
+ssa.py --live file.luv         # what's live after each instruction
+ssa.py --dot out.dot file.luv  # a graphviz CFG
+ssa.py --check ...             # also run both in interp.py and compare
+```
+
+`--func NAME` limits the output to one function. `--check` passes on every
+test in `test/` that runs, with any combination of the other options except
+`--no-split` and `--no-sequence`, which turn off fixes so that lesson 8 can
+show what goes wrong without them.
+`examples/` has inputs used by lesson 8 that are hard to make from luv
+code.
 
 ## References
 
