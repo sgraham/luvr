@@ -529,17 +529,24 @@ class Body:
         self.out.append("    " * ind + s + "\n")
 
 
+# Returns whether the block always ends in a break or continue. Nothing can
+# follow a statement that always ends, so the block stops there.
 def gen_block(b, ind, n, depth, in_loop):
     sc = b.sc
     saved = len(sc.vars)
+    ends = False
     for i in range(n):
         last = i == n - 1
-        gen_stat(b, ind, depth, in_loop, last)
+        if gen_stat(b, ind, depth, in_loop, last):
+            ends = True
+            break
     # Names declared in a block aren't used after it, even though locals are
     # function scoped, so that blocks can be skipped.
     del sc.vars[saved:]
+    return ends
 
 
+# Returns whether the statement always ends in a break or continue.
 def gen_stat(b, ind, depth, in_loop, last):
     sc = b.sc
     choices = [("decl", 10), ("infer", 6), ("assign", 4), ("aug", 6), ("call", 4)]
@@ -611,13 +618,14 @@ def gen_stat(b, ind, depth, in_loop, last):
         b.line(f"{f.name}({call_args(f.params, sc, 0)})", ind)
     elif kind == "if":
         b.line(f"if {bool_expr(sc, 0).text}:", ind)
-        gen_block(b, ind + 1, rnd.randint(1, 4), depth + 1, in_loop)
+        ends = gen_block(b, ind + 1, rnd.randint(1, 4), depth + 1, in_loop)
         for _ in range(rnd.choice((0, 0, 0, 1, 1, 2))):
             b.line(f"elif {bool_expr(sc, 0).text}:", ind)
-            gen_block(b, ind + 1, rnd.randint(1, 3), depth + 1, in_loop)
-        if rnd.random() < 0.4:
-            b.line("else:", ind)
-            gen_block(b, ind + 1, rnd.randint(1, 3), depth + 1, in_loop)
+            ends &= gen_block(b, ind + 1, rnd.randint(1, 3), depth + 1, in_loop)
+        if rnd.random() >= 0.4:
+            return False
+        b.line("else:", ind)
+        return gen_block(b, ind + 1, rnd.randint(1, 3), depth + 1, in_loop) and ends
     elif kind == "for":
         v = sc.fresh("i")
         n = rnd.choice(("10", "100", str(rnd.randint(2, 64))))
@@ -725,6 +733,8 @@ def gen_stat(b, ind, depth, in_loop, last):
         b.line("pass", ind)
     elif kind == "break":
         b.line(rnd.choice(("break", "continue")), ind)
+        return True
+    return False
 
 
 def gen_params(sc):

@@ -164,8 +164,13 @@ with the bench at each step.
    name lookup and element types shared with `primary` and
    `index_or_slice`, and `il_rewind` removed (3c).
 4. `escaped` on `IlSlot`, set in `emit.c`, and the debug check of it.
+   Done 2026-12-14. Aggregate slots are escaped when they're made, and
+   `il_slot_addr_escaped` marks scalars at `&x`, `&` captures, and `$next`'s
+   out parameters. `ssa.py` also checks the dumped flag.
 5. CFG edges and predecessor lists. Checked against `ssa.py`'s
-   `fill_edges`.
+   `fill_edges`. Done 2026-12-14. A statement after one that always ends
+   is now an error ([D48](D48-uninitialized-locals.md) "Unreachable
+   blocks"), since it put code after a block's terminator.
 6. Loops in `IlFunc`: header flag, depth, and stored list with the stamp
    and merge, and the debug check of the lists.
 
@@ -180,7 +185,9 @@ SSA pass")
    stages, which are the same here.
 9. `interp.py` runs `PHI`, with a hand-written dump as its test.
 10. Unreachable blocks are dropped, as `ssa.py`'s `reachable_labels` does.
-    The test is D48's "Unreachable blocks" example.
+    D48's "Unreachable blocks" example is an error since 2026-12-14, and
+    the suite has no unreachable blocks, so this may become an ASSERT that
+    every block but the entry has a predecessor.
 11. Promotion without loops: stores record a definition, loads are
     replaced, and joins get phis as in R3. Until step 12, a function with
     a loop promotes nothing, which is the one temporary condition.

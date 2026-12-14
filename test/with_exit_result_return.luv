@@ -36,17 +36,14 @@ on Mgr def $exit(*self):
 def int return_name():
     with Counter(7) as r:
         return r
-    return 0
 
 def int return_field():
     with Mgr(5, Pair(5, 6)) as m:
         return m.b
-    return 0
 
 def Pair return_struct_field():
     with Mgr(5, Pair(5, 6)) as m:
         return m.pr
-    return Pair(0, 0)
 
 def int main():
     print return_name()

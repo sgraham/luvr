@@ -1,0 +1,12 @@
+# CRET: 1
+# CERR: {self}:9:5:    print "bad"
+# CERR: {ssss}         ^ error: Expected end of block, found 'print'.
+def int f(bool c):
+    if c:
+        return 1
+    else:
+        return 2
+    print "bad"
+
+def int main():
+    return f(true)

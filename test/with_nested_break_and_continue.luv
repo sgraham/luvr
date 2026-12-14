@@ -33,7 +33,6 @@ def int main():
                     with manager("c"):
                         print "continuing"
                         continue
-                print "outer1"
             print "outer2"
             break
     print "outer3"

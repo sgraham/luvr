@@ -237,8 +237,9 @@ Options, not explored yet:
 
 ## Unreachable blocks
 
-The lookup could also reach a block with no predecessors that isn't the
-entry. The front end accepts code after an infinite loop:
+The lookup could reach a block with no predecessors that isn't the entry,
+where Braun's lookup makes a phi with no operands. The front end used to
+accept code after an infinite loop:
 
 ```
 def int main():
@@ -250,14 +251,15 @@ def int main():
     return y
 ```
 
-Everything after `JMP :1` has no predecessors. Braun's lookup makes a
-phi with no operands there, and trivial phi removal turns it into undef.
-Code after `break` and `return` is a parse error, so this is the only
-known source. `if false:` isn't one, since its body has a predecessor
-through `BR 0`.
+Since 2026-12-14, a statement after any statement that always ends is an
+error, as code after `break` and `return` already was. That's after a
+`return`, `break`, or `continue`, an `if` whose branches all end, a `with`
+whose body always ends, and a `for:` without a `break`. The same check
+found that code after such a compound statement was emitted into the block
+after its jump, so that a block's last instruction wasn't its terminator.
 
-This isn't a problem in practice. The SSA pass finds the blocks reachable
-from the entry before construction and drops the rest, as
-`misc/ssa/ssa.py` does (`reachable_labels`). Lookups only happen in
-reachable blocks, so they can't reach a block without predecessors other
-than the entry.
+`if false:` isn't a source of unreachable blocks, since its body has a
+predecessor through `BR 0`. The suite has no unreachable blocks now. If
+some do turn up, the SSA pass drops the blocks that aren't reachable from
+the entry before construction, as `misc/ssa/ssa.py` does
+(`reachable_labels`), so lookups still can't reach one.

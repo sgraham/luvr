@@ -18,4 +18,3 @@ def int main():
     with make_it():
         print "will return"
         return 44
-    return 0

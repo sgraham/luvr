@@ -3755,12 +3755,12 @@ static Flow block(Parser* p) {
   next(p);  // INDENT
   Flow flow;
   for (;;) {
-    TokenKind k = T(p);
     flow = stat(p);
     if (block_follow(T(p))) {
       break;
     }
-    if (simple_stat_flow(k) != FLOW_FALLS_THROUGH) {
+    // Anything after a statement that always ends would be unreachable.
+    if (flow != FLOW_FALLS_THROUGH) {
       error_expected(p, "end of block");
     }
   }

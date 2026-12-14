@@ -16,7 +16,6 @@ on Mgr def $exit(self, int r):
 def int left_by_return():
     with Mgr("return", 10):
         return 1
-    return 0
 
 def left_by_break():
     for:
