@@ -25,6 +25,8 @@ compiler:
 - readability/simplification audit
 - recheck NOINLINE/FORCE_INLINE and LTO once there's a fast backend
 - D48: decide what reading a skipped declaration gives, before the C SSA pass (interp.py reads a stale slot now)
+- for ssa: a stored list on Loop, appended to wherever a STORE to a slot is emitted, then merged into the enclosing loop at emit_loop_end.
+- for ssa: setting escaped everywhere a slot's address is used for anything other than a LOAD or STORE.
 
 runtime:
 - float format optimizing

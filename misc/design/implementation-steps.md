@@ -1,5 +1,178 @@
 # 6. Implementation steps
 
+## Toward the SSA pass (2026-12-13)
+
+The steps from here to [D25](D25-backend.md)'s bring-up step 2, the SSA
+pass. Lessons 1 to 7 in `misc/ssa/` are done, and this follows them. Each
+numbered step is one crit piece unless it says otherwise. Design steps are
+read in an editor, not crit.
+
+### Where the pass sits
+
+```
+parser → raw IlFunc → emit_func_end → SSA pass (raw → final) → on_func(final)
+                                                                 ├ luv il → interp.py (now)
+                                                                 └ ABI lowering → backward codegen → object
+                                                                     → .obj writer, loader (later)
+```
+
+- The pass runs in `emit_func_end`, before `Ctx.on_func`. A nested
+  function swaps in its own `IlFunc` (`emit_swap_il`), and its pass finishes
+  before the outer function resumes, so the pass's buffers can be shared
+  and reused for every function.
+- The final IL's block table is what the code generator reads:
+  predecessors in the order of phi operands, the loop header flag and
+  depth, and where each block's phis are. Phi handling in the backward pass
+  isn't designed yet ([D26](D26-il.md) "What's likely to change" 7, lessons
+  8 and 9), so this part of the format is expected to change and should be
+  easy to change.
+
+### What exists now
+
+- The front end emits the raw stage only. Every local is a slot and there
+  are no phis.
+- [D26](D26-il.md) "Slots" and "Blocks and control flow" describe an
+  `escaped` flag, a per-loop stored list, and a block table with
+  predecessors, loop depth, and a header flag. None of these exist yet.
+  `IlSlot` is a name, type, and agg, and blocks are only `block_starts`.
+- `interp.py` doesn't know `PHI`. `misc/ssa/ssa.py --check` lowers phis to
+  copies before running them.
+- `fold.c` folds `ExpDesc` constants as `ConstInt`. Folding IL operations,
+  which wrap at 32 or 64 bits, is new code.
+- `il_rewind` is used for `sizeof`'s operand, which isn't evaluated. A
+  comprehension is the only expression that emits a loop, and it's of no
+  use in `sizeof` (it's always `List{T}`, or `T` if indexed), so it's an
+  error there (step 6). Then no loop is ever rewound.
+
+### Decisions before the code
+
+These are made in the design steps below. Each has a recommendation to
+start from.
+
+- **R1. Reading a skipped declaration** ([D48](D48-uninitialized-locals.md)
+  "Open"). Recommended: a reduced A2.
+  - Scalar defaults are always zero (`emit_local_init` stores a zero
+    constant for every non-aggregate), so a promoted slot's lookup at the
+    entry block gives zero, which is D26's existing rule. Promoted slots
+    cost nothing.
+  - The front end flags each slot declared inside a nested block, loop
+    bodies included. The common case is `for i in range(n): last = i`
+    then `print last` when `n` is 0.
+  - `interp.py`, and later the backend, zero flagged slots at function
+    entry. Only slots that aren't promoted (aggregates and escaped scalars)
+    cost anything.
+  - An aggregate with non-zero defaults either gets its type's image on
+    the flag, or is an error. The front end knows the type at the
+    declaration, so the image is likely the simpler of the two.
+  - The lookup doesn't assert at the entry block. A loop header's phis look
+    up their entry operand when the header is reached, so a temporary
+    stored only inside a loop reaches the entry block through a phi that
+    nothing uses.
+- **R2. Where the front end's records are kept** ([D26](D26-il.md)
+  "Slots"). Recommended: in `il.c`, rather than at the 13 `il_slot_addr`
+  calls in `emit.c`.
+  - `il_emit` sets `escaped` when an operand is a `SLOT` that isn't the
+    address of a `LOAD` or `STORE` of the slot's type, including `CALL`
+    arguments in `EXT` slots. A use can't be missed by a new emitter. It's
+    a check per operand, to be measured.
+  - `il_loop_begin` and `il_loop_end` in `IlFunc`, and a `STORE` to a
+    `SLOT` adds the slot to the innermost loop's stored list. A per-slot
+    stamp of the last loop it was added to skips duplicates. When a loop
+    ends, its list is merged into the enclosing loop's using the same
+    stamp, so the total work is proportional to the stores.
+  - `il_jump`, `il_branch`, and `il_block_start` (for fallthrough) record
+    CFG edges, which are bucketed into predecessor lists at the end of the
+    function.
+  - `il_rewind` truncates all of these with everything else. A loop is
+    never rewound (step 6), which `sizeof_operand` ASSERTs by comparing the
+    loop count before and after its operand.
+- **R3. Where phis are put in the final IL** (lesson 5, "Details for the C
+  pass"). A phi at a join is made by a load partway through a block, and a
+  lookup that goes back through an earlier block with several predecessors
+  makes a phi in a block that was already copied. Recommended: phis are
+  appended to the final buffer when they're made, with their `EXT` operand
+  slots reserved (the predecessor count is known, since the edges are
+  complete). The block table lists each block's phis. The dump prints them
+  at the start of their block. Nothing is moved.
+- **R4. Each block's current definitions.** Recommended: one hash table
+  keyed by (block, slot), reused for every function. The lookup must be
+  iterative or have a bounded depth, since a generated function with 100k
+  `if`s would otherwise recurse once per block.
+- **R5. The dump and the tests.** Recommended: `luv il` prints the final
+  stage, and `luv il --raw` the raw stage. `interp.py` learns `PHI`, by
+  remembering which block it came from. `check_test.py` runs both stages.
+  `ssa.py` numbers its output the way the C pass does, so the two dumps can
+  be diffed exactly over the whole suite, which is a stronger check than
+  comparing output.
+
+### Steps
+
+**D48** ([D48](D48-uninitialized-locals.md))
+
+1. The loop rule: one CERR test for `Type name` without a value in a loop
+   body, and the error. `test/list_elements.luv:41` becomes
+   `List{int} row = []` in the same piece.
+2. `Type name` in an `if` nested in a loop body. Test only, if nothing
+   needs to change.
+3. Design: R1, written into D48's "Open" section.
+4. The slot flag from R1, in the dump (`slot $0 i64 x zeroed`, or
+   similar), and `interp.py` zeroing flagged slots at entry. A test where
+   `f(true)` then `f(false)` prints `5` then `0`.
+5. The default image for aggregates with non-zero defaults, or the error,
+   whichever R1 decides.
+
+**Front end records** (R2). Steps 7 to 9 each change the raw dump, and
+`ssa.py` checks its own analysis against the dump over the suite. Measured
+with the bench at each step.
+
+6. A comprehension in `sizeof` is an error. A CERR test, and a
+   `Parser.in_sizeof` flag that `sizeof_operand` saves, sets, and restores
+   (for `sizeof` in `sizeof`), checked only in `comprehension()`, so
+   nothing is added to other expressions.
+7. `escaped` on `IlSlot`, set in `il_emit`. Checked against `ssa.py`'s
+   `find_promoted`.
+8. CFG edges and predecessor lists. Checked against `ssa.py`'s
+   `fill_edges`.
+9. Loops in `IlFunc`: header flag, depth, and stored list with the stamp
+   and merge, and the ASSERT in `sizeof_operand` that no loop was emitted.
+   Checked against `ssa.py`'s `find_loops`.
+
+**The pass** ([D25](D25-backend.md) bring-up step 2, [D26](D26-il.md) "The
+SSA pass")
+
+10. Design: R2 to R5, in D26's "The SSA pass" (or a new note, if it's too
+    large for D26).
+11. `ssa.c` copies the raw buffer to the final one, with references
+    remapped, the block table built, and source positions carried across.
+    Nothing is promoted. `luv il --raw`, and `check_test.py` runs both
+    stages, which are the same here.
+12. `interp.py` learns `PHI`, with a hand-written dump as its test.
+13. Unreachable blocks are dropped, as `ssa.py`'s `reachable_labels` does.
+    The test is D48's "Unreachable blocks" example.
+14. Promotion without loops: stores record a definition, loads are
+    replaced, and joins get phis as in R3. Until step 15, a function with
+    a loop promotes nothing, which is the one temporary condition.
+15. Loop headers: a phi for each slot in the stored list, and back edge
+    operands filled in after the last block with a back edge.
+16. The exact diff against `ssa.py` over the suite (R5). Could be done as
+    a script piece right after step 14.
+17. The long-function bench input from [D26](D26-il.md) "Could the SSA
+    pass be removed?", generated, and the pass measured with it. This is
+    where R4's table and lookup are checked.
+18. Folding: constant operands and identities, with the IL's wrapping
+    arithmetic. Branches aren't folded (lesson 7).
+19. Immediate dominators found in the walk, then CSE with the dominance
+    check (lesson 7). Probably two pieces.
+20. The fuzzer runs with the pass on, with ASSERTs on its invariants
+    (operands defined before use except through phis, phi operand counts
+    match predecessor counts).
+
+After this: lessons 8 and 9 before the code generator ([D25](D25-backend.md)
+bring-up step 5), when R3's representation is revisited. The C runtime
+(bring-up step 3) can be done alongside these steps. Pulling module loading
+out of the parser and the `unittest.c` helper header (`misc/todo.txt`) are
+optional tidying before step 11.
+
 ## Toward a first complete front end (2026-12-02)
 
 The order of the larger pieces before starting a backend. Each one is
