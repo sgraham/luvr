@@ -1390,6 +1390,17 @@ Ref il_slot_addr(IlFunc* f, SlotId slot);
 // Returns slot's address for any other use, which marks it escaped.
 Ref il_slot_addr_escaped(IlFunc* f, SlotId slot);
 
+#if BUILD_DEBUG
+// Does a debug pass on slots to make sure they're marked escaped iff the IL
+// uses the slot for something other than LOAD/STORE. A missing escape means
+// later promotion to SSA values would be broken.
+void il_check_escaped_debug(const IlFunc* f);
+#else
+static inline void il_check_escaped_debug(const IlFunc* f) {
+  (void)f;
+}
+#endif
+
 // Records that a statement at loc in the source starts at the next
 // instruction.
 void il_source_pos(IlFunc* f, SrcLoc loc);

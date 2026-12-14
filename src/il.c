@@ -240,6 +240,49 @@ void il_end_checks(IlFunc* f) {
   }
 }
 
+#if BUILD_DEBUG
+// Marks the slot that r is the address of, if it's a SLOT, unless the use is
+// a LOAD or STORE of the slot's type.
+static void il_scan_slot_use(const IlFunc* f, Ref r, bool direct, IlType ty, bool* escaped) {
+  if (!(r & REF_INS)) {
+    return;
+  }
+  Ins def = f->ins.items[r & ~REF_INS];
+  if (ins_op(def) != OP_SLOT) {
+    return;
+  }
+  u32 slot = ins_a(def);
+  if (!direct || ty != f->slots.items[slot].type) {
+    escaped[slot] = true;
+  }
+}
+
+void il_check_escaped_debug(const IlFunc* f) {
+  bool* escaped = calloc(f->slots.num + 1, sizeof(bool));
+  for (u32 i = 0; i < f->ins.num; ++i) {
+    Ins ins = f->ins.items[i];
+    IlOp op = ins_op(ins);
+    // A CALL's and an ALLOC's EXTs hold refs, but a COPY's holds an AggId.
+    bool a_is_ref = op == OP_EXT || il_op_operands[op][0] == OPND_REF;
+    bool b_is_ref = op == OP_EXT || il_op_operands[op][1] == OPND_REF;
+    if (a_is_ref) {
+      il_scan_slot_use(f, ins_a(ins), op == OP_LOAD, ins_type(ins), escaped);
+    }
+    if (b_is_ref) {
+      il_scan_slot_use(f, ins_b(ins), op == OP_STORE, ins_type(ins), escaped);
+    }
+    if (op == OP_COPY) {
+      ++i;
+    }
+  }
+  for (u32 i = 0; i < f->slots.num; ++i) {
+    const IlSlot* s = &f->slots.items[i];
+    ASSERT(s->escaped == (escaped[i] || s->type == IT_AGG) && "escaped flag doesn't match the IL");
+  }
+  free(escaped);
+}
+#endif
+
 SlotId il_slot_add(IlFunc* f, IlType ty, NameId name) {
   // Slot numbers are stored in an operand.
   if (f->slots.num >= (1u << 24)) {
