@@ -4,7 +4,8 @@ Open 2026-12-13. Found while reading Braun et al.'s SSA construction for
 the SSA lessons. Declarations without a value in loops are
 [decided](#declarations-in-loops). What a read of a local gives when its
 declaration was skipped is [open](#open-reading-a-skipped-declaration),
-and deferred.
+and deferred. Nested `def`s in loops, and calls to a `def` that was
+skipped, are also [open](#open-nested-functions).
 
 Locals are function-scoped ([Function scope](../../doc/front_end_design.luv)):
 a local is visible from its declaration to the end of the function,
@@ -169,6 +170,70 @@ with function scoping, which the manual relies on
 a local is read before it's assigned, because an unassigned local is an
 empty slot it checks on every read. luvr would need a flag per local or a
 reserved value, and integers don't have one to spare.
+
+## Open: nested functions
+
+Found 2026-12-14, and to be considered later. A nested `def` has the same
+two problems as a variable declaration, because its capture block is
+filled where the `def` is, each time that statement runs.
+
+**In a loop.** `uses n` copies `n` when the `def` runs, so a `def` in a
+loop takes its captures again on each iteration:
+
+```
+def int main():
+    n = 0
+    for i in range(3):
+        n = i * 10
+        def g() uses n:
+            print n
+        n += 1
+        g()
+    n = 99
+    g()
+    return 0
+```
+
+This prints `0`, `10`, `20`, then `20`. Read as a declaration, `g` could
+just as well have captured `0` once. It's the same question as `int x` in
+a loop: whether the `def` is a declaration or a statement that runs each
+time. A `def` in a loop isn't an error now, and the declaration rule
+doesn't apply inside it, since its body isn't in the loop.
+
+**Skipped.** The name `g` is function-scoped, so it can be called after
+an `if` that didn't run its `def`:
+
+```
+def f(bool c):
+    n = 7
+    if c:
+        def g() uses n:
+            print n
+    g()
+
+def int main():
+    f(true)
+    f(false)
+    return 0
+```
+
+`interp.py` prints `7` and `7`. The second call passes a capture block
+that nothing filled in that call, so it reads what the first call left
+there. Unlike a stale `int`, the capture block can hold addresses (`uses
+&n`), so a native backend could read or write through a stale pointer.
+
+Options, not explored yet:
+
+- `def` only at the top level of a function body, not in a loop or other
+  nested block. Every `def` then runs once, before any call to it. It
+  doesn't help when `def g() uses x` captures an `x` that was itself
+  declared in a skipped block, which is the variable case again.
+- Only `&` captures. The capture block holds only addresses of the
+  enclosing function's slots, which are the same wherever the `def` is,
+  so it could be filled at the call rather than at the `def`, and the
+  `def` would be a pure declaration with nothing to run. A value capture
+  would be written as a local copy before the `def`.
+- A static check, shared with the variable case if one is added there.
 
 ## Unreachable blocks
 
