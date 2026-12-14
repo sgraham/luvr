@@ -358,8 +358,9 @@ def parse(text):
                 raise Error("expected 'func'")
             elif line.startswith("slot "):
                 # slot $0 i64 x, slot $1 i32 for an unnamed temporary, or
-                # slot $2 #0 s for an aggregate.
-                words = line.split()
+                # slot $2 escaped #0 s for an aggregate. Whether it's escaped
+                # doesn't matter here.
+                words = [w for w in line.split() if w != "escaped"]
                 if words[2].startswith("#"):
                     agg = aggs[int(words[2][1:])]
                     size, align = agg.size, agg.align

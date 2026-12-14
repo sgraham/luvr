@@ -46,6 +46,7 @@ class SlotDecl:
     text: str  # the slot line as dumped
     ty: str  # a scalar type, or "#n" for an aggregate
     name: str | None
+    escaped: bool  # as the front end marked it
 
 
 @dataclass
@@ -114,7 +115,10 @@ def parse_funcs(text):
             comments = []
         elif line.startswith("slot "):
             words = line.split()
-            f.slots.append(SlotDecl(line, words[2], words[3] if len(words) > 3 else None))
+            escaped = words[2] == "escaped"
+            if escaped:
+                words.pop(2)
+            f.slots.append(SlotDecl(line, words[2], words[3] if len(words) > 3 else None, escaped))
         elif line.startswith(":"):
             if f.blocks:
                 f.blocks[-1].trailing += comments
@@ -258,6 +262,13 @@ class Pass:
                         escaped.setdefault(k, f"its address is used by {ins.op}")
                     elif ins.ty != ty:
                         escaped.setdefault(k, f"it's accessed as {ins.ty}")
+        # The front end's flag has to match exactly: a missing one would be a
+        # miscompile, and an extra one a slot that isn't promoted for nothing.
+        for k, s in enumerate(self.f.slots):
+            found = k in escaped or s.ty not in PROMOTABLE_TYPES
+            if s.escaped != found:
+                sys.exit(f"@{self.f.name} ${k}: the front end's escaped is {s.escaped}, "
+                         f"but the IL says {found}")
         self.promoted = set()
         self.not_promoted = {}
         for k, s in enumerate(self.f.slots):

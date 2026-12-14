@@ -254,11 +254,17 @@ SlotId il_slot_add_agg(IlFunc* f, AggId agg, NameId name) {
   ASSERT(agg.u != AGG_NONE);
   SlotId slot = il_slot_add(f, IT_AGG, name);
   f->slots.items[slot.u].agg = agg;
+  f->slots.items[slot.u].escaped = true;
   return slot;
 }
 
 Ref il_slot_addr(IlFunc* f, SlotId slot) {
   return il_emit(f, OP_SLOT, IT_I64, slot.u, 0);
+}
+
+Ref il_slot_addr_escaped(IlFunc* f, SlotId slot) {
+  f->slots.items[slot.u].escaped = true;
+  return il_slot_addr(f, slot);
 }
 
 void il_source_pos(IlFunc* f, SrcLoc loc) {
@@ -409,10 +415,14 @@ static void il_dump_text(const IlFunc* f, const u8* src, IlText* out) {
   il_text_char(out, '\n');
   for (u32 i = 0; i < f->slots.num; ++i) {
     const IlSlot* s = &f->slots.items[i];
+    il_text_fmt(out, "  slot $%u ", i);
+    if (s->escaped) {
+      il_text_str(out, "escaped ");
+    }
     if (s->type == IT_AGG) {
-      il_text_fmt(out, "  slot $%u #%u", i, s->agg.u);
+      il_text_fmt(out, "#%u", s->agg.u);
     } else {
-      il_text_fmt(out, "  slot $%u %s", i, il_type_names[s->type]);
+      il_text_str(out, il_type_names[s->type]);
     }
     if (s->name.u != IL_SLOT_UNNAMED) {
       const Name* n = lex_name(f->ctx, s->name);

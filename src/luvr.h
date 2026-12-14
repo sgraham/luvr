@@ -1207,6 +1207,9 @@ typedef struct IlSlot {
   NameId name;  // name.u is IL_SLOT_UNNAMED for a compiler temporary
   IlType type;
   AggId agg;  // AGG_NONE unless type is IT_AGG
+  // Set if the slot's address is used for anything other than a LOAD or STORE
+  // of it, so that it has to stay in memory. Aggregates are always escaped.
+  bool escaped;
 } IlSlot;
 
 #define IL_SLOT_UNNAMED UINT32_MAX
@@ -1381,7 +1384,11 @@ SlotId il_slot_add(IlFunc* f, IlType ty, NameId name);
 
 SlotId il_slot_add_agg(IlFunc* f, AggId agg, NameId name);
 
+// Returns slot's address, for a LOAD or STORE of the slot's type.
 Ref il_slot_addr(IlFunc* f, SlotId slot);
+
+// Returns slot's address for any other use, which marks it escaped.
+Ref il_slot_addr_escaped(IlFunc* f, SlotId slot);
 
 // Records that a statement at loc in the source starts at the next
 // instruction.

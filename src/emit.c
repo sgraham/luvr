@@ -955,7 +955,7 @@ void emit_arith(Parser* p, BinOpr op, TypeId t, ExpDesc* e, SrcLoc e_at, const E
 // Makes e its own address.
 void emit_addr_of(Parser* p, ExpDesc* e) {
   if (e->kind == EK_LOCAL) {
-    e->ref = il_slot_addr(&p->il, e->slot);
+    e->ref = il_slot_addr_escaped(&p->il, e->slot);
     e->kind = EK_REF;
   } else if (e->kind == EK_ADDR) {
     e->ref = emit_addr(p, e);
@@ -1747,7 +1747,8 @@ void emit_capture_block(Parser* p, u32 first, SrcLoc at) {
     }
     if (l->kind == LK_CAPTURE_REF) {
       ASSERT(value.kind == EK_LOCAL || value.kind == EK_ADDR);
-      Ref addr = value.kind == EK_LOCAL ? il_slot_addr(&p->il, value.slot) : emit_addr(p, &value);
+      Ref addr =
+          value.kind == EK_LOCAL ? il_slot_addr_escaped(&p->il, value.slot) : emit_addr(p, &value);
       il_emit(&p->il, OP_STORE, IT_I64, addr, emit_offset_addr(p, block, l->offset));
       continue;
     }
@@ -1859,7 +1860,7 @@ void emit_iterate(Parser* p,
   emit_call_begin(p, &next, ty_bool);
   next.args[0] = iter;
   for (u32 i = 0; i < num_vars; ++i) {
-    next.args[1 + i] = il_slot_addr(&p->il, outs[i]);
+    next.args[1 + i] = il_slot_addr_escaped(&p->il, outs[i]);
   }
   ExpDesc more = {.type = ty_bool};
   emit_method_use(p, &more, &it->next);
