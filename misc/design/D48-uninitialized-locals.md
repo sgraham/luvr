@@ -4,8 +4,7 @@ Open 2026-12-13. Found while reading Braun et al.'s SSA construction for
 the SSA lessons. Declarations without a value in loops are
 [decided](#declarations-in-loops). What a read of a local gives when its
 declaration was skipped is [open](#open-reading-a-skipped-declaration),
-and needs to be decided before the C SSA pass, since it's what the lookup
-returns at the entry block.
+and deferred.
 
 Locals are function-scoped ([Function scope](../../doc/front_end_design.luv)):
 a local is visible from its declaration to the end of the function,
@@ -113,6 +112,13 @@ doesn't fix the stale read, which also happens with a value
 (`if c: int x = 5`).
 
 ## Open: reading a skipped declaration
+
+Deferred 2026-12-13. Nothing that slows down every function is wanted for
+what's uncommon and usually a bug. Until it's decided, such a read is
+unspecified: `interp.py` reads whatever is in the slot, and the SSA
+pass's lookup gives zero at the entry block, so the two can differ on a
+program that does this. The options below are kept for when it's
+revisited.
 
 **A. Every slot is zero at function entry, as a rule of the IL.**
 `interp.py` zeroes each frame's slots on entry, and the SSA lookup returns
