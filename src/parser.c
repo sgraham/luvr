@@ -2044,6 +2044,21 @@ static TypeId place_name_type(Parser* p, bool* is_type) {
   return place_global_type(p, member_info, member, member_at);
 }
 
+// The type of t's elements when the compiler indexes it.
+static TypeId index_elem_type(Parser* p, TypeId t, SrcLoc at) {
+  if (type_is_array(p, t)) {
+    return type_info(p, t)->Arr.elem;
+  }
+  if (type_is_list_or_slice(p, t)) {
+    return type_first_arg(p, t);
+  }
+  if (t.u != TY_STR) {
+    error_at(p, at, "Can't index %s.", type_str(p, t));
+  }
+  // A str's elements are its bytes, as for its slices.
+  return ty_u8;
+}
+
 // The type of t's elements, for a place's '[' step. Pointers are
 // dereferenced first, as indexing does.
 static TypeId place_elem_type(Parser* p, TypeId t, SrcLoc at) {
@@ -2053,16 +2068,7 @@ static TypeId place_elem_type(Parser* p, TypeId t, SrcLoc at) {
     TypeId ret = type_info(p, method.type)->Func.ret;
     return type_info(p, ret)->Ptr.pointee;
   }
-  if (type_is_array(p, base)) {
-    return type_info(p, base)->Arr.elem;
-  }
-  if (type_is_list_or_slice(p, base)) {
-    return type_first_arg(p, base);
-  }
-  if (base.u == TY_STR) {
-    return ty_u8;
-  }
-  error_at(p, at, "Can't index %s.", type_str(p, t));
+  return index_elem_type(p, base, at);
 }
 
 static TypeId place_steps_type(Parser* p, TypeId t);
@@ -2454,33 +2460,22 @@ static void index_or_slice(Parser* p, ExpDesc* e) {
     error_at(p, at, "'![' is only for slices.");
   }
   check_match(p, TK_RSQUARE, TK_LSQUARE, at);
-  bool is_list_or_slice = type_is_list_or_slice(p, e->type);
-  if (!type_is_indexable(p, e->type)) {
-    error_at(p, at, "Can't index %s.", type_str(p, e->type));
-  }
+  TypeId result = index_elem_type(p, e->type, at);
   check_index_type(p, &first, first_at);
   // The elements of a List or MutSlice are written through its _data, so
   // they can be assigned even if the List or MutSlice itself can't be, as
   // through a pointer.
-  TypeId result;
   Shape shape = SH_READ_ONLY_ELEMENT;
   if (is_array) {
-    const TypeInfo* info = type_info(p, e->type);
-    if (first.kind == EK_CONST &&
-        (ci_is_neg(first.cv.i) || ci_cmp_i64(first.cv.i, info->Arr.count) >= 0)) {
+    u32 count = type_info(p, e->type)->Arr.count;
+    if (first.kind == EK_CONST && (ci_is_neg(first.cv.i) || ci_cmp_i64(first.cv.i, count) >= 0)) {
       error_at(p, first_at, "Index %s is out of range for %s.", int_str(p, first.cv.i),
                type_str(p, e->type));
     }
-    result = info->Arr.elem;
     shape = exp_part_shape(e);
-  } else if (is_list_or_slice) {
-    result = type_first_arg(p, e->type);
-    if (!type_is_instance_of(p, e->type, p->slice_generic)) {
-      shape = SH_LVALUE;
-    }
-  } else {
-    // A str's elements are its bytes, as for its slices.
-    result = ty_u8;
+  } else if (type_is_list_or_slice(p, e->type) &&
+             !type_is_instance_of(p, e->type, p->slice_generic)) {
+    shape = SH_LVALUE;
   }
   emit_index_check(p, e->type, base, offset, &first);
   if (!is_array) {
