@@ -44,7 +44,9 @@ void il_free(IlFunc* f) {
   free(f->consts.items);
   free(f->const_types.items);
   hashtable_free(&f->const_map);
-  free(f->block_starts.items);
+  free(f->blocks.items);
+  free(f->edges.items);
+  free(f->preds.items);
   free(f->slots.items);
   free(f->source_pos.items);
   memset(f, 0, sizeof(*f));
@@ -58,7 +60,10 @@ void il_reset(IlFunc* f, SymId sym, IlType ret) {
   f->consts.num = 0;
   f->const_types.num = 0;
   hashtable_clear(&f->const_map);
-  f->block_starts.num = 0;
+  f->blocks.num = 0;
+  f->cur_block = (BlockId){0};
+  f->edges.num = 0;
+  f->preds.num = 0;
   f->slots.num = 0;
   f->source_pos.num = 0;
   f->trap_block = (BlockId){0};
@@ -68,10 +73,18 @@ static NORETURN void il_error_too_large(IlFunc* f) {
   ctx_error(f->ctx, NULL, NULL, (SrcLoc){0}, "Function too large.");
 }
 
+static bool il_op_never_falls_through(IlOp op) {
+  return op == OP_JMP || op == OP_RET || op == OP_TRAP;
+}
+
 Ref il_emit(IlFunc* f, IlOp op, IlType ty, Ref a, Ref b) {
   if (f->ins.num >= REF_INS) {
     il_error_too_large(f);
   }
+  // A terminator has to be the last instruction of its block, so that the
+  // edges recorded for the block match its instructions.
+  ASSERT(op == OP_BLOCK || f->ins.num == 0 ||
+         !il_op_never_falls_through(ins_op(f->ins.items[f->ins.num - 1])));
   *vec_push(f->ctx, &f->ins) = ins_make(op, ty, a, b);
   return REF_INS | (f->ins.num - 1);
 }
@@ -203,31 +216,43 @@ void il_alloc_set_count(IlFunc* f, Ref alloc, Ref count) {
 
 BlockId il_block_declare(IlFunc* f) {
   // Block numbers are stored in an operand.
-  if (f->block_starts.num >= (1u << 24)) {
+  if (f->blocks.num >= (1u << 24)) {
     il_error_too_large(f);
   }
-  *vec_push(f->ctx, &f->block_starts) = IL_BLOCK_UNSTARTED;
-  return (BlockId){f->block_starts.num - 1};
+  *vec_push(f->ctx, &f->blocks) = (IlBlock){.start = IL_BLOCK_UNSTARTED};
+  return (BlockId){f->blocks.num - 1};
+}
+
+static void il_edge_add(IlFunc* f, BlockId to) {
+  *vec_push(f->ctx, &f->edges) = (IlEdge){f->cur_block, to};
 }
 
 void il_block_start(IlFunc* f, BlockId b) {
-  ASSERT(f->block_starts.items[b.u] == IL_BLOCK_UNSTARTED);
-  f->block_starts.items[b.u] = f->ins.num;
+  ASSERT(f->blocks.items[b.u].start == IL_BLOCK_UNSTARTED);
+  // The block before continues into b unless it ended in a terminator. A BR
+  // continues into the next block when it isn't taken.
+  if (f->ins.num > 0 && !il_op_never_falls_through(ins_op(f->ins.items[f->ins.num - 1]))) {
+    il_edge_add(f, b);
+  }
+  f->blocks.items[b.u].start = f->ins.num;
+  f->cur_block = b;
   il_emit(f, OP_BLOCK, IT_VOID, b.u, 0);
 }
 
 void il_jump(IlFunc* f, BlockId b) {
+  il_edge_add(f, b);
   il_emit(f, OP_JMP, IT_VOID, b.u, 0);
 }
 
 void il_branch(IlFunc* f, Ref cond, BlockId b) {
+  il_edge_add(f, b);
   il_emit(f, OP_BR, IT_VOID, cond, b.u);
   il_block_start(f, il_block_declare(f));
 }
 
 void il_check(IlFunc* f, Ref ok) {
   if (f->trap_block.u == 0) {
-    ASSERT(f->block_starts.num > 0 && "should already have a block");
+    ASSERT(f->blocks.num > 0 && "should already have a block");
     f->trap_block = il_block_declare(f);
   }
   il_branch(f, ok, f->trap_block);
@@ -237,6 +262,27 @@ void il_end_checks(IlFunc* f) {
   if (f->trap_block.u != 0) {
     il_block_start(f, f->trap_block);
     il_emit(f, OP_TRAP, IT_VOID, 0, 0);
+  }
+}
+
+void il_build_preds(IlFunc* f) {
+  for (u32 i = 0; i < f->edges.num; ++i) {
+    IlEdge edge = f->edges.items[i];
+    f->blocks.items[edge.to.u].num_preds++;
+  }
+  u32 first = 0;
+  for (u32 i = 0; i < f->blocks.num; ++i) {
+    IlBlock* block = &f->blocks.items[i];
+    block->preds_first = first;
+    first += block->num_preds;
+    block->num_preds = 0;
+  }
+  vec_reserve(f->ctx, &f->preds, f->edges.num);
+  f->preds.num = f->edges.num;
+  for (u32 i = 0; i < f->edges.num; ++i) {
+    IlEdge edge = f->edges.items[i];
+    IlBlock* to = &f->blocks.items[edge.to.u];
+    f->preds.items[to->preds_first + to->num_preds++] = edge.from;
   }
 }
 
@@ -483,7 +529,15 @@ static void il_dump_text(const IlFunc* f, const u8* src, IlText* out) {
     IlOp op = ins_op(ins);
     IlType ty = ins_type(ins);
     if (op == OP_BLOCK) {
-      il_text_fmt(out, ":%u\n", ins_a(ins));
+      il_text_fmt(out, ":%u", ins_a(ins));
+      const IlBlock* b = &f->blocks.items[ins_a(ins)];
+      if (b->num_preds > 0) {
+        il_text_str(out, "  ; preds");
+      }
+      for (u32 j = 0; j < b->num_preds; ++j) {
+        il_text_fmt(out, " :%u", f->preds.items[b->preds_first + j].u);
+      }
+      il_text_char(out, '\n');
       continue;
     }
     // An EXT's operands are printed on its CALL's, CALLENV's, or COPY's line.

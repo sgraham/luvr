@@ -1144,13 +1144,14 @@ static void test_il_blocks(void) {
   il_jump(&f, end);
   il_block_start(&f, end);
   il_emit(&f, OP_RET, IT_VOID, 0, 0);
+  il_build_preds(&f);
   expect_il_dump(&f, "",
                  "func @f\n"
                  ":0\n"
                  "  BR 1 :1\n"
-                 ":2\n"
+                 ":2  ; preds :0\n"
                  "  JMP :1\n"
-                 ":1\n"
+                 ":1  ; preds :0 :2\n"
                  "  RET\n",
                  "test_il_blocks");
   il_free(&f);

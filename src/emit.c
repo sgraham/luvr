@@ -1828,6 +1828,7 @@ void emit_func_end(Parser* p, Flow flow, Ref outer_capture_block) {
     il_emit(&p->il, OP_RET, IT_VOID, 0, 0);
   }
   il_end_checks(&p->il);
+  il_build_preds(&p->il);
   il_check_escaped_debug(&p->il);
   Ctx* ctx = p->ls.ctx;
   if (ctx->on_func) {

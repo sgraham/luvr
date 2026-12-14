@@ -123,7 +123,7 @@ def parse_funcs(text):
             if f.blocks:
                 f.blocks[-1].trailing += comments
             comments = []
-            f.blocks.append(Block(int(line[1:]), []))
+            f.blocks.append(Block(int(line.split()[0][1:]), []))
         elif line.startswith(";"):
             comments.append(line)
         else:

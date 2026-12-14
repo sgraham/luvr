@@ -368,7 +368,9 @@ def parse(text):
                     size = align = SCALAR_SIZES[words[2]]
                 f.slots.append(Slot(size, align, words[3] if len(words) > 3 else None))
             elif line.startswith(":"):
-                f.blocks[int(line[1:])] = len(f.ins)
+                # :3 starts block 3, and might be followed by a comment
+                # listing its predecessors.
+                f.blocks[int(line.split()[0][1:])] = len(f.ins)
             else:
                 f.ins.append(parse_ins(line))
         except (Error, ValueError, IndexError, SyntaxError) as e:

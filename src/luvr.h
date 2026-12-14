@@ -969,7 +969,7 @@ static inline bool il_ref_is_const(Ref r) {
 typedef enum IlOperand {
   OPND_NONE,
   OPND_REF,
-  OPND_BLOCK,  // an index in IlFunc.block_starts
+  OPND_BLOCK,  // an index in IlFunc.blocks
   OPND_SLOT,   // an index in IlFunc.slots
   OPND_AGG,    // an index in Ctx.aggs
   // A number, such as a PARAM's index, or a CALL's number of arguments in the
@@ -1190,7 +1190,7 @@ typedef struct SlotId {
   u32 u;
 } SlotId;
 
-// An index in IlFunc.block_starts.
+// An index in IlFunc.blocks.
 typedef struct BlockId {
   u32 u;
 } BlockId;
@@ -1213,6 +1213,22 @@ typedef struct IlSlot {
 } IlSlot;
 
 #define IL_SLOT_UNNAMED UINT32_MAX
+
+typedef struct IlBlock {
+  // The index in IlFunc.ins of the block's BLOCK, or IL_BLOCK_UNSTARTED if
+  // it hasn't been started yet.
+  u32 start;
+  // The block's predecessors are IlFunc.preds.items[preds_first] onwards,
+  // once il_build_preds() has run. They're in the order of the blocks they
+  // come from.
+  u32 preds_first;
+  u32 num_preds;
+} IlBlock;
+
+typedef struct IlEdge {
+  BlockId from;
+  BlockId to;
+} IlEdge;
 
 // A statement's instructions are from its ins up to the next entry's. A
 // statement that emits nothing has an entry with the same ins as the next.
@@ -1238,9 +1254,12 @@ typedef struct IlFunc {
   // table slot's tag is from the hash of the value and type, and its val is
   // the index in consts.
   HashTable const_map;
-  // The index in ins of each block's BLOCK, or IL_BLOCK_UNSTARTED if it
-  // hasn't been started yet.
-  VEC(u32) block_starts;
+  VEC(IlBlock) blocks;
+  BlockId cur_block;  // the block that's last started
+  // Each jump, branch, and fall through into a new block, in the order
+  // they're emitted.
+  VEC(IlEdge) edges;
+  VEC(BlockId) preds;
   VEC(IlSlot) slots;
   // An entry for each statement, in the order they start.
   VEC(IlSourcePos) source_pos;
@@ -1377,6 +1396,9 @@ void il_check(IlFunc* f, Ref ok);
 // the function's last instruction, so that it's out of the way of the code
 // that runs.
 void il_end_checks(IlFunc* f);
+
+// Sorts the edges into each block's predecessors, at the end of the function.
+void il_build_preds(IlFunc* f);
 
 // Returns a new slot holding a value of type ty. il_slot_addr() gives its
 // address, which LOAD and STORE use.
