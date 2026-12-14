@@ -1,10 +1,16 @@
-# The size of a constant is the size of the type that a declaration would
-# give it.
+# The size of a named constant is the size of the type that a declaration
+# would give it.
 # OUT: 8
 # OUT: 8
 # OUT: 8
+# OUT: 2
+LIMIT = 32
+SCALE = 1.5
+
 def int main():
-    print sizeof(32)
-    print alignof(32)
-    print sizeof(1.5)
+    i16 SMALL = 3
+    print sizeof(LIMIT)
+    print alignof(LIMIT)
+    print sizeof(SCALE)
+    print sizeof(SMALL)
     return 0

@@ -1428,7 +1428,7 @@ static void contains_call(Parser* p,
 }
 
 // The { binop subexpr } loop of subexpr(). It's separate so that
-// sizeof_operand() can continue an expression after already parsing a
+// typespec_or_expr() can continue an expression after already parsing a
 // primary. `start` is the location of the left operand.
 static void binop_rest(Parser* p, int limit, ExpDesc* e, SrcLoc start) {
   BinOpr op = tok_to_binopr(T(p));
@@ -1897,14 +1897,13 @@ static void dict_literal(Parser* p, ExpDesc* e) {
   emit_dict_literal_end(e, dict);
 }
 
-// The operand of sizeof, alignof or new is either a type or an expression.
-// Builtin types and '[' always start a type, so sizeof([2]int) is
-// a type, and an expression needs extra parentheses, as in sizeof(([1, 2])).
-// A name or TypeName is parsed as a postfix chain, which is a type if it's
-// TypeName or module.TypeName, and is otherwise continued as an expression.
-// Leading '*'s are decided after their operand, so sizeof(*int)
-// is a pointer's size and sizeof(*p) is the pointee's. Returns true for a
-// type, which is then e->type, and otherwise e is the expression.
+// The operand of new is either a type or an expression. Builtin types and
+// '[' always start a type, so new([2]int) is a type, and an expression needs
+// extra parentheses, as in new(([1, 2])). A name or TypeName is parsed as a
+// postfix chain, which is a type if it's TypeName or module.TypeName, and is
+// otherwise continued as an expression. Leading '*'s are decided after their
+// operand, so new(*int) is a type and new(*p) is an expression. Returns true
+// for a type, which is then e->type, and otherwise e is the expression.
 static bool typespec_or_expr(Parser* p, ExpDesc* e) {
   TokenKind k = T(p);
   if (is_builtin_type(k) || k == TK_LSQUARE) {
@@ -1931,16 +1930,91 @@ static bool typespec_or_expr(Parser* p, ExpDesc* e) {
   return false;
 }
 
-// Only the operand's type is used, so it's not evaluated, as in C. A constant
-// has the type that a declaration would give it.
+// The type of a global, or of a module's member. A use of a global is emitted
+// as it's parsed, so this is the same lookup as primary()'s, without the use.
+static TypeId place_global_type(Parser* p, GlobalInfo info, NameId name, SrcLoc at) {
+  u32 idx = info >> GLOBAL_KIND_BITS;
+  switch ((GlobalKind)(info & GLOBAL_KIND_MASK)) {
+    case GK_VAR:
+      return p->global_vars.items[idx].type;
+    case GK_CONST:
+      return p->global_consts.items[idx].type;
+    case GK_FUNC:
+      check_not_in_own_signature(p, p->global_funcs.items[idx].type, name, at);
+      return p->global_funcs.items[idx].type;
+    case GK_BUILTIN:
+      error_at(p, at, "'%s' must be called.", name_str(p, name));
+    default:
+      error_at(p, at, "Undefined reference to '%s'.", name_str(p, name));
+  }
+}
+
+// The type of a name, or of module.name, when it's sizeof's operand.
+// module.TypeName is a type, and sets *is_type.
+static TypeId place_name_type(Parser* p, bool* is_type) {
+  NameId name = p->ls.pos.t.v.name;
+  SrcLoc at = p->ls.pos.t.loc;
+  const Local* l = (const Local*)name_of(p, name)->binding;
+  next(p);
+  if (l) {
+    if (l->kind >= LK_HIDDEN) {
+      check_captured(p, name, at, NU_EXPR);
+    }
+    if (l->kind == LK_FUNC) {
+      check_not_in_own_signature(p, l->type, name, at);
+    }
+    if (l->type.u & TY_DEPENDENT) {
+      error_array_size_dependent(p, at);
+    }
+    return l->type;
+  }
+  const Module* m = imported_module(p, name);
+  if (!m) {
+    return place_global_type(p, global_info(p, name), name, at);
+  }
+  check(p, TK_DOT);
+  if (T(p) != TK_NAME) {
+    *is_type = true;
+    return qualified_type_rest(p, name, at);
+  }
+  check_module_member(p, m, name);
+  NameId member = p->ls.pos.t.v.name;
+  SrcLoc member_at = p->ls.pos.t.loc;
+  next(p);
+  return place_global_type(p, module_global_info(m, member), member, member_at);
+}
+
+// sizeof_operand -> {'*'} (typespec | place)
+// place -> NAME | NAME '.' NAME
+//
+// Only the operand's type is used, so it's not evaluated, as in C. It's a
+// type or a place, rather than any expression, so that its type is found
+// without emitting anything. Leading '*'s are decided after their operand,
+// so sizeof(*int) is a pointer's size and sizeof(*p) is the pointee's. A
+// constant has the type that a declaration would give it.
 static TypeId sizeof_operand(Parser* p) {
   SrcLoc at = p->ls.pos.t.loc;
-  IlMark mark = emit_mark(p);
-  ExpDesc e;
-  typespec_or_expr(p, &e);
-  emit_rewind(p, mark);
-  check_complete(p, e.type, at);
-  return type_concrete(e.type);
+  u32 stars = 0;
+  while (optional(p, TK_STAR)) {
+    ++stars;
+  }
+  SrcLoc operand_at = p->ls.pos.t.loc;
+  bool is_type = T(p) != TK_NAME;
+  if (is_type && !is_type_start(T(p))) {
+    error_expected(p, "type or name");
+  }
+  TypeId t = is_type ? typespec(p) : place_name_type(p, &is_type);
+  for (u32 i = 0; i < stars; ++i) {
+    if (is_type) {
+      t = type_pointer_to(p, t);
+    } else if (type_is_pointer(p, t)) {
+      t = type_info(p, t)->Ptr.pointee;
+    } else {
+      error_at(p, operand_at, "'*' expects a pointer, not %s.", type_str(p, t));
+    }
+  }
+  check_complete(p, t, at);
+  return type_concrete(t);
 }
 
 // Finds the methods for a loop over iterable. The type of loop variable i is

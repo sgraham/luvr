@@ -1,0 +1,11 @@
+# CRET: 1
+# CERR: {self}:7:31:on Box{T} def f(self, [sizeof(self)]int b):
+# CERR: {ssss}                                    ^ error: Array sizes can't depend on type parameters.
+struct Box{T}:
+    int n
+
+on Box{T} def f(self, [sizeof(self)]int b):
+    pass
+
+def int main():
+    return 0

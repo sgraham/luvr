@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:18:    print sizeof(32)
+# CERR: {ssss}                       ^ error: Expected type or name, found number.
+def int main():
+    print sizeof(32)
+    return 0

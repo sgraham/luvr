@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:4:19:def int f([sizeof(f)]u8 x):
+# CERR: {ssss}                        ^ error: 'f' can't be used in its own signature.
+def int f([sizeof(f)]u8 x):
+    return 0
+
+def int main():
+    return 0
