@@ -136,10 +136,12 @@ build FORCE: phony
         if p in named:
             text += "  verbose = -v\n"
         text += f"build {p}: phony {result}\n"
-    # The unittest edge's output is never written, so it always runs.
+    # The unittest edge's output is never written, so it always runs. The summary
+    # waits for it, so that it's only printed if the unittests pass too.
     text += f"build {out}/results/unittest: run | {unittest}\n  cmd = {run}{unittest}\n"
-    text += f"build {out}/results/summary: test_summary {' '.join(results)} | FORCE\n"
-    text += f"build test: phony {out}/results/summary {out}/results/unittest {out}/doc/luv.txt\n"
+    text += (f"build {out}/results/summary: test_summary {' '.join(results)} | FORCE "
+             f"{out}/results/unittest\n")
+    text += f"build test: phony {out}/results/summary {out}/doc/luv.txt\n"
     return text
 
 

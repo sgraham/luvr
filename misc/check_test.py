@@ -185,7 +185,7 @@ def summary(rsp):
     statuses = [open(r, encoding="utf-8").read() for r in results]
     tests = [s for s in statuses if s not in ("imported", "disabled")]
     disabled = statuses.count("disabled")
-    print(f"{len(tests)}/{len(tests)} tests passed, {disabled} disabled")
+    print(f"{len(tests)}/{len(tests)} tests passed, {disabled} disabled, and unittest passed")
     il = [s for s in tests if s]
     print(f"{il.count('il ok')}/{len(il)} tests run with luv il")
 
