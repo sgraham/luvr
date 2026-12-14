@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:7:23:    print sizeof(xs[i + 1])
+# CERR: {ssss}                            ^ error: Expected ']', found '+'.
+def int main():
+    xs = [1, 2]
+    i = 0
+    print sizeof(xs[i + 1])
+    return 0

@@ -978,6 +978,58 @@ static NOINLINE void check_captured(Parser* p, NameId name, SrcLoc at, NameUse u
   }
 }
 
+// A name that isn't a local is checked to be defined, unless the use declares
+// it. kind is GK_NONE for a local.
+static FORCE_INLINE void check_name_defined(Parser* p,
+                                            NameId name,
+                                            bool defined,
+                                            GlobalKind kind,
+                                            SrcLoc at,
+                                            NameUse use) {
+  if (name_declares(p, use)) {
+    return;
+  }
+  if (!defined) {
+    error_at(p, at, "Undefined reference to '%s'.", name_str(p, name));
+  }
+  if (kind == GK_BUILTIN && T(p) != TK_LPAREN) {
+    error_at(p, at, "'%s' must be called.", name_str(p, name));
+  }
+}
+
+static FORCE_INLINE void check_local_use(Parser* p,
+                                         const Local* l,
+                                         NameId name,
+                                         SrcLoc at,
+                                         NameUse use) {
+  // Only the parameters in a generic method's signature, such as self, have
+  // dependent types. They're only visible in array sizes, where they can't be
+  // constant, as in test/errors/generics_array_size_self.luv.
+  if (l->type.u & TY_DEPENDENT) {
+    error_at(p, at, "Array size must be a constant integer.");
+  }
+  if (l->kind > LK_CONST) {
+    check_captured(p, name, at, use);
+  }
+  if (l->kind == LK_FUNC) {
+    check_not_in_own_signature(p, l->type, name, at);
+  }
+}
+
+// Parses the '.' after the name of module m, mod, and checks the member that
+// follows it, which is left as the current token.
+static GlobalInfo module_member(Parser* p, const Module* m, NameId mod) {
+  if (T(p) != TK_DOT) {
+    error_at(p, p->ls.pos.t.loc, "Expecting '.' after module name.");
+  }
+  next(p);
+  if (T(p) != TK_NAME && T(p) != TK_TYPENAME) {
+    error_expected(p, "name after module name");
+  }
+  check_module_member(p, m, mod);
+  return module_global_info(m, p->ls.pos.t.v.name);
+}
+
 // A function's name can be declared again as a local that shadows it, as for
 // other globals.
 static bool func_name_is_value(Parser* p, NameUse use) {
@@ -1930,6 +1982,20 @@ static bool typespec_or_expr(Parser* p, ExpDesc* e) {
   return false;
 }
 
+static bool type_is_indexable(Parser* p, TypeId t) {
+  return type_is_array(p, t) || type_is_list_or_slice(p, t) || t.u == TY_STR;
+}
+
+// Returns whether t is indexed by its $[], rather than by the compiler.
+static bool index_method_materialize(Parser* p, TypeId t, SrcLoc at, Method* method) {
+  return type_is_struct(p, t) && !type_is_indexable(p, t) &&
+         method_materialize(p, t, p->ls.ctx->name_Dindex, at, method);
+}
+
+static NOINLINE NORETURN void field_error(Parser* p, TypeId st, NameId name, SrcLoc at) {
+  error_at(p, at, "'%s' isn't a field of %s.", name_str(p, name), type_str(p, st));
+}
+
 // The type of a global, or of a module's member. A use of a global is emitted
 // as it's parsed, so this is the same lookup as primary()'s, without the use.
 static TypeId place_global_type(Parser* p, GlobalInfo info, NameId name, SrcLoc at) {
@@ -1942,10 +2008,10 @@ static TypeId place_global_type(Parser* p, GlobalInfo info, NameId name, SrcLoc 
     case GK_FUNC:
       check_not_in_own_signature(p, p->global_funcs.items[idx].type, name, at);
       return p->global_funcs.items[idx].type;
-    case GK_BUILTIN:
-      error_at(p, at, "'%s' must be called.", name_str(p, name));
     default:
-      error_at(p, at, "Undefined reference to '%s'.", name_str(p, name));
+      // A builtin that's called, since check_name_defined() rejects the others.
+      ASSERT((info & GLOBAL_KIND_MASK) == GK_BUILTIN);
+      error_at(p, at, "'%s' can't be used in sizeof.", name_str(p, name));
   }
 }
 
@@ -1957,35 +2023,103 @@ static TypeId place_name_type(Parser* p, bool* is_type) {
   const Local* l = (const Local*)name_of(p, name)->binding;
   next(p);
   if (l) {
-    if (l->kind >= LK_HIDDEN) {
-      check_captured(p, name, at, NU_EXPR);
-    }
-    if (l->kind == LK_FUNC) {
-      check_not_in_own_signature(p, l->type, name, at);
-    }
-    if (l->type.u & TY_DEPENDENT) {
-      error_array_size_dependent(p, at);
-    }
+    check_local_use(p, l, name, at, NU_EXPR);
     return l->type;
   }
-  const Module* m = imported_module(p, name);
+  GlobalInfo info = global_info(p, name);
+  GlobalKind kind = (GlobalKind)(info & GLOBAL_KIND_MASK);
+  const Module* m = kind == GK_MODULE ? imported_module(p, name) : NULL;
   if (!m) {
-    return place_global_type(p, global_info(p, name), name, at);
+    check_name_defined(p, name, kind != GK_NONE, kind, at, NU_EXPR);
+    return place_global_type(p, info, name, at);
   }
-  check(p, TK_DOT);
-  if (T(p) != TK_NAME) {
+  GlobalInfo member_info = module_member(p, m, name);
+  if (T(p) == TK_TYPENAME) {
     *is_type = true;
     return qualified_type_rest(p, name, at);
   }
-  check_module_member(p, m, name);
   NameId member = p->ls.pos.t.v.name;
   SrcLoc member_at = p->ls.pos.t.loc;
   next(p);
-  return place_global_type(p, module_global_info(m, member), member, member_at);
+  return place_global_type(p, member_info, member, member_at);
+}
+
+// The type of t's elements, for a place's '[' step. Pointers are
+// dereferenced first, as indexing does.
+static TypeId place_elem_type(Parser* p, TypeId t, SrcLoc at) {
+  TypeId base = type_strip_pointers(p, t);
+  Method method;
+  if (index_method_materialize(p, base, at, &method)) {
+    TypeId ret = type_info(p, method.type)->Func.ret;
+    return type_info(p, ret)->Ptr.pointee;
+  }
+  if (type_is_array(p, base)) {
+    return type_info(p, base)->Arr.elem;
+  }
+  if (type_is_list_or_slice(p, base)) {
+    return type_first_arg(p, base);
+  }
+  if (base.u == TY_STR) {
+    return ty_u8;
+  }
+  error_at(p, at, "Can't index %s.", type_str(p, t));
+}
+
+static TypeId place_steps_type(Parser* p, TypeId t);
+
+// The index of a place's '[' or '@[' step, which is an integer literal or a
+// place. It's never evaluated, so its type isn't checked.
+static void place_index(Parser* p, TokenKind open, SrcLoc at) {
+  next(p);
+  if (T(p) == TK_INTLIT) {
+    next(p);
+  } else if (T(p) == TK_NAME) {
+    bool is_type = false;
+    place_steps_type(p, place_name_type(p, &is_type));
+  } else {
+    error_expected(p, "integer or name");
+  }
+  check_match(p, TK_RSQUARE, open, at);
+}
+
+// The type of t after a place's steps, its fields and elements.
+static TypeId place_steps_type(Parser* p, TypeId t) {
+  for (;;) {
+    SrcLoc at = p->ls.pos.t.loc;
+    switch (T(p)) {
+      case TK_DOT: {
+        next(p);
+        TypeId base = type_strip_pointers(p, t);
+        NameId name = p->ls.pos.t.v.name;
+        SrcLoc name_at = p->ls.pos.t.loc;
+        check_name(p, "field name");
+        const Field* f = type_is_struct(p, base) ? struct_field(p, base, name) : NULL;
+        if (!f) {
+          field_error(p, base, name, name_at);
+        }
+        t = f->type;
+        break;
+      }
+      case TK_LSQUARE:
+        place_index(p, TK_LSQUARE, at);
+        t = place_elem_type(p, t, at);
+        break;
+      case TK_AT_LSQUARE:
+        if (!type_is_pointer(p, t)) {
+          error_at(p, at, "'@[' expects a pointer, not %s.", type_str(p, t));
+        }
+        place_index(p, TK_AT_LSQUARE, at);
+        t = type_info(p, t)->Ptr.pointee;
+        break;
+      default:
+        return t;
+    }
+  }
 }
 
 // sizeof_operand -> {'*'} (typespec | place)
-// place -> NAME | NAME '.' NAME
+// place -> (NAME | NAME '.' NAME) {'.' NAME | '[' index ']' | '@[' index ']'}
+// index -> INTLIT | place
 //
 // Only the operand's type is used, so it's not evaluated, as in C. It's a
 // type or a place, rather than any expression, so that its type is found
@@ -2004,6 +2138,9 @@ static TypeId sizeof_operand(Parser* p) {
     error_expected(p, "type or name");
   }
   TypeId t = is_type ? typespec(p) : place_name_type(p, &is_type);
+  if (!is_type) {
+    t = place_steps_type(p, t);
+  }
   for (u32 i = 0; i < stars; ++i) {
     if (is_type) {
       t = type_pointer_to(p, t);
@@ -2074,10 +2211,6 @@ static u32 str_field_offset(Parser* p, NameId name) {
 
 static NOINLINE NORETURN void method_error(Parser* p, TypeId receiver, NameId name, SrcLoc at) {
   error_at(p, at, "'%s' isn't a method of %s.", name_str(p, name), type_str(p, receiver));
-}
-
-static NOINLINE NORETURN void field_error(Parser* p, TypeId st, NameId name, SrcLoc at) {
-  error_at(p, at, "'%s' isn't a field of %s.", name_str(p, name), type_str(p, st));
 }
 
 // Arguments are checked against callee if it's a function type, and the return
@@ -2225,16 +2358,6 @@ static void check_slice_bound(Parser* p, TypeId t, const ExpDesc* bound, SrcLoc 
     error_at(p, at, "Slice bound %s is out of range for %s.", int_str(p, bound->cv.i),
              type_str(p, t));
   }
-}
-
-static bool type_is_indexable(Parser* p, TypeId t) {
-  return type_is_array(p, t) || type_is_list_or_slice(p, t) || t.u == TY_STR;
-}
-
-// Returns whether t is indexed by its $[], rather than by the compiler.
-static bool index_method_materialize(Parser* p, TypeId t, SrcLoc at, Method* method) {
-  return type_is_struct(p, t) && !type_is_indexable(p, t) &&
-         method_materialize(p, t, p->ls.ctx->name_Dindex, at, method);
 }
 
 // Checks that the elements of e, the source of a '![' slice, can be written.
@@ -3071,15 +3194,7 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
       const Module* m = kind == GK_MODULE ? imported_module(p, name) : NULL;
       if (m) {
         next(p);
-        if (T(p) != TK_DOT) {
-          error_at(p, p->ls.pos.t.loc, "Expecting '.' after module name.");
-        }
-        next(p);
-        if (T(p) != TK_NAME && T(p) != TK_TYPENAME) {
-          error_expected(p, "name after module name");
-        }
-        check_module_member(p, m, name);
-        GlobalInfo member = module_global_info(m, p->ls.pos.t.v.name);
+        GlobalInfo member = module_member(p, m, name);
         GlobalKind member_kind = (GlobalKind)(member & GLOBAL_KIND_MASK);
         SrcLoc member_at = p->ls.pos.t.loc;
         e->shape = T(p) == TK_TYPENAME ? SH_TYPE : SH_LVALUE;
@@ -3153,35 +3268,16 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
           break;
         }
       }
-      if (!name_declares(p, use)) {
-        if (!defined) {
-          error_at(p, at, "Undefined reference to '%s'.", name_str(p, name));
-        }
-        if (kind == GK_BUILTIN && !n->binding && T(p) != TK_LPAREN) {
-          error_at(p, at, "'%s' must be called.", name_str(p, name));
-        }
-      }
+      check_name_defined(p, name, defined, kind, at, use);
       const Local* l = (const Local*)n->binding;
       // A captured copy and a 'with' name are immutable, as a parameter is.
       bool is_param = l && local_is_immutable(l) && l >= &p->locals[p->func_base];
       e->shape = is_param ? SH_PARAM : SH_NAME;
       if (l) {
-        // Only the parameters in a generic method's signature, such as self,
-        // have dependent types. They're only visible in array sizes, where
-        // they can't be constant, as in test/errors/generics_array_size_self.luv.
-        if (l->type.u & TY_DEPENDENT) {
-          error_at(p, at, "Array size must be a constant integer.");
-        }
+        check_local_use(p, l, name, at, use);
         e->type = l->type;
-        if (l->kind >= LK_CONST) {
-          if (l->kind == LK_CONST) {
-            load_named_const(p, e, &p->local_consts[l - p->locals]);
-          } else {
-            check_captured(p, name, at, use);
-          }
-        }
-        if (l->kind == LK_FUNC) {
-          check_not_in_own_signature(p, l->type, name, at);
+        if (l->kind == LK_CONST) {
+          load_named_const(p, e, &p->local_consts[l - p->locals]);
         }
         emit_local_use(p, e, l, name);
         if (l->kind == LK_FUNC && func_name_is_value(p, use)) {

@@ -1,0 +1,31 @@
+# OUT: 4
+# OUT: 2
+# OUT: 2
+# OUT: 1
+# OUT: 2
+# OUT: 4
+# OUT: 1
+struct Inner:
+    u8 a
+    i16 b
+
+struct Outer:
+    i32 n
+    [3]Inner items
+
+def int main():
+    Outer o
+    *Outer po = &o
+    print sizeof(o.n)
+    print sizeof(po.items[2].b)
+    print sizeof(po@[0].items[1].b)
+    xs = [cast u8(1)]
+    print sizeof(xs[0])
+    Dict{int, i16} d
+    print sizeof(d[0])
+    Dict{str, f32} names
+    key = "a"
+    i = 1
+    print sizeof(names[key])
+    print sizeof(po.items[i].a)
+    return 0

@@ -561,7 +561,7 @@ def gen_stat(b, ind, depth, in_loop, last):
     if kind == "decl":
         t = var_type()
         name = sc.fresh()
-        if rnd.random() < 0.15 and t not in ("bool", "str"):
+        if rnd.random() < 0.15 and t not in ("bool", "str") and not in_loop:
             b.line(f"{t} {name}", ind)
         else:
             b.line(f"{t} {name} = {expr(t, sc).text}", ind)
@@ -694,7 +694,7 @@ def gen_stat(b, ind, depth, in_loop, last):
             return gen_stat(b, ind, depth, in_loop, last)
         s = rnd.choice(structs[-8:])
         name = sc.fresh(s.name.lower()[:6])
-        if rnd.random() < 0.3:
+        if rnd.random() < 0.3 and not in_loop:
             b.line(f"{s.name} {name}", ind)
         else:
             b.line(f"{name} = {expr(s.name, sc).text}", ind)
