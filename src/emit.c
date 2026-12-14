@@ -1224,14 +1224,6 @@ void emit_dict_literal_end(ExpDesc* e, Ref dict) {
   exp_set_addr(e, dict, 0);
 }
 
-IlMark emit_mark(Parser* p) {
-  return il_mark(&p->il);
-}
-
-void emit_rewind(Parser* p, IlMark m) {
-  il_rewind(&p->il, m);
-}
-
 // Foreign methods don't have symbols yet.
 void emit_method_instance_sym(Parser* p, MethodInstance* mi) {
   if (p->methods.items[mi->method].is_foreign) {

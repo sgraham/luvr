@@ -47,8 +47,6 @@ EMITTER(void, emit_list_literal_begin, (Parser* p, LiteralEmit* lit, TypeId elem
 EMITTER(void, emit_list_literal_end, (Parser* p, const LiteralEmit* lit, ExpDesc* e, TypeId t, u32 count), exp_mark_non_const(e);)
 EMITTER(Ref, emit_dict_literal_begin, (Parser* p, TypeId t), return 0;)
 EMITTER(void, emit_dict_literal_end, (ExpDesc* e, Ref dict), exp_mark_non_const(e);)
-EMITTER(IlMark, emit_mark, (Parser* p), return (IlMark){0};)
-EMITTER(void, emit_rewind, (Parser* p, IlMark m), )
 EMITTER(void, emit_method_instance_sym, (Parser* p, MethodInstance* mi), )
 EMITTER(void, emit_call_begin, (Parser* p, CallEmit* call, TypeId ret), )
 EMITTER(void, emit_callee, (Parser* p, CallEmit* call, const ExpDesc* callee), )

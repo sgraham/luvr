@@ -39,11 +39,10 @@ parser → raw IlFunc → emit_func_end → SSA pass (raw → final) → on_func
   copies before running them.
 - `fold.c` folds `ExpDesc` constants as `ConstInt`. Folding IL operations,
   which wrap at 32 or 64 bits, is new code.
-- `il_rewind` is used only for `sizeof`'s operand, which isn't evaluated.
-  `sizeof` and `alignof` take a type or a place, not any expression
-  ([D7](D07-keywords.md), revised 2026-12-14). A place's type is found
-  without emitting anything (step 3), and then `il_rewind` is removed, so
-  the records below never need to be truncated.
+- Nothing emitted is ever rewound, so the records below never need to be
+  truncated. `sizeof` and `alignof` take a type or a place, not any
+  expression ([D7](D07-keywords.md), revised 2026-12-14), and a place's
+  type is found without emitting anything (step 3).
 
 ### Decisions before the code
 
@@ -161,10 +160,9 @@ Many of these will be split into smaller pieces when they're reached.
 with the bench at each step.
 
 3. `sizeof` and `alignof` take a type or a place ([D7](D07-keywords.md)).
-   Two pieces: the place's type found by walking its steps without
-   emitting, with the tests of `sizeof(32)`, `sizeof(1.5)`, and
-   `sizeof(f())` changed, then `il_rewind`, `IlMark`, `emit_mark`, and
-   `emit_rewind` removed.
+   Done 2026-12-14, in pieces: names (3a), fields and elements (3b), the
+   name lookup and element types shared with `primary` and
+   `index_or_slice`, and `il_rewind` removed (3c).
 4. `escaped` on `IlSlot`, set in `emit.c`, and the debug check of it.
 5. CFG edges and predecessor lists. Checked against `ssa.py`'s
    `fill_edges`.
