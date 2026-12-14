@@ -998,7 +998,7 @@ void emit_deref(Parser* p, ExpDesc* e) {
 void emit_loop_begin(Parser* p, Loop* loop) {
   loop->head = il_block_declare(&p->il);
   loop->exit = il_block_declare(&p->il);
-  il_block_start(&p->il, loop->head);
+  il_loop_begin(&p->il, loop->head);
 }
 
 // A false condition leaves the loop.
@@ -1013,6 +1013,7 @@ void emit_loop_end(Parser* p, const Loop* loop, Flow flow, bool ends) {
   if (flow == FLOW_FALLS_THROUGH) {
     il_jump(&p->il, loop->head);
   }
+  il_loop_end(&p->il);
   // Nothing jumps to the exit of a 'for:' without a break, so it's declared
   // but never started.
   if (!ends) {
@@ -1856,8 +1857,9 @@ void emit_iterate(Parser* p,
   for (u32 i = 0; i < num_vars; ++i) {
     outs[i] = emit_slot_add(p, it->types[i], (NameId){IL_SLOT_UNNAMED});
   }
+  BlockId setup = loop->head;
   loop->head = il_block_declare(&p->il);
-  il_block_start(&p->il, loop->head);
+  il_loop_move_header(&p->il, setup, loop->head);
   CallEmit next;
   emit_call_begin(p, &next, ty_bool);
   next.args[0] = iter;

@@ -1223,7 +1223,14 @@ typedef struct IlBlock {
   // come from.
   u32 preds_first;
   u32 num_preds;
+  // If the block is a loop's header, where the loop's back edges go, the
+  // loop's index in IlFunc.loops. Otherwise 0.
+  u32 loop;
 } IlBlock;
+
+typedef struct IlLoop {
+  u32 parent;  // the index in IlFunc.loops of the enclosing loop
+} IlLoop;
 
 typedef struct IlEdge {
   BlockId from;
@@ -1260,6 +1267,10 @@ typedef struct IlFunc {
   // they're emitted.
   VEC(IlEdge) edges;
   VEC(BlockId) preds;
+  // loops.items[0] is a placeholder, so that 0 is no loop in IlLoop.parent and
+  // cur_loop. The others are in the order they begin.
+  VEC(IlLoop) loops;
+  u32 cur_loop;  // the innermost loop being emitted
   VEC(IlSlot) slots;
   // An entry for each statement, in the order they start.
   VEC(IlSourcePos) source_pos;
@@ -1399,6 +1410,17 @@ void il_end_checks(IlFunc* f);
 
 // Sorts the edges into each block's predecessors, at the end of the function.
 void il_build_preds(IlFunc* f);
+
+// Begins a loop inside the current one, and starts header as its header.
+void il_loop_begin(IlFunc* f, BlockId header);
+
+// Without lookahead, the parser can't tell a 'for'/'in' loop from a loop on
+// a condition until il_loop_begin() has already started the header. A
+// 'for'/'in' loop calls this after its setup to make a new block the header,
+// which leaves the first one as a block that runs once before the loop.
+void il_loop_move_header(IlFunc* f, BlockId old_header, BlockId header);
+
+void il_loop_end(IlFunc* f);
 
 // Returns a new slot holding a value of type ty. il_slot_addr() gives its
 // address, which LOAD and STORE use.

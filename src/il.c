@@ -37,6 +37,7 @@ void il_init(IlFunc* f, Ctx* ctx) {
   memset(f, 0, sizeof(*f));
   f->ctx = ctx;
   hashtable_init(ctx, &f->const_map, 64);
+  *vec_push(ctx, &f->loops) = (IlLoop){0};
 }
 
 void il_free(IlFunc* f) {
@@ -47,6 +48,7 @@ void il_free(IlFunc* f) {
   free(f->blocks.items);
   free(f->edges.items);
   free(f->preds.items);
+  free(f->loops.items);
   free(f->slots.items);
   free(f->source_pos.items);
   memset(f, 0, sizeof(*f));
@@ -64,6 +66,8 @@ void il_reset(IlFunc* f, SymId sym, IlType ret) {
   f->cur_block = (BlockId){0};
   f->edges.num = 0;
   f->preds.num = 0;
+  f->loops.num = 1;
+  f->cur_loop = 0;
   f->slots.num = 0;
   f->source_pos.num = 0;
   f->trap_block = (BlockId){0};
@@ -286,6 +290,23 @@ void il_build_preds(IlFunc* f) {
   }
 }
 
+void il_loop_begin(IlFunc* f, BlockId header) {
+  *vec_push(f->ctx, &f->loops) = (IlLoop){.parent = f->cur_loop};
+  f->cur_loop = f->loops.num - 1;
+  il_block_start(f, header);
+  f->blocks.items[header.u].loop = f->cur_loop;
+}
+
+void il_loop_move_header(IlFunc* f, BlockId old_header, BlockId header) {
+  f->blocks.items[old_header.u].loop = 0;
+  il_block_start(f, header);
+  f->blocks.items[header.u].loop = f->cur_loop;
+}
+
+void il_loop_end(IlFunc* f) {
+  f->cur_loop = f->loops.items[f->cur_loop].parent;
+}
+
 #if BUILD_DEBUG
 // Marks the slot that r is the address of, if it's a SLOT, unless the use is
 // a LOAD or STORE of the slot's type.
@@ -493,6 +514,25 @@ static void il_dump_ref(const IlFunc* f, Ref r, IlText* out) {
   il_text_fmt(out, "%" PRId64, (int64_t)v);
 }
 
+// The comment after the label is only for reading, since all of it can be
+// found from the instructions.
+static void il_dump_block(const IlFunc* f, BlockId id, IlText* out) {
+  il_text_fmt(out, ":%u", id.u);
+  const IlBlock* b = &f->blocks.items[id.u];
+  const char* sep = "  ; ";
+  if (b->num_preds > 0) {
+    il_text_fmt(out, "%spreds", sep);
+    for (u32 i = 0; i < b->num_preds; ++i) {
+      il_text_fmt(out, " :%u", f->preds.items[b->preds_first + i].u);
+    }
+    sep = ", ";
+  }
+  if (b->loop != 0) {
+    il_text_fmt(out, "%sloop header", sep);
+  }
+  il_text_char(out, '\n');
+}
+
 static void il_dump_text(const IlFunc* f, const u8* src, IlText* out) {
   il_text_str(out, "func ");
   if (f->ret == IT_AGG) {
@@ -529,15 +569,7 @@ static void il_dump_text(const IlFunc* f, const u8* src, IlText* out) {
     IlOp op = ins_op(ins);
     IlType ty = ins_type(ins);
     if (op == OP_BLOCK) {
-      il_text_fmt(out, ":%u", ins_a(ins));
-      const IlBlock* b = &f->blocks.items[ins_a(ins)];
-      if (b->num_preds > 0) {
-        il_text_str(out, "  ; preds");
-      }
-      for (u32 j = 0; j < b->num_preds; ++j) {
-        il_text_fmt(out, " :%u", f->preds.items[b->preds_first + j].u);
-      }
-      il_text_char(out, '\n');
+      il_dump_block(f, (BlockId){ins_a(ins)}, out);
       continue;
     }
     // An EXT's operands are printed on its CALL's, CALLENV's, or COPY's line.

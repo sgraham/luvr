@@ -69,10 +69,13 @@ R2 to R5 are written up in step 7. R1 is deferred.
     A missing flag would be a miscompile, and an extra one a slot that
     isn't promoted for no reason, so both directions are checked. The
     whole suite runs it, since the tests use the debug build.
-  - `il_loop_begin` and `il_loop_end` in `IlFunc` keep the loops. A
-    per-slot stamp of the last loop it was added to skips duplicates, and
-    a loop's list is merged into the enclosing loop's when it ends, with
-    the same stamp, so the work is proportional to the stores.
+  - `il_loop_begin` and `il_loop_end` in `IlFunc` keep the loops. A store
+    adds the slot to each open loop that doesn't have it yet, from the
+    innermost out. Loop ids are in the order loops begin, so a slot is in
+    an open loop exactly when its stamp (the last loop it was added to) is
+    at least the loop's id. That's one compare for a slot that's already
+    in the list, so the work is proportional to the entries, and no merge
+    is needed when a loop ends.
   - `il_jump`, `il_branch`, and `il_block_start` (for fallthrough) record
     CFG edges, which are bucketed into predecessor lists at the end of the
     function. They're specific functions, so this adds nothing to other
@@ -172,7 +175,14 @@ with the bench at each step.
    is now an error ([D48](D48-uninitialized-locals.md) "Unreachable
    blocks"), since it put code after a block's terminator.
 6. Loops in `IlFunc`: header flag, depth, and stored list with the stamp
-   and merge, and the debug check of the lists.
+   and merge, and the debug check of the lists. Done 2026-12-14, without
+   the merge (see R2). A header's block has its loop's index, and the loop
+   has its stored list. Other blocks don't record a loop, since the pass
+   finds back edges from block order. Depth isn't recorded until the code
+   generator needs it. A loop whose body always ends has no back edge, but
+   is still recorded as a loop. The
+   check is an ASSERT that every direct store to a slot that isn't escaped
+   goes through `il_slot_store`, which records it.
 
 **The pass** ([D25](D25-backend.md) bring-up step 2, [D26](D26-il.md) "The
 SSA pass")
