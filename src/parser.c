@@ -3305,6 +3305,10 @@ static void decl_rest(Parser* p, bool toplevel, TypeId t) {
     }
   } else if (is_const) {
     error_at(p, p->ls.pos.t.loc, "A constant needs a value.");
+  } else if (p->loop) {
+    // Function scoping makes it unclear whether a declaration without a
+    // value is reset on each iteration, or once for the whole function.
+    error_at(p, p->ls.pos.t.loc, "A declaration in a loop needs a value.");
   }
   if (toplevel) {
     declare_global_var(p, name, t, has_value ? &v : NULL, data_mark);

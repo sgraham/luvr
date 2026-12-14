@@ -1,0 +1,9 @@
+# CRET: 1
+# CERR: {self}:6:14:        int x
+# CERR: {ssss}                   ^ error: A declaration in a loop needs a value.
+def int main():
+    for i in range(3):
+        int x
+        x += 1
+        print x
+    return 0

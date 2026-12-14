@@ -79,7 +79,7 @@ instead.
 
 ## Declarations in loops
 
-Decided 2026-12-13, not implemented: **a declaration without a value
+Decided 2026-12-13, done 2026-12-14: **a declaration without a value
 (`Type name`) is an error anywhere inside a loop body,** including inside
 an `if` or `with` nested in the loop, since those also run more than
 once. A nested `def` in a loop isn't in the loop. `Type name = value` and
