@@ -39,10 +39,11 @@ parser → raw IlFunc → emit_func_end → SSA pass (raw → final) → on_func
   copies before running them.
 - `fold.c` folds `ExpDesc` constants as `ConstInt`. Folding IL operations,
   which wrap at 32 or 64 bits, is new code.
-- `il_rewind` is used for `sizeof`'s operand, which isn't evaluated. A
-  comprehension is the only expression that emits a loop, and it's of no
-  use in `sizeof` (it's always `List{T}`, or `T` if indexed), so it's an
-  error there (step 3). Then no loop is ever rewound.
+- `il_rewind` is used only for `sizeof`'s operand, which isn't evaluated.
+  `sizeof` and `alignof` take a type or a place, not any expression
+  ([D7](D07-keywords.md), revised 2026-12-14). A place's type is found
+  without emitting anything (step 3), and then `il_rewind` is removed, so
+  the records below never need to be truncated.
 
 ### Decisions before the code
 
@@ -77,9 +78,6 @@ R2 to R5 are written up in step 7. R1 is deferred.
     CFG edges, which are bucketed into predecessor lists at the end of the
     function. They're specific functions, so this adds nothing to other
     instructions.
-  - `il_rewind` truncates all of these with everything else. A loop is
-    never rewound (step 3), which `sizeof_operand` ASSERTs by comparing the
-    loop count before and after its operand.
 - **R3. Where phis are kept in the final IL** (lesson 5, "Details for the
   C pass"). Decided 2026-12-13. The block table, for both stages, is
   something like:
@@ -162,16 +160,16 @@ Many of these will be split into smaller pieces when they're reached.
 `ssa.py` checks its own analysis against the dump over the suite. Measured
 with the bench at each step.
 
-3. A comprehension in `sizeof` is an error. A CERR test, and a
-   `Parser.in_sizeof` flag that `sizeof_operand` saves, sets, and restores
-   (for `sizeof` in `sizeof`), checked only in `comprehension()`, so
-   nothing is added to other expressions.
+3. `sizeof` and `alignof` take a type or a place ([D7](D07-keywords.md)).
+   Two pieces: the place's type found by walking its steps without
+   emitting, with the tests of `sizeof(32)`, `sizeof(1.5)`, and
+   `sizeof(f())` changed, then `il_rewind`, `IlMark`, `emit_mark`, and
+   `emit_rewind` removed.
 4. `escaped` on `IlSlot`, set in `emit.c`, and the debug check of it.
 5. CFG edges and predecessor lists. Checked against `ssa.py`'s
    `fill_edges`.
 6. Loops in `IlFunc`: header flag, depth, and stored list with the stamp
-   and merge, and the debug check of the lists. The ASSERT in
-   `sizeof_operand` that no loop was emitted.
+   and merge, and the debug check of the lists.
 
 **The pass** ([D25](D25-backend.md) bring-up step 2, [D26](D26-il.md) "The
 SSA pass")
