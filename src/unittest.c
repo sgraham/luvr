@@ -1144,7 +1144,7 @@ static void test_il_blocks(void) {
   il_jump(&f, end);
   il_block_start(&f, end);
   il_emit(&f, OP_RET, IT_VOID, 0, 0);
-  il_build_preds(&f);
+  il_func_end(&f);
   expect_il_dump(&f, "",
                  "func @f\n"
                  ":0\n"
@@ -1173,11 +1173,10 @@ static void test_il_slots(void) {
   const char* src = "def int main():\n    int x = 5\n    pass\n    return x\n";
   il_block_start(&f, il_block_declare(&f));
   il_source_pos(&f, src_loc_of(src, "int x"));
-  Ref addr = il_slot_addr(&f, sx);
-  il_emit(&f, OP_STORE, IT_I64, il_const_int(&f, IT_I64, 5), addr);
+  il_slot_store(&f, IT_I64, il_const_int(&f, IT_I64, 5), sx);
   il_source_pos(&f, src_loc_of(src, "pass"));
   il_source_pos(&f, src_loc_of(src, "return"));
-  addr = il_slot_addr(&f, sx);
+  Ref addr = il_slot_addr(&f, sx);
   Ref v = il_emit(&f, OP_LOAD, IT_I64, addr, 0);
   il_emit(&f, OP_RET, IT_I64, v, 0);
   expect_il_dump(&f, src,

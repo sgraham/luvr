@@ -63,12 +63,15 @@ R2 to R5 are written up in step 7. R1 is deferred.
     go through a helper that also sets the flag. Similarly, the slot is
     added to the innermost loop's stored list where `emit.c` stores to a
     local.
-  - `il_emit` does no extra work. A debug-only check at the end of each
-    function scans the raw IL as `ssa.py`'s `find_promoted` and
-    `find_loops` do, and ASSERTs that the flags and lists match exactly.
-    A missing flag would be a miscompile, and an extra one a slot that
-    isn't promoted for no reason, so both directions are checked. The
-    whole suite runs it, since the tests use the debug build.
+  - In release builds, `il_emit` does no extra work. A debug-only check
+    at the end of each function scans the raw IL as `ssa.py`'s
+    `find_promoted` does, and ASSERTs that the flags match exactly. A
+    missing flag would be a miscompile, and an extra one a slot that isn't
+    promoted for no reason, so both directions are checked. In debug
+    builds, `il_emit` ASSERTs that it isn't given a `STORE` of a slot's
+    type straight to the slot, which has to go through `il_slot_store` to
+    be added to the stored lists. The whole suite runs both, since the
+    tests use the debug build.
   - `il_loop_begin` and `il_loop_end` in `IlFunc` keep the loops. A store
     adds the slot to each open loop that doesn't have it yet, from the
     innermost out. Loop ids are in the order loops begin, so a slot is in
@@ -180,9 +183,10 @@ with the bench at each step.
    has its stored list. Other blocks don't record a loop, since the pass
    finds back edges from block order. Depth isn't recorded until the code
    generator needs it. A loop whose body always ends has no back edge, but
-   is still recorded as a loop. The
-   check is an ASSERT that every direct store to a slot that isn't escaped
-   goes through `il_slot_store`, which records it.
+   is still recorded as a loop. The check is an ASSERT in `il_emit` that
+   every direct store to a slot goes through `il_slot_store`, which
+   records it. Escaped slots are recorded too, since a slot can be marked
+   escaped after it's stored, and the pass skips them.
 
 **The pass** ([D25](D25-backend.md) bring-up step 2, [D26](D26-il.md) "The
 SSA pass")

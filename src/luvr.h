@@ -1419,13 +1419,9 @@ void il_branch(IlFunc* f, Ref cond, BlockId b);
 // Traps if ok is 0, and otherwise continues into a new block.
 void il_check(IlFunc* f, Ref ok);
 
-// Starts the block that failed checks trap in, if there were any. It's after
-// the function's last instruction, so that it's out of the way of the code
-// that runs.
-void il_end_checks(IlFunc* f);
-
-// Sorts the edges into each block's predecessors, at the end of the function.
-void il_build_preds(IlFunc* f);
+// Finishes the function after its last instruction is emitted, and in debug
+// builds, checks what was recorded while building it against the IL.
+void il_func_end(IlFunc* f);
 
 // Begins a loop inside the current one, and starts header as its header.
 void il_loop_begin(IlFunc* f, BlockId header);
@@ -1453,17 +1449,6 @@ Ref il_slot_addr(IlFunc* f, SlotId slot);
 
 // Returns slot's address for any other use, which marks it escaped.
 Ref il_slot_addr_escaped(IlFunc* f, SlotId slot);
-
-#if BUILD_DEBUG
-// Does a debug pass on slots to make sure they're marked escaped iff the IL
-// uses the slot for something other than LOAD/STORE. A missing escape means
-// later promotion to SSA values would be broken.
-void il_check_escaped_debug(const IlFunc* f);
-#else
-static inline void il_check_escaped_debug(const IlFunc* f) {
-  (void)f;
-}
-#endif
 
 // Records that a statement at loc in the source starts at the next
 // instruction.

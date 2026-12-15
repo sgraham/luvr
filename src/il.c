@@ -84,7 +84,29 @@ static bool il_op_never_falls_through(IlOp op) {
   return op == OP_JMP || op == OP_RET || op == OP_TRAP;
 }
 
-Ref il_emit(IlFunc* f, IlOp op, IlType ty, Ref a, Ref b) {
+#if BUILD_DEBUG
+// Returns the slot that r is the address of, or UINT32_MAX if r isn't a SLOT.
+static u32 il_slot_of_addr_debug(const IlFunc* f, Ref r) {
+  if (!(r & REF_INS) || ins_op(f->ins.items[r & ~REF_INS]) != OP_SLOT) {
+    return UINT32_MAX;
+  }
+  return ins_a(f->ins.items[r & ~REF_INS]);
+}
+
+// A STORE of a slot's type straight to the slot has to go through
+// il_slot_store(), so that the slot is on the stored list of each loop it's
+// in.
+static void il_check_not_slot_store_debug(const IlFunc* f, IlOp op, IlType ty, Ref b) {
+  if (op != OP_STORE) {
+    return;
+  }
+  u32 slot = il_slot_of_addr_debug(f, b);
+  ASSERT((slot == UINT32_MAX || f->slots.items[slot].type != ty) &&
+         "a store to a slot should use il_slot_store()");
+}
+#endif
+
+static Ref il_append(IlFunc* f, IlOp op, IlType ty, Ref a, Ref b) {
   if (f->ins.num >= REF_INS) {
     il_error_too_large(f);
   }
@@ -94,6 +116,13 @@ Ref il_emit(IlFunc* f, IlOp op, IlType ty, Ref a, Ref b) {
          !il_op_never_falls_through(ins_op(f->ins.items[f->ins.num - 1])));
   *vec_push(f->ctx, &f->ins) = ins_make(op, ty, a, b);
   return REF_INS | (f->ins.num - 1);
+}
+
+Ref il_emit(IlFunc* f, IlOp op, IlType ty, Ref a, Ref b) {
+#if BUILD_DEBUG
+  il_check_not_slot_store_debug(f, op, ty, b);
+#endif
+  return il_append(f, op, ty, a, b);
 }
 
 static Ref il_const(IlFunc* f, IlType ty, u64 v) {
@@ -265,14 +294,18 @@ void il_check(IlFunc* f, Ref ok) {
   il_branch(f, ok, f->trap_block);
 }
 
-void il_end_checks(IlFunc* f) {
+// Starts the block that failed checks trap in, if there were any. It's after
+// the function's last instruction, so that it's out of the way of the code
+// that runs.
+static void il_end_checks(IlFunc* f) {
   if (f->trap_block.u != 0) {
     il_block_start(f, f->trap_block);
     il_emit(f, OP_TRAP, IT_VOID, 0, 0);
   }
 }
 
-void il_build_preds(IlFunc* f) {
+// Sorts the edges into each block's predecessors.
+static void il_build_preds(IlFunc* f) {
   for (u32 i = 0; i < f->edges.num; ++i) {
     IlEdge edge = f->edges.items[i];
     f->blocks.items[edge.to.u].num_preds++;
@@ -329,7 +362,7 @@ static void il_loop_add_store(IlFunc* f, SlotId slot) {
 }
 
 void il_slot_store(IlFunc* f, IlType ty, Ref v, SlotId slot) {
-  il_emit(f, OP_STORE, ty, v, il_slot_addr(f, slot));
+  il_append(f, OP_STORE, ty, v, il_slot_addr(f, slot));
   if (f->cur_loop > f->slots.items[slot.u].loop_stamp) {
     il_loop_add_store(f, slot);
   }
@@ -338,21 +371,20 @@ void il_slot_store(IlFunc* f, IlType ty, Ref v, SlotId slot) {
 #if BUILD_DEBUG
 // Marks the slot that r is the address of, if it's a SLOT, unless the use is
 // a LOAD or STORE of the slot's type.
-static void il_scan_slot_use(const IlFunc* f, Ref r, bool direct, IlType ty, bool* escaped) {
-  if (!(r & REF_INS)) {
+static void il_scan_slot_use_debug(const IlFunc* f, Ref r, bool direct, IlType ty, bool* escaped) {
+  u32 slot = il_slot_of_addr_debug(f, r);
+  if (slot == UINT32_MAX) {
     return;
   }
-  Ins def = f->ins.items[r & ~REF_INS];
-  if (ins_op(def) != OP_SLOT) {
-    return;
-  }
-  u32 slot = ins_a(def);
   if (!direct || ty != f->slots.items[slot].type) {
     escaped[slot] = true;
   }
 }
 
-void il_check_escaped_debug(const IlFunc* f) {
+// Does a debug pass on slots to make sure they're marked escaped iff the IL
+// uses the slot for something other than LOAD/STORE. A missing escape means
+// later promotion to SSA values would be broken.
+static void il_check_escaped_debug(const IlFunc* f) {
   bool* escaped = calloc(f->slots.num + 1, sizeof(bool));
   for (u32 i = 0; i < f->ins.num; ++i) {
     Ins ins = f->ins.items[i];
@@ -361,10 +393,10 @@ void il_check_escaped_debug(const IlFunc* f) {
     bool a_is_ref = op == OP_EXT || il_op_operands[op][0] == OPND_REF;
     bool b_is_ref = op == OP_EXT || il_op_operands[op][1] == OPND_REF;
     if (a_is_ref) {
-      il_scan_slot_use(f, ins_a(ins), op == OP_LOAD, ins_type(ins), escaped);
+      il_scan_slot_use_debug(f, ins_a(ins), op == OP_LOAD, ins_type(ins), escaped);
     }
     if (b_is_ref) {
-      il_scan_slot_use(f, ins_b(ins), op == OP_STORE, ins_type(ins), escaped);
+      il_scan_slot_use_debug(f, ins_b(ins), op == OP_STORE, ins_type(ins), escaped);
     }
     if (op == OP_COPY) {
       ++i;
@@ -377,6 +409,14 @@ void il_check_escaped_debug(const IlFunc* f) {
   free(escaped);
 }
 #endif
+
+void il_func_end(IlFunc* f) {
+  il_end_checks(f);
+  il_build_preds(f);
+#if BUILD_DEBUG
+  il_check_escaped_debug(f);
+#endif
+}
 
 SlotId il_slot_add(IlFunc* f, IlType ty, NameId name) {
   // Slot numbers are stored in an operand.
