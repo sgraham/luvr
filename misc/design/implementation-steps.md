@@ -102,7 +102,9 @@ R2 to R5 are written up in [D49](D49-ssa-pass.md) (step 7). R1 is deferred.
   made, with its `EXT` operand slots reserved (the predecessor count is
   known, since the edges are complete). References to phis are the same as
   any other, so the lookup doesn't treat them differently. A block's phis
-  are chained from its `first_phi` through a parallel `next_phi` array. A
+  are chained from its `first_phi` through each phi's `a` operand
+  (revised 2026-12-14 from a parallel `next_phi` array, see
+  [D49](D49-ssa-pass.md)). A
   walk over a block's body goes from its `BLOCK` to the next and skips
   `PHI`, as it skips `EXT`. The dump prints each block's phis from its
   chain, at the start of the block. The code generator asks for the phis
@@ -191,8 +193,14 @@ with the bench at each step.
 **The pass** ([D25](D25-backend.md) bring-up step 2, [D26](D26-il.md) "The
 SSA pass")
 
-7. Design: R2 to R5, in [D49](D49-ssa-pass.md). Proposed 2026-12-14,
-   with three open points at its end.
+7. Design: R2 to R5, in [D49](D49-ssa-pass.md). Decided 2026-12-14.
+   It adds a front end piece, 7b.
+7b. `IlLoop.has_back_edge` and `header`. `il_jump` and `il_branch` set
+   `has_back_edge` on the target's loop when the target block has already
+   started (a back edge), and `il_loop_end` clears the header's loop index
+   when there's none, so a loop whose body always ends isn't a loop. Raw
+   dumps of such loops lose their `loop header` annotation. See D49
+   invariant 5.
 8. `ssa.c` copies the raw buffer to the final one, with references
    remapped, the block table built, and source positions carried across.
    Nothing is promoted. `luv il --raw`, and `check_test.py` runs both

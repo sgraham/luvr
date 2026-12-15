@@ -1,6 +1,6 @@
 # D49 The SSA pass
 
-Proposed 2026-12-14. The C version of the pass that
+Decided 2026-12-14. The C version of the pass that
 [D26](D26-il.md) "The SSA pass" outlines, and that `misc/ssa/ssa.py`
 models. It's step 7 of "Toward the SSA pass" in
 [implementation-steps.md](implementation-steps.md), and writes up R2 to R5
@@ -10,7 +10,7 @@ here as what the pass is given. Folding, CSE, and immediate dominators
 where they plug in. Neither is phi handling in the code generator (lessons
 8 and 9).
 
-[Open points](#open-points) lists what's still to be decided.
+[Decisions](#decisions-2026-12-14) has the answers to the first review.
 
 ## Summary
 
@@ -25,7 +25,7 @@ where they plug in. Neither is phi handling in the code generator (lessons
   (block, slot), reused for every function.
 - Phis are ordinary instructions in the final buffer, appended when
   they're made. A block's phis are a chain from `IlBlock.first_phi`
-  through `IlFunc.next_phi`.
+  through each phi's `a` operand.
 - A loop header gets a phi for each promoted slot in its loop's stored
   list, before anything in the header is walked. The back edge operands
   are filled in at the end of each block with a back edge. A phi anywhere
@@ -50,7 +50,11 @@ From the front end (R2, steps 4 to 6):
 - `IlBlock.loop`, the index in `IlFunc.loops` of the loop a header block
   starts, and `IlLoop`'s stored list, the slots stored anywhere in the loop
   (including nested loops), in the order of their first stores. The list
-  includes escaped slots, which the pass skips.
+  can include escaped slots, which the pass skips. A slot is added to the
+  list when it's stored, and can be marked escaped later in the function
+  (`x = 1` in the loop, then `&x` after it), so the front end doesn't know
+  yet at the store. Taking escaped slots out when they're marked would mean
+  searching every loop's list.
 
 The pass relies on these, and ASSERTs each one where it uses it:
 
@@ -71,11 +75,22 @@ The pass relies on these, and ASSERTs each one where it uses it:
 4. A raw operand only refers to an earlier instruction, since there are no
    phis yet. So by the time an operand is mapped, its instruction has
    already been walked.
+5. A block with a loop index has at least one back edge (below). With
+   invariant 3, every `JMP` or `BR` to a header is a back edge, and a
+   header's `preds[0]` is its forward predecessor.
 
-A loop whose body always ends has no back edge, but its header still has
-a loop index. The pass treats a block as a header only if its last
-predecessor is a back edge, so that block is an ordinary one with one
-predecessor and no phis.
+These are only needed while SSA is built. A later pass on the final IL can
+change the CFG, such as removing an empty block between an `if`'s join and
+a loop's header, as long as it keeps `preds` and each phi's operands in the
+same order.
+
+A loop whose body always ends (`for: return 1`) has no back edge. The
+front end clears its header's loop index in `il_loop_end`, so the header is
+an ordinary block, and the dump doesn't call it a loop. `il_jump` and
+`il_branch` know an edge is a back edge when its target block has already
+started, and set `IlLoop.has_back_edge` on the target's loop. That's one
+compare per jump, and `IlLoop` also records its header. Then the pass never
+compares block positions.
 
 ## The final IlFunc
 
@@ -87,8 +102,6 @@ stages:
   buffer. Each `BLOCK` is copied, so a block's body still goes from its
   `BLOCK` to the next one.
 - `IlBlock.first_phi` is the block's first phi, or 0 if it has none.
-- `next_phi`, indexed by an instruction's index in `ins`, is the next phi
-  in the same block, or 0. Only the entries for `PHI`s are meaningful.
 - `source_pos` entries point into the final buffer.
 - `consts` keeps every raw constant at the same reference. The pass only
   adds to it (the zeros that a read before any store gives, and folding's
@@ -101,11 +114,13 @@ Unchanged: `slots`, `blocks` apart from the above, `edges`, `preds`,
 nothing refers to it any more.
 
 The phi operation is `X(PHI, REF, REF, true)`, with its type the slot's.
-Its operands are in the order of its block's `preds`, the first two in
-`a` and `b`, and the rest in `EXT`s after it, two to each. A phi always has
+`a` is the next phi in the same block, or 0 at the end of the chain. The
+phi's operands, one for each predecessor in the order of its block's
+`preds`, are in `b` and then in `EXT`s after it, two to each. So a phi with
+n predecessors has n / 2 `EXT`s, rounded down. A phi always has
 at least two operands, since a block with one predecessor asks it rather
-than making a phi, and a header that's treated as one has a back edge as
-well as its forward predecessor. The raw stage never has a `PHI`.
+than making a phi, and a header has a back edge as well as its forward
+predecessor (invariant 5). The raw stage never has a `PHI`.
 
 The final buffer can be longer than the raw one, since phis and their
 `EXT`s are added. Past 8M instructions, it's "function too large", as for
@@ -127,8 +142,7 @@ typedef struct Ssa {
   VEC(Ref) map;
   VEC(SsaDef) defs;
   HashTable def_map;  // tag from the hash of (block, slot), val an index in defs
-  VEC(u32) final_start;  // each block's start in out, until the walk ends
-  VEC(Ref) last_phi;     // each block's last phi so far, to append to its chain
+  VEC(Ref) last_phi;  // each block's last phi so far, to append to its chain
 } Ssa;
 ```
 
@@ -138,21 +152,17 @@ however functions nest. After the swap, `out` holds the raw buffer the
 function had, so the two buffers take turns and both stay allocated for
 the next function.
 
-`map`, `final_start`, and `last_phi` are sized to the function and
-overwritten before they're read, except `last_phi`, which is cleared.
-`defs` and `def_map` are cleared for each function. In debug builds `map`
-is zeroed too, so that a mapped operand can be ASSERTed nonzero.
-
-Block starts are compared in raw positions throughout the walk (to tell
-back edges apart), so the final ones are kept in `final_start` and written
-to `IlBlock.start` when the walk ends.
+`map` is sized to the raw function, and an entry is written before it's
+read. `last_phi` is sized to the blocks and cleared. `defs` and `def_map`
+are cleared for each function. In debug builds `map` is zeroed too, so
+that a mapped operand can be ASSERTed nonzero.
 
 ## The walk
 
 For each raw instruction, in order:
 
-- `BLOCK b`: copy it, and record its final start. If `b` is a loop header
-  with a back edge, make the header's phis (below).
+- `BLOCK b`: copy it, and set `IlBlock.start` to the copy's index. If `b`
+  is a loop header, make the header's phis (below).
 - `SLOT k` of a promoted slot: nothing.
 - `STORE ty v, addr` where `addr` is a `SLOT` of a promoted slot: set the
   slot's value in the current block to `map(v)`. Nothing is copied.
@@ -163,22 +173,49 @@ For each raw instruction, in order:
   the copy's reference. This is where folding and CSE go later: either
   can set `map[i]` to an existing reference instead of copying.
 
-Whether an address is a promoted slot's is two reads: the raw instruction
-it refers to is a `SLOT`, and that slot isn't escaped. `escaped` is exact,
-so there's no need to check the `LOAD`'s or `STORE`'s type.
+### `map`
 
-Mapping operands goes by their kinds in `IL_OPS`: a `REF` with `REF_INS`
-set is replaced by `map[index]`, and constants, blocks, slots, aggregates,
-and numbers are copied as they are. An `EXT`'s operands are references,
-except after a `COPY`, where `a` is an `AggId`.
+`map[i]` is what stands for raw instruction `i` in the final IL. Every raw
+instruction that has a result and is used by another gets an entry when
+the walk passes it:
+
+- Copied (anything not about a promoted slot): `map[i]` is the copy's
+  reference in the final buffer. This includes the `SLOT`, `LOAD`, and
+  `STORE` of an escaped slot.
+- A `LOAD` of a promoted slot: `map[i]` is the lookup's answer, which can be
+  a constant, a phi, or any value made earlier, such as a `PARAM`'s copy.
+- A `SLOT` of a promoted slot: no entry. Since the slot isn't escaped, its
+  address is only ever the address of a `LOAD` or `STORE` of it, and those
+  never read `map` for it.
+- A `STORE` has no result, so no entry. Its value operand is mapped before
+  it's recorded in the table, so the table only holds final references.
+
+Copying an instruction maps its operands by their kinds in `IL_OPS`: a
+`REF` with `REF_INS` set, raw `%j`, becomes `map[j]`. Constants, blocks,
+slots, aggregates, and numbers are copied as they are, since constants
+keep their references. An `EXT`'s operands are references, except after a
+`COPY`, where `a` is an `AggId`.
+
+Whether a `LOAD` or `STORE` is of a promoted slot is decided from the raw
+buffer, which the walk is reading and which isn't changed until the swap.
+Its address operand is a raw reference, `%j`. If raw instruction `j` is a
+`SLOT k` and `slots[k].escaped` is false, it's a promoted slot. In `find`,
+`%8 = LOAD i64 %7` has address `%7`, raw `%7` is `SLOT $0`, and `$0` (`i`)
+isn't escaped, so `%8` is replaced by the lookup of `$0` in `:1`, which is
+`%4`, and `map[8] = %4`. Then `%9 = LT i64 %8 %1` is copied, with `%8`
+mapped to `%4` and `%1` to `%1` (the `PARAM`'s copy), as `%5 = LT i64 %4
+%1`. `escaped` is exact, so the `LOAD`'s or `STORE`'s type doesn't need
+checking.
 
 When the walk reaches a `source_pos` entry's raw index, the entry is set
 to the final buffer's length.
 
+### Back edges
+
 At the end of a block, if its terminator (`JMP` or `BR`) goes to a loop
-header that's at or before it in raw order, that's a back edge. Each of the
-header's phis gets its operand for this block: a lookup of its slot in
-this block, which has now been walked to its end. The operand's position is
+header, that's a back edge (invariant 5). Each of the header's phis gets
+its operand for this block, which is an ordinary lookup of its slot in this
+block, now that it's been walked to its end. The operand's position is
 this block's position in the header's `preds`, found by searching them.
 That's short unless a loop has thousands of `continue`s.
 
@@ -215,7 +252,8 @@ reads `x`, that's about 100k frames. A chain of blocks with one
 predecessor can be a loop rather than recursion, so only joins need a
 frame, but 100k `if`s are 100k joins.
 
-The options, from R4, to be chosen in step 11:
+Decided 2026-12-14: a limit of 4096, reported as "function too large".
+The options were:
 
 - **A limit.** Recurse, count the depth, and report "function too large"
   past a limit that keeps the C stack use small, such as 4096 joins
@@ -230,26 +268,57 @@ The options, from R4, to be chosen in step 11:
 - **A large stack when linking.** Doesn't help when `libluvc` runs on a
   thread someone else made.
 
-Recommended: the limit, with step 14's long-function bench input including
-a shape that reaches it, so that the error is tested and its cost is
-known. The explicit stack replaces it if real code hits the limit.
+Step 14's long-function bench input includes a shape that reaches the
+limit, so that the error is tested. The explicit stack replaces it if real
+code hits the limit.
 
 ## Phis
 
 ### Making one
 
 A phi is appended to the final buffer when it's made, followed by the
-`EXT`s its block's predecessor count needs. It's added to the end of its
-block's chain (`first_phi` if it's the first, otherwise `next_phi` of
-`last_phi[b]`), and recorded in the table as (b, k).
+`EXT`s its block's predecessor count needs, and recorded in the table as
+(b, k).
 
-A join's phi (lookup step 4) is made with all its operands, since every
-predecessor of a block that isn't a header has already been walked.
+A join's phi (lookup step 4) is made whole, with all its operands. Every
+predecessor of a block that isn't a header has already been walked, so
+nothing is left to fill in later. Only a header's phis have operands
+filled in afterwards, for their back edges.
+
+### The chain of a block's phis
+
+A block's phis aren't next to each other in the buffer, so each block has
+a list of them, in the order they were made:
+
+- `IlBlock.first_phi` is the first, or 0. It's part of the final IL.
+- A phi's `a` operand is the next phi in the same block, or 0. Also part
+  of the final IL.
+- `Ssa.last_phi[b]` is the last phi in `b`'s chain so far. It's only used
+  while the pass runs, so that a new phi goes on the end without walking
+  the chain.
+
+Adding phi `p` to block `b`: if `last_phi[b]` is 0, `first_phi = p`,
+otherwise the `a` of `last_phi[b]` is set to `p`. Then `last_phi[b] = p`.
+In `find`, `:1` gets `%3` then `%4`, so `:1.first_phi = %3`, `%3`'s `a` is
+`%4`, and `%4`'s `a` is 0. `:2.first_phi = %17`.
+
+The link is in `a` rather than in a parallel array indexed by instruction,
+which would be 4 bytes for every final instruction, nearly all of them
+unused. The cost is that a phi with an even number of predecessors needs
+one more `EXT` than it would without the link, which is 8 bytes for each
+phi with two predecessors, the most common kind. Phis are few next to all
+instructions, so this is smaller overall, and it keeps the chain and the
+operands in the same cache line for a phi with two or three predecessors.
+Keeping the link in `a` rather than after the operands means following
+the chain doesn't need the block's predecessor count.
+
+The chain is read by the dump, to print each block's phis under its label,
+by the back edge filling below, and later by the code generator, which
+looks up the phis of a jump's target.
 
 ### At a loop header
 
-When the walk reaches a header with a back edge, before anything in the
-header is walked, for each slot in its loop's stored list that isn't
+When the walk reaches a header, before anything in the header is walked, for each slot in its loop's stored list that isn't
 escaped:
 
 - The operand for the forward predecessor (always `preds[0]`) is the
@@ -361,12 +430,12 @@ The walk, with raw references on the left and final ones on the right:
 | `%1 PARAM` | copied, map[1] = `%1` | `%1` |
 | `%3 STORE` | (`:0`, i) = 0 | |
 | `%5 STORE` | (`:0`, last) = 0 | |
-| `:1` | copied. It's a header (last pred `:4` is later) | `%2` |
+| `:1` | copied. It's a header | `%2` |
 | | phi for `$1 last`: lookup in `:0` gives 0 | `%3 = PHI [:0 0] [:4 ?]` |
 | | phi for `$0 i`: lookup in `:0` gives 0 | `%4 = PHI [:0 0] [:4 ?]` |
 | `%8 LOAD i` | (`:1`, i) is `%4`, map[8] = `%4` | |
 | `%9 LT %8 %1` | copied as `LT %4 %1` | `%5` |
-| `BR %9 :2` | copied. `:2` is later, so not a back edge | `%6` |
+| `BR %9 :2` | copied. `:2` isn't a header, so not a back edge | `%6` |
 | `:3` | copied | `%7` |
 | `%13 LOAD i` | `:3` has none, one pred `:1` has `%4`. (`:3`, i) = `%4` | |
 | `%15 STORE` | (`:3`, last) = `%4` | |
@@ -375,14 +444,14 @@ The walk, with raw references on the left and final ones on the right:
 | `%21 GT` | `GT %8 %1` | `%9` |
 | `BR %21 :4` | | `%10` |
 | `:5` | copied | `%11` |
-| `JMP :2` | forward | `%12` |
+| `JMP :2` | not to a header | `%12` |
 | `:4` | copied | `%13` |
 | `%27 LOAD i` | from `:3`, `%4` | |
 | `%28 ADD` | `ADD %4 1` | `%14` |
 | `%30 STORE` | (`:4`, i) = `%14` | |
-| `JMP :1` | `:1` is earlier, so a back edge from `:4`, which is `preds[1]` | `%15` |
-| | `%3`'s operand: last in `:4`, from `:3`, is `%4` | `%3 = PHI [:0 0] [:4 %4]` |
-| | `%4`'s operand: (`:4`, i) is `%14` | `%4 = PHI [:0 0] [:4 %14]` |
+| `JMP :1` | `:1` is a header, so a back edge from `:4`, which is `preds[1]` | `%15` |
+| | `%3`'s operand: lookup of last in `:4`. `:4` has none, its pred `:3` has `%4`. (`:4`, last) = `%4` | `%3 = PHI [:0 0] [:4 %4]` |
+| | `%4`'s operand: lookup of i in `:4`, which has `%14` | `%4 = PHI [:0 0] [:4 %14]` |
 | `:2` | copied | `%16` |
 | `%34 LOAD last` | two preds. `:1` has `%3`. `:5` asks `:3`, `%4`. They differ | `%17 = PHI [:1 %3] [:5 %4]` |
 | `RET %34` | `RET %17` | `%18` |
@@ -391,7 +460,8 @@ And `luv il` would print:
 
 ```
 func i64 @find
-  ; promoted: $0 i, $1 last
+  ; slot promoted: $0 i64 i
+  ; slot promoted: $1 i64 last
 :0
   %1 = PARAM i64 0
   ;     i = 0
@@ -478,8 +548,9 @@ until it's shown to make debugging harder.
 - `luv il` prints the final stage, and `luv il --raw` the raw stage, by
   not running the pass. The flag goes through `Ctx`, so that
   `emit_func_end` skips `ssa_run`.
-- In the final dump, promoted slots aren't printed as `slot` lines. There's
-  a `; promoted:` line instead, as `ssa.py` prints. Each block's phis are
+- In the final dump, a promoted slot's line is a comment,
+  `; slot promoted: $0 i64 i`, so it's still shown but `interp.py` skips
+  it. `ssa.py` prints the same. Each block's phis are
   printed from its chain, right after the block's label, as
   `%n = PHI ty [:pred v] ...`, with the predecessors from the block's
   `preds`. The `; preds` and `loop header storing` annotations stay.
@@ -503,22 +574,27 @@ In debug builds, at the end of the pass (step 15, and as the steps go):
   the block has predecessors, all nonzero.
 - Each operand refers to an earlier instruction, except a header phi's
   back edge operands.
-- Every block was reached by the walk, and is in `final_start`.
+- Every block was reached by the walk, so its `start` is a `BLOCK` in the
+  final buffer.
 
 The fuzzer runs with the pass on.
 
 ## How the steps divide this up
 
+- **7b.** `IlLoop.has_back_edge` and `header`, set in `il_jump` and
+  `il_branch`, and `il_loop_end` clearing the header's loop index when
+  there's no back edge. Raw dumps of such loops lose their `loop header`
+  annotation.
 - **8.** `ssa.c` with `Ssa` in `Ctx`, the walk with nothing promoted (every
-  slot treated as escaped), the swap, `final_start`, and `source_pos`.
+  slot treated as escaped), the swap, block starts, and `source_pos`.
   `luv il --raw`, and `check_test.py` running both. The two dumps are the
   same apart from numbering.
 - **9.** `PHI` in `IL_OPS`, the dump of a phi, and `interp.py` running it,
   tested with a hand-written dump.
 - **10.** The ASSERTs for invariants 2 and 3.
-- **11.** Promotion, the table, the lookup with its depth limit (or
-  stack), and join phis, with `next_phi` and `first_phi`. Until step 12, a
-  function with a loop header that has a back edge promotes nothing.
+- **11.** Promotion, the table, the lookup with its depth limit, and join
+  phis, with their chains from `first_phi`. Until step 12, a function with a
+  loop header promotes nothing.
 - **12.** Header phis and back edge filling.
 - **13.** `ssa.py` renumbered, and the diff over the suite.
 - **14.** The long-function bench input, including a shape for the depth
@@ -526,13 +602,13 @@ The fuzzer runs with the pass on.
 - **15.** The checks above as a debug pass, and the fuzzer with the pass
   on.
 
-## Open points
+## Decisions (2026-12-14)
 
-1. **The lookup's depth** ([Depth](#depth)). Recommended: a limit,
-   reported as "function too large".
-2. **Where the pass state lives.** `Ctx` is proposed, since it's shared by
-   every module's parser and the pass doesn't nest. `Parser` would also
-   work, as `il` is there.
-3. **The final dump's slots.** Proposed: promoted slots are left out, with
-   a `; promoted:` line, as `ssa.py` does. The alternative is printing
-   every slot as now, which keeps slot lines identical between stages.
+1. **The lookup's depth** ([Depth](#depth)): a limit of 4096, reported as
+   "function too large".
+2. **Where the pass state lives:** `Ctx`, since it's shared by every
+   module's parser and the pass doesn't nest.
+3. **The final dump's slots:** a promoted slot is a comment line,
+   `; slot promoted: $0 i64 i`, in place of its `slot` line.
+4. **Loops with no back edge** aren't loops: the front end clears the
+   header's loop index (step 7b).
