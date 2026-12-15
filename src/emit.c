@@ -617,13 +617,13 @@ void emit_assign(Parser* p, const ExpDesc* dst, const ExpDesc* e) {
     emit_assign_to_addr(p, dst, e);
     return;
   }
-  Ref addr = il_slot_addr(&p->il, dst->slot);
   if (type_is_aggregate(p, dst->type)) {
+    Ref addr = il_slot_addr(&p->il, dst->slot);
     il_copy(&p->il, addr, emit_agg_addr(p, e), type_agg(p, dst->type));
     return;
   }
   Ref v = emit_to_ref(p, e, dst->type);
-  il_emit(&p->il, OP_STORE, il_type_of(p, dst->type), v, addr);
+  il_slot_store(&p->il, il_type_of(p, dst->type), v, dst->slot);
 }
 
 // Gives the new local l its initial value, which is v, or if v is NULL, the
@@ -878,7 +878,7 @@ void emit_logical_begin(Parser* p, BinOpr op, const ExpDesc* e, LogicalJoin* joi
   Ref left = emit_to_ref(p, e, ty_bool);
   join->slot = il_slot_add(&p->il, IT_I32, (NameId){IL_SLOT_UNNAMED});
   join->end = il_block_declare(&p->il);
-  il_emit(&p->il, OP_STORE, IT_I32, left, il_slot_addr(&p->il, join->slot));
+  il_slot_store(&p->il, IT_I32, left, join->slot);
   if (op == OPR_AND) {
     il_branch(&p->il, left, join->end);
   } else {
@@ -891,7 +891,7 @@ void emit_logical_begin(Parser* p, BinOpr op, const ExpDesc* e, LogicalJoin* joi
 
 void emit_logical_end(Parser* p, const ExpDesc* rhs, const LogicalJoin* join) {
   Ref right = emit_to_ref(p, rhs, ty_bool);
-  il_emit(&p->il, OP_STORE, IT_I32, right, il_slot_addr(&p->il, join->slot));
+  il_slot_store(&p->il, IT_I32, right, join->slot);
   il_block_start(&p->il, join->end);
 }
 

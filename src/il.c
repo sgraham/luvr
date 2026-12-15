@@ -38,6 +38,7 @@ void il_init(IlFunc* f, Ctx* ctx) {
   f->ctx = ctx;
   hashtable_init(ctx, &f->const_map, 64);
   *vec_push(ctx, &f->loops) = (IlLoop){0};
+  *vec_push(ctx, &f->loop_stores) = (IlLoopStore){0};
 }
 
 void il_free(IlFunc* f) {
@@ -49,6 +50,7 @@ void il_free(IlFunc* f) {
   free(f->edges.items);
   free(f->preds.items);
   free(f->loops.items);
+  free(f->loop_stores.items);
   free(f->slots.items);
   free(f->source_pos.items);
   memset(f, 0, sizeof(*f));
@@ -67,6 +69,7 @@ void il_reset(IlFunc* f, SymId sym, IlType ret) {
   f->edges.num = 0;
   f->preds.num = 0;
   f->loops.num = 1;
+  f->loop_stores.num = 1;
   f->cur_loop = 0;
   f->slots.num = 0;
   f->source_pos.num = 0;
@@ -307,6 +310,31 @@ void il_loop_end(IlFunc* f) {
   f->cur_loop = f->loops.items[f->cur_loop].parent;
 }
 
+// The open loops are cur_loop and its parents, which have decreasing indices,
+// so the ones that don't have the slot yet are those above its stamp.
+static void il_loop_add_store(IlFunc* f, SlotId slot) {
+  IlSlot* s = &f->slots.items[slot.u];
+  for (u32 id = f->cur_loop; id > s->loop_stamp; id = f->loops.items[id].parent) {
+    *vec_push(f->ctx, &f->loop_stores) = (IlLoopStore){.slot = slot};
+    u32 entry = f->loop_stores.num - 1;
+    IlLoop* loop = &f->loops.items[id];
+    if (loop->stored_first == 0) {
+      loop->stored_first = entry;
+    } else {
+      f->loop_stores.items[loop->stored_last].next = entry;
+    }
+    loop->stored_last = entry;
+  }
+  s->loop_stamp = f->cur_loop;
+}
+
+void il_slot_store(IlFunc* f, IlType ty, Ref v, SlotId slot) {
+  il_emit(f, OP_STORE, ty, v, il_slot_addr(f, slot));
+  if (f->cur_loop > f->slots.items[slot.u].loop_stamp) {
+    il_loop_add_store(f, slot);
+  }
+}
+
 #if BUILD_DEBUG
 // Marks the slot that r is the address of, if it's a SLOT, unless the use is
 // a LOAD or STORE of the slot's type.
@@ -528,7 +556,14 @@ static void il_dump_block(const IlFunc* f, BlockId id, IlText* out) {
     sep = ", ";
   }
   if (b->loop != 0) {
-    il_text_fmt(out, "%sloop header", sep);
+    const IlLoop* loop = &f->loops.items[b->loop];
+    il_text_fmt(out, "%sloop header storing", sep);
+    if (loop->stored_first == 0) {
+      il_text_str(out, " nothing");
+    }
+    for (u32 e = loop->stored_first; e != 0; e = f->loop_stores.items[e].next) {
+      il_text_fmt(out, " $%u", f->loop_stores.items[e].slot.u);
+    }
   }
   il_text_char(out, '\n');
 }

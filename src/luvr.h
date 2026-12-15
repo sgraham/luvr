@@ -1207,6 +1207,10 @@ typedef struct IlSlot {
   NameId name;  // name.u is IL_SLOT_UNNAMED for a compiler temporary
   IlType type;
   AggId agg;  // AGG_NONE unless type is IT_AGG
+  // The index in IlFunc.loops of the last loop the slot was added to the
+  // stored list of, or 0. Loops begin in index order, so the slot is in an
+  // open loop's list exactly when this is at least the loop's index.
+  u32 loop_stamp;
   // Set if the slot's address is used for anything other than a LOAD or STORE
   // of it, so that it has to stay in memory. Aggregates are always escaped.
   bool escaped;
@@ -1230,7 +1234,17 @@ typedef struct IlBlock {
 
 typedef struct IlLoop {
   u32 parent;  // the index in IlFunc.loops of the enclosing loop
+  // The slots stored in the loop, including in loops inside it, in the order
+  // of their first stores. They're a list through IlFunc.loop_stores, from
+  // stored_first to stored_last, or none if stored_first is 0.
+  u32 stored_first;
+  u32 stored_last;
 } IlLoop;
+
+typedef struct IlLoopStore {
+  SlotId slot;
+  u32 next;  // the next entry in the loop's list, or 0 at the end
+} IlLoopStore;
 
 typedef struct IlEdge {
   BlockId from;
@@ -1270,6 +1284,8 @@ typedef struct IlFunc {
   // loops.items[0] is a placeholder, so that 0 is no loop in IlLoop.parent and
   // cur_loop. The others are in the order they begin.
   VEC(IlLoop) loops;
+  // loop_stores.items[0] is a placeholder, so that 0 is the end of a list.
+  VEC(IlLoopStore) loop_stores;
   u32 cur_loop;  // the innermost loop being emitted
   VEC(IlSlot) slots;
   // An entry for each statement, in the order they start.
@@ -1421,6 +1437,10 @@ void il_loop_begin(IlFunc* f, BlockId header);
 void il_loop_move_header(IlFunc* f, BlockId old_header, BlockId header);
 
 void il_loop_end(IlFunc* f);
+
+// Stores v to slot, and adds slot to the stored list of each open loop that
+// doesn't have it yet.
+void il_slot_store(IlFunc* f, IlType ty, Ref v, SlotId slot);
 
 // Returns a new slot holding a value of type ty. il_slot_addr() gives its
 // address, which LOAD and STORE use.
