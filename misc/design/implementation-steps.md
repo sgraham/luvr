@@ -195,12 +195,12 @@ SSA pass")
 
 7. Design: R2 to R5, in [D49](D49-ssa-pass.md). Decided 2026-12-14.
    It adds a front end piece, 7b.
-7b. `IlLoop.has_back_edge` and `header`. `il_jump` and `il_branch` set
-   `has_back_edge` on the target's loop when the target block has already
-   started (a back edge), and `il_loop_end` clears the header's loop index
-   when there's none, so a loop whose body always ends isn't a loop. Raw
-   dumps of such loops lose their `loop header` annotation. See D49
-   invariant 5.
+7b. `IlLoop.header`, and `il_func_end` clears the loop index of a header
+   with only one predecessor, which has no back edge, so a loop whose body
+   always ends isn't a loop. Raw dumps of such loops lose their `loop
+   header` annotation. See D49 invariant 5. Done 2026-12-15. A flag set in
+   `il_jump` and `il_branch` was tried first, and cost about 2% in cycles
+   on dumbbench's `luv il`.
 8. `ssa.c` copies the raw buffer to the final one, with references
    remapped, the block table built, and source positions carried across.
    Nothing is promoted. `luv il --raw`, and `check_test.py` runs both

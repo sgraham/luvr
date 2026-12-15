@@ -85,12 +85,14 @@ a loop's header, as long as it keeps `preds` and each phi's operands in the
 same order.
 
 A loop whose body always ends (`for: return 1`) has no back edge. The
-front end clears its header's loop index in `il_loop_end`, so the header is
-an ordinary block, and the dump doesn't call it a loop. `il_jump` and
-`il_branch` know an edge is a back edge when its target block has already
-started, and set `IlLoop.has_back_edge` on the target's loop. That's one
-compare per jump, and `IlLoop` also records its header. Then the pass never
-compares block positions.
+front end clears its header's loop index in `il_func_end`, so the header is
+an ordinary block, and the dump doesn't call it a loop. `IlLoop` records its
+header, and after the predecessors are built, a header with only one
+predecessor (its forward one, from invariant 3) has no back edge. That's one
+compare per loop. Setting a flag in `il_jump` and `il_branch` when the
+target had already started was measured first (2026-12-15), and cost about
+2% in cycles on dumbbench's `luv il`. Then the pass never compares block
+positions.
 
 ## The final IlFunc
 
@@ -581,10 +583,9 @@ The fuzzer runs with the pass on.
 
 ## How the steps divide this up
 
-- **7b.** `IlLoop.has_back_edge` and `header`, set in `il_jump` and
-  `il_branch`, and `il_loop_end` clearing the header's loop index when
-  there's no back edge. Raw dumps of such loops lose their `loop header`
-  annotation.
+- **7b.** `IlLoop.header`, and `il_func_end` clearing the header's loop
+  index when it has only one predecessor. Raw dumps of such loops lose
+  their `loop header` annotation.
 - **8.** `ssa.c` with `Ssa` in `Ctx`, the walk with nothing promoted (every
   slot treated as escaped), the swap, block starts, and `source_pos`.
   `luv il --raw`, and `check_test.py` running both. The two dumps are the

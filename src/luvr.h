@@ -1228,12 +1228,14 @@ typedef struct IlBlock {
   u32 preds_first;
   u32 num_preds;
   // If the block is a loop's header, where the loop's back edges go, the
-  // loop's index in IlFunc.loops. Otherwise 0.
+  // loop's index in IlFunc.loops. Otherwise 0, including for the header of a
+  // loop with no back edge.
   u32 loop;
 } IlBlock;
 
 typedef struct IlLoop {
   u32 parent;  // the index in IlFunc.loops of the enclosing loop
+  BlockId header;
   // The slots stored in the loop, including in loops inside it, in the order
   // of their first stores. They're a list through IlFunc.loop_stores, from
   // stored_first to stored_last, or none if stored_first is 0.

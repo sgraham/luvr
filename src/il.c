@@ -327,7 +327,7 @@ static void il_build_preds(IlFunc* f) {
 }
 
 void il_loop_begin(IlFunc* f, BlockId header) {
-  *vec_push(f->ctx, &f->loops) = (IlLoop){.parent = f->cur_loop};
+  *vec_push(f->ctx, &f->loops) = (IlLoop){.parent = f->cur_loop, .header = header};
   f->cur_loop = f->loops.num - 1;
   il_block_start(f, header);
   f->blocks.items[header.u].loop = f->cur_loop;
@@ -337,6 +337,7 @@ void il_loop_move_header(IlFunc* f, BlockId old_header, BlockId header) {
   f->blocks.items[old_header.u].loop = 0;
   il_block_start(f, header);
   f->blocks.items[header.u].loop = f->cur_loop;
+  f->loops.items[f->cur_loop].header = header;
 }
 
 void il_loop_end(IlFunc* f) {
@@ -410,9 +411,22 @@ static void il_check_escaped_debug(const IlFunc* f) {
 }
 #endif
 
+// A header's first predecessor is the block before the loop, and any others
+// are back edges. A loop with no back edge isn't a loop, so its header is made
+// an ordinary block.
+static void il_clear_loops_without_back_edges(IlFunc* f) {
+  for (u32 i = 1; i < f->loops.num; ++i) {
+    IlBlock* header = &f->blocks.items[f->loops.items[i].header.u];
+    if (header->num_preds < 2) {
+      header->loop = 0;
+    }
+  }
+}
+
 void il_func_end(IlFunc* f) {
   il_end_checks(f);
   il_build_preds(f);
+  il_clear_loops_without_back_edges(f);
 #if BUILD_DEBUG
   il_check_escaped_debug(f);
 #endif
