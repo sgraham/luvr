@@ -5,8 +5,8 @@
 # runs `check_test.py summary` once every test has passed.
 #
 # A test prints nothing if it passes, unless it's run with -v, and the reason
-# and exits with 1 if it fails. It writes its result file only when it passes, with whether it ran
-# with luv il, so that the summary can count them.
+# and exits with 1 if it fails. It writes its result file only when it passes,
+# with whether it ran with luv il, so that the summary can count them.
 
 import io
 import os
@@ -110,16 +110,17 @@ def interpret(dump, name="main"):
     return ret, buf.getvalue().decode("utf-8", "replace"), error
 
 
-# Tests in test/ whose functions all emit are also run by interpreting the
-# output of `luv il`. main's return value and the output are checked against
-# the RET (or TRAP) and OUT headers, which default to 0 and nothing. Returns whether the
-# test emitted, the failure if there was one, and what happened for -v.
-def check_il(luv, path, text):
-    r = subprocess.run(luv + ["il", path], capture_output=True, text=True)
+# Runs `luv il` with flags, and interprets its output. main's return value and
+# the output are checked against the RET (or TRAP) and OUT headers, which
+# default to 0 and nothing. Returns whether the test emitted, the failure if
+# there was one, and what happened for -v.
+def check_il_stage(luv, path, text, flags):
+    cmd = " ".join(["luv il"] + flags)
+    r = subprocess.run(luv + ["il"] + flags + [path], capture_output=True, text=True)
     if r.returncode != 0:
         if re.search(r"(isn't|aren't) supported yet\.$", r.stderr.rstrip()):
-            return False, None, f"{path}: skipped by luv il\n{r.stderr.rstrip()}"
-        return True, f"{path}: luv il failed\n{indent(r.stderr.strip(), '  got: ')}", None
+            return False, None, f"{path}: skipped by {cmd}\n{r.stderr.rstrip()}"
+        return True, f"{path}: {cmd} failed\n{indent(r.stderr.strip(), '  got: ')}", None
     got_ret, output, error = interpret(r.stdout)
     ret = re.search(r"^# RET: (\d+)$", text, re.M)
     want_ret = int(ret.group(1)) if ret else 0
@@ -128,15 +129,29 @@ def check_il(luv, path, text):
     want = "\n".join(l.rstrip() for l in re.findall(r"^# OUT: ?(.*)$", text, re.M))
     got = "\n".join(l.rstrip() for l in output.splitlines())
     if error:
-        return True, f"{path}: interp failed\n{indent(error.strip(), '  got: ')}", None
+        return True, f"{path}: interp of {cmd} failed\n{indent(error.strip(), '  got: ')}", None
     if got_ret != want_ret:
-        return True, f"{path}: interp returned {got_ret}, expected {want_ret}", None
+        return True, f"{path}: interp of {cmd} returned {got_ret}, expected {want_ret}", None
     if got != want:
-        return True, f"{path}: wrong output\n{indent(want, '  want: ')}\n{indent(got, '   got: ')}", None
-    ran = f"{path}: ran with luv il\n  ret: {got_ret}"
+        return True, (f"{path}: wrong output from {cmd}\n{indent(want, '  want: ')}\n"
+                      f"{indent(got, '   got: ')}"), None
+    ran = f"{path}: ran with {cmd}\n  ret: {got_ret}"
     if got:
         ran += "\n" + indent(got, "  out: ")
     return True, None, ran
+
+
+# Tests in test/ whose functions all emit are also run by interpreting their
+# IL, both before the SSA pass and after it. Returns the same as
+# check_il_stage(), with what happened in each stage for -v.
+def check_il(luv, path, text):
+    emitted, failure, ran = check_il_stage(luv, path, text, ["--no-ssa"])
+    if not emitted or failure:
+        return emitted, failure, ran
+    emitted, failure, ssa_ran = check_il_stage(luv, path, text, [])
+    if failure:
+        return emitted, failure, None
+    return emitted, None, ran + "\n" + ssa_ran
 
 
 # Files that start with '# IMPORTED' are only imported by other tests, so

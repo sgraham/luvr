@@ -46,6 +46,9 @@ typedef struct LuvcOptions {
   void (*on_il_text)(void* user, const char* text, size_t len);
   // Desired compilation mode.
   LuvcOutput output;
+  // Skip the SSA pass when compiling. Only useful for debugging/benchmarking,
+  // and only applies when compiling with no output or to IL.
+  bool no_ssa_pass;
 } LuvcOptions;
 
 // Compiles the program whose root module is at path. Returns false if there

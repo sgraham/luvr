@@ -19,6 +19,7 @@ compiler:
 - pull module loading into separate file out of parser
 - arena in compiler
 - Parser/Ctx as static globals, not passed
+- split up Parser and Ctx so code is passed only the data it uses, rather than reaching through p->ls.ctx everywhere (understandability, maybe helps inlining)
 - unittest helper header
 - make clean under -Wpadded (kind of annoying with missing initializer warnings on)
 - 2-ended instruction vector like luajit

@@ -1473,7 +1473,15 @@ void il_dump_agg(const Ctx* ctx, u32 i, IlWriteFn write, void* user);
 // leaves are only read if size <= AGG_MAX_CLASSIFIED.
 AggId il_agg_add(Ctx* ctx, u32 size, u32 align, const AggLeaf* leaves, u32 num_leaves);
 
-// API
+//
+// ssa.c
+//
+
+typedef struct Ssa {
+  int todo;
+} Ssa;
+
+void ssa_run(Ssa* ssa, IlFunc* func);
 
 // Returns the file at path followed by LEX_PADDING zero bytes, or NULL if it
 // can't be read. The buffer belongs to the caller, and has to stay valid until
@@ -1571,6 +1579,12 @@ struct Ctx {
   // Gets the IL from parse_file_emit(). It's not called if it's NULL.
   FuncDoneFn on_func;
   AggDoneFn on_agg;
+
+  // Don't run the SSA pass after the front end.
+  bool no_ssa_pass;
+
+  // The SSA pass's temporary data.
+  Ssa ssa;
 
   // Functions that IL constants can refer to, by index.
   VEC(Sym) syms;

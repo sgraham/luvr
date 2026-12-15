@@ -1,11 +1,3 @@
-// The compiler driver.
-//   luv parse [-q] file...
-//   luv il [-q] file
-// parse checks each file, and prints the first error in each failing file.
-// -q suppresses the summary. il prints the IL for each function in file.
-// il -q makes the IL without printing it, to time making it.
-// Exit status is 1 if any file failed.
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,7 +6,7 @@
 #include "libluvc.h"
 
 #ifdef _MSC_VER
-#pragma warning(disable: 4200)  // zero-sized array
+#pragma warning(disable : 4200)  // zero-sized array
 #endif
 
 // A file's contents, in a list of every file that was loaded.
@@ -75,7 +67,7 @@ static double now_sec(void) {
 static int usage(void) {
   fprintf(stderr,
           "usage: luv parse [-q] file...\n"  //
-          "       luv il [-q] file\n");
+          "       luv il [-q] [--no-ssa] file\n");
   return 2;
 }
 
@@ -100,7 +92,11 @@ static void write_stdout(void* user, const char* text, size_t len) {
 
 // Each file is a separate program. Prints the error and returns false if the
 // file fails. Otherwise adds the size of the files it loaded to nbytes.
-static bool run_file(LuvcOutput output, const char* path, size_t* nbytes, double* secs) {
+static bool run_file(LuvcOutput output,
+                     bool no_ssa,
+                     const char* path,
+                     size_t* nbytes,
+                     double* secs) {
   Program prog = {0};
   LuvcOptions opts = {
       .user = &prog,
@@ -108,6 +104,7 @@ static bool run_file(LuvcOutput output, const char* path, size_t* nbytes, double
       .on_diagnostic = print_diagnostic,
       .on_il_text = output == LUVC_OUTPUT_COMPILE_TO_IL ? write_stdout : NULL,
       .output = output,
+      .no_ssa_pass = no_ssa,
   };
   double t0 = now_sec();
   bool ok = luvc_compile(&opts, path);
@@ -133,7 +130,7 @@ static int cmd_parse(int argc, char** argv) {
   size_t nbytes = 0;
   double secs = 0;
   for (int i = first; i < argc; ++i) {
-    failures += !run_file(LUVC_OUTPUT_PARSE_ONLY, argv[i], &nbytes, &secs);
+    failures += !run_file(LUVC_OUTPUT_PARSE_ONLY, /*no_ssa=*/false, argv[i], &nbytes, &secs);
   }
   if (!quiet) {
     int nfiles = argc - first;
@@ -144,15 +141,26 @@ static int cmd_parse(int argc, char** argv) {
 }
 
 static int cmd_il(int argc, char** argv) {
-  bool quiet = argc > 0 && strcmp(argv[0], "-q") == 0;
-  int first = quiet ? 1 : 0;
-  if (argc != first + 1) {
+  bool no_ssa = false;
+  bool quiet = false;
+  int first = argc;
+  for (int i = 0; i < argc; ++i) {
+    if (strcmp(argv[i], "-q") == 0) {
+      quiet = true;
+    } else if (strcmp(argv[i], "--no-ssa") == 0) {
+      no_ssa = true;
+    } else {
+      first = i;
+      break;
+    }
+  }
+  if (first != argc - 1) {
     return usage();
   }
   size_t nbytes = 0;
   double secs = 0;
   LuvcOutput output = quiet ? LUVC_OUTPUT_COMPILE_NO_OUTPUT : LUVC_OUTPUT_COMPILE_TO_IL;
-  return run_file(output, argv[first], &nbytes, &secs) ? 0 : 1;
+  return run_file(output, no_ssa, argv[first], &nbytes, &secs) ? 0 : 1;
 }
 
 int main(int argc, char** argv) {

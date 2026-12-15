@@ -1823,13 +1823,17 @@ Ref emit_func_begin(Parser* p, NameId name, bool is_method, bool has_self) {
   return outer_capture_block;
 }
 
-// Ends the function after its body, and passes it to Ctx.on_func.
+// Ends the function after its body, and optionally runs the SSA pass, and then
+// passes it to Ctx.on_func.
 void emit_func_end(Parser* p, Flow flow, Ref outer_capture_block) {
   if (flow == FLOW_FALLS_THROUGH) {
     il_emit(&p->il, OP_RET, IT_VOID, 0, 0);
   }
   il_func_end(&p->il);
   Ctx* ctx = p->ls.ctx;
+  if (!ctx->no_ssa_pass) {
+    ssa_run(&ctx->ssa, &p->il);
+  }
   if (ctx->on_func) {
     ctx->on_func(ctx, &p->il, p->mod->src.buf);
   }

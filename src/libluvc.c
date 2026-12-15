@@ -62,6 +62,7 @@ bool luvc_compile(const LuvcOptions* opts, const char* path) {
     ctx.on_func = luvc_on_func;
     ctx.on_agg = luvc_on_agg;
   }
+  ctx.no_ssa_pass = opts->no_ssa_pass;
   jmp_buf jb;
   ctx.on_error = &jb;
   if (setjmp(jb)) {
