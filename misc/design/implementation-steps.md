@@ -46,7 +46,7 @@ parser → raw IlFunc → emit_func_end → SSA pass (raw → final) → on_func
 
 ### Decisions before the code
 
-R2 to R5 are written up in step 7. R1 is deferred.
+R2 to R5 are written up in [D49](D49-ssa-pass.md) (step 7). R1 is deferred.
 
 - **R1. Reading a skipped declaration** ([D48](D48-uninitialized-locals.md)
   "Open"). Deferred 2026-12-13, since nothing that costs every function is
@@ -191,8 +191,8 @@ with the bench at each step.
 **The pass** ([D25](D25-backend.md) bring-up step 2, [D26](D26-il.md) "The
 SSA pass")
 
-7. Design: R2 to R5, in D26's "The SSA pass" (or a new note, if it's too
-   large for D26).
+7. Design: R2 to R5, in [D49](D49-ssa-pass.md). Proposed 2026-12-14,
+   with three open points at its end.
 8. `ssa.c` copies the raw buffer to the final one, with references
    remapped, the block table built, and source positions carried across.
    Nothing is promoted. `luv il --raw`, and `check_test.py` runs both

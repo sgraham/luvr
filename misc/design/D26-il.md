@@ -239,6 +239,8 @@ language ever gets `goto`, these need revisiting.
 
 ## The SSA pass
 
+[D49](D49-ssa-pass.md) is the design of the C pass. This is the outline.
+
 For each block in order, and each instruction in it:
 
 - `STORE` to a promoted slot records the value as the slot's current
