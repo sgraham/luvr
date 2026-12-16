@@ -1832,7 +1832,7 @@ void emit_func_end(Parser* p, Flow flow, Ref outer_capture_block) {
   il_func_end(&p->il);
   Ctx* ctx = p->ls.ctx;
   if (!ctx->no_ssa_pass) {
-    ssa_run(&ctx->ssa, &p->il);
+    ssa_run(ctx, &p->il);
   }
   if (ctx->on_func) {
     ctx->on_func(ctx, &p->il, p->mod->src.buf);

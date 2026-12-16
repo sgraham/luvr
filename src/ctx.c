@@ -12,6 +12,8 @@ bool ctx_init(Ctx* ctx) {
   }
   lex_intern_init(ctx);
   namemap_init(ctx, &ctx->module_ids, 16);
+  memset(&ctx->ssa, 0, sizeof(Ssa));
+  hashtable_init(ctx, &ctx->ssa.def_map, 64);
   ctx->on_error = NULL;
   return true;
 }
@@ -25,6 +27,11 @@ void ctx_free(Ctx* ctx) {
   free(ctx->name_bufs.items);
   free(ctx->strs.items);
   free(ctx->strbytes.items);
+  free(ctx->ssa.out.items);
+  free(ctx->ssa.raw_to_final.items);
+  free(ctx->ssa.defs.items);
+  hashtable_free(&ctx->ssa.def_map);
+  free(ctx->ssa.last_phi.items);
   free(ctx->syms.items);
   free(ctx->data.items);
   free(ctx->databytes.items);
