@@ -219,7 +219,8 @@ SSA pass")
     a script piece right after step 11.
 14. The long-function bench input from [D26](D26-il.md) "Could the SSA
     pass be removed?", generated, and the pass measured with it. This is
-    where R4's table and lookup are checked.
+    where R4's table and lookup are checked, and where the walk's operand
+    mapping and reloads are fixed (D49 "Speed of the walk").
 15. The fuzzer runs with the pass on, with ASSERTs on its invariants
     (operands defined before use except through phis, phi operand counts
     match predecessor counts).
