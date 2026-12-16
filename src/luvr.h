@@ -1053,6 +1053,20 @@ typedef enum IlOperand {
 // CTX is the address of the running thread's context, which is in a register
 // that's reserved in all luv code. Its layout is only known to the compiler
 // and the runtime. It's where the current arena is found.
+//
+// PHI is a phi node. Its first ref is a chain to the next phi for the block.
+// Its second ref is the first of the actual refs that are merged by the phi
+// node. It is followed by floor(N/2) EXTs that contain the rest of the refs
+// being merged at this node, where N is the number of predecessors for the
+// block. This means that there is at least 1 EXT following every PHI because a
+// phi node is only created when there's at least 2 predecessors with different
+// values. The first ref chain links to the next phi in the block, which can
+// appear anywhere in the instruction stream (including outside of the extent of
+// the instruction range of the block it belongs to). This complexity is to
+// simplify and unify storage management so as to be able to treat phis as
+// regular ops in the stream. They're dumped by following the chain (the block
+// points to the first one), and otherwise skipped.
+
 #define IL_OPS(X)              \
   X(NOP, NONE, NONE, false)    \
   X(ADD, REF, REF, true)       \
@@ -1106,6 +1120,7 @@ typedef enum IlOperand {
   X(BR, REF, BLOCK, false)     \
   X(RET, REF, NONE, false)     \
   X(TRAP, NONE, NONE, false)   \
+  X(PHI, REF, REF, true)       \
   X(PARAM, NUM, NONE, true)    \
   X(PARAMAGG, NUM, AGG, true)  \
   X(ARGAGG, REF, AGG, true)    \
@@ -1249,6 +1264,9 @@ typedef struct IlBlock {
   // loop's index in IlFunc.loops. Otherwise 0, including for the header of a
   // loop with no back edge.
   u32 loop;
+  // Ref to the first PHI of the block. Subsequent phis for the block are
+  // chained via the ins_a field of the PHI op.
+  Ref first_phi;
 } IlBlock;
 
 typedef struct IlLoop {

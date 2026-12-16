@@ -19,6 +19,7 @@ compiler:
 - arena in compiler
 - Parser/Ctx as static globals, not passed
 - split up Parser and Ctx so code is passed only the data it uses, rather than reaching through p->ls.ctx everywhere (understandability, maybe helps inlining)
+- make Ref a struct like BlockId, with helpers to make an instruction ref and get its index (ASSERT it isn't a constant), so a bare index can't be used as a Ref or the reverse. after the ssa pass is in
 - unittest helper header
 - make clean under -Wpadded (kind of annoying with missing initializer warnings on)
 - 2-ended instruction vector like luajit
