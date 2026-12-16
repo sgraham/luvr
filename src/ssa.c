@@ -8,12 +8,6 @@ static Ref remap_operand(Ssa* ssa, IlOperand op_type, Ref operand) {
 }
 
 void ssa_run(Ctx* ctx, IlFunc* func) {
-  const Name* name = lex_name(ctx, ctx->syms.items[func->sym.u].name);
-  fprintf(stderr, "--- @%.*s\n", name->len, name->str);
-  //if (strncmp((const char*)name->str, "release", 7) != 0) {
-    //return;
-  //}
-
   Ssa* ssa = &ctx->ssa;
   u32 in_num = func->ins.num;
   vec_reserve(ctx, &ssa->out, in_num);
@@ -23,14 +17,15 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
   memset(ssa->map.items, 0xff, sizeof(Ref) * in_num);
 #endif
   u32 cur_block = UINT32_MAX;
+#if 0
+  u32 pos = 0;
+#endif
 
   for (u32 i = 0; i < func->ins.num; ++i) {
-    // TODO: source pos
-
     Ins out;
     Ins in = func->ins.items[i];
     IlOp op = ins_op(in);
-    fprintf(stderr, "%%%04u = %s\n", i, il_op_names[op]);
+    //fprintf(stderr, "%%%04u = %s\n", i, il_op_names[op]);
     if (op == OP_BLOCK) {
       cur_block = ins_a(in);
       IlBlock* block = &func->blocks.items[cur_block];
@@ -45,7 +40,7 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
       // EXT's operands are REF/REF. For ALLOC, the EXT holds the size and
       // alignment of the allocation which won't have the high bit set. And for
       // COPY the EXT contains an AggId, which also won't have the high bit set.
-      // So, nothing in EXT REF_INS set, so we can just remap all operands
+      // So, nothing in EXT has REF_INS set, so we can just remap all operands
       // thorugh remap_operand because it ignores zero and non-REF_INS-bit-set.
       Ref a = remap_operand(ssa, il_op_operands[op][0], ins_a(in));
       Ref b = remap_operand(ssa, il_op_operands[op][1], ins_b(in));
@@ -54,7 +49,19 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
     if (il_op_has_result[op]) {
       ssa->map.items[i] = REF_INS | ssa->out.num;
     }
+    // TODO: source pos
+#if 0
+    for (; pos < func->source_pos.num && func->source_pos.items[pos].ins == i; ++pos) {
+      func->source_pos.items[pos].loc = ...;
+    }
+#endif
     *vec_push(ctx, &ssa->out) = out;
+
+#if BUILD_DEBUG
+    if (op == OP_BLOCK) {
+      *vec_push(ctx, &ssa->out) = ins_make(OP_NOP, IT_VOID, 0, 0);
+    }
+#endif
   }
 
   vec_swap(Ins, func->ins, ssa->out);
