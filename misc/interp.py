@@ -1239,6 +1239,8 @@ def run(prog, f, args, result_dst):
             return value_of(values, prog, ins.operands[0]) if ins.operands else None
         if ins.op == "TRAP":
             raise Trap(f"{f.name}: trapped")
+        if ins.op == "NOP":
+            continue
         raise Error(f"{f.name}: {ins.op} isn't supported yet")
     raise Error(f"{f.name}: ran off the end")
 

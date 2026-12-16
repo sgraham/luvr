@@ -1054,6 +1054,7 @@ typedef enum IlOperand {
 // that's reserved in all luv code. Its layout is only known to the compiler
 // and the runtime. It's where the current arena is found.
 #define IL_OPS(X)              \
+  X(NOP, NONE, NONE, false)    \
   X(ADD, REF, REF, true)       \
   X(SUB, REF, REF, true)       \
   X(MUL, REF, REF, true)       \
