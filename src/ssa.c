@@ -25,10 +25,9 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
 #if BUILD_DEBUG
   memset(ssa->map.items, 0xff, sizeof(Ref) * in_num);
 #endif
-  u32 cur_block = UINT32_MAX;
   u32 pos = 0;
 
-  for (u32 i = 0; i < func->ins.num; ++i) {
+  for (u32 i = 0; i < in_num; ++i) {
     for (; pos < func->source_pos.num && func->source_pos.items[pos].ins == i; ++pos) {
       func->source_pos.items[pos].ins = ssa->out.num;
     }
@@ -37,8 +36,7 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
     Ins in = func->ins.items[i];
     IlOp op = ins_op(in);
     if (op == OP_BLOCK) {
-      cur_block = ins_a(in);
-      IlBlock* block = &func->blocks.items[cur_block];
+      IlBlock* block = &func->blocks.items[ins_a(in)];
       block->start = ssa->out.num;
       out = in;
     } else {
@@ -60,6 +58,7 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
     }
 #endif
   }
+  ASSERT(pos == func->source_pos.num);
 
   vec_swap(Ins, func->ins, ssa->out);
   vec_clear(&ssa->out);

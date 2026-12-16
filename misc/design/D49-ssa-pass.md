@@ -581,6 +581,38 @@ In debug builds, at the end of the pass (step 15, and as the steps go):
 
 The fuzzer runs with the pass on.
 
+## Speed of the walk
+
+Step 8's pass, which copies every instruction and promotes nothing, was
+measured on the desktop (2026-12-16) with `luv il -q`. It added 17% in
+instructions and 12% in cycles on dumbbench, and 15% and 14% on
+betterbench. `ssa_run` was 10.6% of dumbbench's cycles, behind only
+`intern` and `lex_next`. Most of that is one more read and write of every
+instruction, but two things in the loop are avoidable, and both are to be
+done in step 14, when the pass is complete and can be measured as a whole.
+
+- **Operand kinds.** The hottest instruction in the loop is the branch on
+  `il_op_operands[op][0] == OPND_REF`. It depends on the op, so it
+  mispredicts often. The kind is checked only because a `BLOCK` or `SLOT`
+  operand can have bit 23 set, which would look like `REF_INS`. Blocks and
+  slots are to be limited to `REF_INS` (8M), as instructions are, with
+  "function too large" past it. Then every operand with bit 23 set is an
+  instruction reference, and mapping an operand doesn't need its kind:
+  `(x & REF_INS) ? map[x & ~REF_INS] : x`, which can compile to a
+  conditional move. `AGG` and `NUM` operands need the same bound: an
+  `AggId` comes from `Ctx.aggs`, which has no limit yet, and a `NUM` is a
+  count of parameters or of a call's arguments, which are already fewer
+  than the instructions.
+- **Reloads.** Because the loop stores through `out` and `map`, the
+  compiler can't assume those stores leave `IlFunc` and `Ssa` unchanged.
+  So it reloads `func->ins.num`, `func->source_pos.num` and `.items`,
+  `ssa->out.num`, and `ssa->map.items` on every iteration. Copying them
+  into locals before the loop, and writing `out` through a local pointer
+  and count after reserving it, avoids that and also removes `vec_push`'s
+  capacity check. The next `source_pos` entry's raw index can be kept in a
+  local, set to `UINT32_MAX` once there are no more, so each iteration
+  only compares two registers.
+
 ## How the steps divide this up
 
 - **7b.** `IlLoop.header`, and `il_func_end` clearing the header's loop
@@ -599,7 +631,7 @@ The fuzzer runs with the pass on.
 - **12.** Header phis and back edge filling.
 - **13.** `ssa.py` renumbered, and the diff over the suite.
 - **14.** The long-function bench input, including a shape for the depth
-  limit.
+  limit, and the two changes in [Speed of the walk](#speed-of-the-walk).
 - **15.** The checks above as a debug pass, and the fuzzer with the pass
   on.
 
