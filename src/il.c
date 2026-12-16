@@ -1,18 +1,18 @@
 #include "luvr.h"
 
-static const char* const il_op_names[] = {
+const char* const il_op_names[] = {
 #define IL_NAME_(name, a, b, has_result) #name,
     IL_OPS(IL_NAME_)
 #undef IL_NAME_
 };
 
-static const u8 il_op_operands[][2] = {
+const u8 il_op_operands[][2] = {
 #define IL_OPERANDS_(name, a, b, has_result) {OPND_##a, OPND_##b},
     IL_OPS(IL_OPERANDS_)
 #undef IL_OPERANDS_
 };
 
-static const bool il_op_has_result[] = {
+const bool il_op_has_result[] = {
 #define IL_HAS_RESULT_(name, a, b, has_result) has_result,
     IL_OPS(IL_HAS_RESULT_)
 #undef IL_HAS_RESULT_
@@ -646,8 +646,10 @@ static void il_dump_text(const IlFunc* f, const u8* src, IlText* out) {
   }
   u32 pos = 0;
   for (u32 i = 0; i < f->ins.num; ++i) {
-    for (; pos < f->source_pos.num && f->source_pos.items[pos].ins == i; ++pos) {
-      il_dump_source_line(src, f->source_pos.items[pos].loc, out);
+    if (src) {
+      for (; pos < f->source_pos.num && f->source_pos.items[pos].ins == i; ++pos) {
+        il_dump_source_line(src, f->source_pos.items[pos].loc, out);
+      }
     }
     Ins ins = f->ins.items[i];
     IlOp op = ins_op(ins);
@@ -724,8 +726,10 @@ static void il_dump_text(const IlFunc* f, const u8* src, IlText* out) {
     il_text_char(out, '\n');
   }
   // Statements at the end that emitted nothing.
-  for (; pos < f->source_pos.num; ++pos) {
-    il_dump_source_line(src, f->source_pos.items[pos].loc, out);
+  if (src) {
+    for (; pos < f->source_pos.num; ++pos) {
+      il_dump_source_line(src, f->source_pos.items[pos].loc, out);
+    }
   }
 }
 

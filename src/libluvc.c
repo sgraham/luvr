@@ -25,6 +25,13 @@ static void luvc_on_func(Ctx* ctx, const IlFunc* f, const u8* src) {
 }
 
 static void luvc_on_agg(Ctx* ctx, AggId agg) {
+#if 0
+  if (name.u) {
+    luvc_il_text(ctx->user, "; ", 2);
+    luvc_il_text(ctx->user, (const char*)lex_name(ctx, name)->str, lex_name(ctx, name)->len);
+    luvc_il_text(ctx->user, "\n", 1);
+  }
+#endif
   il_dump_agg(ctx, agg.u, luvc_il_text, ctx->user);
   luvc_il_text(ctx->user, "\n", 1);
 }

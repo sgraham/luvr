@@ -472,8 +472,15 @@ static inline u64 float_bits(double v, bool is_f32) {
                                          (size_t)(vec)->num + (n), sizeof(*(vec)->items))) \
        : (void)0)
 
+#define vec_ensure_capacity(ctx, vec, n)                                                     \
+  ((n) > (vec)->cap ? (void)((vec)->items = vec_grow_((ctx), (vec)->items, &(vec)->cap, (n), \
+                                                      sizeof(*(vec)->items)))                \
+                    : (void)0)
+
 // Appends an uninitialized element to vec, and returns a pointer to it.
 #define vec_push(ctx, vec) (vec_reserve((ctx), (vec), 1), &(vec)->items[(vec)->num++])
+
+#define vec_clear(vec) ((vec)->num = 0)
 
 typedef struct Ctx Ctx;
 
@@ -485,6 +492,20 @@ void* ctx_realloc(Ctx* ctx, void* mem, size_t size);
 // Grows *cap to at least need, and returns v reallocated to match. Running out
 // of memory, or needing more than 2^32 elements, is an error.
 void* vec_grow_(Ctx* ctx, void* v, u32* cap, size_t need, size_t elem_size);
+
+// Swap the contents of two vectors.
+#define vec_swap(type, a, b)     \
+  do {                           \
+    type* tmp_items = (a).items; \
+    u32 tmp_num = (a).num;       \
+    u32 tmp_cap = (a).cap;       \
+    (a).items = (b).items;       \
+    (a).num = (b).num;           \
+    (a).cap = (b).cap;           \
+    (b).items = tmp_items;       \
+    (b).num = tmp_num;           \
+    (b).cap = tmp_cap;           \
+  } while (0)
 
 typedef struct HashSlot {
   u32 tag;  // 0 is empty
@@ -1357,6 +1378,10 @@ typedef struct AggLeaf {
   IlType type;  // as it's stored in memory
 } AggLeaf;
 
+extern const char* const il_op_names[];
+extern const u8 il_op_operands[][2];
+extern const bool il_op_has_result[];
+
 void il_init(IlFunc* f, Ctx* ctx);
 void il_free(IlFunc* f);
 
@@ -1478,11 +1503,23 @@ AggId il_agg_add(Ctx* ctx, u32 size, u32 align, const AggLeaf* leaves, u32 num_l
 // ssa.c
 //
 
+typedef struct SsaDef {
+  BlockId block;
+  SlotId slot;
+  Ref value;
+} SsaDef;
+
 typedef struct Ssa {
-  int todo;
+  VEC(Ins) out;  // the final buffer, swapped with IlFunc.ins at the end
+  // For each raw instruction that has a result, the final Ref that
+  // replaces it.
+  VEC(Ref) raw_to_final;
+  VEC(SsaDef) defs;
+  HashTable def_map;  // tag from the hash of (block, slot), val an index in defs
+  VEC(Ref) last_phi;  // each block's last phi so far, to append to its chain
 } Ssa;
 
-void ssa_run(Ssa* ssa, IlFunc* func);
+void ssa_run(Ctx* ctx, IlFunc* func);
 
 // Returns the file at path followed by LEX_PADDING zero bytes, or NULL if it
 // can't be read. The buffer belongs to the caller, and has to stay valid until

@@ -9,7 +9,7 @@
 # Windows with msvc-wine and runs the tests with wine.
 
 cd "$(dirname "$0")" || exit 1
-ctags src/*
+ctags --kinds-c=+px src/*
 case "$(uname -s)" in
 Darwin) ninja=third_party/ninja/mac/ninja ;;
 *) ninja=third_party/ninja/linux/ninja ;;
