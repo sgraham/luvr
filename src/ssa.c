@@ -8,6 +8,14 @@ static Ref remap_operand(Ssa* ssa, IlOperand op_type, Ref operand) {
 }
 
 void ssa_run(Ctx* ctx, IlFunc* func) {
+#if 0
+  const Name* name = lex_name(ctx, ctx->syms.items[func->sym.u].name);
+  fprintf(stderr, "--- @%.*s\n", name->len, name->str);
+  if (memcmp((const char*)name->str, "main", 4) != 0) {
+    return;
+  }
+#endif
+
   Ssa* ssa = &ctx->ssa;
   u32 in_num = func->ins.num;
   vec_reserve(ctx, &ssa->out, in_num);
@@ -17,8 +25,12 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
   memset(ssa->map.items, 0xff, sizeof(Ref) * in_num);
 #endif
   u32 cur_block = UINT32_MAX;
-#if 0
   u32 pos = 0;
+#if 0
+  for (u32 i = 0; i < func->source_pos.num; ++i) {
+    fprintf(stderr, "source_pos: %u @ %u\n", func->source_pos.items[i].ins,
+            func->source_pos.items[i].loc.u);
+  }
 #endif
 
   for (u32 i = 0; i < func->ins.num; ++i) {
@@ -49,12 +61,9 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
     if (il_op_has_result[op]) {
       ssa->map.items[i] = REF_INS | ssa->out.num;
     }
-    // TODO: source pos
-#if 0
     for (; pos < func->source_pos.num && func->source_pos.items[pos].ins == i; ++pos) {
-      func->source_pos.items[pos].loc = ...;
+      func->source_pos.items[pos].ins = ssa->out.num;
     }
-#endif
     *vec_push(ctx, &ssa->out) = out;
 
 #if BUILD_DEBUG
