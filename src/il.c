@@ -235,7 +235,7 @@ Ref il_call_env(IlFunc* f, IlType ty, Ref callee, Ref env, const Ref* args, u32 
 
 void il_copy(IlFunc* f, Ref dst, Ref src, AggId agg) {
   il_emit(f, OP_COPY, IT_VOID, dst, src);
-  il_emit(f, OP_EXT, IT_VOID, agg.u, 0);
+  il_emit(f, OP_EXTAGG, IT_VOID, agg.u, 0);
 }
 
 Ref il_alloc(IlFunc* f, bool zeroed, Ref count, u64 size, u64 align) {
@@ -390,17 +390,11 @@ static void il_check_escaped_debug(const IlFunc* f) {
   for (u32 i = 0; i < f->ins.num; ++i) {
     Ins ins = f->ins.items[i];
     IlOp op = ins_op(ins);
-    // A CALL's and an ALLOC's EXTs hold refs, but a COPY's holds an AggId.
-    bool a_is_ref = op == OP_EXT || il_op_operands[op][0] == OPND_REF;
-    bool b_is_ref = op == OP_EXT || il_op_operands[op][1] == OPND_REF;
-    if (a_is_ref) {
+    if (il_op_operands[op][0] == OPND_REF) {
       il_scan_slot_use_debug(f, ins_a(ins), op == OP_LOAD, ins_type(ins), escaped);
     }
-    if (b_is_ref) {
+    if (il_op_operands[op][1] == OPND_REF) {
       il_scan_slot_use_debug(f, ins_b(ins), op == OP_STORE, ins_type(ins), escaped);
-    }
-    if (op == OP_COPY) {
-      ++i;
     }
   }
   for (u32 i = 0; i < f->slots.num; ++i) {
@@ -661,8 +655,8 @@ static void il_dump_text(const IlFunc* f, const u8* src, IlText* out) {
       il_dump_block(f, (BlockId){ins_a(ins)}, out);
       continue;
     }
-    // An EXT's operands are printed on its CALL's, CALLENV's, or COPY's line.
-    if (op == OP_EXT) {
+    // Already printed on the owning instruction's line.
+    if (op == OP_EXT || op == OP_EXTAGG) {
       continue;
     }
     il_text_str(out, "  ");

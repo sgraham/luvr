@@ -1097,7 +1097,8 @@ typedef enum IlOperand {
   X(CALLENV, REF, NUM, true)   \
   X(CTX, NONE, NONE, true)     \
   X(ALLOC, REF, NUM, true)     \
-  X(EXT, REF, REF, false)
+  X(EXT, REF, REF, false)      \
+  X(EXTAGG, AGG, NONE, false)
 
 // clang-format off
 typedef enum IlOp {
