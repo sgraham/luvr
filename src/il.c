@@ -591,6 +591,22 @@ static void il_dump_ref(const IlFunc* f, Ref r, IlText* out) {
   il_text_fmt(out, "%" PRId64, (int64_t)v);
 }
 
+static void il_dump_phi(const IlFunc* f, const IlBlock* b, u32 at, IlText* out) {
+  Ins ins = f->ins.items[at];
+  IlType ty = ins_type(ins);
+  il_text_bytes(out, "  ", 2);
+  il_dump_ref(f, at | REF_INS, out);
+  il_text_fmt(out, " = PHI %s", il_type_names[ty]);
+  for (u32 i = 0; i < b->num_preds; ++i) {
+    BlockId from_block = f->preds.items[b->preds_first + i];
+    il_text_fmt(out, " :%u|", from_block.u);
+    u32 chain_pos = i + 1;
+    ins = f->ins.items[at + chain_pos / 2];
+    il_dump_ref(f, chain_pos % 2 ? ins_b(ins) : ins_a(ins), out);
+  }
+  il_text_char(out, '\n');
+}
+
 // The comment after the label is only for reading, since all of it can be
 // found from the instructions.
 static void il_dump_block(const IlFunc* f, BlockId id, IlText* out) {
@@ -615,6 +631,12 @@ static void il_dump_block(const IlFunc* f, BlockId id, IlText* out) {
     }
   }
   il_text_char(out, '\n');
+
+  for (Ref cur_phi = b->first_phi; cur_phi;) {
+    u32 phi_index = cur_phi & ~REF_INS;
+    il_dump_phi(f, b, phi_index, out);
+    cur_phi = ins_a(f->ins.items[phi_index]);
+  }
 }
 
 static void il_dump_text(const IlFunc* f, const u8* src, IlText* out) {
@@ -656,8 +678,12 @@ static void il_dump_text(const IlFunc* f, const u8* src, IlText* out) {
       il_dump_block(f, (BlockId){ins_a(ins)}, out);
       continue;
     }
-    // Already printed on the owning instruction's line.
     if (op == OP_EXT || op == OP_EXTAGG) {
+      // Already printed on the owning instruction's line.
+      continue;
+    }
+    if (op == OP_PHI) {
+      // Printed with its block's label.
       continue;
     }
     il_text_str(out, "  ");
