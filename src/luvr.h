@@ -472,11 +472,6 @@ static inline u64 float_bits(double v, bool is_f32) {
                                          (size_t)(vec)->num + (n), sizeof(*(vec)->items))) \
        : (void)0)
 
-#define vec_ensure_capacity(ctx, vec, n)                                                     \
-  ((n) > (vec)->cap ? (void)((vec)->items = vec_grow_((ctx), (vec)->items, &(vec)->cap, (n), \
-                                                      sizeof(*(vec)->items)))                \
-                    : (void)0)
-
 // Appends an uninitialized element to vec, and returns a pointer to it.
 #define vec_push(ctx, vec) (vec_reserve((ctx), (vec), 1), &(vec)->items[(vec)->num++])
 
@@ -1511,11 +1506,16 @@ typedef struct SsaDef {
 
 typedef struct Ssa {
   VEC(Ins) out;  // the final buffer, swapped with IlFunc.ins at the end
-  // For each raw instruction that has a result, the final Ref that
-  // replaces it.
-  VEC(Ref) raw_to_final;
-  VEC(SsaDef) defs;
-  HashTable def_map;  // tag from the hash of (block, slot), val an index in defs
+
+  // Indexed by original pre-SSA index. Holds the Ref that should be used where
+  // the result of that instruction is needed in the new stream.
+  VEC(Ref) map;
+
+  // tag is the hash of (block, slot)  (slot as in local var, not hash slot)
+  // val is the index in |defs|.
+  HashTable def_map;
+  VEC(SsaDef) defs;  // backing for def_map.
+
   VEC(Ref) last_phi;  // each block's last phi so far, to append to its chain
 } Ssa;
 

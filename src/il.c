@@ -646,10 +646,8 @@ static void il_dump_text(const IlFunc* f, const u8* src, IlText* out) {
   }
   u32 pos = 0;
   for (u32 i = 0; i < f->ins.num; ++i) {
-    if (src) {
-      for (; pos < f->source_pos.num && f->source_pos.items[pos].ins == i; ++pos) {
-        il_dump_source_line(src, f->source_pos.items[pos].loc, out);
-      }
+    for (; pos < f->source_pos.num && f->source_pos.items[pos].ins == i; ++pos) {
+      il_dump_source_line(src, f->source_pos.items[pos].loc, out);
     }
     Ins ins = f->ins.items[i];
     IlOp op = ins_op(ins);
@@ -726,10 +724,8 @@ static void il_dump_text(const IlFunc* f, const u8* src, IlText* out) {
     il_text_char(out, '\n');
   }
   // Statements at the end that emitted nothing.
-  if (src) {
-    for (; pos < f->source_pos.num; ++pos) {
-      il_dump_source_line(src, f->source_pos.items[pos].loc, out);
-    }
+  for (; pos < f->source_pos.num; ++pos) {
+    il_dump_source_line(src, f->source_pos.items[pos].loc, out);
   }
 }
 
