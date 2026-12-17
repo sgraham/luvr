@@ -134,12 +134,20 @@ def check_il_stage(luv, path, text, flags):
     r = subprocess.run(luv + ["il"] + flags + [path], capture_output=True, text=True)
     if r.returncode != 0:
         return f"{path}: {cmd} failed\n{indent(r.stderr.strip(), '  got: ')}", None
-    got_ret, output, error = interpret(r.stdout)
-    ret = re.search(r"^# RET: (\d+)$", text, re.M)
+    return check_interp(path, cmd, r.stdout, text, "#")
+
+
+# Interprets dump, and checks main's return value and the output against the
+# RET (or TRAP) and OUT headers in text, which default to 0 and nothing. The
+# headers are comments starting with `comment`. Returns the failure if there
+# was one, and what happened for -v.
+def check_interp(path, cmd, dump, text, comment):
+    got_ret, output, error = interpret(dump)
+    ret = re.search(rf"^{comment} RET: (\d+)$", text, re.M)
     want_ret = int(ret.group(1)) if ret else 0
-    if re.search(r"^# TRAP$", text, re.M):
+    if re.search(rf"^{comment} TRAP$", text, re.M):
         want_ret = TRAPPED
-    want = "\n".join(l.rstrip() for l in re.findall(r"^# OUT: ?(.*)$", text, re.M))
+    want = "\n".join(l.rstrip() for l in re.findall(rf"^{comment} OUT: ?(.*)$", text, re.M))
     got = "\n".join(l.rstrip() for l in output.splitlines())
     if error:
         return f"{path}: interp of {cmd} failed\n{indent(error.strip(), '  got: ')}", None
@@ -167,6 +175,11 @@ def check_il(luv, path, text):
     return None, ran + "\n" + ssa_ran
 
 
+# Files ending in .luvil are hand-written IL, which is interpreted directly, with
+# the same headers as a .luv test in ; comments. They test things in
+# interp.py that luv il doesn't emit yet, so their result is empty, as for a
+# test that isn't run with luv il.
+#
 # Files that start with '# IMPORTED' are only imported by other tests, so
 # they're only checked through the tests that import them, and their result
 # is "imported". Files that start with '# DISABLED: <reason>' need something
@@ -186,7 +199,9 @@ def run_one(verbose, wine, out, result, path):
     failure = None
     status = ""
     ran = f"{path}: not run with luv il"
-    if text.startswith("# IMPORTED"):
+    if path.endswith(".luvil"):
+        failure, ran = check_interp(path, "interp.py", text, text, ";")
+    elif text.startswith("# IMPORTED"):
         status, ran = "imported", f"{path}: only imported"
     elif text.startswith("# DISABLED:"):
         status, ran = "disabled", f"{path}: {text.splitlines()[0][2:]}"

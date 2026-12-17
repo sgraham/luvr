@@ -108,7 +108,9 @@ def test_edges(out, exe_ext, wine, named):
     unittest = f"{out}/unittest{exe_ext}"
     wine_flag = " --wine" if wine else ""
     run = "wine " if wine else ""
-    paths = sorted(p.replace("\\", "/") for p in glob.glob("test/**/*.luv", recursive=True))
+    paths = sorted(
+        p.replace("\\", "/") for ext in ("luv", "luvil")
+        for p in glob.glob(f"test/**/*.{ext}", recursive=True))
     text = f"""
 rule check_test
   command = {py} misc/check_test.py one $verbose{wine_flag} {out} $out $test
