@@ -59,10 +59,11 @@ static Ref lookup_preds_rec(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, Slo
   if (def_map_get(ssa, block, slot, &value)) {
     return value;
   }
-  if (block.u == 0) {
-    ASSERT(false && "uninitialized read");
-    return 0;
-  }
+
+  // This would mean that there was no assigned value for this slot in any
+  // block, which the front end should have disallowed.
+  ASSERT(block.u != 0);
+
   IlBlock* blockp = &func->blocks.items[block.u];
   ASSERT(blockp->num_preds == 1);
   BlockId pred_block = func->preds.items[blockp->preds_first];
