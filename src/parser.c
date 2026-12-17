@@ -206,10 +206,15 @@ static Local* lookup(Parser* p, NameId name) {
   return (Local*)name_of(p, name)->binding;
 }
 
+// Only an 'if' or a loop takes assignments back out of the log, so they're only
+// logged inside one. That's only to save time, since most declarations are
+// outside any of them: logging them too would give the same results.
 static void mark_assigned(Parser* p, Local* l) {
   if (!l->assigned) {
     l->assigned = true;
-    *vec_push(p->ls.ctx, &p->assigned_log) = (u32)(l - p->locals);
+    if (p->open_ifs_or_loops > 0) {
+      *vec_push(p->ls.ctx, &p->assigned_log) = (u32)(l - p->locals);
+    }
   }
 }
 
@@ -332,10 +337,12 @@ static void pop_locals(Parser* p, u32 base) {
 typedef struct OuterFunc {
   u32 func_base;
   u32 assigned_log_num;
+  u32 open_ifs_or_loops;
 } OuterFunc;
 
 static OuterFunc func_open(Parser* p) {
-  OuterFunc outer = {p->func_base, p->assigned_log.num};
+  OuterFunc outer = {p->func_base, p->assigned_log.num, p->open_ifs_or_loops};
+  p->open_ifs_or_loops = 0;
   p->func_base = p->num_locals;
   ++p->func_depth;
   return outer;
@@ -362,6 +369,7 @@ static NOINLINE void unhide_enclosing(Parser* p, u32 outer) {
 static void func_close(Parser* p, OuterFunc outer) {
   // The function's locals are being popped, so their entries are dropped.
   p->assigned_log.num = outer.assigned_log_num;
+  p->open_ifs_or_loops = outer.open_ifs_or_loops;
   pop_locals(p, p->func_base);
   if (p->func_depth > 1) {
     unhide_enclosing(p, outer.func_base);
@@ -4547,6 +4555,7 @@ static Flow stat(Parser* p) {
       BlockId end = {IL_BLOCK_NONE};
       // The first branch's entries in the log start where the whole if's do.
       u32 if_log_start = p->assigned_log.num;
+      ++p->open_ifs_or_loops;
       Flow flow = if_branch(p, &end);
       definite_assignment_branch_end(p, if_log_start, flow);
       // The number of branches that fall through to the join.
@@ -4567,6 +4576,7 @@ static Flow stat(Parser* p) {
         // A false last condition reaches the join without assigning anything.
         ++fallthroughs;
       }
+      --p->open_ifs_or_loops;
       definite_assignment_join(p, if_log_start, fallthroughs);
       emit_if_end(p, end);
       return fallthroughs == 0 ? FLOW_ENDS : FLOW_FALLS_THROUGH;
@@ -4577,6 +4587,7 @@ static Flow stat(Parser* p) {
       bool forever = T(p) == TK_COLON;
       Loop loop = {.with = p->with};
       u32 loop_log_start = p->assigned_log.num;
+      ++p->open_ifs_or_loops;
       emit_loop_begin(p, &loop);
       if (!forever) {
         emit_source_pos(p, at);
@@ -4589,6 +4600,7 @@ static Flow stat(Parser* p) {
       p->loop = outer;
       bool ends = forever && !loop.has_break;
       emit_loop_end(p, &loop, flow, ends);
+      --p->open_ifs_or_loops;
       definite_assignment_loop_end(p, loop_log_start);
       return ends ? FLOW_ENDS : FLOW_FALLS_THROUGH;
     }
