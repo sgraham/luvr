@@ -8,12 +8,15 @@ static Ref remap_operand(Ssa* ssa, IlOperand op_type, Ref operand) {
   return ssa->map.items[operand & ~REF_INS];
 }
 
+#define DECLARE_AND_FIND_DEF_MAP_KEY(t, hs, b, s)            \
+  u32 t = hashtable_tag_of_key((u64)block.u << 32 | slot.u); \
+  HashSlot* hs;                                              \
+  hashtable_find(                                            \
+      &ssa->def_map, t, hs,                                  \
+      ssa->defs.items[(hs)->val].block.u == (b).u && ssa->defs.items[(hs)->val].slot.u == (s).u)
+
 static void def_map_set(Ctx* ctx, Ssa* ssa, BlockId block, SlotId slot, Ref value) {
-  u32 tag = hashtable_tag_of_key((u64)block.u | slot.u);
-  HashSlot* hashslot;
-  hashtable_find(&ssa->def_map, tag, hashslot,
-                 ssa->defs.items[hashslot->val].block.u == block.u &&
-                     ssa->defs.items[hashslot->val].slot.u == slot.u);
+  DECLARE_AND_FIND_DEF_MAP_KEY(tag, hashslot, block, slot);
   if (hashslot->tag) {
     ssa->defs.items[hashslot->val].value = value;
   } else {
@@ -24,11 +27,7 @@ static void def_map_set(Ctx* ctx, Ssa* ssa, BlockId block, SlotId slot, Ref valu
 }
 
 static bool def_map_get(Ssa* ssa, BlockId block, SlotId slot, Ref* into) {
-  u32 tag = hashtable_tag_of_key((u64)block.u | slot.u);
-  HashSlot* hashslot;
-  hashtable_find(&ssa->def_map, tag, hashslot,
-                 ssa->defs.items[hashslot->val].block.u == block.u &&
-                     ssa->defs.items[hashslot->val].slot.u == slot.u);
+  DECLARE_AND_FIND_DEF_MAP_KEY(tag, hashslot, block, slot);
   if (hashslot->tag == 0) {
     return false;
   }
@@ -112,77 +111,37 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
     Ins in = func->ins.items[i];
     IlOp op = ins_op(in);
 
+    if (op == OP_BLOCK) {
+      cur_block.u = ins_a(in);
+      IlBlock* block = &func->blocks.items[cur_block.u];
+      block->start = ssa->out.num;
+    } else if (op == OP_SLOT && is_promoted_slot(func, (SlotId){ins_a(in)})) {
+      continue;
+    } else if (op == OP_STORE) {
+      ASSERT(cur_block.u != UINT32_MAX);
+      SlotId slot = ref_to_slot(func, ins_b(in));
+      if (is_promoted_slot(func, slot)) {
+        Ref val = remap_operand(ssa, OPND_REF, ins_a(in));
+        def_map_set(ctx, ssa, cur_block, slot, val);
+        continue;
+      }
+    } else if (op == OP_LOAD) {
+      ASSERT(cur_block.u != UINT32_MAX);
+      SlotId slot = ref_to_slot(func, ins_a(in));
+      if (is_promoted_slot(func, slot)) {
+        ssa->map.items[i] = lookup_preds_rec(ctx, ssa, func, cur_block, slot);
+        continue;
+      }
+    }
+
+    // Remap ref operands from pre-SSA to SSA location for all instructions that
+    // we didn't skip due to promotion, and update the map.
+    Ref a = remap_operand(ssa, il_op_operands[op][0], ins_a(in));
+    Ref b = remap_operand(ssa, il_op_operands[op][1], ins_b(in));
     if (il_op_has_result[op]) {
       ssa->map.items[i] = REF_INS | ssa->out.num;
     }
-
-    Ins out;
-    switch (op) {
-      case OP_BLOCK: {
-        cur_block.u = ins_a(in);
-        IlBlock* block = &func->blocks.items[cur_block.u];
-        block->start = ssa->out.num;
-        out = in;
-        break;
-      }
-      case OP_SLOT: {
-        if (is_promoted_slot(func, (SlotId){ins_a(in)})) {
-          continue;
-        }
-        goto def;
-      }
-      case OP_STORE: {
-        ASSERT(cur_block.u != UINT32_MAX);
-        SlotId slot = ref_to_slot(func, ins_b(in));
-        if (is_promoted_slot(func, slot)) {
-          Ref val = remap_operand(ssa, OPND_REF, ins_a(in));
-          def_map_set(ctx, ssa, cur_block, slot, val);
-          continue;
-        }
-        goto def;
-      }
-      case OP_LOAD: {
-        ASSERT(cur_block.u != UINT32_MAX);
-        SlotId slot = ref_to_slot(func, ins_a(in));
-        if (is_promoted_slot(func, slot)) {
-          ssa->map.items[i] = lookup_preds_rec(ctx, ssa, func, cur_block, slot);
-          continue;
-        }
-        goto def;
-      }
-      default:
-      def: {
-        Ref a = remap_operand(ssa, il_op_operands[op][0], ins_a(in));
-        Ref b = remap_operand(ssa, il_op_operands[op][1], ins_b(in));
-        out = ins_make(op, ins_type(in), a, b);
-        break;
-      }
-    }
-    *vec_push(ctx, &ssa->out) = out;
-
-#if 0
-    if (op == OP_BLOCK) {
-      // Temporary to test phi dumping. Only ever one phi, so the first |a| is
-      // 0, and we're not careful about not filling only the used slots of the
-      // EXTs (so the |b| of the last one may have a value that is unused.)
-      IlBlock* block = &func->blocks.items[ins_a(in)];
-      if (block->num_preds >= 2) {
-        block->first_phi = REF_INS | ssa->out.num;
-        *vec_push(ctx, &ssa->out) =
-            ins_make(OP_PHI, IT_I64, 0, il_const_int(func, IT_I64, 100 * i));
-        for (u32 j = 0; j < block->num_preds / 2; ++j) {
-          *vec_push(ctx, &ssa->out) =
-              ins_make(OP_EXT, IT_VOID, il_const_int(func, IT_I64, 100 * i + 1),
-                       il_const_int(func, IT_I64, 100 * i + 2));
-        }
-      }
-
-      // Temporary to force offsets to move when doing a plain copy so that we can
-      // be somewhat more confident that the remapping is actually happening
-      // properly.
-      *vec_push(ctx, &ssa->out) = ins_make(OP_NOP, IT_VOID, 0, 0);
-    }
-#endif
+    *vec_push(ctx, &ssa->out) = ins_make(op, ins_type(in), a, b);
   }
   ASSERT(pos == func->source_pos.num);
 
