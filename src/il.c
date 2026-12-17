@@ -404,6 +404,37 @@ static void il_check_escaped_debug(const IlFunc* f) {
   }
   free(escaped);
 }
+
+// Checks the shape of the CFG that the SSA pass relies on. The entry block is
+// the first in ins and has no predecessors. Every other block that was started
+// has at least one, since unreachable statements are an error. A loop
+// header's first predecessor is the only one before it in ins, and the rest
+// are back edges, which can be from the header itself.
+static void il_check_cfg_debug(const IlFunc* f) {
+  ASSERT(ins_op(f->ins.items[0]) == OP_BLOCK && ins_a(f->ins.items[0]) == 0);
+  for (u32 i = 0; i < f->blocks.num; ++i) {
+    const IlBlock* b = &f->blocks.items[i];
+    if (b->start == IL_BLOCK_UNSTARTED) {
+      ASSERT(b->num_preds == 0 && "edge to a block that was never started");
+      continue;
+    }
+    if (i == 0) {
+      ASSERT(b->num_preds == 0 && "entry block has predecessors");
+    } else {
+      ASSERT(b->num_preds > 0 && "unreachable block");
+    }
+    if (b->loop == 0) {
+      continue;
+    }
+    const BlockId* preds = &f->preds.items[b->preds_first];
+    ASSERT(f->blocks.items[preds[0].u].start < b->start &&
+           "loop header's first pred isn't before it");
+    for (u32 j = 1; j < b->num_preds; ++j) {
+      ASSERT(f->blocks.items[preds[j].u].start >= b->start &&
+             "loop header has a second forward pred");
+    }
+  }
+}
 #endif
 
 // A header's first predecessor is the block before the loop, and any others
@@ -424,6 +455,7 @@ void il_func_end(IlFunc* f) {
   il_clear_loops_without_back_edges(f);
 #if BUILD_DEBUG
   il_check_escaped_debug(f);
+  il_check_cfg_debug(f);
 #endif
 }
 

@@ -206,10 +206,11 @@ SSA pass")
    Nothing is promoted. `luv il --raw`, and `check_test.py` runs both
    stages, which are the same here.
 9. `interp.py` runs `PHI`, with a hand-written dump as its test.
-10. Unreachable blocks are dropped, as `ssa.py`'s `reachable_labels` does.
-    D48's "Unreachable blocks" example is an error since 2026-12-14, and
-    the suite has no unreachable blocks, so this may become an ASSERT that
-    every block but the entry has a predecessor.
+10. ASSERTs for D49's invariants 2 and 3, in `il_check_cfg_debug`, called
+    from `il_func_end`: only the entry block has no predecessors, and a loop
+    header's `preds[0]` is its only predecessor before it in `ins`. Nothing
+    is dropped, since unreachable statements are an error (D48). Done
+    2026-12-16.
 11. Promotion without loops: stores record a definition, loads are
     replaced, and joins get phis as in R3. Until step 12, a function with
     a loop promotes nothing, which is the one temporary condition.
