@@ -1104,6 +1104,14 @@ static FORCE_INLINE void check_local_use(Parser* p,
   }
 }
 
+static NOINLINE NORETURN void not_assigned_error(Parser* p,
+                                                 const Local* l,
+                                                 NameId name,
+                                                 SrcLoc at) {
+  const char* verb = l->kind == LK_FUNC ? "defined" : "set";
+  error_at(p, at, "'%s' isn't %s on every path.", name_str(p, name), verb);
+}
+
 // Every use of a local needs it to be assigned, except as the target of '='
 // or a loop variable, which assign it. The token after the name has been read.
 static FORCE_INLINE void check_assigned(Parser* p,
@@ -1117,8 +1125,7 @@ static FORCE_INLINE void check_assigned(Parser* p,
   bool is_target = (use == NU_STAT_START && T(p) == TK_EQ) ||
                    (use == NU_LOOP_VAR && (T(p) == TK_IN || T(p) == TK_COMMA));
   if (!is_target) {
-    const char* verb = l->kind == LK_FUNC ? "defined" : "set";
-    error_at(p, at, "'%s' isn't %s on every path.", name_str(p, name), verb);
+    not_assigned_error(p, l, name, at);
   }
 }
 
@@ -4080,6 +4087,12 @@ static NOINLINE void captures(Parser* p) {
     }
     if (!outer || outer->kind == LK_GLOBAL || outer->kind == LK_CONST) {
       error_at(p, at, "'%s' isn't a variable of an enclosing function.", name_str(p, name));
+    }
+    // A value capture is copied at the 'def', and a & capture can be read
+    // through when the function is called, which can be right after the
+    // 'def'.
+    if (!outer->assigned) {
+      not_assigned_error(p, outer, name, at);
     }
     // A & capture can be assigned to, so it has to refer to something that
     // the enclosing function could assign to.

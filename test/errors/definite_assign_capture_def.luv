@@ -1,0 +1,14 @@
+# CRET: 1
+# CERR: {self}:8:18:    def h() uses g:
+# CERR: {ssss}                       ^ error: 'g' isn't defined on every path.
+def f(bool c):
+    if c:
+        def g():
+            print 1
+    def h() uses g:
+        g()
+    h()
+
+def int main():
+    f(true)
+    return 0
