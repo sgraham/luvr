@@ -5,6 +5,7 @@
 # OUT: 5
 # OUT: 4
 # OUT: 2
+# OUT: 6
 # A local is assigned after an 'if' when every branch that reaches the code
 # after it assigns it.
 
@@ -71,6 +72,16 @@ def int before_loop(int n):
             found = i
     return found
 
+# A capture needs the local to be set at the 'def'.
+def int captured(bool c):
+    if c:
+        n = 6
+    else:
+        n = 0
+    def int g() uses n:
+        return n
+    return g()
+
 def int main():
     print both(true)
     print chain(1)
@@ -79,4 +90,5 @@ def int main():
     print later(false)
     print in_loop(3)
     print before_loop(5)
+    print captured(true)
     return guard(-1)
