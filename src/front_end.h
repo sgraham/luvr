@@ -384,11 +384,16 @@ typedef struct Parser {
   LexState ls;
   Module* mod;
   Local locals[MAX_LOCALS];
-  // Indices in locals of the locals whose assigned became true, in order.
-  // An 'if' takes the entries added by each branch back out, and puts back
-  // those that every branch added.
+  // Indices in locals of the locals whose assigned became true inside an 'if'
+  // or a loop, in order. An 'if' takes the entries added by each branch back
+  // out, and puts back those that every branch added.
   VEC(u32) assigned_log;
   u32 join_stamp;
+  // The number of 'if' statements and loops in the current function that are
+  // being parsed. Assignments are only taken back out of assigned_log at the
+  // end of an 'if' branch or a loop, so outside all of them, assignments
+  // aren't logged.
+  u32 open_ifs_or_loops;
   NamedConst local_consts[MAX_LOCALS];  // for LK_CONST locals, by index in locals
   VEC(NamedConst) global_consts;
   VEC(GlobalFunc) global_funcs;
