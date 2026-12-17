@@ -1,0 +1,12 @@
+# CRET: 1
+# CERR: {self}:7:11:    print x
+# CERR: {ssss}                ^ error: 'x' isn't set on every path.
+def f(bool c):
+    if c:
+        int x = 5
+    print x
+
+def int main():
+    f(true)
+    f(false)
+    return 0

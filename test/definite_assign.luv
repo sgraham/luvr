@@ -1,0 +1,72 @@
+# OUT: 10
+# OUT: 2
+# OUT: 3
+# OUT: 7
+# OUT: 5
+# OUT: 4
+# A local is assigned after an 'if' when every branch that reaches the code
+# after it assigns it.
+
+# Each branch assigns.
+def int both(bool c):
+    if c:
+        xs = 10
+    else:
+        xs = 20
+    return xs
+
+def int chain(int n):
+    if n == 0:
+        x = 1
+    elif n == 1:
+        x = 2
+    else:
+        x = 3
+    return x
+
+# Branches that return don't reach the read.
+def int guard(int n):
+    if n < 0:
+        return 0
+    elif n == 0:
+        y = 1
+    else:
+        y = n
+    return y
+
+# An inner 'if' that assigns in every branch assigns for the outer branch.
+def int nested(bool a, bool b):
+    if a:
+        if b:
+            z = 7
+        else:
+            z = 8
+    else:
+        z = 9
+    return z
+
+# Assigning after the 'if' makes it assigned again.
+def int later(bool c):
+    if c:
+        w = 1
+    w = 5
+    return w
+
+def int in_loop(int n):
+    total = 0
+    for i in range(n):
+        if i == 2:
+            break
+        else:
+            v = i * 2
+        total += v
+    return total + n - 1
+
+def int main():
+    print both(true)
+    print chain(1)
+    print chain(5)
+    print nested(true, true)
+    print later(false)
+    print in_loop(3)
+    return guard(-1)
