@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:7:11:    print i
+# CERR: {ssss}                ^ error: 'i' isn't set on every path.
+def int main():
+    for x in range(3):
+        i = x
+    print i
+    return 0

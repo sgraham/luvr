@@ -1,0 +1,9 @@
+# CRET: 1
+# CERR: {self}:8:11:    print x
+# CERR: {ssss}                ^ error: 'x' isn't set on every path.
+def int main():
+    for:
+        x = 1
+        break
+    print x
+    return 0

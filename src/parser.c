@@ -227,6 +227,18 @@ static void definite_assignment_branch_end(Parser* p, u32 branch_log_start, Flow
   }
 }
 
+// Called after a loop, with loop_log_start at the start of the entries that
+// the loop's header and body added to the log. The body of a loop with a
+// header might not run. A 'for:' loop's body does, but only what's set before
+// every 'break' would be set after it, which isn't tracked. So nothing the
+// header or body assigned is considered assigned after the loop.
+static void definite_assignment_loop_end(Parser* p, u32 loop_log_start) {
+  for (u32 i = loop_log_start; i < p->assigned_log.num; ++i) {
+    p->locals[p->assigned_log.items[i]].assigned = false;
+  }
+  p->assigned_log.num = loop_log_start;
+}
+
 // Called at the end of an 'if'. The log from if_log_start on holds the entries of
 // each branch that falls through, one branch after another. A local is in a
 // branch's entries at most once, but it can be in several branches' entries,
@@ -4551,6 +4563,7 @@ static Flow stat(Parser* p) {
       next(p);
       bool forever = T(p) == TK_COLON;
       Loop loop = {.with = p->with};
+      u32 loop_log_start = p->assigned_log.num;
       emit_loop_begin(p, &loop);
       if (!forever) {
         emit_source_pos(p, at);
@@ -4563,6 +4576,7 @@ static Flow stat(Parser* p) {
       p->loop = outer;
       bool ends = forever && !loop.has_break;
       emit_loop_end(p, &loop, flow, ends);
+      definite_assignment_loop_end(p, loop_log_start);
       return ends ? FLOW_ENDS : FLOW_FALLS_THROUGH;
     }
     case TK_WITH: {

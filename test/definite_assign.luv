@@ -4,6 +4,7 @@
 # OUT: 7
 # OUT: 5
 # OUT: 4
+# OUT: 2
 # A local is assigned after an 'if' when every branch that reaches the code
 # after it assigns it.
 
@@ -62,6 +63,14 @@ def int in_loop(int n):
         total += v
     return total + n - 1
 
+# Set before the loop, so it's set after it whether or not the body runs.
+def int before_loop(int n):
+    found = -1
+    for i in range(n):
+        if i == 2:
+            found = i
+    return found
+
 def int main():
     print both(true)
     print chain(1)
@@ -69,4 +78,5 @@ def int main():
     print nested(true, true)
     print later(false)
     print in_loop(3)
+    print before_loop(5)
     return guard(-1)
