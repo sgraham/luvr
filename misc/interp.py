@@ -45,6 +45,12 @@ class Operand:
     val: int | float | str
 
 
+@dataclass
+class PhiArg:
+    block: int
+    value: Operand
+
+
 # A range of data that's an error to write to, as it would be in a read-only
 # section.
 @dataclass
@@ -196,6 +202,9 @@ class Func:
 
 
 def parse_operand(s):
+    if '|' in s:
+        block, ref = s.split('|')
+        return PhiArg(parse_operand(block), parse_operand(ref))
     if s[0] in OPERAND_KINDS:
         v = s[1:]
         return Operand(OPERAND_KINDS[s[0]], v if s[0] == "@" else int(v))
@@ -370,7 +379,9 @@ def parse(text):
             elif line.startswith(":"):
                 # :3 starts block 3, and might be followed by a comment
                 # listing its predecessors.
-                f.blocks[int(line.split()[0][1:])] = len(f.ins)
+                block_index = int(line.split()[0][1:])
+                f.blocks[block_index] = len(f.ins)
+                f.ins.append(Ins(None, 'BLOCK', None, [block_index]))
             else:
                 f.ins.append(parse_ins(line))
         except (Error, ValueError, IndexError, SyntaxError) as e:
@@ -1081,6 +1092,8 @@ def run(prog, f, args, result_dst):
     mem = prog.mem
     frame_base = mem.top
     slot_addrs = [_alloc_uninit(mem, s.size, s.align) for s in f.slots]
+    prev_block = -1
+    cur_block = -1
     pc = 0
     while pc < len(f.ins):
         ins = f.ins[pc]
@@ -1239,6 +1252,29 @@ def run(prog, f, args, result_dst):
             return value_of(values, prog, ins.operands[0]) if ins.operands else None
         if ins.op == "TRAP":
             raise Trap(f"{f.name}: trapped")
+        if ins.op == "BLOCK":
+            prev_block = cur_block
+            cur_block = ins.operands[0]
+            phis = []
+            into = []
+            while f.ins[pc].op == "PHI":
+                ops = f.ins[pc].operands
+                for args in ops:
+                    assert args.block.kind == "block"
+                    if args.block.val == prev_block:
+                        phis.append(args.value)
+                        break
+                else:
+                    raise Error(f"no matching arm for phi node {ops=} {prev_block=} {cur_block=}")
+                into.append(f.ins[pc].result)
+                pc += 1
+            vals = [value_of(values, prog, x) for x in phis]
+            for i, p in zip(into, vals):
+                values[i] = p
+            continue
+        if ins.op == "PHI":
+            # Evaluated in BLOCK.
+            continue
         if ins.op == "NOP":
             continue
         raise Error(f"{f.name}: {ins.op} isn't supported yet")

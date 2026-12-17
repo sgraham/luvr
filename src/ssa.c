@@ -9,7 +9,7 @@ static Ref remap_operand(Ssa* ssa, IlOperand op_type, Ref operand) {
 }
 
 void ssa_run(Ctx* ctx, IlFunc* func) {
-#if 1
+#if 0
   const Name* name = lex_name(ctx, ctx->syms.items[func->sym.u].name);
   fprintf(stderr, "--- @%.*s\n", name->len, name->str);
   if (name->len != 4 || memcmp((const char*)name->str, "main", 4) != 0) {
