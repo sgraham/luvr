@@ -1,5 +1,5 @@
 cls
-call m d
+call m d || exit /b
 type a.luv
 echo -------------------------------------------------------------
 out\wd\luv il --no-ssa a.luv >a-raw.luvil

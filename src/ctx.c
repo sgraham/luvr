@@ -12,7 +12,7 @@ bool ctx_init(Ctx* ctx) {
   }
   lex_intern_init(ctx);
   namemap_init(ctx, &ctx->module_ids, 16);
-  hashtable_init(ctx, &ctx->ssa.def_map, 64);
+  hashtable_init(ctx, &ctx->ssa.def_map, 256);
   ctx->on_error = NULL;
   return true;
 }
