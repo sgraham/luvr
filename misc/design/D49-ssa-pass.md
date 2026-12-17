@@ -167,7 +167,8 @@ For each raw instruction, in order:
   is a loop header, make the header's phis (below).
 - `SLOT k` of a promoted slot: nothing.
 - `STORE ty v, addr` where `addr` is a `SLOT` of a promoted slot: set the
-  slot's value in the current block to `map(v)`. Nothing is copied.
+  slot's value in the current block to `v` mapped as any operand is (a
+  constant as it is, `%j` as `map[j]`). Nothing is copied.
 - `LOAD ty addr` where `addr` is a `SLOT` of a promoted slot: set
   `map[i]` to the lookup of the slot in the current block. Nothing is
   copied.
