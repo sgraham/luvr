@@ -45,3 +45,70 @@ general:
 - luv-format in luv
 - demo game to exercise ffi, iteration time, etc.
 - .tmLanguage file and use to highlight in makedoc
+
+
+===
+
+  Next is step 11: promotion, the lookup, and join phis. It's the core of the
+  pass and the biggest step so far. I'd split it so that each piece passes the
+  suite with a single temporary condition, and later pieces narrow that
+  condition.
+
+  11a. Promotion in functions with no joins
+
+  - First, remove the 9d temporary phis from ssa.c.
+  - A slot is promoted if it isn't escaped. The temporary condition: if any
+    block has two or more predecessors, nothing in the function is promoted.
+    That one check covers both joins and loop headers, so it replaces D49's "no
+    loop header" condition for this piece.
+  - The table: set and get helpers for (block, slot) → Ref on def_map and defs.
+  - The walk:
+    - The SLOT of a promoted slot is skipped, with no copy and no map entry.
+    - A STORE to it records map(v) in the table under the current block.
+    - A LOAD from it sets map[i] to the result of the lookup.
+  - The lookup, steps 1 to 3:
+    - The table entry, if there is one.
+    - At the entry block with no definition, a zero constant of the slot's type.
+    - Otherwise, the single predecessor's answer.
+
+    Write step 3 as a loop rather than recursion, since chains of
+    single-predecessor blocks don't need a stack frame per block. Record each
+    block's answer on the way back.
+
+  - is_ssa, and the dump line ; slot promoted: $0 i64 i in place of the slot
+    line, because the interpreter would otherwise still give the slot memory.
+    With is_ssa set, a slot that isn't escaped is a promoted one.
+  - Testing:
+    - The suite runs both stages through interp.py. Straight-line functions and
+      if guards that return have no joins, so a fair number of functions get
+      promoted here.
+    - Comparing a few dumps by eye against misc/ssa/ssa.py's output also helps.
+      The numbering differs until step 13, but the structure should match.
+
+  11b. Join phis
+
+  - Lookup step 4: ask every predecessor. If they all give the same Ref, that's
+    the answer. Otherwise, make a phi with those answers.
+  - Making a phi: append the PHI and its EXTs, add it to the block's chain
+    through last_phi and first_phi, and record it in the table.
+  - The temporary condition narrows to "a function with a loop header promotes
+    nothing", which matches D49. Step 12 removes it.
+  - Testing:
+    - D49's pick example is the one to dump and check: a phi made in :3 while
+      the walk is in :5.
+    - Also check an if/elif/else with three predecessors, which needs two EXTs
+      with the last b unused.
+    - Consider a .luvil test only if something comes up that the suite doesn't
+      cover.
+
+  11c. The depth limit
+
+  - Count the joins on the recursion, and report "Function too large." past
+    4096, using the same il_error_too_large as the other limits.
+  - D49 leaves the test for this to step 14's generated input. If you'd like it
+    tested now, a small Python generator for a .luv file with about 5000 ifs
+    would do it. That's plumbing I can write.
+
+  If you'd rather do 11a in two parts, split it after the table helpers and
+  is_ssa/dump. Nothing would use the table until the walk changes, though, so
+  I'd keep it as one piece.
