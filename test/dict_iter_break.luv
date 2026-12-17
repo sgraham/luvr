@@ -3,7 +3,9 @@
 def int main():
     things = {1: "blah", 100: "bloop", 500: "zippy"}
     # The order isn't specified, so only what's found is printed. The loop
-    # variable keeps the key it had at the break.
+    # variable keeps the key it had at the break. It's set before the loop,
+    # since the loop might not run.
+    k = 0
     for k, v in things:
         if k == 1:
             print "found \(v)"

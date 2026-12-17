@@ -1,5 +1,6 @@
 # OUT: 2
 def int main():
+    i = 0
     for x in range(3):
         i = x
     print i

@@ -522,6 +522,8 @@ def example_interpolation():
 # assignment, which declares it.
 
 def example_function_scope():
+    last = 0
+    i = 0
     for i in range(3):
         last = i * 10
     print last
@@ -1530,6 +1532,7 @@ def example_loops():
             break
     print n
     total = 0
+    i = 0
     for i in range(10):
         if i % 2 == 0:
             continue
