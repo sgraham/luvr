@@ -1,0 +1,15 @@
+# CRET: 1
+# CERR: {self}:11:5:    x += 1
+# CERR: {ssss}          ^ error: 'x' isn't set on every path.
+def int f(int n):
+    if n == 0:
+        x = 1
+    elif n == 1:
+        print n
+    else:
+        x = 3
+    x += 1
+    return x
+
+def int main():
+    return f(0)

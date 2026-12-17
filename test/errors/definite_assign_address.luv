@@ -1,0 +1,14 @@
+# CRET: 1
+# CERR: {self}:10:10:    set(&x)
+# CERR: {ssss}                ^ error: 'x' isn't set on every path.
+def set(*int p):
+    *p = 1
+
+def f(bool c):
+    if c:
+        x = 1
+    set(&x)
+
+def int main():
+    f(true)
+    return 0

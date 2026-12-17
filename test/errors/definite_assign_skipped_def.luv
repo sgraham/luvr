@@ -1,0 +1,13 @@
+# CRET: 1
+# CERR: {self}:9:5:    g()
+# CERR: {ssss}         ^ error: 'g' isn't defined on every path.
+def f(bool c):
+    n = 7
+    if c:
+        def g() uses n:
+            print n
+    g()
+
+def int main():
+    f(true)
+    return 0

@@ -284,6 +284,15 @@ typedef struct Local {
   // pointer to the caller's receiver rather than a copy, so it can't be
   // moved out of.
   bool is_value_self;
+  // Whether the local is assigned on every path to the point being parsed. A
+  // declaration assigns, so this is only false after a join where some path
+  // skipped the declaration and every assignment.
+  bool assigned;
+  // Used while finding which locals every branch of an 'if' assigned. If
+  // join_stamp is Parser.join_stamp, join_count is the number of branches
+  // seen so far that assign it.
+  u32 join_stamp;
+  u32 join_count;
   // A parameter is a value, so it doesn't need a slot.
   union {
     SlotId slot;  // LK_VAR and LK_WITH_AS
@@ -375,6 +384,11 @@ typedef struct Parser {
   LexState ls;
   Module* mod;
   Local locals[MAX_LOCALS];
+  // Indices in locals of the locals whose assigned became true, in order.
+  // An 'if' takes the entries added by each branch back out, and puts back
+  // those that every branch added.
+  VEC(u32) assigned_log;
+  u32 join_stamp;
   NamedConst local_consts[MAX_LOCALS];  // for LK_CONST locals, by index in locals
   VEC(NamedConst) global_consts;
   VEC(GlobalFunc) global_funcs;

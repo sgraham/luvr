@@ -206,6 +206,71 @@ static Local* lookup(Parser* p, NameId name) {
   return (Local*)name_of(p, name)->binding;
 }
 
+static void mark_assigned(Parser* p, Local* l) {
+  if (!l->assigned) {
+    l->assigned = true;
+    *vec_push(p->ls.ctx, &p->assigned_log) = (u32)(l - p->locals);
+  }
+}
+
+// Called at the end of each branch of an 'if', with branch_log_start at the
+// start of the branch's entries in the log. Clears the branch's assignments, so that the
+// next branch doesn't see them. If the branch falls through, its entries stay
+// in the log for definite_assignment_join(). Otherwise they're dropped, since the branch
+// doesn't reach the join.
+static void definite_assignment_branch_end(Parser* p, u32 branch_log_start, Flow flow) {
+  for (u32 i = branch_log_start; i < p->assigned_log.num; ++i) {
+    p->locals[p->assigned_log.items[i]].assigned = false;
+  }
+  if (flow == FLOW_ENDS) {
+    p->assigned_log.num = branch_log_start;
+  }
+}
+
+// Called at the end of an 'if'. The log from if_log_start on holds the entries of
+// each branch that falls through, one branch after another. A local is in a
+// branch's entries at most once, but it can be in several branches' entries,
+// so it can be in the log more than once. For example, in
+//
+//     if c:
+//         x = 1
+//         y = 2
+//     else:
+//         x = 3
+//
+// the entries are x, y, x. A local is assigned after the 'if' if it's in the
+// entries of every branch that falls through, which is fallthroughs branches,
+// so x is and y isn't.
+static void definite_assignment_join(Parser* p, u32 if_log_start, u32 fallthroughs) {
+  // Count how many branches assigned each local. The stamp marks the counts
+  // that belong to this join, so they don't have to be cleared first.
+  u32 stamp = ++p->join_stamp;
+  for (u32 i = if_log_start; i < p->assigned_log.num; ++i) {
+    Local* l = &p->locals[p->assigned_log.items[i]];
+    if (l->join_stamp != stamp) {
+      l->join_stamp = stamp;
+      l->join_count = 0;
+    }
+    ++l->join_count;
+  }
+  // Replace the entries with the locals that every branch assigned, so that
+  // they're in the log for the enclosing branch, if there is one.
+  u32 kept = if_log_start;
+  for (u32 i = if_log_start; i < p->assigned_log.num; ++i) {
+    u32 index = p->assigned_log.items[i];
+    Local* l = &p->locals[index];
+    // Every branch cleared assigned for its locals, so a local in the log is
+    // only marked assigned here if an earlier entry for that variable was kept
+    // already. In the example above, this is causing the second x to be removed
+    // so that there's only a single x for an enclosing branch.
+    if (!l->assigned && l->join_count == fallthroughs) {
+      l->assigned = true;
+      p->assigned_log.items[kept++] = index;
+    }
+  }
+  p->assigned_log.num = kept;
+}
+
 static Local* declare_local(Parser* p, NameId name, SrcLoc at, LocalKind kind) {
   if (p->num_locals == MAX_LOCALS) {
     error_at(p, at, "Too many local variables.");
@@ -216,8 +281,10 @@ static Local* declare_local(Parser* p, NameId name, SrcLoc at, LocalKind kind) {
   Name* n = name_of(p, name);
   l->kind = kind;
   l->has_captures = false;
+  l->assigned = false;
   l->shadowed = (Local*)n->binding;
   n->binding = l;
+  mark_assigned(p, l);
   return l;
 }
 
@@ -236,6 +303,7 @@ static Local* declare_if_new(Parser* p, NameId name, SrcLoc at, TypeId t) {
     l = declare_local(p, name, at, LK_VAR);
     l->type = t;
   }
+  mark_assigned(p, l);
   return l;
 }
 
@@ -247,9 +315,15 @@ static void pop_locals(Parser* p, u32 base) {
   p->num_locals = base;
 }
 
-// Returns the enclosing function's base, to pass to func_close().
-static u32 func_open(Parser* p) {
-  u32 outer = p->func_base;
+// What func_open() saves of the enclosing function, for func_close() to
+// restore.
+typedef struct OuterFunc {
+  u32 func_base;
+  u32 assigned_log_num;
+} OuterFunc;
+
+static OuterFunc func_open(Parser* p) {
+  OuterFunc outer = {p->func_base, p->assigned_log.num};
   p->func_base = p->num_locals;
   ++p->func_depth;
   return outer;
@@ -273,12 +347,14 @@ static NOINLINE void unhide_enclosing(Parser* p, u32 outer) {
   }
 }
 
-static void func_close(Parser* p, u32 outer) {
+static void func_close(Parser* p, OuterFunc outer) {
+  // The function's locals are being popped, so their entries are dropped.
+  p->assigned_log.num = outer.assigned_log_num;
   pop_locals(p, p->func_base);
   if (p->func_depth > 1) {
-    unhide_enclosing(p, outer);
+    unhide_enclosing(p, outer.func_base);
   }
-  p->func_base = outer;
+  p->func_base = outer.func_base;
   --p->func_depth;
 }
 
@@ -1016,6 +1092,24 @@ static FORCE_INLINE void check_local_use(Parser* p,
   }
 }
 
+// Every use of a local needs it to be assigned, except as the target of '='
+// or a loop variable, which assign it. The token after the name has been read.
+static FORCE_INLINE void check_assigned(Parser* p,
+                                        const Local* l,
+                                        NameId name,
+                                        SrcLoc at,
+                                        NameUse use) {
+  if (l->assigned) {
+    return;
+  }
+  bool is_target = (use == NU_STAT_START && T(p) == TK_EQ) ||
+                   (use == NU_LOOP_VAR && (T(p) == TK_IN || T(p) == TK_COMMA));
+  if (!is_target) {
+    const char* verb = l->kind == LK_FUNC ? "defined" : "set";
+    error_at(p, at, "'%s' isn't %s on every path.", name_str(p, name), verb);
+  }
+}
+
 // Parses the '.' after the name of module m, mod, and checks the member that
 // follows it, which is left as the current token.
 static GlobalInfo module_member(Parser* p, const Module* m, NameId mod) {
@@ -1742,6 +1836,7 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
   lex_mark(&p->ls, &at_for);
 #endif
   u32 base = p->num_locals;
+  u32 log_num = p->assigned_log.num;
   Ref list = emit_comprehension_begin(p);
   Loop loop = {0};
   next(p);  // 'for'
@@ -1791,6 +1886,8 @@ static void comprehension(Parser* p, ExpDesc* e, TypeId elem_type, const LexPos*
   // isn't restored by lex_rewind().
   ASSERT(lex_same_pos_for_testing(&p->ls, &at_for, &p->ls.pos));
   lex_rewind(&p->ls, &end);
+  // The comprehension's locals are being popped, so their entries are dropped.
+  p->assigned_log.num = log_num;
   pop_locals(p, base);
   check_match(p, TK_RSQUARE, TK_LSQUARE, at);
   emit_comprehension_end(e, list);
@@ -3270,6 +3367,7 @@ static void primary(Parser* p, ExpDesc* e, NameUse use) {
       e->shape = is_param ? SH_PARAM : SH_NAME;
       if (l) {
         check_local_use(p, l, name, at, use);
+        check_assigned(p, l, name, at, use);
         e->type = l->type;
         if (l->kind == LK_CONST) {
           load_named_const(p, e, &p->local_consts[l - p->locals]);
@@ -3597,6 +3695,9 @@ static void assign_rest(Parser* p, ExpDesc* exp, NameId name, SrcLoc at, bool to
     emit_arith(p, op, exp->type, &cur, at, &v);
     emit_assign(p, exp, &cur);
   } else {
+    if (exp->shape == SH_NAME && loc) {
+      mark_assigned(p, loc);
+    }
     emit_assign(p, exp, &v);
   }
 }
@@ -4070,12 +4171,12 @@ static bool func_head(Parser* p,
 // local of the enclosing function. The new function's scope is opened after
 // the name, and the return value is for func_close(). *has_self is whether
 // it's a method whose first parameter is self.
-static u32 funcsig(Parser* p,
-                   bool is_method,
-                   TypeId ret,
-                   NameId func_name,
-                   SrcLoc name_at,
-                   bool* has_self) {
+static OuterFunc funcsig(Parser* p,
+                         bool is_method,
+                         TypeId ret,
+                         NameId func_name,
+                         SrcLoc name_at,
+                         bool* has_self) {
   if (name_of(p, func_name)->is_const) {
     error_at(p, name_at, "A constant can't be a function name.");
   }
@@ -4105,7 +4206,7 @@ static u32 funcsig(Parser* p,
   if (T(p) == TK_LBRACE) {
     error_at(p, p->ls.pos.t.loc, "Functions can't have type parameters, only structs.");
   }
-  u32 outer = func_open(p);
+  OuterFunc outer = func_open(p);
   p->ret_type = ret;
 
   SrcLoc lparen = p->ls.pos.t.loc;
@@ -4163,7 +4264,7 @@ static u32 funcsig(Parser* p,
     captures(p);
   }
   if (p->func_depth > 1) {
-    hide_enclosing(p, outer);
+    hide_enclosing(p, outer.func_base);
   }
   // A method is declared after its parameters, because whether it's static
   // depends on its first one. If we're instantiating, then we've come back to
@@ -4198,7 +4299,7 @@ static void funcdef(Parser* p, bool is_method, TypeId ret, NameId name, SrcLoc n
   With* outer_with = p->with;
   p->with = NULL;
   bool has_self;
-  u32 outer = funcsig(p, is_method, ret, name, name_at, &has_self);
+  OuterFunc outer = funcsig(p, is_method, ret, name, name_at, &has_self);
   // If it's a generic method, we skip over the body at the first definition
   // because we don't want to try to write code out for the "T" version. When we
   // rewind and know the real types to instantiate with (instantiating_method
@@ -4419,19 +4520,31 @@ static Flow stat(Parser* p) {
     case TK_IF: {
       next(p);
       BlockId end = {IL_BLOCK_NONE};
-      // &= rather than &&, so that every branch is still parsed.
-      bool ends = if_branch(p, &end) == FLOW_ENDS;
+      // The first branch's entries in the log start where the whole if's do.
+      u32 if_log_start = p->assigned_log.num;
+      Flow flow = if_branch(p, &end);
+      definite_assignment_branch_end(p, if_log_start, flow);
+      // The number of branches that fall through to the join.
+      u32 fallthroughs = flow == FLOW_FALLS_THROUGH;
       while (optional(p, TK_ELIF)) {
-        ends &= if_branch(p, &end) == FLOW_ENDS;
+        u32 branch_log_start = p->assigned_log.num;
+        flow = if_branch(p, &end);
+        definite_assignment_branch_end(p, branch_log_start, flow);
+        fallthroughs += flow == FLOW_FALLS_THROUGH;
       }
       if (optional(p, TK_ELSE)) {
         check(p, TK_COLON);
-        ends &= suite(p) == FLOW_ENDS;
+        u32 branch_log_start = p->assigned_log.num;
+        flow = suite(p);
+        definite_assignment_branch_end(p, branch_log_start, flow);
+        fallthroughs += flow == FLOW_FALLS_THROUGH;
       } else {
-        ends = false;
+        // A false last condition reaches the join without assigning anything.
+        ++fallthroughs;
       }
+      definite_assignment_join(p, if_log_start, fallthroughs);
       emit_if_end(p, end);
-      return ends ? FLOW_ENDS : FLOW_FALLS_THROUGH;
+      return fallthroughs == 0 ? FLOW_ENDS : FLOW_FALLS_THROUGH;
     }
     case TK_FOR: {
       SrcLoc at = p->ls.pos.t.loc;
