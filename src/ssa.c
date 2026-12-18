@@ -101,12 +101,17 @@ static Ref lookup_preds_rec(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, Slo
     u32 values_base = ssa->phi_pred_values.num;
     vec_reserve(ctx, &ssa->phi_pred_values, blockp->num_preds);
     ssa->phi_pred_values.num += blockp->num_preds;
-    Ref* pred_values = &ssa->phi_pred_values.items[values_base];
+
+    // Note, no saved pointer into phi_pred_values until after the recursive
+    // loop, because because the recursive calls might move its base pointer.
 
     for (u32 i = 0; i < blockp->num_preds; ++i) {
       BlockId pred_block = func->preds.items[blockp->preds_first + i];
-      pred_values[i] = lookup_preds_rec(ctx, ssa, func, pred_block, slot);
+      ssa->phi_pred_values.items[values_base + i] =
+          lookup_preds_rec(ctx, ssa, func, pred_block, slot);
     }
+
+    Ref* pred_values = &ssa->phi_pred_values.items[values_base];
 
     bool trivial = true;
     for (u32 i = 1; i < blockp->num_preds; ++i) {

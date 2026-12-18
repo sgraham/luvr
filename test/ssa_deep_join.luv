@@ -1,0 +1,215 @@
+# OUT: 43
+# OUT: 100
+# OUT: 0
+# A read of x after a chain of 100 joins, each of which might set it. The
+# lookup of x's value goes through every join.
+
+def int f(int c):
+    x = 0
+    if c == 0:
+        x = 1
+    if c == 1:
+        x = 2
+    if c == 2:
+        x = 3
+    if c == 3:
+        x = 4
+    if c == 4:
+        x = 5
+    if c == 5:
+        x = 6
+    if c == 6:
+        x = 7
+    if c == 7:
+        x = 8
+    if c == 8:
+        x = 9
+    if c == 9:
+        x = 10
+    if c == 10:
+        x = 11
+    if c == 11:
+        x = 12
+    if c == 12:
+        x = 13
+    if c == 13:
+        x = 14
+    if c == 14:
+        x = 15
+    if c == 15:
+        x = 16
+    if c == 16:
+        x = 17
+    if c == 17:
+        x = 18
+    if c == 18:
+        x = 19
+    if c == 19:
+        x = 20
+    if c == 20:
+        x = 21
+    if c == 21:
+        x = 22
+    if c == 22:
+        x = 23
+    if c == 23:
+        x = 24
+    if c == 24:
+        x = 25
+    if c == 25:
+        x = 26
+    if c == 26:
+        x = 27
+    if c == 27:
+        x = 28
+    if c == 28:
+        x = 29
+    if c == 29:
+        x = 30
+    if c == 30:
+        x = 31
+    if c == 31:
+        x = 32
+    if c == 32:
+        x = 33
+    if c == 33:
+        x = 34
+    if c == 34:
+        x = 35
+    if c == 35:
+        x = 36
+    if c == 36:
+        x = 37
+    if c == 37:
+        x = 38
+    if c == 38:
+        x = 39
+    if c == 39:
+        x = 40
+    if c == 40:
+        x = 41
+    if c == 41:
+        x = 42
+    if c == 42:
+        x = 43
+    if c == 43:
+        x = 44
+    if c == 44:
+        x = 45
+    if c == 45:
+        x = 46
+    if c == 46:
+        x = 47
+    if c == 47:
+        x = 48
+    if c == 48:
+        x = 49
+    if c == 49:
+        x = 50
+    if c == 50:
+        x = 51
+    if c == 51:
+        x = 52
+    if c == 52:
+        x = 53
+    if c == 53:
+        x = 54
+    if c == 54:
+        x = 55
+    if c == 55:
+        x = 56
+    if c == 56:
+        x = 57
+    if c == 57:
+        x = 58
+    if c == 58:
+        x = 59
+    if c == 59:
+        x = 60
+    if c == 60:
+        x = 61
+    if c == 61:
+        x = 62
+    if c == 62:
+        x = 63
+    if c == 63:
+        x = 64
+    if c == 64:
+        x = 65
+    if c == 65:
+        x = 66
+    if c == 66:
+        x = 67
+    if c == 67:
+        x = 68
+    if c == 68:
+        x = 69
+    if c == 69:
+        x = 70
+    if c == 70:
+        x = 71
+    if c == 71:
+        x = 72
+    if c == 72:
+        x = 73
+    if c == 73:
+        x = 74
+    if c == 74:
+        x = 75
+    if c == 75:
+        x = 76
+    if c == 76:
+        x = 77
+    if c == 77:
+        x = 78
+    if c == 78:
+        x = 79
+    if c == 79:
+        x = 80
+    if c == 80:
+        x = 81
+    if c == 81:
+        x = 82
+    if c == 82:
+        x = 83
+    if c == 83:
+        x = 84
+    if c == 84:
+        x = 85
+    if c == 85:
+        x = 86
+    if c == 86:
+        x = 87
+    if c == 87:
+        x = 88
+    if c == 88:
+        x = 89
+    if c == 89:
+        x = 90
+    if c == 90:
+        x = 91
+    if c == 91:
+        x = 92
+    if c == 92:
+        x = 93
+    if c == 93:
+        x = 94
+    if c == 94:
+        x = 95
+    if c == 95:
+        x = 96
+    if c == 96:
+        x = 97
+    if c == 97:
+        x = 98
+    if c == 98:
+        x = 99
+    if c == 99:
+        x = 100
+    return x
+
+def int main():
+    print f(42)
+    print f(99)
+    print f(500)
+    return 0
