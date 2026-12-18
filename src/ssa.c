@@ -152,4 +152,6 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
   vec_clear(&ssa->defs);
   hashtable_clear(&ssa->def_map);
   vec_clear(&ssa->last_phi);
+
+  func->is_ssa = true;
 }

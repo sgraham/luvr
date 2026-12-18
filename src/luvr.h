@@ -1328,6 +1328,8 @@ typedef struct IlFunc {
   VEC(IlSlot) slots;
   // An entry for each statement, in the order they start.
   VEC(IlSourcePos) source_pos;
+  // Whether the SSA pass has been run on this function.
+  bool is_ssa;
 } IlFunc;
 
 #define IL_BLOCK_UNSTARTED UINT32_MAX
