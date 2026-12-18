@@ -112,3 +112,81 @@ general:
   If you'd rather do 11a in two parts, split it after the table helpers and
   is_ssa/dump. Nothing would use the table until the walk changes, though, so
   I'd keep it as one piece.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  def read_variable_iterative(var, start_block):
+    # Fast path: local definition exists in start_block
+    if var in current_def[start_block]:
+        return current_def[start_block][var]
+
+    # Stack items: (block, state)
+    # state = 0: discover / walk up single-predecessor chains
+    # state = 1: populate operands for a newly placed phi-node
+    worklist = [(start_block, 0)]
+    pending_phis = []  # Track phis placed during this lookup for triviality cleanup
+
+    while worklist:
+        block, state = worklist.pop()
+
+        # Re-check cache in case a sibling branch already resolved this block
+        if state == 0 and var in current_def[block]:
+            continue
+
+        if state == 0:
+            # 1. Walk straight up single-predecessor chains without pushing to stack
+            curr = block
+            chain = []
+            while var not in current_def[curr] and len(curr.preds) == 1:
+                if not curr.sealed:
+                    break
+                chain.append(curr)
+                curr = curr.preds[0]
+
+            # Case A: Found an existing definition at the top of the chain
+            if var in current_def[curr]:
+                val = current_def[curr][var]
+                for b in chain:
+                    current_def[b][var] = val
+                continue
+
+            # Case B: Unsealed block or multiple predecessors -> requires a phi-node
+            phi = create_empty_phi(curr, var)
+            current_def[curr][var] = phi
+            for b in chain:
+                current_def[b][var] = phi
+
+            if not curr.sealed:
+                # Defer operand resolution until block is sealed
+                curr.incomplete_phis[var] = phi
+            else:
+                # Schedule operand resolution AFTER predecessors are visited
+                worklist.append((curr, 1))
+                pending_phis.append(phi)
+                for pred in reversed(curr.preds):
+                    if var not in current_def[pred]:
+                        worklist.append((pred, 0))
+
+        elif state == 1:
+            # All predecessors now have an entry in current_def[pred][var]
+            # (either a concrete definition or a cyclic empty phi-node)
+            phi = current_def[block][var]
+            for pred in block.preds:
+                phi.add_operand(current_def[pred][var])
+
+    # Clean up trivial phis (e.g., phi(x, x) or phi(x, phi)) in reverse creation order
+    for phi in reversed(pending_phis):
+        try_remove_trivial_phi(phi)
+
+    return current_def[start_block][var]

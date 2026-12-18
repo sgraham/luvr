@@ -1,8 +1,5 @@
-# DISABLED: the SSA pass's lookup doesn't have a depth limit yet
-# CRET: 1
-# CERR: {self}: error: Function too large.
-# IL_ERROR
-# x is read after more joins than the SSA pass's lookup can go back through.
+# RET: 2
+# Huge number of joins that would cause the recursive SSA lookup to fail.
 
 def int f(bool c):
     x = 1
