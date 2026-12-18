@@ -1,0 +1,22 @@
+# OUT: 1
+# OUT: 2
+# OUT: 4
+# x is read in a block nested below the block that stores x = 2. A later read
+# after the join must still see x = 1 on the path that skips the store.
+
+def int f(bool c, bool d, bool e):
+    x = 1
+    y = 0
+    if c:
+        if d:
+            x = 2
+            if e:
+                y = x
+        y = y + x
+    return y
+
+def int main():
+    print(f(true, false, false))
+    print(f(true, true, false))
+    print(f(true, true, true))
+    return 0
