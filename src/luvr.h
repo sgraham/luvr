@@ -1537,7 +1537,9 @@ typedef struct Ssa {
   HashTable def_map;
   VEC(SsaDef) defs;  // backing for def_map.
 
-  VEC(Ref) last_phi;  // each block's last phi so far, to append to its chain
+  // Each block's last phi so far, to append to its chain. Only valid when
+  // the associated block's IlBlock.first_phi is non-zero.
+  VEC(Ref) last_phi;
 } Ssa;
 
 void ssa_run(Ctx* ctx, IlFunc* func);

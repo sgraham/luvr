@@ -54,6 +54,33 @@ static SlotId ref_to_slot(IlFunc* func, Ref ref) {
   return (SlotId){ins_a(func->ins.items[ref & ~REF_INS])};
 }
 
+static Ref create_phi(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, Ref* pred_values) {
+  IlBlock* blockp = &func->blocks.items[block.u];
+
+  u32 nargs = blockp->num_preds;
+  ASSERT(nargs > 1);
+
+  Ref ret = REF_INS | ssa->out.num;
+  *vec_push(ctx, &ssa->out) = ins_make(OP_PHI, IT_I64, 0, pred_values[0]);
+  for (u32 i = 1; i < nargs; i += 2) {
+    *vec_push(ctx, &ssa->out) =
+        ins_make(OP_EXT, IT_VOID, pred_values[i], i + 1 < nargs ? pred_values[i + 1] : 0);
+  }
+
+  if (blockp->first_phi == 0) {
+    blockp->first_phi = ret;
+  } else {
+    // Patch a of PHI to point at this next element in the chain.
+    Ref lastphi = ssa->last_phi.items[block.u];
+    Ins* ins = &ssa->out.items[lastphi & ~REF_INS];
+    ASSERT(ins_op(*ins) == OP_PHI);
+    *ins = ins_make(OP_PHI, ins_type(*ins), ret, ins_b(*ins));
+  }
+  ssa->last_phi.items[block.u] = ret;
+
+  return ret;
+}
+
 static Ref lookup_preds_rec(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, SlotId slot) {
   Ref value;
   if (def_map_get(ssa, block, slot, &value)) {
@@ -65,10 +92,34 @@ static Ref lookup_preds_rec(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, Slo
   ASSERT(block.u != 0);
 
   IlBlock* blockp = &func->blocks.items[block.u];
-  ASSERT(blockp->num_preds == 1);
-  BlockId pred_block = func->preds.items[blockp->preds_first];
-  value = lookup_preds_rec(ctx, ssa, func, pred_block, slot);
-  def_map_set(ctx, ssa, block, slot, value);
+  if (blockp->num_preds == 1) {
+    BlockId pred_block = func->preds.items[blockp->preds_first];
+    value = lookup_preds_rec(ctx, ssa, func, pred_block, slot);
+    def_map_set(ctx, ssa, block, slot, value);
+  } else {
+    Ref pred_values[256];
+    ASSERT(blockp->num_preds < COUNTOF(pred_values) && "todo;");
+    for (u32 i = 0; i < blockp->num_preds; ++i) {
+      BlockId pred_block = func->preds.items[blockp->preds_first + i];
+      pred_values[i] = lookup_preds_rec(ctx, ssa, func, pred_block, slot);
+      fprintf(stderr, "%u = %x\n", i, pred_values[i]);
+    }
+
+    bool trivial = true;
+    for (u32 i = 1; i < blockp->num_preds; ++i) {
+      if (pred_values[i] != pred_values[0]) {
+        trivial = false;
+        break;
+      }
+    }
+
+    if (trivial) {
+      value = pred_values[0];
+    } else {
+      value = create_phi(ctx, ssa, func, block, pred_values);
+    }
+    def_map_set(ctx, ssa, block, slot, value);
+  }
   return value;
 }
 
@@ -83,7 +134,8 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
 
 #if 1
   // Temporary while working on promotions.
-  promotions_disabled = false;
+  promotions_disabled = func->loops.num > 1;
+#if 0
   for (u32 i = 0; i < func->blocks.num; ++i) {
     if (func->blocks.items[i].num_preds >= 2) {
       promotions_disabled = true;
@@ -91,15 +143,19 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
     }
   }
 #endif
+#endif
 
   Ssa* ssa = &ctx->ssa;
   u32 in_num = func->ins.num;
   vec_reserve(ctx, &ssa->out, in_num);
   vec_reserve(ctx, &ssa->map, in_num);
   vec_reserve(ctx, &ssa->defs, 128);
+  vec_reserve(ctx, &ssa->last_phi, func->blocks.num);
+  ssa->last_phi.num = func->blocks.num;
   ssa->map.num = in_num;
 #if BUILD_DEBUG
   memset(ssa->map.items, 0xff, sizeof(Ref) * in_num);
+  memset(ssa->last_phi.items, 0xff, sizeof(Ref) * func->blocks.num);
 #endif
   u32 pos = 0;
   BlockId cur_block = {UINT32_MAX};
