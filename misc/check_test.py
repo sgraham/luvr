@@ -44,12 +44,9 @@ def is_error_test(path):
 
 # test/*.luv and test/errors/todo/*.luv must parse. The todo/ tests are semantic
 # errors that the parser doesn't detect yet. test/errors/*.luv must fail with
-# the error given in their CERR header. A test with a '# IL_ERROR' line has an
-# error that's only found while compiling, such as in the SSA pass, so it's
-# compiled with luv il instead of only parsed.
+# the error given in their CERR header.
 def check_parse(luv, path, text):
-    mode = "il" if re.search(r"^# IL_ERROR$", text, re.M) else "parse"
-    r = subprocess.run(luv + [mode, "-q", path], capture_output=True, text=True)
+    r = subprocess.run(luv + ["parse", "-q", path], capture_output=True, text=True)
     if not is_error_test(path):
         if r.returncode != 0:
             return f"{path}: expected to parse\n  got: {r.stderr.strip()}"
