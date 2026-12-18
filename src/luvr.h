@@ -1540,6 +1540,9 @@ typedef struct Ssa {
   // Each block's last phi so far, to append to its chain. Only valid when
   // the associated block's IlBlock.first_phi is non-zero.
   VEC(Ref) last_phi;
+
+  // Scratch space while looking in predecessors for values of slots.
+  VEC(Ref) phi_pred_values;
 } Ssa;
 
 void ssa_run(Ctx* ctx, IlFunc* func);
