@@ -112,17 +112,18 @@ static void set_phi_operand(Ssa* ssa, Ref phi, u32 argi, Ref value) {
 
 static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotId slot) {
   Ref value = UINT32_MAX;
-  if (!def_map_get(ssa, initial, slot, &value)) {
-    *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_DISCOVER, initial, {0}};
-  }
+  *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_DISCOVER, initial, {0}};
 
   while (ssa->lookup_worklist.num > 0) {
     BlockAndState bas = ssa->lookup_worklist.items[ssa->lookup_worklist.num - 1];
     --ssa->lookup_worklist.num;
 
     if (bas.state == BLS_DISCOVER) {
-      // Walk straight up single-pred chains without pushing to worklist. 
+      // Walk straight up single-pred chains without pushing to worklist.
       BlockId cur = bas.block;
+
+      // 0 isn't a valid Ref, so this lets us determine below whether we exited
+      // the loop because of the number of preds, or because we found a value.
       value = 0;
       while (!def_map_get(ssa, cur, slot, &value) &&
              func->blocks.items[cur.u].num_preds == 1) {
@@ -132,18 +133,24 @@ static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotI
       if (value) {
         // If we found a value, then set that on all the blocks that we just
         // walked up.
-        for (cur = bas.block; func->blocks.items[cur.u].num_preds == 1;
-             cur = func->preds.items[func->blocks.items[cur.u].preds_first]) {
-          def_map_set(ctx, ssa, cur, slot, value);
+        for (BlockId to_set = bas.block; to_set.u != cur.u;
+             to_set = func->preds.items[func->blocks.items[to_set.u].preds_first]) {
+          def_map_set(ctx, ssa, to_set, slot, value);
         }
       } else {
+        BlockId join = cur;
+
+        // Definite assignment should mean this doesn't happen (it means we
+        // exited the loop above with 0 preds, rather than a join as expected.)
+        ASSERT(func->blocks.items[join.u].num_preds > 1);
+
         // Otherwise, we stopped because we hit a join, not because we found a
         // value. Populate the top (the join), and the block we started the walk
         // from, after discovering all of the join's pred values.
-        *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_POPULATE, cur, bas.block};
+        *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_POPULATE, join, bas.block};
 
-        u32 num_preds = func->blocks.items[cur.u].num_preds;
-        u32 preds_first = func->blocks.items[cur.u].preds_first;
+        u32 num_preds = func->blocks.items[join.u].num_preds;
+        u32 preds_first = func->blocks.items[join.u].preds_first;
         for (u32 i = num_preds; i-- > 0; ) {
           BlockId pred = func->preds.items[preds_first + i];
           if (!def_map_contains(ssa, pred, slot)) {
@@ -153,7 +160,7 @@ static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotI
       }
     } else if (bas.state == BLS_POPULATE) {
       u32 num_preds = func->blocks.items[bas.block.u].num_preds;
-      
+
       ssa->lookup_phi_values.num = 0;
       vec_reserve(ctx, &ssa->lookup_phi_values, num_preds);
       ssa->lookup_phi_values.num = num_preds;
