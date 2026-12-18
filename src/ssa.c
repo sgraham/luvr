@@ -54,17 +54,17 @@ static SlotId ref_to_slot(IlFunc* func, Ref ref) {
   return (SlotId){ins_a(func->ins.items[ref & ~REF_INS])};
 }
 
-static Ref create_phi(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, Ref* pred_values) {
+static Ref create_phi(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, IlType type, Ref* values) {
   IlBlock* blockp = &func->blocks.items[block.u];
 
   u32 nargs = blockp->num_preds;
   ASSERT(nargs > 1);
 
   Ref ret = REF_INS | ssa->out.num;
-  *vec_push(ctx, &ssa->out) = ins_make(OP_PHI, IT_I64, 0, pred_values[0]);
+  *vec_push(ctx, &ssa->out) = ins_make(OP_PHI, type, 0, values[0]);
   for (u32 i = 1; i < nargs; i += 2) {
     *vec_push(ctx, &ssa->out) =
-        ins_make(OP_EXT, IT_VOID, pred_values[i], i + 1 < nargs ? pred_values[i + 1] : 0);
+        ins_make(OP_EXT, IT_VOID, values[i], i + 1 < nargs ? values[i + 1] : 0);
   }
 
   if (blockp->first_phi == 0) {
@@ -119,7 +119,7 @@ static Ref lookup_preds_rec(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, Slo
     if (trivial) {
       value = pred_values[0];
     } else {
-      value = create_phi(ctx, ssa, func, block, pred_values);
+      value = create_phi(ctx, ssa, func, block, func->slots.items[slot.u].type, pred_values);
     }
 
     ssa->phi_pred_values.num = values_base; // Pop off temporary storage.
