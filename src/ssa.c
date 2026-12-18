@@ -107,8 +107,8 @@ static Ref lookup_preds_rec(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, Slo
 
     for (u32 i = 0; i < blockp->num_preds; ++i) {
       BlockId pred_block = func->preds.items[blockp->preds_first + i];
-      ssa->phi_pred_values.items[values_base + i] =
-          lookup_preds_rec(ctx, ssa, func, pred_block, slot);
+      Ref val = lookup_preds_rec(ctx, ssa, func, pred_block, slot);
+      ssa->phi_pred_values.items[values_base + i] = val;
     }
 
     Ref* pred_values = &ssa->phi_pred_values.items[values_base];
