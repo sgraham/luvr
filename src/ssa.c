@@ -26,11 +26,6 @@ static void def_map_set(Ctx* ctx, Ssa* ssa, BlockId block, SlotId slot, Ref valu
   }
 }
 
-static bool def_map_contains(Ssa* ssa, BlockId block, SlotId slot) {
-  DECLARE_AND_FIND_DEF_MAP_KEY(tag, hashslot, block, slot);
-  return hashslot->tag != 0;
-}
-
 static bool def_map_get(Ssa* ssa, BlockId block, SlotId slot, Ref* into) {
   DECLARE_AND_FIND_DEF_MAP_KEY(tag, hashslot, block, slot);
   if (hashslot->tag == 0) {
@@ -138,24 +133,23 @@ static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotI
           def_map_set(ctx, ssa, to_set, slot, value);
         }
       } else {
+        // Otherwise, we stopped because we hit a join, not because we found a
+        // value. Populate the top (the join), and the block we started the walk
+        // from, after discovering all of the join's pred values.
+
         BlockId join = cur;
 
         // Definite assignment should mean this doesn't happen (it means we
         // exited the loop above with 0 preds, rather than a join as expected.)
         ASSERT(func->blocks.items[join.u].num_preds > 1);
 
-        // Otherwise, we stopped because we hit a join, not because we found a
-        // value. Populate the top (the join), and the block we started the walk
-        // from, after discovering all of the join's pred values.
         *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_POPULATE, join, bas.block};
 
         u32 num_preds = func->blocks.items[join.u].num_preds;
         u32 preds_first = func->blocks.items[join.u].preds_first;
         for (u32 i = num_preds; i-- > 0; ) {
           BlockId pred = func->preds.items[preds_first + i];
-          if (!def_map_contains(ssa, pred, slot)) {
-            *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_DISCOVER, pred, {0}};
-          }
+          *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_DISCOVER, pred, {0}};
         }
       }
     } else if (bas.state == BLS_POPULATE) {
