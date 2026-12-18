@@ -65,8 +65,6 @@ static SlotId ref_to_slot(IlFunc* func, Ref ref) {
   return (SlotId){ins_a(func->ins.items[ref & ~REF_INS])};
 }
 
-#if RECURSIVE_LOOKUP
-
 static Ref create_phi(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, IlType type, Ref* values) {
   IlBlock* blockp = &func->blocks.items[block.u];
 
@@ -78,87 +76,6 @@ static Ref create_phi(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, IlType ty
   for (u32 i = 1; i < nargs; i += 2) {
     *vec_push(ctx, &ssa->out) =
         ins_make(OP_EXT, IT_VOID, values[i], i + 1 < nargs ? values[i + 1] : 0);
-  }
-
-  if (blockp->first_phi == 0) {
-    blockp->first_phi = ret;
-  } else {
-    // Patch a of PHI to point at this next element in the chain.
-    Ref lastphi = ssa->last_phi.items[block.u];
-    Ins* ins = &ssa->out.items[lastphi & ~REF_INS];
-    ASSERT(ins_op(*ins) == OP_PHI);
-    *ins = ins_make(OP_PHI, ins_type(*ins), ret, ins_b(*ins));
-  }
-  ssa->last_phi.items[block.u] = ret;
-
-  return ret;
-}
-
-static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, SlotId slot) {
-  Ref value;
-  if (def_map_get(ssa, block, slot, &value)) {
-    return value;
-  }
-
-  // This would mean that there was no assigned value for this slot in any
-  // block, which the front end should have disallowed.
-  ASSERT(block.u != 0);
-
-  IlBlock* blockp = &func->blocks.items[block.u];
-  if (blockp->num_preds == 1) {
-    BlockId pred_block = func->preds.items[blockp->preds_first];
-    value = lookup_preds(ctx, ssa, func, pred_block, slot);
-    def_map_set(ctx, ssa, block, slot, value);
-  } else {
-    // Take enough space for all the values at this level of recursion.
-    u32 values_base = ssa->phi_pred_values.num;
-    vec_reserve(ctx, &ssa->phi_pred_values, blockp->num_preds);
-    ssa->phi_pred_values.num += blockp->num_preds;
-
-    // Note, no saved pointer into phi_pred_values until after the recursive
-    // loop, because because the recursive calls might move its base pointer.
-
-    for (u32 i = 0; i < blockp->num_preds; ++i) {
-      BlockId pred_block = func->preds.items[blockp->preds_first + i];
-      Ref val = lookup_preds(ctx, ssa, func, pred_block, slot);
-      ssa->phi_pred_values.items[values_base + i] = val;
-    }
-
-    Ref* pred_values = &ssa->phi_pred_values.items[values_base];
-
-    bool trivial = true;
-    for (u32 i = 1; i < blockp->num_preds; ++i) {
-      if (pred_values[i] != pred_values[0]) {
-        trivial = false;
-        break;
-      }
-    }
-
-    if (trivial) {
-      value = pred_values[0];
-    } else {
-      value = create_phi(ctx, ssa, func, block, func->slots.items[slot.u].type, pred_values);
-    }
-
-    ssa->phi_pred_values.num = values_base; // Pop off temporary storage.
-
-    def_map_set(ctx, ssa, block, slot, value);
-  }
-  return value;
-}
-
-#else  // ^^^ RECURSIVE_LOOKUP    vvv !RECURSIVE_LOOKUP
-
-static Ref create_empty_phi(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, IlType type) {
-  IlBlock* blockp = &func->blocks.items[block.u];
-
-  u32 nargs = blockp->num_preds;
-  ASSERT(nargs > 1);
-
-  Ref ret = REF_INS | ssa->out.num;
-  *vec_push(ctx, &ssa->out) = ins_make(OP_PHI, type, 0, 0);
-  for (u32 i = 1; i < nargs; i += 2) {
-    *vec_push(ctx, &ssa->out) = ins_make(OP_EXT, IT_VOID, 0, 0);
   }
 
   if (blockp->first_phi == 0) {
@@ -191,97 +108,112 @@ static void set_phi_operand(Ssa* ssa, Ref phi, u32 argi, Ref value) {
   }
 }
 
-// TODO: probably top bit of block instead of separate enum
-typedef enum BlockLookupState {
-  BLS_DISCOVER,
-  BLS_POPULATE,
-} BlockLookupState;
+static Ref create_empty_phi(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, IlType type) {
+  IlBlock* blockp = &func->blocks.items[block.u];
 
-typedef struct BlockAndState {
-  BlockId block;
-  BlockLookupState state;
-} BlockAndState;
+  u32 nargs = blockp->num_preds;
+  ASSERT(nargs > 1);
+
+  Ref ret = REF_INS | ssa->out.num;
+  *vec_push(ctx, &ssa->out) = ins_make(OP_PHI, type, 0, 0);
+  for (u32 i = 1; i < nargs; i += 2) {
+    *vec_push(ctx, &ssa->out) = ins_make(OP_EXT, IT_VOID, 0, 0);
+  }
+
+  if (blockp->first_phi == 0) {
+    blockp->first_phi = ret;
+  } else {
+    // Patch a of PHI to point at this next element in the chain.
+    Ref lastphi = ssa->last_phi.items[block.u];
+    Ins* ins = &ssa->out.items[lastphi & ~REF_INS];
+    ASSERT(ins_op(*ins) == OP_PHI);
+    *ins = ins_make(OP_PHI, ins_type(*ins), ret, ins_b(*ins));
+  }
+  ssa->last_phi.items[block.u] = ret;
+
+  return ret;
+}
 
 // TODO: seems to be a lot of redundant hash lookups
 static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotId slot) {
-  Ref value;
-  if (def_map_get(ssa, initial, slot, &value)) {
-    return value;
+  Ref value = UINT32_MAX;
+  if (!def_map_get(ssa, initial, slot, &value)) {
+    *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_DISCOVER, initial};
   }
 
-  VEC(BlockAndState) worklist = {0};
-  vec_reserve(ctx, &worklist, 128);
-
-  VEC(BlockId) chain = {0};
-  vec_reserve(ctx, &chain, 128);
-
-  *vec_push(ctx, &worklist) = (BlockAndState){initial, BLS_DISCOVER};
-
-  while (worklist.num > 0) {
-    BlockAndState bas = worklist.items[worklist.num - 1];
-    --worklist.num;
-
-    // Check if a sibling branch resolved this block.
-    if (bas.state == BLS_DISCOVER && def_map_contains(ssa, bas.block, slot)) {
-      continue;
-    }
+  while (ssa->lookup_worklist.num > 0) {
+    BlockAndState bas = ssa->lookup_worklist.items[ssa->lookup_worklist.num - 1];
+    --ssa->lookup_worklist.num;
 
     if (bas.state == BLS_DISCOVER) {
-      // Walk straight up single-pred chains without pushing to worklist.
+      // Walk straight up single-pred chains without pushing to worklist. 
       BlockId cur = bas.block;
-      chain.num = 0;
-      while (!def_map_contains(ssa, cur, slot) && func->blocks.items[cur.u].num_preds == 1) {
-        *vec_push(ctx, &chain) = cur;
+      value = 0;
+      while (!def_map_get(ssa, cur, slot, &value) &&
+             func->blocks.items[cur.u].num_preds == 1) {
         cur = func->preds.items[func->blocks.items[cur.u].preds_first];
       }
 
-      // Found an existing definition at the top of the chain.
-      Ref existing = {0};
-      if (def_map_get(ssa, cur, slot, &existing)) {
-        for (u32 bi = 0; bi < chain.num; ++bi) {
-          def_map_set(ctx, ssa, chain.items[bi], slot, existing);
+      if (value) {
+        // If we found a value, then set that on all the blocks that we just
+        // walked up.
+        for (cur = bas.block; func->blocks.items[cur.u].num_preds == 1;
+             cur = func->preds.items[func->blocks.items[cur.u].preds_first]) {
+          def_map_set(ctx, ssa, cur, slot, value);
         }
-        continue;
-      }
+      } else {
+        // Otherwise, we stopped because we hit a join, not because we found a
+        // value. Populate the top (the join), and the block we started the walk
+        // from, after discovering all of the join's pred values.
+        *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_POPULATE, cur, bas.block};
 
-      // Multiple preds.
-      Ref new_phi = create_empty_phi(ctx, ssa, func, cur, func->slots.items[slot.u].type);
-      def_map_set(ctx, ssa, cur, slot, new_phi);
-      for (u32 bi = 0; bi < chain.num; ++bi) {
-        def_map_set(ctx, ssa, chain.items[bi], slot, new_phi);
-      }
-
-      *vec_push(ctx, &worklist) = (BlockAndState){cur, BLS_POPULATE};
-
-      u32 num_preds = func->blocks.items[cur.u].num_preds;
-      u32 preds_first = func->blocks.items[cur.u].preds_first;
-      for (int i = num_preds - 1; i >= 0; --i) {
-        BlockId pred = func->preds.items[preds_first + i];
-        if (!def_map_contains(ssa, pred, slot)) {
-          *vec_push(ctx, &worklist) = (BlockAndState){pred, BLS_DISCOVER};
+        u32 num_preds = func->blocks.items[cur.u].num_preds;
+        u32 preds_first = func->blocks.items[cur.u].preds_first;
+        for (u32 i = num_preds; i-- > 0; ) {
+          BlockId pred = func->preds.items[preds_first + i];
+          if (!def_map_contains(ssa, pred, slot)) {
+            *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_DISCOVER, pred};
+          }
         }
       }
-
     } else if (bas.state == BLS_POPULATE) {
-      // This is a phi we pushed with POPULATE state above. All the DISCOVERs
-      // have completed, so all of them have an entry (either a concrete value,
-      // or an empty phi).
-      Ref phi = def_map_get_or_die(ssa, bas.block, slot);
+      u32 num_preds = func->blocks.items[bas.block.u].num_preds;
+      
+      ssa->lookup_phi_values.num = 0;
+      vec_reserve(ctx, &ssa->lookup_phi_values, num_preds);
+      ssa->lookup_phi_values.num = num_preds;
+
       u32 preds_first = func->blocks.items[bas.block.u].preds_first;
-      for (u32 i = 0; i < func->blocks.items[bas.block.u].num_preds; ++i) {
+      for (u32 i = 0; i < num_preds; ++i) {
         BlockId pred = func->preds.items[preds_first + i];
-        set_phi_operand(ssa, phi, i, def_map_get_or_die(ssa, pred, slot));
+        ssa->lookup_phi_values.items[i] = def_map_get_or_die(ssa, pred, slot);
+      }
+
+      bool trivial = true;
+      for (u32 i = 1; i < num_preds; ++i) {
+        if (ssa->lookup_phi_values.items[i] != ssa->lookup_phi_values.items[0]) {
+          trivial = false;
+          break;
+        }
+      }
+
+      if (trivial) {
+        value = ssa->lookup_phi_values.items[0];
+      } else {
+        value = create_phi(ctx, ssa, func, bas.block, func->slots.items[slot.u].type,
+                           ssa->lookup_phi_values.items);
+      }
+
+      def_map_set(ctx, ssa, bas.block, slot, value);
+      for (BlockId cur = bas.start; func->blocks.items[cur.u].num_preds == 1;
+           cur = func->preds.items[func->blocks.items[cur.u].preds_first]) {
+        def_map_set(ctx, ssa, cur, slot, value);
       }
     }
   }
 
-  free(worklist.items);
-  free(chain.items);
-
-  return def_map_get_or_die(ssa, initial, slot);
+  return value;
 }
-
-#endif // RECURSIVE_LOOKUP
 
 void ssa_run(Ctx* ctx, IlFunc* func) {
 #if 0
@@ -311,7 +243,8 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
   vec_reserve(ctx, &ssa->map, in_num);
   vec_reserve(ctx, &ssa->defs, 128);
   vec_reserve(ctx, &ssa->last_phi, func->blocks.num);
-  vec_reserve(ctx, &ssa->phi_pred_values, 128);
+  vec_reserve(ctx, &ssa->lookup_worklist, 256);
+  vec_reserve(ctx, &ssa->lookup_phi_values, 64);
   ssa->last_phi.num = func->blocks.num;
   ssa->map.num = in_num;
 #if BUILD_DEBUG
@@ -369,7 +302,8 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
   vec_clear(&ssa->defs);
   hashtable_clear(&ssa->def_map);
   vec_clear(&ssa->last_phi);
-  vec_clear(&ssa->phi_pred_values);
+  vec_clear(&ssa->lookup_worklist);
+  vec_clear(&ssa->lookup_phi_values);
 
   func->is_ssa = true;
 }
