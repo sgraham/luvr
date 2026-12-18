@@ -97,12 +97,15 @@ static Ref lookup_preds_rec(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, Slo
     value = lookup_preds_rec(ctx, ssa, func, pred_block, slot);
     def_map_set(ctx, ssa, block, slot, value);
   } else {
-    Ref pred_values[256];
-    ASSERT(blockp->num_preds < COUNTOF(pred_values) && "todo;");
+    // Take enough space for all the values at this level of recursion.
+    u32 values_base = ssa->phi_pred_values.num;
+    vec_reserve(ctx, &ssa->phi_pred_values, blockp->num_preds);
+    ssa->phi_pred_values.num += blockp->num_preds;
+    Ref* pred_values = &ssa->phi_pred_values.items[values_base];
+
     for (u32 i = 0; i < blockp->num_preds; ++i) {
       BlockId pred_block = func->preds.items[blockp->preds_first + i];
       pred_values[i] = lookup_preds_rec(ctx, ssa, func, pred_block, slot);
-      fprintf(stderr, "%u = %x\n", i, pred_values[i]);
     }
 
     bool trivial = true;
@@ -118,6 +121,9 @@ static Ref lookup_preds_rec(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, Slo
     } else {
       value = create_phi(ctx, ssa, func, block, pred_values);
     }
+
+    ssa->phi_pred_values.num = values_base; // Pop off temporary storage.
+
     def_map_set(ctx, ssa, block, slot, value);
   }
   return value;
@@ -151,6 +157,7 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
   vec_reserve(ctx, &ssa->map, in_num);
   vec_reserve(ctx, &ssa->defs, 128);
   vec_reserve(ctx, &ssa->last_phi, func->blocks.num);
+  vec_reserve(ctx, &ssa->phi_pred_values, 128);
   ssa->last_phi.num = func->blocks.num;
   ssa->map.num = in_num;
 #if BUILD_DEBUG
@@ -208,6 +215,7 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
   vec_clear(&ssa->defs);
   hashtable_clear(&ssa->def_map);
   vec_clear(&ssa->last_phi);
+  vec_clear(&ssa->phi_pred_values);
 
   func->is_ssa = true;
 }
