@@ -92,6 +92,7 @@ static Ref create_phi(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, IlType ty
   return ret;
 }
 
+#if 0  // TODO: will need for loops later
 static void set_phi_operand(Ssa* ssa, Ref phi, u32 argi, Ref value) {
   Ins* ins = &ssa->out.items[phi & ~REF_INS];
   ASSERT(ins_op(*ins) == OP_PHI);
@@ -107,38 +108,12 @@ static void set_phi_operand(Ssa* ssa, Ref phi, u32 argi, Ref value) {
     }
   }
 }
+#endif
 
-static Ref create_empty_phi(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, IlType type) {
-  IlBlock* blockp = &func->blocks.items[block.u];
-
-  u32 nargs = blockp->num_preds;
-  ASSERT(nargs > 1);
-
-  Ref ret = REF_INS | ssa->out.num;
-  *vec_push(ctx, &ssa->out) = ins_make(OP_PHI, type, 0, 0);
-  for (u32 i = 1; i < nargs; i += 2) {
-    *vec_push(ctx, &ssa->out) = ins_make(OP_EXT, IT_VOID, 0, 0);
-  }
-
-  if (blockp->first_phi == 0) {
-    blockp->first_phi = ret;
-  } else {
-    // Patch a of PHI to point at this next element in the chain.
-    Ref lastphi = ssa->last_phi.items[block.u];
-    Ins* ins = &ssa->out.items[lastphi & ~REF_INS];
-    ASSERT(ins_op(*ins) == OP_PHI);
-    *ins = ins_make(OP_PHI, ins_type(*ins), ret, ins_b(*ins));
-  }
-  ssa->last_phi.items[block.u] = ret;
-
-  return ret;
-}
-
-// TODO: seems to be a lot of redundant hash lookups
 static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotId slot) {
   Ref value = UINT32_MAX;
   if (!def_map_get(ssa, initial, slot, &value)) {
-    *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_DISCOVER, initial};
+    *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_DISCOVER, initial, {0}};
   }
 
   while (ssa->lookup_worklist.num > 0) {
@@ -172,7 +147,7 @@ static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotI
         for (u32 i = num_preds; i-- > 0; ) {
           BlockId pred = func->preds.items[preds_first + i];
           if (!def_map_contains(ssa, pred, slot)) {
-            *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_DISCOVER, pred};
+            *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_DISCOVER, pred, {0}};
           }
         }
       }
