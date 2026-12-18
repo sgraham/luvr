@@ -275,6 +275,9 @@ static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotI
     }
   }
 
+  free(worklist.items);
+  free(chain.items);
+
   return def_map_get_or_die(ssa, initial, slot);
 }
 

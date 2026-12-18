@@ -5151,6 +5151,7 @@ static void parse_end(Parser* p) {
   emit_parser_free(p);
   free(p->module_name.items);
   free(p->prelude_globals);
+  free(p->assigned_log.items);
   free(p->global_consts.items);
   free(p->global_vars.items);
   free(p->global_funcs.items);
