@@ -1219,7 +1219,6 @@ static void test_ssa_check(void) {
   IlFunc f;
   il_init_test(&f, &ctx, IT_I64);
   SlotId sx = il_slot_add(&f, IT_I64, lex_intern_safe(&ctx, "x"));
-  il_block_start(&f, il_block_declare(&f));
   il_slot_store(&f, IT_I64, il_emit(&f, OP_PARAM, IT_I64, 0, 0), sx);
   il_emit(&f, OP_RET, IT_I64, il_emit(&f, OP_LOAD, IT_I64, il_slot_addr(&f, sx), 0), 0);
   il_func_end(&f);
@@ -1257,7 +1256,6 @@ static void test_ssa_check_phis(void) {
   IlFunc f;
   il_init_test(&f, &ctx, IT_I64);
   SlotId sx = il_slot_add(&f, IT_I64, lex_intern_safe(&ctx, "x"));
-  il_block_start(&f, il_block_declare(&f));
   BlockId b_else = il_block_declare(&f);
   BlockId b_join = il_block_declare(&f);
   il_branch(&f, il_emit(&f, OP_PARAM, IT_I32, 0, 0), b_else);
