@@ -41,12 +41,7 @@ static Ref def_map_get_or_die(Ssa* ssa, BlockId block, SlotId slot) {
   return ssa->defs.items[hashslot->val].value;
 }
 
-static bool promotions_disabled;
-
 static inline bool is_promoted_slot(IlFunc* func, SlotId slot) {
-  if (promotions_disabled) {
-    return false;
-  }
   if (slot.u == UINT32_MAX) {
     return false;
   }
@@ -225,19 +220,6 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
   if (name->len != 4 || memcmp((const char*)name->str, "main", 4) != 0) {
     return;
   }
-#endif
-
-#if 1
-  // Temporary while working on promotions.
-  promotions_disabled = false; //func->loops.num > 1;
-#if 0
-  for (u32 i = 0; i < func->blocks.num; ++i) {
-    if (func->blocks.items[i].num_preds >= 2) {
-      promotions_disabled = true;
-      break;
-    }
-  }
-#endif
 #endif
 
   Ssa* ssa = &ctx->ssa;
