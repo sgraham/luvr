@@ -5,21 +5,26 @@
 #
 # The corpus in ~/luvr/scratch/fuzz_nightly/corpus is kept between nights, so
 # each run continues from the coverage of the last. Each night's crashes,
-# leaks, ooms and timeouts are in runs/<date>-<rev>, and a summary line is
-# written to nightly.log.
+# leaks, ooms and timeouts are in runs/<date>-<rev>. Their counts, or "clean",
+# are written to ~/luvr/scratch/fuzz_nightly/status.txt and nightly.log.
 set -e
 repo="$HOME/luvr/scratch/history/repo.git"
 dir="$HOME/luvr/scratch/fuzz_nightly"
 secs=${FUZZ_SECS:-1200}
 mkdir -p "$dir/corpus" "$dir/runs"
 rev=$(git -C "$repo" rev-parse --short main)
-out="$dir/runs/$(date +%F)-$rev"
+day=$(date +%F)
+out="$dir/runs/$day-$rev"
 mkdir -p "$out"
 rm -rf "$dir/tree"
 mkdir "$dir/tree"
 git -C "$repo" archive main | tar -x -C "$dir/tree"
 cd "$dir/tree"
-./m f > "$out/build.log" 2>&1
+if ! ./m f > "$out/build.log" 2>&1 || [ ! -x out/lf/luv_fuzz ]; then
+    echo "fuzz $day $rev: build failed, see $out/build.log" > "$dir/status.txt"
+    echo "$(date -Is) $(cat "$dir/status.txt")"
+    exit 1
+fi
 echo "$(date -Is) fuzz $rev for ${secs}s"
 # Half of the cores, as `m f fuzz` uses. Failures are expected, so the exit
 # status is ignored and the artifacts are counted instead.
@@ -27,5 +32,6 @@ echo "$(date -Is) fuzz $rev for ${secs}s"
     -max_total_time="$secs" -dict=out/lf/gen/fuzz.dict -artifact_prefix="$out/" \
     "$dir/corpus" out/lf/gen/seeds > "$out/fuzz.log" 2>&1 || true
 counts=$(ls "$out" | sed -n 's/^\(crash\|leak\|oom\|timeout\|slow-unit\)-.*/\1/p' | sort | uniq -c |
-    awk '{printf "%s %s, ", $1, $2}')
-echo "$(date -Is) fuzz done: ${counts:-no failures, }$(tail -n 1 "$out/fuzz.log")"
+    awk '{print $1 " " $2}' | paste -sd , - | sed 's/,/, /g')
+echo "fuzz $day $rev: ${counts:-clean}" > "$dir/status.txt"
+echo "$(date -Is) $(cat "$dir/status.txt")"

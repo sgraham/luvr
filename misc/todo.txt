@@ -16,8 +16,6 @@ languge:
 
 compiler:
 - pull module loading into separate file out of parser
-- fix first: a top-level initializer or array size that emits code (`x = f()`, `[f()]int x`, `[[1]]`) appends to the last finished function before its error is reported, and trips il_append's "nothing after a terminator" ASSERT (added in b9e8053). every fuzz crash since 2026-12-15 (nightly on main, and the ssa branch run on 2026-12-18) is this one bug
-- nightly fuzz results need to be seen: it has logged thousands of crashes since 2026-12-15 without anyone noticing. e.g. m or session start prints the last nightly's result, or the nightly writes a status file
 - arenas in compiler, soon: freeing each VEC and hashtable individually is easy to get wrong (leaked ssa worklist, parser assigned_log), and only asan on linux notices. probably a few arenas, needs a design for the lifetime/scope of each (e.g. per run, per module, per function, per pass scratch)
 - Parser/Ctx as static globals, not passed
 - split up Parser and Ctx so code is passed only the data it uses, rather than reaching through p->ls.ctx everywhere (understandability, maybe helps inlining)
