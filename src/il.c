@@ -248,8 +248,8 @@ void il_alloc_set_count(IlFunc* f, Ref alloc, Ref count) {
 }
 
 BlockId il_block_declare(IlFunc* f) {
-  // Block numbers are stored in an operand.
-  if (f->blocks.num >= (1u << 24)) {
+  // Block numbers are stored in an operand, so they have to be below REF_INS.
+  if (f->blocks.num >= REF_INS) {
     il_error_too_large(f);
   }
   *vec_push(f->ctx, &f->blocks) = (IlBlock){.start = IL_BLOCK_UNSTARTED};
@@ -456,8 +456,8 @@ void il_func_end(IlFunc* f) {
 }
 
 SlotId il_slot_add(IlFunc* f, IlType ty, NameId name) {
-  // Slot numbers are stored in an operand.
-  if (f->slots.num >= (1u << 24)) {
+  // Slot numbers are stored in an operand, so they have to be below REF_INS.
+  if (f->slots.num >= REF_INS) {
     il_error_too_large(f);
   }
   IlSlot* s = vec_push(f->ctx, &f->slots);
@@ -921,6 +921,10 @@ AggId il_agg_add(Ctx* ctx, u32 size, u32 align, const AggLeaf* leaves, u32 num_l
   u8 align_log2 = 0;
   while ((1u << align_log2) < align) {
     ++align_log2;
+  }
+  // AggIds are stored in an operand, so they have to be below REF_INS.
+  if (ctx->aggs.num >= REF_INS) {
+    ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Program too large.");
   }
   *vec_push(ctx, &ctx->aggs) = (AggInfo){.size = size, .align_log2 = align_log2, .abi = abi};
   AggId id = {ctx->aggs.num - 1};

@@ -995,7 +995,9 @@ static inline bool il_ref_is_const(Ref r) {
 }
 
 // What an instruction's a or b field holds. A Ref of 0 is no operand, so a
-// REF operand can be left out, as in RET with no value.
+// REF operand can be left out, as in RET with no value. Every operand that
+// isn't a REF is below REF_INS, so an operand with that bit set is always an
+// instruction.
 typedef enum IlOperand {
   OPND_NONE,
   OPND_REF,
