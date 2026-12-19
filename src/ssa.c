@@ -128,6 +128,15 @@ static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotI
         cur = func->preds.items[func->blocks.items[cur.u].preds_first];
       }
 
+      // Reaching the entry block without a value is only possible for a header
+      // phi's operand, for a slot that's first stored inside the loop. Definite
+      // assignment means that value is never read. It's treated as if it were
+      // stored in the entry block, so the blocks walked through are set to it
+      // below, as they would be for any other value.
+      if (!value && func->blocks.items[cur.u].num_preds == 0) {
+        value = REF_UNDEF;
+      }
+
       if (value) {
         // If we found a value, then set that on all the blocks that we just
         // walked up.
@@ -142,8 +151,8 @@ static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotI
 
         BlockId join = cur;
 
-        // Definite assignment should mean this doesn't happen (it means we
-        // exited the loop above with 0 preds, rather than a join as expected.)
+        // When the walk reaches the entry block without a value, the value is
+        // REF_UNDEF, so a walk that ends without a value always ends at a join.
         ASSERT(func->blocks.items[join.u].num_preds > 1);
 
         *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_POPULATE, join, bas.block};
@@ -290,6 +299,8 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
       SlotId slot = ref_to_slot(func, ins_a(in));
       if (is_promoted_slot(func, slot)) {
         ssa->map.items[i] = lookup_preds(ctx, ssa, func, cur_block, slot);
+        // Definite assignment means a read always finds a stored value.
+        ASSERT(ssa->map.items[i] != REF_UNDEF);
         continue;
       }
     }

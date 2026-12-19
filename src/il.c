@@ -137,7 +137,7 @@ static Ref il_const(IlFunc* f, IlType ty, u64 v) {
   if (s->tag != 0) {
     return s->val + 1;
   }
-  if (f->consts.num >= REF_INS - 1) {
+  if (f->consts.num >= REF_UNDEF - 1) {
     il_error_too_large(f);
   }
   u32 idx = f->consts.num;
@@ -602,6 +602,10 @@ static void il_dump_sym(const Ctx* ctx, SymId sym, IlText* out) {
 }
 
 static void il_dump_ref(const IlFunc* f, Ref r, IlText* out) {
+  if (r == REF_UNDEF) {
+    il_text_str(out, "undef");
+    return;
+  }
   if (r & REF_INS) {
     il_text_fmt(out, "%%%u", r & ~REF_INS);
     return;

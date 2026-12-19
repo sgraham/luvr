@@ -39,7 +39,7 @@ class Trap(Exception):
 
 @dataclass
 class Operand:
-    # "int", "float", "word" for ALLOC's zero, or a value of OPERAND_KINDS.
+    # "int", "float", "word" for ALLOC's zero, "undef", or a value of OPERAND_KINDS.
     kind: str
     # The n of %n, :n, $n or #n, a constant, or a symbol name.
     val: int | float | str
@@ -210,6 +210,8 @@ def parse_operand(s):
         return Operand(OPERAND_KINDS[s[0]], v if s[0] == "@" else int(v))
     if s == "zero":
         return Operand("word", s)
+    if s == "undef":
+        return Operand("undef", s)
     # A float constant always has a '.' or an exponent, or is inf or nan.
     if any(c in s for c in ".en"):
         return Operand("float", float(s))
@@ -411,6 +413,10 @@ def func_at(mem, addr):
 def value_of(values, prog, operand):
     if operand.kind in ("int", "float"):
         return operand.val
+    # An undef value can be a phi's operand, but using it in any other
+    # instruction raises an error.
+    if operand.kind == "undef":
+        return None
     if operand.kind == "ins":
         return values[operand.val]
     if operand.kind == "sym" and operand.val in prog.data:

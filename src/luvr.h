@@ -977,12 +977,21 @@ typedef u64 Ins;
 //   0x000001  the first constant, IlFunc.consts.items[0]
 //   0x000002  the second constant, IlFunc.consts.items[1]
 //   0x800000  the first instruction, IlFunc.ins.items[0], dumped as %0
+//   0x7fffff  REF_UNDEF
+//   0x800000  the first instruction, IlFunc.ins.items[0], dumped as %0
 //   0x800005  IlFunc.ins.items[5], dumped as %5
 typedef u32 Ref;
 #define REF_INS (1u << 23)
 
+// A value that is never read, dumped as undef. It's only a phi operand, for a
+// slot that has no value on the path from that predecessor, such as a local
+// that's first stored inside a loop, at the loop's header. Definite
+// assignment means no LOAD can see it. It's the largest constant Ref, so the
+// limit on the number of constants is one lower than it would otherwise be.
+#define REF_UNDEF (REF_INS - 1)
+
 static inline bool il_ref_is_const(Ref r) {
-  return r != 0 && !(r & REF_INS);
+  return r != 0 && r != REF_UNDEF && !(r & REF_INS);
 }
 
 // What an instruction's a or b field holds. A Ref of 0 is no operand, so a
