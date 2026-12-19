@@ -32,7 +32,7 @@ void ctx_free(Ctx* ctx) {
   hashtable_free(&ctx->ssa.def_map);
   free(ctx->ssa.last_phi.items);
   free(ctx->ssa.lookup_worklist.items);
-  free(ctx->ssa.lookup_phi_values.items);
+  free(ctx->ssa.scratch_phi_values.items);
   free(ctx->syms.items);
   free(ctx->data.items);
   free(ctx->databytes.items);

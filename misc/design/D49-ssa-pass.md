@@ -680,13 +680,13 @@ worklist item, even when its value is in its own block.
   - **12a.** Header phis: at a header's `BLOCK`, a phi for each promoted
     slot in its loop's stored list, with the lookup in `preds[0]` as its
     first operand and 0 for the others, and (header, slot) set to it. The
-    lookup's three walks go up from a header without a value through
-    `preds[0]`, as from a block with one predecessor (lookup step 3), so
-    one helper for "the next block up" serves all of them. The populate
-    walk then has to stop at its join rather than at the first block
-    without one predecessor, since a header can be on the way. The
-    temporary condition from step 11 is removed. Tests with loops fail
-    until 12b, since their back edge operands are 0.
+    lookup's first walk continues up from a header without a value
+    through `preds[0]`, as from a block with one predecessor (lookup step
+    3). The other two walks don't need to change, since they stop at a
+    block the first walk reached and step through `preds_first`, which
+    is a header's `preds[0]`. The temporary condition from step 11 is
+    removed. Tests with loops fail until 12b, since their back edge
+    operands are 0.
   - **12b.** Back edge filling: at the end of a block whose `JMP` or `BR`
     goes to a header, each header phi gets the lookup of its slot in this
     block, at this block's position in the header's `preds`, walking the
