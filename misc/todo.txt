@@ -15,7 +15,6 @@ languge:
 - disallow `on str` etc. outside the prelude (tests rely on it, need an override)
 
 compiler:
-- pull module loading into separate file out of parser
 - arenas in compiler, soon: freeing each VEC and hashtable individually is easy to get wrong (leaked ssa worklist, parser assigned_log), and only asan on linux notices. probably a few arenas, needs a design for the lifetime/scope of each (e.g. per run, per module, per function, per pass scratch)
 - Parser/Ctx as static globals, not passed
 - designs that make lex_next and intern faster, which are at the top of every profile (more than tuning the ssa walk, which is now mostly the cost of a second pass over the IL)

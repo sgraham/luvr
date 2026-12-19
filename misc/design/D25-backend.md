@@ -761,9 +761,8 @@ After that, the optimizing tier's passes ([Recommendation](#recommendation-revis
 4) and the "recheck NOINLINE/FORCE_INLINE and LTO once there's a fast
 backend" todo.
 
-Small things that could be tidied before step 2, since the backend will
-add code next to them: pulling module loading out of the parser, and the
-`unittest.c` helper header (both in `misc/todo.txt`).
+A small thing that could be tidied before step 2, since the backend will
+add code next to it: the `unittest.c` helper header (in `misc/todo.txt`).
 
 ## Sources
 
