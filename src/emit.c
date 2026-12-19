@@ -231,8 +231,8 @@ void emit_check(Parser* p, IlOp cmp, Ref a, Ref b) {
   il_check(&p->il, il_emit(&p->il, cmp, IT_I64, a, b));
 }
 
-void emit_swap_il(Parser* p) {
-  u32 index = p->func_depth - 2;
+static void emit_swap_il(Parser* p) {
+  u32 index = p->func_depth - 1;
   if (index == p->il_outer.num) {
     il_init(vec_push(p->ls.ctx, &p->il_outer), p->ls.ctx);
   }
@@ -1765,6 +1765,7 @@ Ref emit_func_begin(Parser* p, NameId name, bool is_method, bool has_self) {
   SymId sym;
   TypeId ft;
   bool has_captures = false;
+  emit_swap_il(p);
   if (p->func_depth > 1) {
     // The nested function's name is declared right before its scope is
     // opened.
@@ -1773,7 +1774,6 @@ Ref emit_func_begin(Parser* p, NameId name, bool is_method, bool has_self) {
     sym = l->sym;
     ft = l->type;
     has_captures = l->capture_block.u != CAPTURE_BLOCK_NONE;
-    emit_swap_il(p);
   } else if (p->instantiating_method) {
     // The method being instantiated is the next entry in the queue.
     const MethodInstance* mi = &p->method_instances.items[p->num_instantiated];
@@ -1837,9 +1837,7 @@ void emit_func_end(Parser* p, Flow flow, Ref outer_capture_block) {
   if (ctx->on_func) {
     ctx->on_func(ctx, &p->il, p->mod->src.buf);
   }
-  if (p->func_depth > 1) {
-    emit_swap_il(p);
-  }
+  emit_swap_il(p);
   p->capture_block = outer_capture_block;
 }
 
@@ -1966,7 +1964,11 @@ void emit_struct_image(Parser* p, TypeInfo* info, u32 size, u32 align) {
 }
 
 void emit_parser_init(Ctx* ctx, Parser* p) {
+  // At top level, p->il is an IlFunc that's never finished or passed to
+  // Ctx.on_func. The parts of an initializer or array size that aren't
+  // constant are emitted into it before the error for them is reported.
   il_init(&p->il, ctx);
+  il_block_start(&p->il, il_block_declare(&p->il));
   p->func_agg = (AggId){AGG_NONE};
 }
 

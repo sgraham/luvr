@@ -42,14 +42,13 @@ def is_error_test(path):
     return path.startswith("test/errors/") and not path.startswith("test/errors/todo/")
 
 
-# test/*.luv and test/errors/todo/*.luv must parse. The todo/ tests are semantic
-# errors that the parser doesn't detect yet. test/errors/*.luv must fail with
-# the error given in their CERR header.
-def check_parse(luv, path, text):
-    r = subprocess.run(luv + ["parse", "-q", path], capture_output=True, text=True)
-    if not is_error_test(path):
-        if r.returncode != 0:
-            return f"{path}: expected to parse\n  got: {r.stderr.strip()}"
+# Checks that the result of cmd on an error test is the error given in its
+# CERR header.
+def check_error(luv, cmd, path, text):
+    r = subprocess.run(luv + cmd + [path], capture_output=True, text=True)
+    # Calls to foreign methods can't be emitted yet, and the error for them is
+    # reported before the arguments are checked.
+    if cmd[0] == "il" and r.stderr.rstrip().endswith("This method call isn't supported yet."):
         return None
     expected = expected_result(path, text)
     if expected is None:
@@ -68,10 +67,26 @@ def check_parse(luv, path, text):
             prev = l
         got = kept
     got = "\n".join(got)
+    name = " ".join(["luv"] + cmd)
     if r.returncode != want_ret:
-        return f"{path}: expected exit status {want_ret}, got {r.returncode}\n{indent(want, '  want: ')}"
+        return (f"{path}: expected exit status {want_ret} from {name}, got {r.returncode}\n"
+                f"{indent(want, '  want: ')}")
     if got != want:
-        return f"{path}: wrong error\n{indent(want, '  want: ')}\n{indent(got, '   got: ')}"
+        return f"{path}: wrong error from {name}\n{indent(want, '  want: ')}\n{indent(got, '   got: ')}"
+    return None
+
+
+# test/*.luv and test/errors/todo/*.luv must parse. The todo/ tests are semantic
+# errors that the parser doesn't detect yet. test/errors/*.luv must fail with
+# the error given in their CERR header, both when only checking and when
+# emitting, since the two are compiled separately.
+def check_parse(luv, path, text):
+    if is_error_test(path):
+        return (check_error(luv, ["parse", "-q"], path, text)
+                or check_error(luv, ["il"], path, text))
+    r = subprocess.run(luv + ["parse", "-q", path], capture_output=True, text=True)
+    if r.returncode != 0:
+        return f"{path}: expected to parse\n  got: {r.stderr.strip()}"
     return None
 
 
@@ -112,15 +127,13 @@ def interpret(dump, name="main"):
 
 # Runs `luv il` with flags, and interprets its output. main's return value and
 # the output are checked against the RET (or TRAP) and OUT headers, which
-# default to 0 and nothing. Returns whether the test emitted, the failure if
-# there was one, and what happened for -v.
+# default to 0 and nothing. Returns the failure if there was one, and what
+# happened for -v.
 def check_il_stage(luv, path, text, flags):
     cmd = " ".join(["luv il"] + flags)
     r = subprocess.run(luv + ["il"] + flags + [path], capture_output=True, text=True)
     if r.returncode != 0:
-        if re.search(r"(isn't|aren't) supported yet\.$", r.stderr.rstrip()):
-            return False, None, f"{path}: skipped by {cmd}\n{r.stderr.rstrip()}"
-        return True, f"{path}: {cmd} failed\n{indent(r.stderr.strip(), '  got: ')}", None
+        return f"{path}: {cmd} failed\n{indent(r.stderr.strip(), '  got: ')}", None
     got_ret, output, error = interpret(r.stdout)
     ret = re.search(r"^# RET: (\d+)$", text, re.M)
     want_ret = int(ret.group(1)) if ret else 0
@@ -129,37 +142,37 @@ def check_il_stage(luv, path, text, flags):
     want = "\n".join(l.rstrip() for l in re.findall(r"^# OUT: ?(.*)$", text, re.M))
     got = "\n".join(l.rstrip() for l in output.splitlines())
     if error:
-        return True, f"{path}: interp of {cmd} failed\n{indent(error.strip(), '  got: ')}", None
+        return f"{path}: interp of {cmd} failed\n{indent(error.strip(), '  got: ')}", None
     if got_ret != want_ret:
-        return True, f"{path}: interp of {cmd} returned {got_ret}, expected {want_ret}", None
+        return f"{path}: interp of {cmd} returned {got_ret}, expected {want_ret}", None
     if got != want:
-        return True, (f"{path}: wrong output from {cmd}\n{indent(want, '  want: ')}\n"
-                      f"{indent(got, '   got: ')}"), None
+        return (f"{path}: wrong output from {cmd}\n{indent(want, '  want: ')}\n"
+                f"{indent(got, '   got: ')}"), None
     ran = f"{path}: ran with {cmd}\n  ret: {got_ret}"
     if got:
         ran += "\n" + indent(got, "  out: ")
-    return True, None, ran
+    return None, ran
 
 
-# Tests in test/ whose functions all emit are also run by interpreting their
-# IL, both before the SSA pass and after it. Returns the same as
-# check_il_stage(), with what happened in each stage for -v.
+# Tests in test/ are also run by interpreting their IL, both before the SSA
+# pass and after it. Returns the same as check_il_stage(), with what happened
+# in each stage for -v.
 def check_il(luv, path, text):
-    emitted, failure, ran = check_il_stage(luv, path, text, ["--no-ssa"])
-    if not emitted or failure:
-        return emitted, failure, ran
-    emitted, failure, ssa_ran = check_il_stage(luv, path, text, [])
+    failure, ran = check_il_stage(luv, path, text, ["--no-ssa"])
     if failure:
-        return emitted, failure, None
-    return emitted, None, ran + "\n" + ssa_ran
+        return failure, None
+    failure, ssa_ran = check_il_stage(luv, path, text, [])
+    if failure:
+        return failure, None
+    return None, ran + "\n" + ssa_ran
 
 
 # Files that start with '# IMPORTED' are only imported by other tests, so
 # they're only checked through the tests that import them, and their result
 # is "imported". Files that start with '# DISABLED: <reason>' need something
 # that isn't implemented yet, so they aren't run, and their result is
-# "disabled". Otherwise it's "il ok" or "il todo" for the tests that are run
-# with luv il, and empty for the rest.
+# "disabled". Otherwise it's "il" for the tests that are run with luv il, and
+# empty for the rest.
 def run_one(verbose, wine, out, result, path):
     # The result is only ever written under the build directory, so that a
     # mistake in the arguments can't overwrite a test.
@@ -181,8 +194,8 @@ def run_one(verbose, wine, out, result, path):
         failure = check_parse(luv, path, text)
         # A test with C code can only be run once there's native code.
         if not failure and os.path.dirname(path) == "test" and "# WITH_C:" not in text:
-            emitted, failure, ran = check_il(luv, path, text)
-            status = "il ok" if emitted else "il todo"
+            failure, ran = check_il(luv, path, text)
+            status = "il"
     if failure:
         print(failure)
         return False
@@ -201,8 +214,7 @@ def summary(rsp):
     tests = [s for s in statuses if s not in ("imported", "disabled")]
     disabled = statuses.count("disabled")
     print(f"{len(tests)}/{len(tests)} tests passed, {disabled} disabled, and unittest passed")
-    il = [s for s in tests if s]
-    print(f"{il.count('il ok')}/{len(il)} tests run with luv il")
+    print(f"{statuses.count('il')} tests run with luv il")
 
 
 # check_test.py one [-v] [--wine] <out> <result> <path>

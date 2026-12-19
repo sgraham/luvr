@@ -1,0 +1,8 @@
+# CRET: 1
+# CERR: {self}:8:6:    [count()]int items
+# CERR: {ssss}          ^ error: Array size must be a constant integer.
+def int count():
+    return 2
+
+struct Pair:
+    [count()]int items

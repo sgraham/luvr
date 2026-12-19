@@ -129,6 +129,7 @@ static void expect_il_dump(const IlFunc* f, const char* src, const char* want, c
 static void il_init_test(IlFunc* f, Ctx* ctx, IlType ret) {
   il_init(f, ctx);
   il_reset(f, ctx_sym_add(ctx, lex_intern_safe(ctx, "f"), NULL), ret);
+  il_block_start(f, il_block_declare(f));
 }
 
 static void test_float_as_str_precise_slow(void) {
@@ -1077,13 +1078,15 @@ static void test_il_dump(void) {
   il_emit(&f, OP_RET, IT_I64, diff, 0);
   expect_il_dump(&f, "",
                  "func i64 @f\n"
-                 "  %0 = ADD i64 1 2\n"
-                 "  %1 = SUB i64 %0 -3\n"
-                 "  RET i64 %1\n",
+                 ":0\n"
+                 "  %1 = ADD i64 1 2\n"
+                 "  %2 = SUB i64 %1 -3\n"
+                 "  RET i64 %2\n",
                  "test_il_dump");
   il_reset(&f, f.sym, IT_VOID);
+  il_block_start(&f, il_block_declare(&f));
   il_emit(&f, OP_RET, IT_VOID, 0, 0);
-  expect_il_dump(&f, "", "func @f\n  RET\n", "test_il_dump after il_reset");
+  expect_il_dump(&f, "", "func @f\n:0\n  RET\n", "test_il_dump after il_reset");
   il_free(&f);
   ctx_free(&ctx);
 }
@@ -1094,7 +1097,7 @@ static void test_il_trap(void) {
   IlFunc f;
   il_init_test(&f, &ctx, IT_VOID);
   il_emit(&f, OP_TRAP, IT_VOID, 0, 0);
-  expect_il_dump(&f, "", "func @f\n  TRAP\n", "test_il_trap");
+  expect_il_dump(&f, "", "func @f\n:0\n  TRAP\n", "test_il_trap");
   il_free(&f);
   ctx_free(&ctx);
 }
@@ -1106,7 +1109,7 @@ static void test_il_ctx(void) {
   il_init_test(&f, &ctx, IT_I64);
   Ref context = il_emit(&f, OP_CTX, IT_I64, 0, 0);
   il_emit(&f, OP_RET, IT_I64, il_emit(&f, OP_LOAD, IT_I64, context, 0), 0);
-  expect_il_dump(&f, "", "func i64 @f\n  %0 = CTX\n  %1 = LOAD i64 %0\n  RET i64 %1\n",
+  expect_il_dump(&f, "", "func i64 @f\n:0\n  %1 = CTX\n  %2 = LOAD i64 %1\n  RET i64 %2\n",
                  "test_il_ctx");
   il_free(&f);
   ctx_free(&ctx);
@@ -1124,10 +1127,11 @@ static void test_il_alloc(void) {
   il_emit(&f, OP_RET, IT_I64, later, 0);
   expect_il_dump(&f, "",
                  "func i64 @f\n"
-                 "  %0 = PARAM i64 0\n"
-                 "  %1 = ALLOC %0 24 8 zero\n"
-                 "  %3 = ALLOC 5 1 16\n"
-                 "  RET i64 %3\n",
+                 ":0\n"
+                 "  %1 = PARAM i64 0\n"
+                 "  %2 = ALLOC %1 24 8 zero\n"
+                 "  %4 = ALLOC 5 1 16\n"
+                 "  RET i64 %4\n",
                  "test_il_alloc");
   il_free(&f);
   ctx_free(&ctx);
@@ -1138,7 +1142,6 @@ static void test_il_blocks(void) {
   CHECK(ctx_init(&ctx));
   IlFunc f;
   il_init_test(&f, &ctx, IT_VOID);
-  il_block_start(&f, il_block_declare(&f));
   BlockId end = il_block_declare(&f);
   il_branch(&f, il_const_int(&f, IT_I32, 1), end);
   il_jump(&f, end);
@@ -1171,7 +1174,6 @@ static void test_il_slots(void) {
   SlotId sx = il_slot_add(&f, IT_I64, lex_intern_safe(&ctx, "x"));
   il_slot_add(&f, IT_I32, (NameId){IL_SLOT_UNNAMED});
   const char* src = "def int main():\n    int x = 5\n    pass\n    return x\n";
-  il_block_start(&f, il_block_declare(&f));
   il_source_pos(&f, src_loc_of(src, "int x"));
   il_slot_store(&f, IT_I64, il_const_int(&f, IT_I64, 5), sx);
   il_source_pos(&f, src_loc_of(src, "pass"));
@@ -1208,7 +1210,6 @@ static void test_il_call(void) {
     printf("il_const_sym: symbols aren't interned apart from integers\n");
     ++failures;
   }
-  il_block_start(&f, il_block_declare(&f));
   Ref param = il_emit(&f, OP_PARAM, IT_I32, 1, 0);
   Ref one_arg[] = {il_const_int(&f, IT_I64, 5)};
   il_call(&f, IT_VOID, callee, one_arg, 1);
@@ -1232,7 +1233,6 @@ static void test_il_call_env(void) {
   CHECK(ctx_init(&ctx));
   IlFunc f;
   il_init_test(&f, &ctx, IT_I64);
-  il_block_start(&f, il_block_declare(&f));
   Ref code = il_emit(&f, OP_PARAM, IT_I64, 0, 0);
   Ref env = il_emit(&f, OP_PARAM, IT_I64, 1, 0);
   il_call_env(&f, IT_VOID, code, env, NULL, 0);
@@ -1274,7 +1274,6 @@ static void test_il_data(void) {
   static const u8 func_image[16] = {[8] = 1};
   IlReloc func_relocs[] = {{.off = 0, .is_sym = true, .sym = sym}};
   il_data_add(&ctx, func_image, 16, 8, /*writable=*/false, func_relocs, COUNTOF(func_relocs));
-  il_block_start(&f, il_block_declare(&f));
   Ref args[] = {il_const_data(&f, escaped), il_const_int(&f, IT_I64, 6), il_const_data(&f, hi),
                 il_const_int(&f, IT_I64, 2)};
   il_call(&f, IT_VOID, il_const_sym(&f, sym), args, 4);
@@ -1365,7 +1364,6 @@ static void test_il_agg_slot(void) {
   SlotId slot = il_slot_add_agg(&f, agg, lex_intern_safe(&ctx, "s"));
   SlotId temp = il_slot_add_agg(&f, agg, (NameId){IL_SLOT_UNNAMED});
   SymId sym = ctx_sym_add(&ctx, lex_intern_safe(&ctx, "g"), NULL);
-  il_block_start(&f, il_block_declare(&f));
   Ref param = il_emit(&f, OP_PARAMAGG, IT_I64, 0, agg.u);
   Ref addr = il_slot_addr(&f, slot);
   il_emit(&f, OP_ZERO, IT_VOID, addr, agg.u);
@@ -1403,7 +1401,6 @@ static void test_il_agg_result(void) {
   f.ret_agg = il_agg_add(&ctx, 16, 8, leaves, 2);
   SymId sym = ctx_sym_add(&ctx, lex_intern_safe(&ctx, "g"), NULL);
   SlotId temp = il_slot_add_agg(&f, f.ret_agg, (NameId){IL_SLOT_UNNAMED});
-  il_block_start(&f, il_block_declare(&f));
   Ref addr = il_slot_addr(&f, temp);
   Ref args[] = {il_emit(&f, OP_RESULTAGG, IT_I64, addr, f.ret_agg.u), il_const_int(&f, IT_I64, 3)};
   il_call(&f, IT_VOID, il_const_sym(&f, sym), args, 2);

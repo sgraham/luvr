@@ -437,10 +437,10 @@ typedef struct Parser {
   VEC(u8) image;
   VEC(IlReloc) image_relocs;
   // A top-level function's body is at depth 1, so nested functions' bodies
-  // start at depth 2. While a nested function at depth d is parsed,
-  // il_outer.items[d - 2] is the IlFunc of the function that encloses it.
-  // Otherwise it's a spare, whose buffers are reused by the next nested
-  // function at depth d.
+  // start at depth 2. While a function at depth d is parsed,
+  // il_outer.items[d - 1] is the IlFunc of the code that encloses it, which is
+  // the top-level IlFunc at depth 1. Otherwise it's a spare, whose buffers are
+  // reused by the next function at depth d.
   VEC(IlFunc) il_outer;
   // The address of the current function's capture block, its first
   // parameter, or 0 if it doesn't capture anything.
@@ -529,7 +529,7 @@ typedef struct Parser {
   // The prelude's StrBuilder and _ScratchScope, which interpolation is built with.
   TypeId str_builder;
   TypeId scratch;
-  IlFunc il;  // of the current function
+  IlFunc il;  // of the current function, or the top-level one
 } Parser;
 
 // The syntactical shape of parsing an expression. Used to decide whether
@@ -944,7 +944,6 @@ void emit_func_equal(Parser* p, ExpDesc* e, const ExpDesc* rhs);
 Ref emit_int_cast(Parser* p, Ref v, TypeId from, TypeId t);
 ExpDesc exp_element_count(Parser* p, TypeId t, Ref base, u32 offset);
 void emit_check(Parser* p, IlOp cmp, Ref a, Ref b);
-void emit_swap_il(Parser* p);
 void type_agg_leaves(Parser* p, TypeId t, u32 offset, AggLeaf* leaves, u32* num_leaves);
 IlType il_mem_type_of(Parser* p, TypeId t);
 NameId instance_sym_name(Parser* p, TypeId inst);

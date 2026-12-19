@@ -110,10 +110,11 @@ static Ref il_append(IlFunc* f, IlOp op, IlType ty, Ref a, Ref b) {
   if (f->ins.num >= REF_INS) {
     il_error_too_large(f);
   }
-  // A terminator has to be the last instruction of its block, so that the
-  // edges recorded for the block match its instructions.
-  ASSERT(op == OP_BLOCK || f->ins.num == 0 ||
-         !il_op_never_falls_through(ins_op(f->ins.items[f->ins.num - 1])));
+  // A function starts with a block, and a terminator has to be the last
+  // instruction of its block, so that the edges recorded for the block match
+  // its instructions.
+  ASSERT(op == OP_BLOCK ||
+         (f->ins.num > 0 && !il_op_never_falls_through(ins_op(f->ins.items[f->ins.num - 1]))));
   *vec_push(f->ctx, &f->ins) = ins_make(op, ty, a, b);
   return REF_INS | (f->ins.num - 1);
 }
