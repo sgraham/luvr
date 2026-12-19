@@ -1247,6 +1247,95 @@ static void test_ssa_check(void) {
 #endif
 }
 
+// Checks that ssa_check_debug() accepts the phi made by the SSA pass for a
+// join, and that it reports each rule about phis when that phi is broken by
+// hand.
+static void test_ssa_check_phis(void) {
+#if BUILD_DEBUG
+  Ctx ctx;
+  CHECK(ctx_init(&ctx));
+  IlFunc f;
+  il_init_test(&f, &ctx, IT_I64);
+  SlotId sx = il_slot_add(&f, IT_I64, lex_intern_safe(&ctx, "x"));
+  il_block_start(&f, il_block_declare(&f));
+  BlockId b_else = il_block_declare(&f);
+  BlockId b_join = il_block_declare(&f);
+  il_branch(&f, il_emit(&f, OP_PARAM, IT_I32, 0, 0), b_else);
+  il_slot_store(&f, IT_I64, il_emit(&f, OP_PARAM, IT_I64, 1, 0), sx);
+  il_jump(&f, b_join);
+  il_block_start(&f, b_else);
+  il_slot_store(&f, IT_I64, il_emit(&f, OP_PARAM, IT_I64, 2, 0), sx);
+  il_jump(&f, b_join);
+  il_block_start(&f, b_join);
+  il_emit(&f, OP_RET, IT_I64, il_emit(&f, OP_LOAD, IT_I64, il_slot_addr(&f, sx), 0), 0);
+  il_func_end(&f);
+  ssa_run(&ctx, &f);
+  expect_il_dump(&f, "",
+                 "func i64 @f\n"
+                 "  ; promoted: slot $0 i64 x\n"
+                 ":0\n"
+                 "  %1 = PARAM i32 0\n"
+                 "  BR %1 :1\n"
+                 ":3  ; preds :0\n"
+                 "  %4 = PARAM i64 1\n"
+                 "  JMP :2\n"
+                 ":1  ; preds :0\n"
+                 "  %7 = PARAM i64 2\n"
+                 "  JMP :2\n"
+                 ":2  ; preds :3 :1\n"
+                 "  %10 = PHI i64 :3|%4 :1|%7\n"
+                 "  RET i64 %10\n",
+                 "test_ssa_check_phis");
+  expect_ssa_check(&f, NULL, "test_ssa_check_phis");
+
+  IlBlock* join = &f.blocks.items[b_join.u];
+  Ref phi_ref = join->first_phi;
+  u32 phi = phi_ref & ~REF_INS;
+  Ins phi_ins = f.ins.items[phi];
+  Ins ext_ins = f.ins.items[phi + 1];
+
+  join->first_phi = REF_INS | (phi - 3);
+  expect_ssa_check(&f, "a phi chain links to something that isn't a PHI",
+                   "test_ssa_check_phis not a PHI");
+  join->first_phi = phi_ref;
+
+  f.ins.items[phi] = ins_make(OP_PHI, IT_I64, phi_ref, ins_b(phi_ins));
+  expect_ssa_check(&f, "a PHI is in a phi chain twice", "test_ssa_check_phis twice");
+  f.ins.items[phi] = phi_ins;
+
+  join->first_phi = 0;
+  expect_ssa_check(&f, "a PHI isn't in any phi chain", "test_ssa_check_phis unchained");
+  join->first_phi = phi_ref;
+
+  f.ins.items[phi + 1] = ins_make(OP_PARAM, IT_I64, 3, 0);
+  expect_ssa_check(&f, "a PHI's operand count isn't its block's number of predecessors",
+                   "test_ssa_check_phis too few");
+  f.ins.items[phi + 1] = ext_ins;
+
+  join->num_preds = 1;
+  expect_ssa_check(&f, "a PHI's operand count isn't its block's number of predecessors",
+                   "test_ssa_check_phis too many");
+  join->num_preds = 2;
+
+  f.ins.items[phi + 1] = ins_make(OP_EXT, IT_VOID, 0, 0);
+  expect_ssa_check(&f, "a PHI has a missing operand", "test_ssa_check_phis missing");
+  f.ins.items[phi + 1] = ins_make(OP_EXT, IT_VOID, ins_b(phi_ins), 0);
+  expect_ssa_check(&f, "a join's PHI has the same operand from every predecessor",
+                   "test_ssa_check_phis same");
+  f.ins.items[phi + 1] = ext_ins;
+
+  Ins block_ins = f.ins.items[phi - 1];
+  f.ins.items[phi - 1] = ins_make(OP_PARAM, IT_I64, 3, 0);
+  expect_ssa_check(&f, "an instruction is after its block's terminator",
+                   "test_ssa_check_phis after terminator");
+  f.ins.items[phi - 1] = block_ins;
+  expect_ssa_check(&f, NULL, "test_ssa_check_phis restored");
+
+  il_free(&f);
+  ctx_free(&ctx);
+#endif
+}
+
 static void test_il_call(void) {
   Ctx ctx;
   CHECK(ctx_init(&ctx));
@@ -1495,6 +1584,7 @@ int main(void) {
   test_il_alloc();
   test_il_slots();
   test_ssa_check();
+  test_ssa_check_phis();
   test_il_call();
   test_il_call_env();
   test_il_data();

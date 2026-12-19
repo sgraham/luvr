@@ -80,10 +80,6 @@ static NORETURN void il_error_too_large(IlFunc* f) {
   ctx_error(f->ctx, NULL, NULL, (SrcLoc){0}, "Function too large.");
 }
 
-static bool il_op_never_falls_through(IlOp op) {
-  return op == OP_JMP || op == OP_RET || op == OP_TRAP;
-}
-
 #if BUILD_DEBUG
 // Returns the slot that r is the address of, or UINT32_MAX if r isn't a SLOT.
 static u32 il_slot_of_addr_debug(const IlFunc* f, Ref r) {

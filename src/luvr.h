@@ -1414,6 +1414,12 @@ extern const char* const il_op_names[];
 extern const u8 il_op_operands[][2];
 extern const bool il_op_has_result[];
 
+// Returns whether op ends a block without continuing into the next one. It has
+// to be the last instruction of its block.
+static inline bool il_op_never_falls_through(IlOp op) {
+  return op == OP_JMP || op == OP_RET || op == OP_TRAP;
+}
+
 void il_init(IlFunc* f, Ctx* ctx);
 void il_free(IlFunc* f);
 

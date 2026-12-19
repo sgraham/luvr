@@ -1,0 +1,9 @@
+# OUT: 0
+# x has the same value on entry to the loop and on its back edge, so the
+# header's phi for x has the same operand from both predecessors.
+def int main():
+    x = 0
+    for i in range(3):
+        x = 0
+    print x
+    return 0

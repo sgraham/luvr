@@ -214,11 +214,77 @@ static u32 find_index_of_pred_in_block(IlFunc* func, BlockId look_in, BlockId to
 }
 
 #if BUILD_DEBUG
+// Returns operand argi of the PHI at index. Operand 0 is the PHI's b, and the
+// rest are two to each EXT after it.
+static Ref ssa_phi_operand_debug(const IlFunc* func, u32 index, u32 argi) {
+  if (argi == 0) {
+    return ins_b(func->ins.items[index]);
+  }
+  Ins ext = func->ins.items[index + (argi + 1) / 2];
+  return argi % 2 == 0 ? ins_b(ext) : ins_a(ext);
+}
+
+// Checks each block's phi chain. A join's phis are made by a lookup, so they
+// can be in any block's instructions. in_chain has an entry for each
+// instruction, and starts all false.
+static const char* ssa_check_phis_debug(const IlFunc* func, bool* in_chain) {
+  for (u32 b = 0; b < func->blocks.num; ++b) {
+    const IlBlock* block = &func->blocks.items[b];
+    u32 num_preds = block->num_preds;
+    for (Ref phi = block->first_phi; phi; phi = ins_a(func->ins.items[phi & ~REF_INS])) {
+      u32 index = phi & ~REF_INS;
+      if (!(phi & REF_INS) || index >= func->ins.num || ins_op(func->ins.items[index]) != OP_PHI) {
+        return "a phi chain links to something that isn't a PHI";
+      }
+      // This is also what stops a PHI linked twice from making a chain that
+      // never ends.
+      if (in_chain[index]) {
+        return "a PHI is in a phi chain twice";
+      }
+      in_chain[index] = true;
+      // The PHI is followed by exactly num_exts EXTs.
+      u32 num_exts = num_preds / 2;
+      for (u32 j = 1; j <= num_exts + 1; ++j) {
+        bool is_ext = index + j < func->ins.num && ins_op(func->ins.items[index + j]) == OP_EXT;
+        if (is_ext != (j <= num_exts)) {
+          return "a PHI's operand count isn't its block's number of predecessors";
+        }
+      }
+      Ref first = ssa_phi_operand_debug(func, index, 0);
+      bool all_same = true;
+      for (u32 argi = 0; argi < num_preds; ++argi) {
+        Ref operand = ssa_phi_operand_debug(func, index, argi);
+        if (operand == 0) {
+          return "a PHI has a missing operand";
+        }
+        all_same = all_same && operand == first;
+      }
+      // A header's phis are made before its back edges are walked, so they
+      // can turn out to have the same value on every edge.
+      if (all_same && !block->loop) {
+        return "a join's PHI has the same operand from every predecessor";
+      }
+    }
+  }
+  for (u32 i = 0; i < func->ins.num; ++i) {
+    if (ins_op(func->ins.items[i]) == OP_PHI && !in_chain[i]) {
+      return "a PHI isn't in any phi chain";
+    }
+  }
+  return NULL;
+}
+
 const char* ssa_check_debug(const IlFunc* func) {
   for (u32 i = 0; i < func->ins.num; ++i) {
     Ins in = func->ins.items[i];
     if (ins_op(in) == OP_SLOT && !func->slots.items[ins_a(in)].escaped) {
       return "a promoted slot's SLOT is left";
+    }
+    // Each block's instructions, including its phis, are from its BLOCK up to
+    // its terminator.
+    if (i > 0 && il_op_never_falls_through(ins_op(func->ins.items[i - 1])) &&
+        ins_op(in) != OP_BLOCK) {
+      return "an instruction is after its block's terminator";
     }
   }
   // A block that the walk didn't reach would keep its start in the raw IL.
@@ -232,7 +298,11 @@ const char* ssa_check_debug(const IlFunc* func) {
       return "a block's start isn't its BLOCK";
     }
   }
-  return NULL;
+  bool* in_chain = calloc(func->ins.num, sizeof(bool));
+  ASSERT(in_chain);
+  const char* problem = ssa_check_phis_debug(func, in_chain);
+  free(in_chain);
+  return problem;
 }
 #endif
 
