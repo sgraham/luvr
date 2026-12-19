@@ -49,144 +49,35 @@ general:
 
 ===
 
-  Next is step 11: promotion, the lookup, and join phis. It's the core of the
-  pass and the biggest step so far. I'd split it so that each piece passes the
-  suite with a single temporary condition, and later pieces narrow that
-  condition.
+ Step 12, in three pieces
 
-  11a. Promotion in functions with no joins
+  These are written up in D49's "How the steps divide this up":
 
-  - First, remove the 9d temporary phis from ssa.c.
-  - A slot is promoted if it isn't escaped. The temporary condition: if any
-    block has two or more predecessors, nothing in the function is promoted.
-    That one check covers both joins and loop headers, so it replaces D49's "no
-    loop header" condition for this piece.
-  - The table: set and get helpers for (block, slot) → Ref on def_map and defs.
-  - The walk:
-    - The SLOT of a promoted slot is skipped, with no copy and no map entry.
-    - A STORE to it records map(v) in the table under the current block.
-    - A LOAD from it sets map[i] to the result of the lookup.
-  - The lookup, steps 1 to 3:
-    - The table entry, if there is one.
-    - At the entry block with no definition, a zero constant of the slot's type.
-    - Otherwise, the single predecessor's answer.
+  - 12a. Header phis.
+    - At a loop header's BLOCK, make a phi for each promoted slot in the loop's
+      stored list. Its first operand is the lookup in preds[0], and the back
+      edge operands start as 0. Put (header, slot) in the table.
+    - The lookup's three walks go up from a header that has no value through
+      preds[0], just as they do from a block with one predecessor. So one "next
+      block up" helper can serve all three.
+    - Because of that, the populate walk has to stop at its join rather than at
+      the first block without one predecessor, since a header can now be on the
+      way.
+    - Remove promotions_disabled.
+    - Tests with loops will fail until 12b, because their back edge operands are
+      still 0.
 
-    Write step 3 as a loop rather than recursion, since chains of
-    single-predecessor blocks don't need a stack frame per block. Record each
-    block's answer on the way back.
+  - 12b. Back edge filling. At the end of a block whose JMP or BR goes to a
+    header, each header phi gets the lookup of its slot in this block. The
+    operand position is this block's position in the header's preds. Walk the
+    phi chain and the stored list together, skipping escaped slots.
+    set_phi_operand comes back here.
 
-  - is_ssa, and the dump line ; slot promoted: $0 i64 i in place of the slot
-    line, because the interpreter would otherwise still give the slot memory.
-    With is_ssa set, a slot that isn't escaped is a promoted one.
-  - Testing:
-    - The suite runs both stages through interp.py. Straight-line functions and
-      if guards that return have no joins, so a fair number of functions get
-      promoted here.
-    - Comparing a few dumps by eye against misc/ssa/ssa.py's output also helps.
-      The numbering differs until step 13, but the structure should match.
-
-  11b. Join phis
-
-  - Lookup step 4: ask every predecessor. If they all give the same Ref, that's
-    the answer. Otherwise, make a phi with those answers.
-  - Making a phi: append the PHI and its EXTs, add it to the block's chain
-    through last_phi and first_phi, and record it in the table.
-  - The temporary condition narrows to "a function with a loop header promotes
-    nothing", which matches D49. Step 12 removes it.
-  - Testing:
-    - D49's pick example is the one to dump and check: a phi made in :3 while
-      the walk is in :5.
-    - Also check an if/elif/else with three predecessors, which needs two EXTs
-      with the last b unused.
-    - Consider a .luvil test only if something comes up that the suite doesn't
-      cover.
-
-  11c. The depth limit
-
-  - Count the joins on the recursion, and report "Function too large." past
-    4096, using the same il_error_too_large as the other limits.
-  - D49 leaves the test for this to step 14's generated input. If you'd like it
-    tested now, a small Python generator for a .luv file with about 5000 ifs
-    would do it. That's plumbing I can write.
-
-  If you'd rather do 11a in two parts, split it after the table helpers and
-  is_ssa/dump. Nothing would use the table until the walk changes, though, so
-  I'd keep it as one piece.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  def read_variable_iterative(var, start_block):
-    # Fast path: local definition exists in start_block
-    if var in current_def[start_block]:
-        return current_def[start_block][var]
-
-    # Stack items: (block, state)
-    # state = 0: discover / walk up single-predecessor chains
-    # state = 1: populate operands for a newly placed phi-node
-    worklist = [(start_block, 0)]
-    pending_phis = []  # Track phis placed during this lookup for triviality cleanup
-
-    while worklist:
-        block, state = worklist.pop()
-
-        # Re-check cache in case a sibling branch already resolved this block
-        if state == 0 and var in current_def[block]:
-            continue
-
-        if state == 0:
-            # 1. Walk straight up single-predecessor chains without pushing to stack
-            curr = block
-            chain = []
-            while var not in current_def[curr] and len(curr.preds) == 1:
-                if not curr.sealed:
-                    break
-                chain.append(curr)
-                curr = curr.preds[0]
-
-            # Case A: Found an existing definition at the top of the chain
-            if var in current_def[curr]:
-                val = current_def[curr][var]
-                for b in chain:
-                    current_def[b][var] = val
-                continue
-
-            # Case B: Unsealed block or multiple predecessors -> requires a phi-node
-            phi = create_empty_phi(curr, var)
-            current_def[curr][var] = phi
-            for b in chain:
-                current_def[b][var] = phi
-
-            if not curr.sealed:
-                # Defer operand resolution until block is sealed
-                curr.incomplete_phis[var] = phi
-            else:
-                # Schedule operand resolution AFTER predecessors are visited
-                worklist.append((curr, 1))
-                pending_phis.append(phi)
-                for pred in reversed(curr.preds):
-                    if var not in current_def[pred]:
-                        worklist.append((pred, 0))
-
-        elif state == 1:
-            # All predecessors now have an entry in current_def[pred][var]
-            # (either a concrete definition or a cyclic empty phi-node)
-            phi = current_def[block][var]
-            for pred in block.preds:
-                phi.add_operand(current_def[pred][var])
-
-    # Clean up trivial phis (e.g., phi(x, x) or phi(x, phi)) in reverse creation order
-    for phi in reversed(pending_phis):
-        try_remove_trivial_phi(phi)
-
-    return current_def[start_block][var]
+  - 12c. Tests for loop shapes the suite may not cover:
+    - several continues, so several back edges;
+    - nested loops;
+    - a slot only stored on a path that ends in break (a trivial header phi,
+      which is kept);
+    - an escaped slot in the stored list;
+    - a read inside a loop of a slot the loop doesn't store;
+    - a back edge lookup that goes through a join in the loop body.

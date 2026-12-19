@@ -139,7 +139,8 @@ R2 to R5 are written up in [D49](D49-ssa-pass.md) (step 7). R1 is deferred.
   entry holds a join's partly answered state), a large stack size when
   linking, or a compile error for a function with too many blocks. Making
   the limit part of the language is fine if splitting a large function is
-  the only cost to a program.
+  the only cost to a program. Chosen in step 11: an explicit stack (D49
+  "Depth").
 - **R5. The dump and the tests.** `luv il` prints the final stage, and
   `luv il --raw` the raw stage. Phis are dumped as the prototype does
   (`%20 = PHI i64 [:2 %3] [:1 %4]`) unless something better comes up.
@@ -213,9 +214,11 @@ SSA pass")
     2026-12-16.
 11. Promotion without loops: stores record a definition, loads are
     replaced, and joins get phis as in R3. Until step 12, a function with
-    a loop promotes nothing, which is the one temporary condition.
+    a loop promotes nothing, which is the one temporary condition. Done
+    2026-12-18, with the lookup on an explicit stack.
 12. Loop headers: a phi for each slot in the stored list, and back edge
-    operands filled in after the last block with a back edge.
+    operands filled in after the last block with a back edge. Pieces 12a
+    to 12c are in D49 "How the steps divide this up".
 13. The exact diff against `ssa.py` over the suite (R5). Could be done as
     a script piece right after step 11.
 14. The long-function bench input from [D26](D26-il.md) "Could the SSA
