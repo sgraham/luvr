@@ -1248,8 +1248,8 @@ static void test_ssa_check(void) {
 }
 
 // Checks that ssa_check_debug() accepts the phi made by the SSA pass for a
-// join, and that it reports each rule about phis when that phi is broken by
-// hand.
+// join, and that it reports each rule about phis and operands when the phi or
+// its use is broken by hand.
 static void test_ssa_check_phis(void) {
 #if BUILD_DEBUG
   Ctx ctx;
@@ -1323,6 +1323,26 @@ static void test_ssa_check_phis(void) {
   expect_ssa_check(&f, "a join's PHI has the same operand from every predecessor",
                    "test_ssa_check_phis same");
   f.ins.items[phi + 1] = ext_ins;
+
+  // A join's PHI can have REF_UNDEF from a predecessor with no stored value,
+  // but its operands can't be later instructions or bad constants. phi + 2
+  // is the RET, and phi - 2 is a JMP, which has no result.
+  f.ins.items[phi] = ins_make(OP_PHI, IT_I64, 0, REF_UNDEF);
+  expect_ssa_check(&f, NULL, "test_ssa_check_phis undef");
+  f.ins.items[phi] = ins_make(OP_PHI, IT_I64, 0, REF_INS | (phi - 2));
+  expect_ssa_check(&f, "a PHI's operand isn't defined", "test_ssa_check_phis no result");
+  f.ins.items[phi] = ins_make(OP_PHI, IT_I64, 0, f.consts.num + 1);
+  expect_ssa_check(&f, "a PHI's operand isn't defined", "test_ssa_check_phis bad const");
+  f.ins.items[phi] = phi_ins;
+
+  Ins ret_ins = f.ins.items[phi + 2];
+  f.ins.items[phi + 2] = ins_make(OP_RET, IT_I64, REF_UNDEF, 0);
+  expect_ssa_check(&f, "REF_UNDEF is used by an instruction other than a PHI",
+                   "test_ssa_check_phis undef in RET");
+  f.ins.items[phi + 2] = ins_make(OP_RET, IT_I64, REF_INS | (phi + 2), 0);
+  expect_ssa_check(&f, "an operand isn't defined before it's used",
+                   "test_ssa_check_phis RET uses itself");
+  f.ins.items[phi + 2] = ret_ins;
 
   Ins block_ins = f.ins.items[phi - 1];
   f.ins.items[phi - 1] = ins_make(OP_PARAM, IT_I64, 3, 0);

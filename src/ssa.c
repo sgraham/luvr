@@ -224,6 +224,21 @@ static Ref ssa_phi_operand_debug(const IlFunc* func, u32 index, u32 argi) {
   return argi % 2 == 0 ? ins_b(ext) : ins_a(ext);
 }
 
+// Returns whether operand is a value that can be used at instruction user: a
+// constant, or the result of an earlier instruction. If forward is true, a
+// later instruction's result is also accepted.
+static bool ssa_operand_defined_debug(const IlFunc* func, Ref operand, u32 user, bool forward) {
+  if (il_ref_is_const(operand)) {
+    return operand <= func->consts.num;
+  }
+  if (!(operand & REF_INS)) {
+    return false;
+  }
+  u32 index = operand & ~REF_INS;
+  return (index < user || (forward && index < func->ins.num)) &&
+         il_op_has_result[ins_op(func->ins.items[index])];
+}
+
 // Checks each block's phi chain. A join's phis are made by a lookup, so they
 // can be in any block's instructions. in_chain has an entry for each
 // instruction, and starts all false.
@@ -257,6 +272,14 @@ static const char* ssa_check_phis_debug(const IlFunc* func, bool* in_chain) {
         if (operand == 0) {
           return "a PHI has a missing operand";
         }
+        // A header's back edges are from blocks after it, so their operands
+        // can be defined after the PHI. The forward edge's value, and every
+        // value at a join, was found before the PHI was made. REF_UNDEF is
+        // only possible as a PHI's operand.
+        bool forward = block->loop && argi > 0;
+        if (operand != REF_UNDEF && !ssa_operand_defined_debug(func, operand, index, forward)) {
+          return "a PHI's operand isn't defined";
+        }
         all_same = all_same && operand == first;
       }
       // A header's phis are made before its back edges are walked, so they
@@ -269,6 +292,34 @@ static const char* ssa_check_phis_debug(const IlFunc* func, bool* in_chain) {
   for (u32 i = 0; i < func->ins.num; ++i) {
     if (ins_op(func->ins.items[i]) == OP_PHI && !in_chain[i]) {
       return "a PHI isn't in any phi chain";
+    }
+  }
+  return NULL;
+}
+
+// Checks that each operand of an instruction is defined before it. A PHI's
+// operands, in the PHI and the EXTs after it, are checked with its chain
+// instead.
+static const char* ssa_check_operands_debug(const IlFunc* func) {
+  bool in_phi = false;
+  for (u32 i = 0; i < func->ins.num; ++i) {
+    Ins in = func->ins.items[i];
+    IlOp op = ins_op(in);
+    in_phi = op == OP_PHI || (in_phi && op == OP_EXT);
+    if (in_phi) {
+      continue;
+    }
+    Ref operands[2] = {ins_a(in), ins_b(in)};
+    for (u32 k = 0; k < 2; ++k) {
+      if (il_op_operands[op][k] != OPND_REF || operands[k] == 0) {
+        continue;
+      }
+      if (operands[k] == REF_UNDEF) {
+        return "REF_UNDEF is used by an instruction other than a PHI";
+      }
+      if (!ssa_operand_defined_debug(func, operands[k], i, false)) {
+        return "an operand isn't defined before it's used";
+      }
     }
   }
   return NULL;
@@ -302,7 +353,10 @@ const char* ssa_check_debug(const IlFunc* func) {
   ASSERT(in_chain);
   const char* problem = ssa_check_phis_debug(func, in_chain);
   free(in_chain);
-  return problem;
+  if (problem) {
+    return problem;
+  }
+  return ssa_check_operands_debug(func);
 }
 #endif
 
