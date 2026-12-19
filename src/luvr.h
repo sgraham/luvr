@@ -1541,12 +1541,6 @@ AggId il_agg_add(Ctx* ctx, u32 size, u32 align, const AggLeaf* leaves, u32 num_l
 // ssa.c
 //
 
-typedef struct SsaDef {
-  BlockId block;
-  SlotId slot;
-  Ref value;
-} SsaDef;
-
 // TODO: probably top bit of block instead of separate enum
 typedef enum BlockLookupState {
   BLS_DISCOVER,
@@ -1566,10 +1560,13 @@ typedef struct Ssa {
   // the result of that instruction is needed in the new stream.
   VEC(Ref) map;
 
-  // tag is the hash of (block, slot)  (slot as in local var, not hash slot)
-  // val is the index in |defs|.
-  HashTable def_map;
-  VEC(SsaDef) defs;  // backing for def_map.
+  // Maps from SlotId to index to be used in blockvals. UINT32_MAX means the
+  // slot isn't promoted.
+  VEC(u32) slot_to_promoted_slot;
+
+  // The value of each promoted slot at the end of each block, at
+  // (promoted_index * num_blocks) + block. 0 means no value yet.
+  VEC(Ref) blockvals;
 
   // Each block's last phi so far, to append to its chain. Only valid when
   // the associated block's IlBlock.first_phi is non-zero.

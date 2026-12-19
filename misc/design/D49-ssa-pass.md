@@ -783,6 +783,62 @@ What that suggests, roughly in order of what it gains on ordinary code:
 Decided 2026-12-18: step 15's checks come before any of these, so that
 the changes are made with the checks running.
 
+### 14a: the baseline for step 14's changes (2026-12-19, `afeec0d`)
+
+Measured the same way, on main after the ssa branch was merged, with the
+nesting limit:
+
+| Input | `parse -q` | `il --no-ssa` | `il` | Pass |
+|---|---|---|---|---|
+| betterbench | 1.725 s | 2.731 s | 3.766 s | +38% |
+| dumbbench | 1.151 s | 2.027 s | 2.514 s | +24% |
+| `ssa_joins` | 213.3 ms | 303.9 ms | 503.4 ms | +66% |
+| `longfunc` | 48.8 ms | 90.2 ms | 1.254 s | 14 times |
+
+In instructions, `il --no-ssa` against `il`:
+
+| Input | `--no-ssa` | With the pass | Pass |
+|---|---|---|---|
+| betterbench | 14.23 G | 19.91 G | +40% |
+| dumbbench | 15.87 G | 21.63 G | +36% |
+| `ssa_joins` | 2.98 G | 5.19 G | +74% |
+| `longfunc` | 0.63 G | 2.92 G | 4.6 times |
+
+The pass's share of each profile, as in the table above:
+
+| Input | Copy walk | Lookup | Clearing `def_map` |
+|---|---|---|---|
+| betterbench | 9.9% | 8.1% | 8.0% (`memset`) |
+| dumbbench | 11.2% | 7.1% | small |
+| `ssa_joins` | 5.2% | 27.6% | small |
+| `longfunc` | 1.0% | 39.2% | 3.0% |
+
+These are within a few percent of the first profile. The largest change is
+dumbbench's `il --no-ssa`, 2.6% slower than 1.976 s, and `parse` of
+`ssa_joins`, 7% slower than 198.8 ms. `longfunc` still spends about 0.5 s
+of its 1.25 s in the kernel.
+
+### 14b: the dense array (2026-12-19)
+
+Measured the same way as 14a, with the dense array in place of `def_map`
+(before the size limit was added):
+
+| Input | `il --no-ssa` | 14a `il` | 14b `il` | Pass, 14a to 14b |
+|---|---|---|---|---|
+| betterbench | 2.736 s | 3.766 s | 3.349 s | +38% to +22% |
+| dumbbench | 2.037 s | 2.514 s | 2.419 s | +24% to +19% |
+| `ssa_joins` | 303.9 ms | 503.4 ms | 417.9 ms | +66% to +38% |
+| `longfunc` | 89.7 ms | 1.254 s | 250.8 ms | 14 times to 2.8 times |
+
+In instructions with the pass, betterbench went from 19.91 G to 18.04 G,
+dumbbench from 21.63 G to 20.38 G, `ssa_joins` from 5.19 G to 4.09 G, and
+`longfunc` from 2.92 G to 1.29 G. `memset` and `hashtable_insert` are no
+longer in betterbench's profile. `lookup_preds` is 3.6% of betterbench and
+11.7% of `ssa_joins`, and `ssa_run`, which is mostly the copy walk, is
+10.6% and 12.1% of betterbench and dumbbench. `longfunc`'s time in the
+kernel went from 0.5 s to 65 ms, and its profile is now 28% `lookup_preds`
+and 4.6% `memset`.
+
 ### Decided: a dense array for each block's values (2026-12-18)
 
 The values are in one array with an entry for each (promoted slot, block)
@@ -882,9 +938,63 @@ case to tune for.
   and the diff over the suite.
 - **14.** The long-function bench input (done 2026-12-18,
   `bench/gen_longfunc.py`), then, after step 15, the changes in [Speed
-  of the walk](#speed-of-the-walk): the dense array in place of
-  `def_map`, the copy walk's two changes, and maybe `const_map`'s
-  clearing.
+  of the walk](#speed-of-the-walk), in these pieces (planned
+  2026-12-19). Each piece is measured on the desktop with
+  `~/luvr/scratch/ssa_profile.sh`, and its numbers are added to Speed of
+  the walk.
+  - **14a.** A new baseline of betterbench, dumbbench, `ssa_joins`, and
+    `longfunc`, at `afeec0d` (main after the ssa branch was merged, with
+    the nesting limit). The numbers in Speed of the walk are from before
+    those changes.
+  - **14b.** The dense array, as decided in Speed of the walk. Promoted
+    slots are numbered 0 to P - 1 at the start of `ssa_run`, with an
+    array from `SlotId` to that number. Before the walk, a function with
+    P times the number of blocks over 64M is "Function too large.". The
+    values are in one `Ref` array, at `k * num_blocks + b`, which is kept
+    between functions and grown when needed. Only the P times
+    `num_blocks` entries of the current function are cleared.
+    `def_map_get` and `def_map_set` become an index and a load or store,
+    and `def_map`, `defs`, and `SsaDef` are removed. This also removes the
+    cost of clearing the hash table, 8.6% of betterbench in step 14's
+    first profile.
+  - **14c.** Blocks and slots are limited to `REF_INS` (2^23) instead of
+    2^24, with "Function too large." past it, as instructions are.
+    `il_agg_add` checks the same bound on `AggId`. This is only to allow
+    14d: a `BLOCK` or `SLOT` operand of 2^23 or more has bit 23 set, so it
+    would look like an instruction reference, and `remap_operand` checks
+    the operand's kind to tell them apart. With the bound, every operand
+    with bit 23 set is an instruction reference. `NUM` operands are
+    counts of parameters or arguments, which are already fewer than the
+    instructions. Nothing changes for real code, and there's no test,
+    since reaching the limit takes 8M blocks or slots.
+  - **14d.** `remap_operand` maps any operand without its kind:
+    `(x & REF_INS) ? map[x & ~REF_INS] : x`, which can compile to a
+    conditional move instead of the branch on `il_op_operands[op][k]`
+    that mispredicts.
+  - **14e.** The reloads in the walk. `func->ins.num`, `ssa->map.items`,
+    and the `source_pos` cursor are copied into locals before the loop,
+    and the next `source_pos` entry's raw index is kept in a local, set to
+    `UINT32_MAX` once there are no more. Writing `out` through a local
+    pointer and count, after reserving it, needs one more decision:
+    `create_phi` appends to `ssa->out` in the middle of the walk, both at
+    a loop header and from a lookup at a join. Either the local pointer
+    and count are written back before each call that can make a phi and
+    reloaded after it, or phis are reserved some other way. That's
+    decided at the start of this piece.
+  - **14f.** Optional: before the lookup pushes its first worklist item,
+    it checks whether the slot already has a value in the current block.
+    The explicit stack took 6% more instructions than the recursive
+    lookup on `ssa_joins`, probably because every load pushes and pops
+    an item even when its value is in its own block. With the dense
+    array, the check is one load.
+  - **14g.** Only if the profile after 14b shows it: `IlFunc.const_map`
+    is cleared in full by `il_reset` for every function, and never
+    shrinks, so it may have the same problem as `def_map` had. The fix
+    would be one of the options listed after step 12's numbers.
+
+  Item 4 of the list after step 14's first profile, leaving blocks with
+  one predecessor out of the table, is only revisited if `longfunc` is
+  still slow after 14b.
 - **15.** The checks above as a debug pass, and the fuzzer with the pass
   on. Done before step 14's speed changes.
 

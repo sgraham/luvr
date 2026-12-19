@@ -8,44 +8,31 @@ static Ref remap_operand(Ssa* ssa, IlOperand op_type, Ref operand) {
   return ssa->map.items[operand & ~REF_INS];
 }
 
-#define DECLARE_AND_FIND_DEF_MAP_KEY(t, hs, b, s)            \
-  u32 t = hashtable_tag_of_key((u64)block.u << 32 | slot.u); \
-  HashSlot* hs;                                              \
-  hashtable_find(                                            \
-      &ssa->def_map, t, hs,                                  \
-      ssa->defs.items[(hs)->val].block.u == (b).u && ssa->defs.items[(hs)->val].slot.u == (s).u)
-
-static void def_map_set(Ctx* ctx, Ssa* ssa, BlockId block, SlotId slot, Ref value) {
-  DECLARE_AND_FIND_DEF_MAP_KEY(tag, hashslot, block, slot);
-  if (hashslot->tag) {
-    ssa->defs.items[hashslot->val].value = value;
-  } else {
-    u32 idx = ssa->defs.num;
-    *vec_push(ctx, &ssa->defs) = (SsaDef){block, slot, value};
-    hashtable_insert(ctx, &ssa->def_map, hashslot, tag, idx);
-  }
+static inline Ref get_block_val(Ref* slot_row, BlockId block) {
+  return slot_row[block.u];
 }
 
-static bool def_map_get(Ssa* ssa, BlockId block, SlotId slot, Ref* into) {
-  DECLARE_AND_FIND_DEF_MAP_KEY(tag, hashslot, block, slot);
-  if (hashslot->tag == 0) {
-    return false;
-  }
-  *into = ssa->defs.items[hashslot->val].value;
-  return true;
+static inline void set_block_val(Ref* slot_row, BlockId block, Ref val) {
+  slot_row[block.u] = val;
 }
 
-static Ref def_map_get_or_die(Ssa* ssa, BlockId block, SlotId slot) {
-  DECLARE_AND_FIND_DEF_MAP_KEY(tag, hashslot, block, slot);
-  ASSERT(hashslot->tag != 0);
-  return ssa->defs.items[hashslot->val].value;
-}
-
-static inline bool is_promoted_slot(IlFunc* func, SlotId slot) {
+static inline bool get_promoted_slot_row(Ssa* ssa, IlFunc* func, SlotId slot, Ref** slot_row) {
   if (slot.u == UINT32_MAX) {
     return false;
   }
-  return !func->slots.items[slot.u].escaped;
+  u32 promoted_index = ssa->slot_to_promoted_slot.items[slot.u];
+  if (promoted_index == UINT32_MAX) {
+    return false;
+  }
+  *slot_row = &ssa->blockvals.items[promoted_index * func->blocks.num];
+  return true;
+}
+
+static inline bool is_promoted_slot(Ssa* ssa, SlotId slot) {
+  if (slot.u == UINT32_MAX) {
+    return false;
+  }
+  return ssa->slot_to_promoted_slot.items[slot.u] != UINT32_MAX;
 }
 
 static SlotId ref_to_slot(IlFunc* func, Ref ref) {
@@ -98,7 +85,7 @@ static void set_phi_operand(Ssa* ssa, Ref phi, u32 argi, Ref value) {
   }
 }
 
-static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotId slot) {
+static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, Ref* row, IlType type) {
   Ref value = UINT32_MAX;
   *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_DISCOVER, initial, {0}};
 
@@ -112,8 +99,7 @@ static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotI
 
       // 0 isn't a valid Ref, so this lets us determine below whether we exited
       // the loop because of the number of preds, or because we found a value.
-      value = 0;
-      while (!def_map_get(ssa, cur, slot, &value) &&
+      while ((value = get_block_val(row, cur)) == 0 &&
              (func->blocks.items[cur.u].num_preds == 1 || func->blocks.items[cur.u].loop)) {
         // Walk up single pred blocks. Loop headers count as single pred too,
         // because their second and beyond preds are always back edges which
@@ -135,7 +121,7 @@ static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotI
         // walked up.
         for (BlockId to_set = bas.block; to_set.u != cur.u;
              to_set = func->preds.items[func->blocks.items[to_set.u].preds_first]) {
-          def_map_set(ctx, ssa, to_set, slot, value);
+          set_block_val(row, to_set, value);
         }
       } else {
         // Otherwise, we stopped because we hit a join, not because we found a
@@ -166,7 +152,8 @@ static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotI
       u32 preds_first = func->blocks.items[bas.block.u].preds_first;
       for (u32 i = 0; i < num_preds; ++i) {
         BlockId pred = func->preds.items[preds_first + i];
-        ssa->scratch_phi_values.items[i] = def_map_get_or_die(ssa, pred, slot);
+        ssa->scratch_phi_values.items[i] = get_block_val(row, pred);
+        ASSERT(ssa->scratch_phi_values.items[i] != 0);
       }
 
       bool trivial = true;
@@ -180,14 +167,13 @@ static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotI
       if (trivial) {
         value = ssa->scratch_phi_values.items[0];
       } else {
-        value = create_phi(ctx, ssa, func, bas.block, func->slots.items[slot.u].type,
-                           ssa->scratch_phi_values.items);
+        value = create_phi(ctx, ssa, func, bas.block, type, ssa->scratch_phi_values.items);
       }
 
-      def_map_set(ctx, ssa, bas.block, slot, value);
+      set_block_val(row, bas.block, value);
       for (BlockId cur = bas.start; cur.u != bas.block.u;
            cur = func->preds.items[func->blocks.items[cur.u].preds_first]) {
-        def_map_set(ctx, ssa, cur, slot, value);
+        set_block_val(row, cur, value);
       }
     }
   }
@@ -360,11 +346,33 @@ const char* ssa_check_debug(const IlFunc* func) {
 }
 #endif
 
+// Updates slot_to_promoted_slot and empties blockvals for func.
+static void make_dense_value_map(Ctx* ctx, Ssa* ssa, IlFunc* func) {
+  vec_ensure_capacity(ctx, &ssa->slot_to_promoted_slot, func->slots.num);
+  ssa->slot_to_promoted_slot.num = func->slots.num;
+  u32 num_promoted = 0;
+  for (u32 i = 0; i < func->slots.num; ++i) {
+    if (!func->slots.items[i].escaped) {
+      ssa->slot_to_promoted_slot.items[i] = num_promoted++;
+    } else {
+      ssa->slot_to_promoted_slot.items[i] = UINT32_MAX;
+    }
+  }
+
+  u64 dense_map_size = (u64)func->blocks.num * num_promoted;
+  if (dense_map_size > 64 << 20) {
+    ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Function too large.");
+  }
+  vec_ensure_capacity(ctx, &ssa->blockvals, dense_map_size);
+  ssa->blockvals.num = dense_map_size;
+  memset(ssa->blockvals.items, 0, sizeof(Ref) * dense_map_size);
+}
+
 void ssa_run(Ctx* ctx, IlFunc* func) {
 #if 0
   const Name* name = lex_name(ctx, ctx->syms.items[func->sym.u].name);
-  fprintf(stderr, "--- @%.*s\n", name->len, name->str);
   if (name->len != 4 || memcmp((const char*)name->str, "main", 4) != 0) {
+    func->is_ssa = false;
     return;
   }
 #endif
@@ -373,7 +381,6 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
   u32 in_num = func->ins.num;
   vec_reserve(ctx, &ssa->out, in_num);
   vec_reserve(ctx, &ssa->map, in_num);
-  vec_reserve(ctx, &ssa->defs, 128);
   vec_reserve(ctx, &ssa->last_phi, func->blocks.num);
   vec_reserve(ctx, &ssa->lookup_worklist, 256);
   vec_reserve(ctx, &ssa->scratch_phi_values, 64);
@@ -383,6 +390,9 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
   memset(ssa->map.items, 0xff, sizeof(Ref) * in_num);
   memset(ssa->last_phi.items, 0xff, sizeof(Ref) * func->blocks.num);
 #endif
+
+  make_dense_value_map(ctx, ssa, func);
+
   u32 pos = 0;
   BlockId cur_block = {UINT32_MAX};
 
@@ -411,7 +421,8 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
         IlLoop* loop = &func->loops.items[block->loop];
         for (u32 i = loop->stored_first; i != 0; i = func->loop_stores.items[i].next) {
           SlotId slot = func->loop_stores.items[i].slot;
-          if (is_promoted_slot(func, slot)) {
+          Ref* slot_row;
+          if (get_promoted_slot_row(ssa, func, slot, &slot_row)) {
             // This is the (only) forward predecessor that naturally enters the
             // loop from the top. Because blocks are processed in order, that
             // block will already have the value for the slot. Back edges
@@ -420,17 +431,18 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
             // They're set once we get to the end of the back-jumping block.
             BlockId pred0 = func->preds.items[block->preds_first];
 
+            IlType slot_type = func->slots.items[slot.u].type;
             // Note, this uses scratch_phi_values.
-            Ref pred0val = lookup_preds(ctx, ssa, func, pred0, slot);
+            Ref pred0val = lookup_preds(ctx, ssa, func, pred0, slot_row, slot_type);
 
             vec_ensure_capacity(ctx, &ssa->scratch_phi_values, block->num_preds);
             ssa->scratch_phi_values.num = block->num_preds;
             ssa->scratch_phi_values.items[0] = pred0val;
 
             memset(&ssa->scratch_phi_values.items[1], 0, sizeof(Ref) * (block->num_preds - 1));
-            Ref val = create_phi(ctx, ssa, func, cur_block, func->slots.items[slot.u].type,
-                                 ssa->scratch_phi_values.items);
-            def_map_set(ctx, ssa, cur_block, slot, val);
+            Ref val =
+                create_phi(ctx, ssa, func, cur_block, slot_type, ssa->scratch_phi_values.items);
+            set_block_val(slot_row, cur_block, val);
           }
         }
       }
@@ -456,8 +468,10 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
 
         for (u32 i = loop->stored_first; i != 0; i = func->loop_stores.items[i].next) {
           SlotId slot = func->loop_stores.items[i].slot;
-          if (is_promoted_slot(func, slot)) {
-            Ref value = lookup_preds(ctx, ssa, func, cur_block, slot);
+          Ref* slot_row;
+          if (get_promoted_slot_row(ssa, func, slot, &slot_row)) {
+            IlType slot_type = func->slots.items[slot.u].type;
+            Ref value = lookup_preds(ctx, ssa, func, cur_block, slot_row, slot_type);
             set_phi_operand(ssa, phi, phi_argi, value);
 
             // Step through the phis by following their 'a' chain.
@@ -465,21 +479,24 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
           }
         }
       }
-    } else if (op == OP_SLOT && is_promoted_slot(func, (SlotId){ins_a(in)})) {
+    } else if (op == OP_SLOT && is_promoted_slot(ssa, (SlotId){ins_a(in)})) {
       continue;
     } else if (op == OP_STORE) {
       ASSERT(cur_block.u != UINT32_MAX);
       SlotId slot = ref_to_slot(func, ins_b(in));
-      if (is_promoted_slot(func, slot)) {
+      Ref* slot_row;
+      if (get_promoted_slot_row(ssa, func, slot, &slot_row)) {
         Ref val = remap_operand(ssa, OPND_REF, ins_a(in));
-        def_map_set(ctx, ssa, cur_block, slot, val);
+        set_block_val(slot_row, cur_block, val);
         continue;
       }
     } else if (op == OP_LOAD) {
       ASSERT(cur_block.u != UINT32_MAX);
       SlotId slot = ref_to_slot(func, ins_a(in));
-      if (is_promoted_slot(func, slot)) {
-        ssa->map.items[i] = lookup_preds(ctx, ssa, func, cur_block, slot);
+      Ref* slot_row;
+      if (get_promoted_slot_row(ssa, func, slot, &slot_row)) {
+        IlType slot_type = func->slots.items[slot.u].type;
+        ssa->map.items[i] = lookup_preds(ctx, ssa, func, cur_block, slot_row, slot_type);
         // Definite assignment means a read always finds a stored value.
         ASSERT(ssa->map.items[i] != REF_UNDEF);
         continue;
@@ -500,8 +517,6 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
   vec_swap(Ins, func->ins, ssa->out);
   vec_clear(&ssa->out);
   vec_clear(&ssa->map);
-  vec_clear(&ssa->defs);
-  hashtable_clear(&ssa->def_map);
   vec_clear(&ssa->last_phi);
   vec_clear(&ssa->lookup_worklist);
   vec_clear(&ssa->scratch_phi_values);

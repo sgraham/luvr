@@ -232,7 +232,8 @@ SSA pass")
     where R4's table and lookup are checked, and where the walk's operand
     mapping and reloads are fixed (D49 "Speed of the walk"). The input
     and measurements were done 2026-12-18 (`bench/gen_longfunc.py`). The
-    speed changes come after step 15.
+    speed changes come after step 15, in pieces 14a to 14g, which are in
+    D49 "How the steps divide this up".
 15. The fuzzer runs with the pass on, with ASSERTs on its invariants
     (operands defined before use except through phis, phi operand counts
     match predecessor counts).
