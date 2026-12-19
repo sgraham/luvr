@@ -21,6 +21,13 @@ typedef struct TypeId {
 // needs Node{**int}, and so on.
 #define MAX_INSTANCE_DEPTH 64
 
+// The parser is recursive, so nesting is limited to keep deeply nested source
+// from overflowing the stack. A debug build uses the most stack for each
+// level, and overflows at between 400 and 800 nested expressions with an 8 MB
+// stack. Expressions, blocks, and types count together, since any of them can
+// be inside the others.
+#define MAX_NESTING 200
+
 typedef enum FixedType {
   TY_INVALID,        // No type yet, such as before inference. Never checked.
   TY_UNTYPED_INT,    // An integer constant that hasn't been given a type yet.
@@ -463,6 +470,7 @@ typedef struct Parser {
   u32 num_locals;
   u32 func_base;   // first of the current function's entries in locals
   u32 func_depth;  // 0 at top level
+  u32 nesting;     // expressions, blocks, and types being parsed
   // Bit c - 'A' is set for each type parameter declared by the current
   // struct's list or method's receiver. The struct or method clears it at its
   // end, so that it's 0 between top-level items.

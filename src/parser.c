@@ -857,37 +857,54 @@ static TypeId functype(Parser* p) {
   return functype_params(p, ret);
 }
 
+// Enters an expression, block, or type, which the parser handles by recursion.
+// Each one is left by nesting_exit().
+static void nesting_enter(Parser* p, SrcLoc at) {
+  if (++p->nesting > MAX_NESTING) {
+    error_at(p, at, "Nesting is too deep.");
+  }
+}
+
+static void nesting_exit(Parser* p) {
+  ASSERT(p->nesting > 0);
+  --p->nesting;
+}
+
 static TypeId typespec(Parser* p) {
   SrcLoc at = p->ls.pos.t.loc;
+  nesting_enter(p, at);
+  TypeId t;
   switch (T(p)) {
     case TK_STAR:
       next(p);
-      return type_pointer_to(p, typespec(p));
+      t = type_pointer_to(p, typespec(p));
+      break;
     case TK_LSQUARE: {
       next(p);
       u32 count = array_size(p);
       check_match(p, TK_RSQUARE, TK_LSQUARE, at);
-      return type_array_of(p, typespec(p), count, at);
+      t = type_array_of(p, typespec(p), count, at);
+      break;
     }
-    case TK_TYPEPARAM: {
-      TypeId t = check_type_param(p);
+    case TK_TYPEPARAM:
+      t = check_type_param(p);
       next(p);
-      return t;
-    }
-    case TK_TYPENAME: {
-      TypeId t = check_type_name(p);
+      break;
+    case TK_TYPENAME:
+      t = check_type_name(p);
       next(p);
       if (T(p) == TK_LBRACE) {
-        return typeargs(p, t);
+        t = typeargs(p, t);
+      } else {
+        check_type_args_follow(p, t, at);
       }
-      check_type_args_follow(p, t, at);
-      return t;
-    }
+      break;
     case TK_NAME: {
       NameId mod = p->ls.pos.t.v.name;
       next(p);
       check(p, TK_DOT);
-      return qualified_type_rest(p, mod, at);
+      t = qualified_type_rest(p, mod, at);
+      break;
     }
     case TK_DEF:
       // A C function pointer is one word, and C calling a luv function needs
@@ -895,19 +912,21 @@ static TypeId typespec(Parser* p) {
       if (p->in_foreign) {
         error_at(p, at, "Function types in foreign declarations aren't supported yet.");
       }
-      return functype(p);
-    default: {
+      t = functype(p);
+      break;
+    default:
       if (!is_builtin_type(T(p))) {
         error_expected(p, "type");
       }
       if (T(p) == TK_INT && p->in_foreign) {
         error_at(p, at, "Can't use int in a foreign declaration, use i32 or i64.");
       }
-      TypeId t = builtin_type(T(p));
+      t = builtin_type(T(p));
       next(p);
-      return t;
-    }
+      break;
   }
+  nesting_exit(p);
+  return t;
 }
 
 // Expressions
@@ -1368,6 +1387,7 @@ static void unary_arith(Parser* p, bool neg, ExpDesc* e, SrcLoc at) {
 // where binop is any binary operator with a priority higher than `limit`.
 static void subexpr(Parser* p, int limit, ExpDesc* e) {
   SrcLoc start = p->ls.pos.t.loc;
+  nesting_enter(p, start);
   switch (T(p)) {
     case TK_NOT: {
       if (limit >= PRIORITY_NOT) {
@@ -1437,6 +1457,7 @@ static void subexpr(Parser* p, int limit, ExpDesc* e) {
       break;
   }
   binop_rest(p, limit, e, start);
+  nesting_exit(p);
 }
 
 // Returns the entry for method, a method of a generic struct, called on inst,
@@ -3881,6 +3902,7 @@ static Flow simple_stat_flow(TokenKind k) {
 // block -> INDENT stat {stat} DEDENT
 static Flow block(Parser* p) {
   next(p);  // INDENT
+  nesting_enter(p, p->ls.pos.t.loc);
   Flow flow;
   for (;;) {
     flow = stat(p);
@@ -3893,6 +3915,7 @@ static Flow block(Parser* p) {
     }
   }
   check(p, TK_DEDENT);
+  nesting_exit(p);
   return flow;
 }
 
