@@ -228,9 +228,14 @@ The value of slot `k` in block `b`, which is either the block being
 walked (the value so far) or one already walked (the value at its end):
 
 1. If the table has (b, k), that's the answer.
-2. `b` is never the entry block, because the parser's definite assignment
-   check ([D48](D48-uninitialized-locals.md)) means a slot is always
-   stored before it's read. The lookup ASSERTs this.
+2. If `b` is the entry block, nothing has stored the slot on this path,
+   and the answer is `REF_UNDEF`, dumped as `undef`. That only happens for
+   a header phi's operand when the slot is first stored inside the loop,
+   such as a local whose first store is in the loop body. The parser's
+   definite assignment check ([D48](D48-uninitialized-locals.md)) means
+   no `LOAD` can get it: every read in the loop comes after a store in the
+   same iteration, and a read after the loop is an error. The pass
+   ASSERTs this at each `LOAD`.
 3. If `b` has one forward predecessor, the answer is that block's. This
    includes a loop header, for a slot its loop doesn't store, since a back
    edge can only bring back what came in (and the header's own phis are
@@ -661,6 +666,58 @@ cost was mostly the copy walk, spread over the operand mapping above. On
 lookup did. Part of that is probably that every load pushes and pops a
 worklist item, even when its value is in its own block.
 
+After step 12 (2026-12-18, `dbc8c82`), with every function promoting, the
+same measurements were (the pass's cost is relative to `--no-ssa`):
+
+| Input | `--no-ssa` | Step 11 | Step 12 | Pass, step 11 to 12 |
+|---|---|---|---|---|
+| betterbench | 2.750 s | 3.226 s | 3.768 s | +17% to +37% |
+| dumbbench | 1.979 s | 2.267 s | 2.500 s | +15% to +26% |
+| `da_deep` | 88.7 ms | 89.7 ms | 90.7 ms | about +2% |
+| `ssa_joins` | 303.7 ms | 493.9 ms | 506.4 ms | +63% to +67% |
+
+In instructions, betterbench was 14.1 G without the pass, 16.6 G with
+step 11's, and 19.9 G with step 12's. The script is
+`~/luvr/scratch/ssa_bench2.sh` on the desktop, which times `parse`,
+`il --no-ssa`, and `il` for one build and `il` for another.
+
+About half of betterbench's increase was clearing `def_map`. `memset` went
+from 1.3% of the samples to 8.3%, mostly from `hashtable_clear` at the end
+of `ssa_run`. The table only grows, so after one large function, every
+function after it clears the whole table. Counted with an instrumented
+build:
+
+| Input | Functions | Largest table | Most entries | Slots cleared | Entries |
+|---|---|---|---|---|---|
+| betterbench | 175,886 | 16,384 slots | 6,629 | 2.65 G | 15.1 M |
+| dumbbench | 1,250,046 | 256 | 102 | 320 M | 10.0 M |
+| `ssa_joins` | 12,046 | 2,048 | 657 | 24.6 M | 7.6 M |
+
+That's about 21 GB of `memset` on betterbench to empty 15 M entries.
+`IlFunc.const_map` is cleared the same way for every function (in
+`il_func_begin`), so it may have the same problem on a smaller scale.
+Possible fixes, to be chosen in step 14 along with whatever else its
+profile shows:
+
+- **Clear only the entries used.** `defs` lists every entry, and each
+  slot's `val` is its index in `defs`. With linear probing and no
+  deletion, the entries can be emptied in reverse order of insertion, each
+  found by its key and `val`. A later entry's probe only passes through
+  slots that earlier entries filled, so those are still there when it's
+  found. The cost is a probe for each entry rather than the table's size,
+  and a `memset` is still cheaper when the table is mostly full.
+- **Free the table when it's grown past a limit**, and start again at the
+  initial size for the next function. This avoids keeping a large table
+  after one large function, at the cost of an allocation and of growing
+  again for each function that needs a large table.
+- **Shrink it** to fit the last function's entries when it's much larger
+  than they needed, which is the same idea with a reallocation rather
+  than a free.
+
+The rest of the increase was promotion itself: `lookup_preds` (no longer
+inlined into `ssa_run`) was 4.7% of the samples, and `def_map_set` with
+`hashtable_insert` about 3.8%.
+
 ## How the steps divide this up
 
 - **7b.** `IlLoop.header`, and `il_func_end` clearing the header's loop
@@ -676,7 +733,8 @@ worklist item, even when its value is in its own block.
 - **11.** Promotion, the table, the lookup with its explicit stack, and
   join phis, with their chains from `first_phi`. Until step 12, a function
   with a loop header promotes nothing. Done 2026-12-18.
-- **12.** Header phis and back edge filling, in three pieces:
+- **12.** Header phis and back edge filling, in three pieces. Done
+  2026-12-18 (`dbc8c82`):
   - **12a.** Header phis: at a header's `BLOCK`, a phi for each promoted
     slot in its loop's stored list, with the lookup in `preds[0]` as its
     first operand and 0 for the others, and (header, slot) set to it. The
@@ -698,8 +756,10 @@ worklist item, even when its value is in its own block.
     loop doesn't store, and a back edge lookup that goes through a join
     in the loop body.
 - **13.** `ssa.py` renumbered, and the diff over the suite.
-- **14.** The long-function bench input, and the two changes in [Speed of
-  the walk](#speed-of-the-walk).
+- **14.** The long-function bench input, the two changes in [Speed of
+  the walk](#speed-of-the-walk), and a fix for clearing `def_map` (and
+  maybe `const_map`) after a large function, from the step 12 profile
+  there.
 - **15.** The checks above as a debug pass, and the fuzzer with the pass
   on.
 

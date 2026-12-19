@@ -195,7 +195,9 @@ class Func:
     def __init__(self, name, ret):
         self.name = name
         self.ret = ret
-        self.slots = []  # Slots, by slot number
+        # Slots by slot number. A slot promoted by the SSA pass is a comment
+        # line in the dump, so its number is missing.
+        self.slots = {}
         self.ins = []
         # Block number -> index in ins of the block's first instruction.
         self.blocks = {}
@@ -377,7 +379,7 @@ def parse(text):
                     size, align = agg.size, agg.align
                 else:
                     size = align = SCALAR_SIZES[words[2]]
-                f.slots.append(Slot(size, align, words[3] if len(words) > 3 else None))
+                f.slots[int(words[1][1:])] = Slot(size, align, words[3] if len(words) > 3 else None)
             elif line.startswith(":"):
                 # :3 starts block 3, and might be followed by a comment
                 # listing its predecessors.
@@ -1097,7 +1099,7 @@ def run(prog, f, args, result_dst):
     values = {}
     mem = prog.mem
     frame_base = mem.top
-    slot_addrs = [_alloc_uninit(mem, s.size, s.align) for s in f.slots]
+    slot_addrs = {n: _alloc_uninit(mem, s.size, s.align) for n, s in f.slots.items()}
     prev_block = -1
     cur_block = -1
     pc = 0

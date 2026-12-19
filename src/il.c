@@ -686,7 +686,12 @@ static void il_dump_text(const IlFunc* f, const u8* src, IlText* out) {
   il_text_char(out, '\n');
   for (u32 i = 0; i < f->slots.num; ++i) {
     const IlSlot* s = &f->slots.items[i];
-    il_text_fmt(out, "  slot $%u ", i);
+    if (f->is_ssa && !s->escaped) {
+      il_text_str(out, "  ; promoted: ");
+    } else {
+      il_text_str(out, "  ");
+    }
+    il_text_fmt(out, "slot $%u ", i);
     if (s->escaped) {
       il_text_str(out, "escaped ");
     }

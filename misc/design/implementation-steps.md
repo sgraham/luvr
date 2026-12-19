@@ -218,7 +218,9 @@ SSA pass")
     2026-12-18, with the lookup on an explicit stack.
 12. Loop headers: a phi for each slot in the stored list, and back edge
     operands filled in after the last block with a back edge. Pieces 12a
-    to 12c are in D49 "How the steps divide this up".
+    to 12c are in D49 "How the steps divide this up". Done 2026-12-18
+    (`dbc8c82`), with `REF_UNDEF` for a header phi's operand when a slot
+    is first stored inside the loop.
 13. The exact diff against `ssa.py` over the suite (R5). Could be done as
     a script piece right after step 11.
 14. The long-function bench input from [D26](D26-il.md) "Could the SSA
