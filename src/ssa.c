@@ -1,10 +1,10 @@
 #include "luvr.h"
 
-static inline Ref remap_operand(Ssa* ssa, Ref operand) {
+static inline Ref remap_operand(const Ref* map, Ref operand) {
   // block, slot, and agg ids are limited to fit in 23 bits so anything that has
   // REF_INS set is a Ref (so we don't need to check the type of the operand,
   // the bit check is enough).
-  return (operand & REF_INS) ? ssa->map.items[operand & ~REF_INS] : operand;
+  return (operand & REF_INS) ? map[operand & ~REF_INS] : operand;
 }
 
 static inline Ref get_block_val(Ref* slot_row, BlockId block) {
@@ -345,8 +345,9 @@ const char* ssa_check_debug(const IlFunc* func) {
 }
 #endif
 
-// Updates slot_to_promoted_slot and empties blockvals for func.
-static void make_dense_value_map(Ctx* ctx, Ssa* ssa, IlFunc* func) {
+// Fills slot_to_promoted_slot for mapping SlotId to which row of blockvals it
+// uses. blockvals is cleared.
+static void init_blockvals(Ctx* ctx, Ssa* ssa, IlFunc* func) {
   vec_ensure_capacity(ctx, &ssa->slot_to_promoted_slot, func->slots.num);
   ssa->slot_to_promoted_slot.num = func->slots.num;
   u32 num_promoted = 0;
@@ -390,17 +391,31 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
   memset(ssa->last_phi.items, 0xff, sizeof(Ref) * func->blocks.num);
 #endif
 
-  make_dense_value_map(ctx, ssa, func);
+  init_blockvals(ctx, ssa, func);
 
+  // These are copied to locals because the walk's stores through pointers could
+  // alias the fields they're read from, which would otherwise be reloaded for
+  // each instruction. None of them change during the walk.
+  Ref* map = ssa->map.items;
+  const Ins* in_items = func->ins.items;
+  IlSourcePos* source_pos = func->source_pos.items;
+  u32 num_source_pos = func->source_pos.num;
+
+  // The raw index of the instruction that source_pos[pos] starts at, or
+  // UINT32_MAX at the end.
   u32 pos = 0;
+  u32 next_pos_ins = num_source_pos > 0 ? source_pos[0].ins : UINT32_MAX;
+
   BlockId cur_block = {UINT32_MAX};
 
   for (u32 i = 0; i < in_num; ++i) {
-    for (; pos < func->source_pos.num && func->source_pos.items[pos].ins == i; ++pos) {
-      func->source_pos.items[pos].ins = ssa->out.num;
+    while (i == next_pos_ins) {
+      source_pos[pos].ins = ssa->out.num;
+      ++pos;
+      next_pos_ins = pos < num_source_pos ? source_pos[pos].ins : UINT32_MAX;
     }
 
-    Ins in = func->ins.items[i];
+    Ins in = in_items[i];
     IlOp op = ins_op(in);
 
     if (op == OP_BLOCK) {
@@ -484,7 +499,7 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
       ASSERT(cur_block.u != UINT32_MAX);
       Ref* slot_row = get_promoted_slot_row_of_addr(ssa, func, ins_b(in));
       if (slot_row) {
-        Ref val = remap_operand(ssa, ins_a(in));
+        Ref val = remap_operand(map, ins_a(in));
         set_block_val(slot_row, cur_block, val);
         continue;
       }
@@ -493,23 +508,23 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
       Ref* slot_row = get_promoted_slot_row_of_addr(ssa, func, ins_a(in));
       if (slot_row) {
         // A promoted slot is only loaded with its own type.
-        ssa->map.items[i] = lookup_preds(ctx, ssa, func, cur_block, slot_row, ins_type(in));
+        map[i] = lookup_preds(ctx, ssa, func, cur_block, slot_row, ins_type(in));
         // Definite assignment means a read always finds a stored value.
-        ASSERT(ssa->map.items[i] != REF_UNDEF);
+        ASSERT(map[i] != REF_UNDEF);
         continue;
       }
     }
 
     // Remap ref operands from pre-SSA to SSA location for all instructions that
     // we didn't skip due to promotion, and update the map.
-    Ref a = remap_operand(ssa, ins_a(in));
-    Ref b = remap_operand(ssa, ins_b(in));
+    Ref a = remap_operand(map, ins_a(in));
+    Ref b = remap_operand(map, ins_b(in));
     if (il_op_has_result[op]) {
-      ssa->map.items[i] = REF_INS | ssa->out.num;
+      map[i] = REF_INS | ssa->out.num;
     }
     *vec_push(ctx, &ssa->out) = ins_make(op, ins_type(in), a, b);
   }
-  ASSERT(pos == func->source_pos.num);
+  ASSERT(pos == num_source_pos);
 
   vec_swap(Ins, func->ins, ssa->out);
   vec_clear(&ssa->out);

@@ -839,6 +839,54 @@ longer in betterbench's profile. `lookup_preds` is 3.6% of betterbench and
 kernel went from 0.5 s to 65 ms, and its profile is now 28% `lookup_preds`
 and 4.6% `memset`.
 
+### 14d: mapping operands without their kind (2026-12-19)
+
+`il` with the pass, for 14b, for 14d (`c869cdd`), and for 14d with the
+slot helpers returning a row (the change after it):
+
+| Input | 14b | 14d | 14d and helpers |
+|---|---|---|---|
+| betterbench | 3.349 s | 3.345 s | 3.355 s |
+| dumbbench | 2.419 s | 2.431 s | 2.444 s |
+| `ssa_joins` | 417.9 ms | 420.9 ms | 423.5 ms |
+| `longfunc` | 250.8 ms | 253.6 ms | 253.1 ms |
+
+14d took 0.8% fewer instructions on betterbench and 0.6% fewer on
+dumbbench, and neither change made a difference in time beyond noise. The
+compiler still branches on bit 23 for each operand, since it can't load
+`map[x & ~REF_INS]` before knowing the index is in range. Indexing `map`
+at 0 when the bit isn't set makes the load safe, and gives two `cmov`s:
+betterbench was 3.318 s with that, and the other inputs didn't change.
+
+Branch misses over the whole of `il` show why: betterbench has about 136M
+in every build (133M with the `cmov`s), and dumbbench about 3.9M, so the
+operand branch was never a large source of mispredictions after step 8's
+profile. What's left of `ssa_run` is mostly the copy itself, and the
+reloads of `ssa->map.items` and `ssa->out.num` for each instruction, which
+the disassembly shows. Those are 14e.
+
+### 14e, part 1: locals for the walk (2026-12-19)
+
+`map`, the raw instructions, and the source positions were copied to
+locals before the walk, with the next source position's raw index in a
+local. `ssa->out` was left as it was. Against HEAD (`8389457`), measured
+back to back:
+
+| Input | HEAD | Locals |
+|---|---|---|
+| betterbench | 3.343 s | 3.327 s |
+| dumbbench | 2.458 s | 2.464 s |
+| `ssa_joins` | 423.7 ms | 421.7 ms |
+| `longfunc` | 252.9 ms | 253.4 ms |
+
+Instructions went down 0.4%, and time didn't change beyond noise. On
+dumbbench, `ssa_run`'s samples are spread out, with no line over 6%. The
+largest is the check whether a SLOT's slot is promoted, which loads
+`slot_to_promoted_slot.items` from `Ssa` first. Reloads of `ssa->out.num`
+are about 4% of `ssa_run`, and loads of spilled locals from the stack
+about 10%. So writing `out` through locals (part 2) would gain a few
+percent of `ssa_run`, which is under 1% of `il`.
+
 ### Decided: a dense array for each block's values (2026-12-18)
 
 The values are in one array with an entry for each (promoted slot, block)
