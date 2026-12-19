@@ -8,7 +8,7 @@
 // marker. Everything before the first marker is the root module. The markers
 // are comments, so an input with a single module is an ordinary source file.
 
-#include "luvr.h"
+#include "front_end.h"
 
 #define FUZZ_PATH "fuzz.luv"
 #define FUZZ_MARKER "#=== "
@@ -158,9 +158,12 @@ static void fuzz_lex_rewinds(void) {
         break;
       }
       // Not at a \(, because lexing past its ')' closes the interpolation,
-      // and a mark can't be restored after that.
-      if (kind == TK_LPAREN || kind == TK_LSQUARE || kind == TK_AT_LSQUARE ||
-          kind == TK_BANG_LSQUARE || kind == TK_LBRACE) {
+      // and a mark can't be restored after that. Not deeper than the parser
+      // can nest either, since checking each bracket lexes to its close, which
+      // takes seconds when thousands are nested.
+      if ((kind == TK_LPAREN || kind == TK_LSQUARE || kind == TK_AT_LSQUARE ||
+           kind == TK_BANG_LSQUARE || kind == TK_LBRACE) &&
+          ls.pos.bracket_depth <= MAX_NESTING) {
         fuzz_check_rewind(&ls);
       }
     }
