@@ -15,30 +15,30 @@ static inline void set_block_val(Ref* slot_row, BlockId block, Ref val) {
   slot_row[block.u] = val;
 }
 
-static inline bool get_promoted_slot_row(Ssa* ssa, IlFunc* func, SlotId slot, Ref** slot_row) {
-  if (slot.u == UINT32_MAX) {
-    return false;
-  }
+// Returns the slot's row of blockvals, or NULL if the slot isn't promoted.
+static inline Ref* get_promoted_slot_row(Ssa* ssa, IlFunc* func, SlotId slot) {
   u32 promoted_index = ssa->slot_to_promoted_slot.items[slot.u];
   if (promoted_index == UINT32_MAX) {
-    return false;
+    return NULL;
   }
-  *slot_row = &ssa->blockvals.items[promoted_index * func->blocks.num];
-  return true;
+  return &ssa->blockvals.items[promoted_index * func->blocks.num];
+}
+
+// Returns the row of blockvals for the slot that addr is the address of, or
+// NULL if addr isn't the address of a promoted slot.
+static inline Ref* get_promoted_slot_row_of_addr(Ssa* ssa, IlFunc* func, Ref addr) {
+  if (!(addr & REF_INS)) {
+    return NULL;
+  }
+  Ins ins = func->ins.items[addr & ~REF_INS];
+  if (ins_op(ins) != OP_SLOT) {
+    return NULL;
+  }
+  return get_promoted_slot_row(ssa, func, (SlotId){ins_a(ins)});
 }
 
 static inline bool is_promoted_slot(Ssa* ssa, SlotId slot) {
-  if (slot.u == UINT32_MAX) {
-    return false;
-  }
   return ssa->slot_to_promoted_slot.items[slot.u] != UINT32_MAX;
-}
-
-static SlotId ref_to_slot(IlFunc* func, Ref ref) {
-  if (!(ref & REF_INS) || ins_op(func->ins.items[ref & ~REF_INS]) != OP_SLOT) {
-    return (SlotId){UINT32_MAX};
-  }
-  return (SlotId){ins_a(func->ins.items[ref & ~REF_INS])};
 }
 
 static Ref create_phi(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, IlType type, Ref* values) {
@@ -420,8 +420,8 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
         IlLoop* loop = &func->loops.items[block->loop];
         for (u32 i = loop->stored_first; i != 0; i = func->loop_stores.items[i].next) {
           SlotId slot = func->loop_stores.items[i].slot;
-          Ref* slot_row;
-          if (get_promoted_slot_row(ssa, func, slot, &slot_row)) {
+          Ref* slot_row = get_promoted_slot_row(ssa, func, slot);
+          if (slot_row) {
             // This is the (only) forward predecessor that naturally enters the
             // loop from the top. Because blocks are processed in order, that
             // block will already have the value for the slot. Back edges
@@ -467,8 +467,8 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
 
         for (u32 i = loop->stored_first; i != 0; i = func->loop_stores.items[i].next) {
           SlotId slot = func->loop_stores.items[i].slot;
-          Ref* slot_row;
-          if (get_promoted_slot_row(ssa, func, slot, &slot_row)) {
+          Ref* slot_row = get_promoted_slot_row(ssa, func, slot);
+          if (slot_row) {
             IlType slot_type = func->slots.items[slot.u].type;
             Ref value = lookup_preds(ctx, ssa, func, cur_block, slot_row, slot_type);
             set_phi_operand(ssa, phi, phi_argi, value);
@@ -482,20 +482,18 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
       continue;
     } else if (op == OP_STORE) {
       ASSERT(cur_block.u != UINT32_MAX);
-      SlotId slot = ref_to_slot(func, ins_b(in));
-      Ref* slot_row;
-      if (get_promoted_slot_row(ssa, func, slot, &slot_row)) {
+      Ref* slot_row = get_promoted_slot_row_of_addr(ssa, func, ins_b(in));
+      if (slot_row) {
         Ref val = remap_operand(ssa, ins_a(in));
         set_block_val(slot_row, cur_block, val);
         continue;
       }
     } else if (op == OP_LOAD) {
       ASSERT(cur_block.u != UINT32_MAX);
-      SlotId slot = ref_to_slot(func, ins_a(in));
-      Ref* slot_row;
-      if (get_promoted_slot_row(ssa, func, slot, &slot_row)) {
-        IlType slot_type = func->slots.items[slot.u].type;
-        ssa->map.items[i] = lookup_preds(ctx, ssa, func, cur_block, slot_row, slot_type);
+      Ref* slot_row = get_promoted_slot_row_of_addr(ssa, func, ins_a(in));
+      if (slot_row) {
+        // A promoted slot is only loaded with its own type.
+        ssa->map.items[i] = lookup_preds(ctx, ssa, func, cur_block, slot_row, ins_type(in));
         // Definite assignment means a read always finds a stored value.
         ASSERT(ssa->map.items[i] != REF_UNDEF);
         continue;
