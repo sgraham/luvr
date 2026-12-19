@@ -131,7 +131,10 @@ R2 to R5 are written up in [D49](D49-ssa-pass.md) (step 7). R1 is deferred.
   with blocks times slots. It starts as one hash table keyed by (block,
   slot), reused for every function, which only holds the entries that
   stores and lookups make. A fast path for small functions can come later
-  if it's measured to matter.
+  if it's measured to matter. Revised 2026-12-18 after measuring in step
+  14: a dense array of (promoted slot, block) replaces the hash table,
+  with "Function too large." past 64M entries (D49 "Speed of the
+  walk").
 
   The lookup goes back through predecessors, so in a function that sets
   `x`, then has 100k `if`s, then reads `x`, a recursive lookup is 100k
@@ -227,7 +230,9 @@ SSA pass")
 14. The long-function bench input from [D26](D26-il.md) "Could the SSA
     pass be removed?", generated, and the pass measured with it. This is
     where R4's table and lookup are checked, and where the walk's operand
-    mapping and reloads are fixed (D49 "Speed of the walk").
+    mapping and reloads are fixed (D49 "Speed of the walk"). The input
+    and measurements were done 2026-12-18 (`bench/gen_longfunc.py`). The
+    speed changes come after step 15.
 15. The fuzzer runs with the pass on, with ASSERTs on its invariants
     (operands defined before use except through phis, phi operand counts
     match predecessor counts).

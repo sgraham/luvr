@@ -157,7 +157,8 @@ the next function.
 `map` is sized to the raw function, and an entry is written before it's
 read. `last_phi` is sized to the blocks and cleared. `defs` and `def_map`
 are cleared for each function. In debug builds `map` is zeroed too, so
-that a mapped operand can be ASSERTed nonzero.
+that a mapped operand can be ASSERTed nonzero. Step 14 replaces `defs` and
+`def_map` with a dense array (see [Speed of the walk](#speed-of-the-walk)).
 
 ## The walk
 
@@ -731,6 +732,115 @@ The rest of the increase was promotion itself: `lookup_preds` (no longer
 inlined into `ssa_run`) was 4.7% of the samples, and `def_map_set` with
 `hashtable_insert` about 3.8%.
 
+### Step 14's inputs, before any changes (2026-12-18, `506bc6c`)
+
+`bench/gen_longfunc.py 200000` makes `longfunc.luv`: one function of
+200,000 statements (6.5 MB, about 2M IL instructions, 175k blocks), with
+64 locals read and stored at random among ifs, if/elses, nested loops,
+breaks, and continues. `bench/gen_ssa_joins.py 12000` makes
+`ssa_joins.luv`. On the desktop, with `~/luvr/scratch/ssa_profile.sh`:
+
+| Input | `parse -q` | `il --no-ssa` | `il` | Pass |
+|---|---|---|---|---|
+| betterbench | 1.721 s | 2.735 s | 3.756 s | +37% |
+| dumbbench | 1.141 s | 1.976 s | 2.495 s | +26% |
+| `ssa_joins` | 198.8 ms | 301.7 ms | 499.9 ms | +66% |
+| `longfunc` | 46.3 ms | 89.4 ms | 1.249 s | 14 times |
+
+The pass's share of each profile, by symbol (`ssa_run` is mostly the copy
+walk, and the lookup is `lookup_preds`, `def_map_set`, and
+`hashtable_insert`):
+
+| Input | Copy walk | Lookup | Clearing `def_map` |
+|---|---|---|---|
+| betterbench | 9.0% | 7.9% | 8.6% (`memset`) |
+| dumbbench | 11.4% | 7.4% | small |
+| `ssa_joins` | 5.9% | 27.6% | small |
+| `longfunc` | 1.3% | 38.7% | 3.0% |
+
+`longfunc` also spent 0.5 s of its 1.25 s in the kernel, and its peak
+memory was 543 MB against 33 MB without the pass. Its `def_map` had 8.7M
+entries, about 50 for each block, in a table of 33.5M slots (268 MB), plus
+`defs` (105 MB). The lookup records an entry in every block it passes
+through, for each slot, so a function with many blocks and many live
+locals approaches an entry for every (block, slot) pair, which is what
+keeps the lookups linear.
+
+What that suggests, roughly in order of what it gains on ordinary code:
+
+1. **Clearing `def_map`** (above). About 8% of betterbench, and the
+   simplest change.
+2. **The copy walk** (the two changes above). 9 to 11% on betterbench and
+   dumbbench.
+3. **The table's representation.** On `ssa_joins` and `longfunc`, most
+   of the pass is hashing and inserting (block, slot) pairs. Decided
+   below: a dense array replaces the hash table.
+4. **Fewer entries.** Blocks with one predecessor could be left out of
+   the table, with the walk passing through them again on a later
+   lookup. That trades repeated walking for fewer entries, and needs
+   measuring.
+
+Decided 2026-12-18: step 15's checks come before any of these, so that
+the changes are made with the checks running.
+
+### Decided: a dense array for each block's values (2026-12-18)
+
+The values are in one array with an entry for each (promoted slot, block)
+pair, replacing `def_map` and `defs`:
+
+- Promoted slots are numbered 0 to P - 1 at the start of each function,
+  from `escaped`, with an array from slot to that number. Escaped slots
+  and aggregates take no space.
+- The entry for slot `k` in block `b` is at `k * num_blocks + b`, so a
+  slot's blocks are next to each other. The lookup walks back through one
+  slot's blocks, so that keeps its reads close together. An entry is a
+  `Ref`, and 0 is no entry.
+- Before the walk, if P times the number of blocks is more than 64M
+  entries (256 MB), the function is "Function too large.". Both numbers
+  are known before the walk, so it never fails partway through.
+- The allocation is kept between functions and grown when needed, and
+  only the current function's entries are cleared. That's proportional to
+  the function, so one large function doesn't make every later one slow,
+  as it does with the hash table.
+
+Blocks times promoted slots per function, from the raw IL of the bench
+inputs:
+
+| Input | Median | 99.9th percentile | Largest |
+|---|---|---|---|
+| betterbench | 66 | 8,496 | 25,908 (254 blocks, 102 slots) |
+| dumbbench | 10 | 10 | 407 |
+| `ssa_joins` | 657 | 657 | 657 |
+| `longfunc` | | | 12.2M (174,420 blocks, 70 slots) |
+
+So the largest betterbench function needs 100 KB, the median one 264
+bytes, and `longfunc` 49 MB, against 373 MB for its hash table and
+`defs`. Each get and set becomes an index and a load or store, with no
+hashing, probing, or growth. The array also replaces the options for
+clearing `def_map` listed with step 12's numbers.
+
+The array is larger than the hash table when a function has many slots
+that each live in only a few blocks, since it has an entry for every
+pair. None of the inputs come close, and the limit bounds it. These were
+considered and not done:
+
+- **Keeping the hash table for functions over a limit.** Two versions of
+  the table to maintain, for functions that no input has.
+- **Generation stamps**, a function number in the top 8 bits of each
+  entry so that entries from earlier functions count as empty, and
+  nothing is cleared. That only helps a table that keeps its high
+  watermark. The array's clearing is already proportional to the
+  function.
+- **Chunks**, a top level indexed by (slot, block / 64) pointing to
+  chunks of 64 entries allocated when first written. Memory would follow
+  the entries used, and the limit could be much higher, at the cost of a
+  second dependent load for each access. It's the next step if real code
+  reaches the limit.
+
+The aim is a simpler table that's faster on ordinary functions.
+`longfunc` is a check that very large functions don't fall over, not a
+case to tune for.
+
 ## How the steps divide this up
 
 - **7b.** `IlLoop.header`, and `il_func_end` clearing the header's loop
@@ -770,12 +880,13 @@ inlined into `ssa_run`) was 4.7% of the samples, and `def_map_set` with
     in the loop body.
 - **13.** Skipped (see [Checks](#checks)). It was `ssa.py` renumbered,
   and the diff over the suite.
-- **14.** The long-function bench input, the two changes in [Speed of
-  the walk](#speed-of-the-walk), and a fix for clearing `def_map` (and
-  maybe `const_map`) after a large function, from the step 12 profile
-  there.
+- **14.** The long-function bench input (done 2026-12-18,
+  `bench/gen_longfunc.py`), then, after step 15, the changes in [Speed
+  of the walk](#speed-of-the-walk): the dense array in place of
+  `def_map`, the copy walk's two changes, and maybe `const_map`'s
+  clearing.
 - **15.** The checks above as a debug pass, and the fuzzer with the pass
-  on.
+  on. Done before step 14's speed changes.
 
 ## Decisions (2026-12-14)
 
@@ -787,3 +898,6 @@ inlined into `ssa_run`) was 4.7% of the samples, and `def_map_set` with
    `; slot promoted: $0 i64 i`, in place of its `slot` line.
 4. **Loops with no back edge** aren't loops: the front end clears the
    header's loop index (step 7b).
+5. **Each block's values** (2026-12-18): a dense array of (promoted
+   slot, block) replaces the hash table, with "Function too large." past
+   64M entries. See [Speed of the walk](#speed-of-the-walk).
