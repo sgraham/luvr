@@ -31,9 +31,9 @@ where they plug in. Neither is phi handling in the code generator (lessons
   are filled in at the end of each block with a back edge. A phi anywhere
   else is made by a lookup, with all its operands known.
 - `luv il` prints the final stage and `luv il --raw` the raw one.
-  `interp.py` runs `PHI`, and `check_test.py` runs both stages.
-  `ssa.py` numbers its output as the C pass does, so the two dumps can be
-  diffed.
+  `interp.py` runs `PHI`, and `check_test.py` runs both stages. Debug
+  checks at the end of the pass, rather than a diff against `ssa.py`,
+  check what the suite's results can't.
 
 ## What the pass is given
 
@@ -591,10 +591,9 @@ until it's shown to make debugging harder.
   phi's operand for the block it came from, then assigns them all, which
   is lesson 3's parallel copy.
 - `check_test.py` runs each test's IL in both stages.
-- `ssa.py` numbers its output as the pass does: instructions in the order
-  they're appended, with each phi numbered when it's made. Then its output
-  and `luv il`'s can be diffed exactly over the suite (step 13). Its
-  lowering of phis to copies stays, for lesson 8.
+- `ssa.py` stays as the lessons' prototype, and its lowering of phis to
+  copies stays, for lesson 8. Diffing its output against `luv il`'s over
+  the suite was step 13, which was skipped (see [Checks](#checks)).
 - The unittests that build IL by hand don't go through `emit_func_end`,
   so their dumps are raw and don't change.
 
@@ -605,12 +604,26 @@ In debug builds, at the end of the pass (step 15, and as the steps go):
 - No `SLOT`, `LOAD`, or `STORE` of a promoted slot is left.
 - Each `PHI` is in exactly one block's chain, and has as many operands as
   the block has predecessors, all nonzero.
+- A join's phi has at least two different operands, since a phi whose
+  operands are all the same isn't made.
 - Each operand refers to an earlier instruction, except a header phi's
   back edge operands.
 - Every block was reached by the walk, so its `start` is a `BLOCK` in the
   final buffer.
 
 The fuzzer runs with the pass on.
+
+Decided 2026-12-18: these checks replace step 13, the exact diff of
+`luv il` against `ssa.py` over the suite. The suite already runs every
+test's IL in both stages, so a pass that computes a wrong value fails
+there. The diff would only have added differences that still compute the
+right values, such as extra phis. It would have needed `ssa.py` to model
+the final buffer's numbering, including each instruction's `EXT`s, and
+every change to the C pass, including folding and CSE, to be made in
+`ssa.py` too. Checks in the debug build run on every test and every fuzz
+input without a second implementation. For folding and CSE, the stronger
+check is comparing the raw and final IL's results on fuzz inputs, which
+checks the pass against the raw IL rather than against a model.
 
 ## Speed of the walk
 
@@ -755,7 +768,8 @@ inlined into `ssa_run`) was 4.7% of the samples, and `def_map_set` with
     escaped slot in the stored list, a read inside a loop of a slot the
     loop doesn't store, and a back edge lookup that goes through a join
     in the loop body.
-- **13.** `ssa.py` renumbered, and the diff over the suite.
+- **13.** Skipped (see [Checks](#checks)). It was `ssa.py` renumbered,
+  and the diff over the suite.
 - **14.** The long-function bench input, the two changes in [Speed of
   the walk](#speed-of-the-walk), and a fix for clearing `def_map` (and
   maybe `const_map`) after a large function, from the step 12 profile

@@ -147,9 +147,9 @@ R2 to R5 are written up in [D49](D49-ssa-pass.md) (step 7). R1 is deferred.
   `interp.py` runs `PHI` itself: when it enters a block, it reads every
   phi's operand for the block it came from, then assigns them all, which
   is the parallel copy from lesson 3. `check_test.py` runs both stages.
-  `ssa.py` stays as the reference for the C pass, numbering its output
-  the same way, so that the two dumps can be diffed exactly over the
-  suite. Its lowering of phis to copies is kept for lesson 8, but isn't
+  `ssa.py` stays as the lessons' prototype. Diffing its output against
+  the C pass's (step 13) was skipped in favor of debug checks in the
+  pass. Its lowering of phis to copies is kept for lesson 8, but isn't
   needed to run anything.
 
 ### Steps
@@ -221,8 +221,9 @@ SSA pass")
     to 12c are in D49 "How the steps divide this up". Done 2026-12-18
     (`dbc8c82`), with `REF_UNDEF` for a header phi's operand when a slot
     is first stored inside the loop.
-13. The exact diff against `ssa.py` over the suite (R5). Could be done as
-    a script piece right after step 11.
+13. The exact diff against `ssa.py` over the suite (R5). Skipped
+    2026-12-18 in favor of debug checks in the pass (step 15). See D49
+    "Checks".
 14. The long-function bench input from [D26](D26-il.md) "Could the SSA
     pass be removed?", generated, and the pass measured with it. This is
     where R4's table and lookup are checked, and where the walk's operand
