@@ -200,6 +200,24 @@ static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotI
   return value;
 }
 
+static u32 find_index_of_pred_in_block(IlFunc* func, BlockId look_in, BlockId to_find) {
+  IlBlock* block = &func->blocks.items[look_in.u];
+
+  // This function is intended for searching for where backedges need to patch
+  // their phis, which should never be index 0 because that's the forward
+  // predecessor.
+  ASSERT(func->preds.items[block->preds_first].u != to_find.u);
+
+  for (u32 i = 1; block->num_preds; ++i) {
+    if (func->preds.items[block->preds_first + i].u == to_find.u) {
+      return i;
+    }
+  }
+
+  ASSERT(false && "not reached");
+  return 0;
+}
+
 void ssa_run(Ctx* ctx, IlFunc* func) {
 #if 0
   const Name* name = lex_name(ctx, ctx->syms.items[func->sym.u].name);
@@ -211,7 +229,7 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
 
 #if 1
   // Temporary while working on promotions.
-  promotions_disabled = func->loops.num > 1;
+  promotions_disabled = false; //func->loops.num > 1;
 #if 0
   for (u32 i = 0; i < func->blocks.num; ++i) {
     if (func->blocks.items[i].num_preds >= 2) {
@@ -286,18 +304,24 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
       BlockId target = {op == OP_JMP ? ins_a(in) : ins_b(in)};
       IlBlock* target_block = &func->blocks.items[target.u];
       if (target_block->loop) {
-
+        Ref phi = target_block->first_phi;
         // We're jumping from the end of cur_block back up to target. For every
         // promoted slot, set the value of the slot in cur_block in the phi of
         // target that was created when the block started.
         IlLoop* loop = &func->loops.items[target_block->loop];
-        u32 phi_arg = 1;
+
+        // Find the index of cur_block in target's pred list, which tells us
+        // which argument of the phi needs to be replaced.
+        u32 phi_argi = find_index_of_pred_in_block(func, target, cur_block);
+
         for (u32 i = loop->stored_first; i != 0; i = func->loop_stores.items[i].next) {
           SlotId slot = func->loop_stores.items[i].slot;
           if (is_promoted_slot(func, slot)) {
-            Ref phi = def_map_get_or_die(ssa, target, slot);
-            Ref value = def_map_get_or_die(ssa, cur_block, slot);
-            set_phi_operand(ssa, phi, phi_arg++, value);
+            Ref value = lookup_preds(ctx, ssa, func, cur_block, slot);
+            set_phi_operand(ssa, phi, phi_argi, value);
+
+            // Step through the phis by following their 'a' chain.
+            phi = ins_a(ssa->out.items[phi & ~REF_INS]);
           }
         }
       }
