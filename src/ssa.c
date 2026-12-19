@@ -87,7 +87,6 @@ static Ref create_phi(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, IlType ty
   return ret;
 }
 
-#if 0  // TODO: will need for loops later
 static void set_phi_operand(Ssa* ssa, Ref phi, u32 argi, Ref value) {
   Ins* ins = &ssa->out.items[phi & ~REF_INS];
   ASSERT(ins_op(*ins) == OP_PHI);
@@ -103,7 +102,6 @@ static void set_phi_operand(Ssa* ssa, Ref phi, u32 argi, Ref value) {
     }
   }
 }
-#endif
 
 static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotId slot) {
   Ref value = UINT32_MAX;
@@ -283,6 +281,25 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
           }
         }
 
+      }
+    } else if (op == OP_JMP || op == OP_BR) {
+      BlockId target = {op == OP_JMP ? ins_a(in) : ins_b(in)};
+      IlBlock* target_block = &func->blocks.items[target.u];
+      if (target_block->loop) {
+
+        // We're jumping from the end of cur_block back up to target. For every
+        // promoted slot, set the value of the slot in cur_block in the phi of
+        // target that was created when the block started.
+        IlLoop* loop = &func->loops.items[target_block->loop];
+        u32 phi_arg = 1;
+        for (u32 i = loop->stored_first; i != 0; i = func->loop_stores.items[i].next) {
+          SlotId slot = func->loop_stores.items[i].slot;
+          if (is_promoted_slot(func, slot)) {
+            Ref phi = def_map_get_or_die(ssa, target, slot);
+            Ref value = def_map_get_or_die(ssa, cur_block, slot);
+            set_phi_operand(ssa, phi, phi_arg++, value);
+          }
+        }
       }
     } else if (op == OP_SLOT && is_promoted_slot(func, (SlotId){ins_a(in)})) {
       continue;
