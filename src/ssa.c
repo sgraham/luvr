@@ -121,7 +121,10 @@ static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotI
       // the loop because of the number of preds, or because we found a value.
       value = 0;
       while (!def_map_get(ssa, cur, slot, &value) &&
-             func->blocks.items[cur.u].num_preds == 1) {
+             (func->blocks.items[cur.u].num_preds == 1 || func->blocks.items[cur.u].loop)) {
+        // Walk up single pred blocks. Loop headers count as single pred too,
+        // because their second and beyond preds are always back edges which
+        // have phis created at the beginning of processing the loop header.
         cur = func->preds.items[func->blocks.items[cur.u].preds_first];
       }
 
@@ -155,33 +158,32 @@ static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotI
     } else if (bas.state == BLS_POPULATE) {
       u32 num_preds = func->blocks.items[bas.block.u].num_preds;
 
-      ssa->lookup_phi_values.num = 0;
-      vec_reserve(ctx, &ssa->lookup_phi_values, num_preds);
-      ssa->lookup_phi_values.num = num_preds;
+      vec_ensure_capacity(ctx, &ssa->scratch_phi_values, num_preds);
+      ssa->scratch_phi_values.num = num_preds;
 
       u32 preds_first = func->blocks.items[bas.block.u].preds_first;
       for (u32 i = 0; i < num_preds; ++i) {
         BlockId pred = func->preds.items[preds_first + i];
-        ssa->lookup_phi_values.items[i] = def_map_get_or_die(ssa, pred, slot);
+        ssa->scratch_phi_values.items[i] = def_map_get_or_die(ssa, pred, slot);
       }
 
       bool trivial = true;
       for (u32 i = 1; i < num_preds; ++i) {
-        if (ssa->lookup_phi_values.items[i] != ssa->lookup_phi_values.items[0]) {
+        if (ssa->scratch_phi_values.items[i] != ssa->scratch_phi_values.items[0]) {
           trivial = false;
           break;
         }
       }
 
       if (trivial) {
-        value = ssa->lookup_phi_values.items[0];
+        value = ssa->scratch_phi_values.items[0];
       } else {
         value = create_phi(ctx, ssa, func, bas.block, func->slots.items[slot.u].type,
-                           ssa->lookup_phi_values.items);
+                           ssa->scratch_phi_values.items);
       }
 
       def_map_set(ctx, ssa, bas.block, slot, value);
-      for (BlockId cur = bas.start; func->blocks.items[cur.u].num_preds == 1;
+      for (BlockId cur = bas.start; cur.u != bas.block.u;
            cur = func->preds.items[func->blocks.items[cur.u].preds_first]) {
         def_map_set(ctx, ssa, cur, slot, value);
       }
@@ -220,7 +222,7 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
   vec_reserve(ctx, &ssa->defs, 128);
   vec_reserve(ctx, &ssa->last_phi, func->blocks.num);
   vec_reserve(ctx, &ssa->lookup_worklist, 256);
-  vec_reserve(ctx, &ssa->lookup_phi_values, 64);
+  vec_reserve(ctx, &ssa->scratch_phi_values, 64);
   ssa->last_phi.num = func->blocks.num;
   ssa->map.num = in_num;
 #if BUILD_DEBUG
@@ -242,6 +244,37 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
       cur_block.u = ins_a(in);
       IlBlock* block = &func->blocks.items[cur_block.u];
       block->start = ssa->out.num;
+      if (block->loop) {
+        // For each loop header block, make a phi for each promoted slot that's
+        // in the loop's stored list (the front end tracks all stores to slots
+        // within its loop body).
+        IlLoop* loop = &func->loops.items[block->loop];
+        for (u32 i = loop->stored_first; i != 0; i = func->loop_stores.items[i].next) {
+          SlotId slot = func->loop_stores.items[i].slot;
+          if (is_promoted_slot(func, slot)) {
+            // This is the (only) forward predecessor that naturally enters the
+            // loop from the top. Because blocks are processed in order, that
+            // block will already have the value for the slot. Back edges
+            // (jumping to the top of the loop, continues) haven't been
+            // processed yet, so the phi creates them with 0 for those preds.
+            // They're set once we get to the end of the back-jumping block.
+            BlockId pred0 = func->preds.items[block->preds_first];
+
+            // Note, this uses scratch_phi_values.
+            Ref pred0val = lookup_preds(ctx, ssa, func, pred0, slot);
+
+            vec_ensure_capacity(ctx, &ssa->scratch_phi_values, block->num_preds);
+            ssa->scratch_phi_values.num = block->num_preds;
+            ssa->scratch_phi_values.items[0] = pred0val;
+
+            memset(&ssa->scratch_phi_values.items[1], 0, sizeof(Ref) * (block->num_preds - 1));
+            Ref val = create_phi(ctx, ssa, func, cur_block, func->slots.items[slot.u].type,
+                                 ssa->scratch_phi_values.items);
+            def_map_set(ctx, ssa, cur_block, slot, val);
+          }
+        }
+
+      }
     } else if (op == OP_SLOT && is_promoted_slot(func, (SlotId){ins_a(in)})) {
       continue;
     } else if (op == OP_STORE) {
@@ -279,7 +312,7 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
   hashtable_clear(&ssa->def_map);
   vec_clear(&ssa->last_phi);
   vec_clear(&ssa->lookup_worklist);
-  vec_clear(&ssa->lookup_phi_values);
+  vec_clear(&ssa->scratch_phi_values);
 
   func->is_ssa = true;
 }

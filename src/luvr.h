@@ -472,6 +472,11 @@ static inline u64 float_bits(double v, bool is_f32) {
                                          (size_t)(vec)->num + (n), sizeof(*(vec)->items))) \
        : (void)0)
 
+#define vec_ensure_capacity(ctx, vec, n)                                                     \
+  ((n) > (vec)->cap ? (void)((vec)->items = vec_grow_((ctx), (vec)->items, &(vec)->cap, (n), \
+                                                      sizeof(*(vec)->items)))                \
+                    : (void)0)
+
 // Appends an uninitialized element to vec, and returns a pointer to it.
 #define vec_push(ctx, vec) (vec_reserve((ctx), (vec), 1), &(vec)->items[(vec)->num++])
 
@@ -1260,9 +1265,8 @@ typedef struct IlBlock {
   // come from.
   u32 preds_first;
   u32 num_preds;
-  // If the block is a loop's header, where the loop's back edges go, the
-  // loop's index in IlFunc.loops. Otherwise 0, including for the header of a
-  // loop with no back edge.
+  // If the block is a loop's header (where the loop's back edges go) this is
+  // set to the loop's index in IlFunc.loops.
   u32 loop;
   // Ref to the first PHI of the block. Subsequent phis for the block are
   // chained via the ins_a field of the PHI op.
@@ -1272,10 +1276,13 @@ typedef struct IlBlock {
 typedef struct IlLoop {
   u32 parent;  // the index in IlFunc.loops of the enclosing loop
   BlockId header;
-  // The slots stored in the loop, including in loops inside it, in the order
-  // of their first stores. They're a list through IlFunc.loop_stores, from
-  // stored_first to stored_last, or none if stored_first is 0.
+  // The slots stored in the loop, including in loops inside it, in the order of
+  // their first stores. They're a list through IlFunc.loop_stores. The list is
+  // not contiguous, so walking starts at stored_first and advances by
+  // IlLoopStore.next until it's 0.
   u32 stored_first;
+
+  // Maintained during building to insert at the end of the list in store order.
   u32 stored_last;
 } IlLoop;
 
@@ -1555,7 +1562,7 @@ typedef struct Ssa {
 
   // Scratch spaces while looking in predecessors for values of slots.
   VEC(BlockAndState) lookup_worklist;
-  VEC(Ref) lookup_phi_values;
+  VEC(Ref) scratch_phi_values;
 } Ssa;
 
 void ssa_run(Ctx* ctx, IlFunc* func);
