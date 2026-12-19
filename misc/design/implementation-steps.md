@@ -233,7 +233,9 @@ SSA pass")
     mapping and reloads are fixed (D49 "Speed of the walk"). The input
     and measurements were done 2026-12-18 (`bench/gen_longfunc.py`). The
     speed changes come after step 15, in pieces 14a to 14g, which are in
-    D49 "How the steps divide this up".
+    D49 "How the steps divide this up". Done 2026-12-19, after 14e's
+    first part: the dense array (14b) took the pass from +38% to +22% of
+    `il` on betterbench, and the other pieces didn't change its time.
 15. The fuzzer runs with the pass on, with ASSERTs on its invariants
     (operands defined before use except through phis, phi operand counts
     match predecessor counts).

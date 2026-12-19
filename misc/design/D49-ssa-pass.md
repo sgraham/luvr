@@ -1028,7 +1028,10 @@ case to tune for.
     a loop header and from a lookup at a join. Either the local pointer
     and count are written back before each call that can make a phi and
     reloaded after it, or phis are reserved some other way. That's
-    decided at the start of this piece.
+    decided at the start of this piece. Part 1, the locals other than
+    `out`, was done 2026-12-19 and made no difference in time. Part 2,
+    `out`, was skipped, since its reloads were about 4% of `ssa_run`
+    (see "14e, part 1" above).
   - **14f.** Optional: before the lookup pushes its first worklist item,
     it checks whether the slot already has a value in the current block.
     The explicit stack took 6% more instructions than the recursive
@@ -1043,6 +1046,14 @@ case to tune for.
   Item 4 of the list after step 14's first profile, leaving blocks with
   one predecessor out of the table, is only revisited if `longfunc` is
   still slow after 14b.
+
+  Step 14 was stopped after part 1 of 14e (2026-12-19). 14b was the only
+  piece that made the pass faster. 14c, 14d, and 14e made the walk
+  simpler without changing its time, and 14f and 14g weren't done, since
+  neither shows in the profiles after 14b. The pass then cost about 22%
+  of `il` on betterbench and 19% on dumbbench, most of it the second walk
+  over every instruction. Reducing that further would take a different
+  structure, not more tuning of the walk.
 - **15.** The checks above as a debug pass, and the fuzzer with the pass
   on. Done before step 14's speed changes.
 
