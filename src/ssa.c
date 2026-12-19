@@ -152,7 +152,7 @@ static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, SlotI
 
         u32 num_preds = func->blocks.items[join.u].num_preds;
         u32 preds_first = func->blocks.items[join.u].preds_first;
-        for (u32 i = num_preds; i-- > 0; ) {
+        for (u32 i = num_preds; i-- > 0;) {
           BlockId pred = func->preds.items[preds_first + i];
           *vec_push(ctx, &ssa->lookup_worklist) = (BlockAndState){BLS_DISCOVER, pred, {0}};
         }
@@ -213,6 +213,29 @@ static u32 find_index_of_pred_in_block(IlFunc* func, BlockId look_in, BlockId to
   return 0;
 }
 
+#if BUILD_DEBUG
+const char* ssa_check_debug(const IlFunc* func) {
+  for (u32 i = 0; i < func->ins.num; ++i) {
+    Ins in = func->ins.items[i];
+    if (ins_op(in) == OP_SLOT && !func->slots.items[ins_a(in)].escaped) {
+      return "a promoted slot's SLOT is left";
+    }
+  }
+  // A block that the walk didn't reach would keep its start in the raw IL.
+  for (u32 i = 0; i < func->blocks.num; ++i) {
+    u32 start = func->blocks.items[i].start;
+    if (start == IL_BLOCK_UNSTARTED) {
+      continue;
+    }
+    if (start >= func->ins.num || ins_op(func->ins.items[start]) != OP_BLOCK ||
+        ins_a(func->ins.items[start]) != i) {
+      return "a block's start isn't its BLOCK";
+    }
+  }
+  return NULL;
+}
+#endif
+
 void ssa_run(Ctx* ctx, IlFunc* func) {
 #if 0
   const Name* name = lex_name(ctx, ctx->syms.items[func->sym.u].name);
@@ -251,6 +274,12 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
       cur_block.u = ins_a(in);
       IlBlock* block = &func->blocks.items[cur_block.u];
       block->start = ssa->out.num;
+
+      // The BLOCK is copied before the header's phis, so that start is the
+      // BLOCK's index, and so that phis made by lookups here are inside the
+      // block rather than after the previous block's terminator.
+      *vec_push(ctx, &ssa->out) = in;
+
       if (block->loop) {
         // For each loop header block, make a phi for each promoted slot that's
         // in the loop's stored list (the front end tracks all stores to slots
@@ -280,8 +309,13 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
             def_map_set(ctx, ssa, cur_block, slot, val);
           }
         }
-
       }
+
+      // Skip the (remapping) copy at the end, because we already manually
+      // copied the BLOCK before the PHIs to keep them in the proper expected
+      // order.
+      continue;
+
     } else if (op == OP_JMP || op == OP_BR) {
       BlockId target = {op == OP_JMP ? ins_a(in) : ins_b(in)};
       IlBlock* target_block = &func->blocks.items[target.u];
@@ -349,4 +383,13 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
   vec_clear(&ssa->scratch_phi_values);
 
   func->is_ssa = true;
+
+#if BUILD_DEBUG
+  const char* problem = ssa_check_debug(func);
+  if (problem) {
+    const Name* name = lex_name(ctx, ctx->syms.items[func->sym.u].name);
+    fprintf(stderr, "SSA pass in @%.*s: %s\n", name->len, name->str, problem);
+    ASSERT(!problem);
+  }
+#endif
 }

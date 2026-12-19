@@ -1576,6 +1576,12 @@ typedef struct Ssa {
 
 void ssa_run(Ctx* ctx, IlFunc* func);
 
+#if BUILD_DEBUG
+// Checks the IL produced by ssa_run() for func. Returns a description of the
+// first problem found, or NULL if there are none.
+const char* ssa_check_debug(const IlFunc* func);
+#endif
+
 // Returns the file at path followed by LEX_PADDING zero bytes, or NULL if it
 // can't be read. The buffer belongs to the caller, and has to stay valid until
 // the Ctx is freed. user is Ctx.user.

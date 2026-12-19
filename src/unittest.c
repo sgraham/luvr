@@ -132,6 +132,17 @@ static void il_init_test(IlFunc* f, Ctx* ctx, IlType ret) {
   il_block_start(f, il_block_declare(f));
 }
 
+#if BUILD_DEBUG
+static void expect_ssa_check(const IlFunc* f, const char* want, const char* what) {
+  const char* got = ssa_check_debug(f);
+  if (got != want && (!got || !want || strcmp(got, want) != 0)) {
+    printf("%s: ssa_check_debug gave \"%s\", want \"%s\"\n", what, got ? got : "(none)",
+           want ? want : "(none)");
+    ++failures;
+  }
+}
+#endif
+
 static void test_float_as_str_precise_slow(void) {
   static const struct {
     double v;
@@ -1199,6 +1210,43 @@ static void test_il_slots(void) {
   ctx_free(&ctx);
 }
 
+// Checks that ssa_check_debug() accepts the SSA pass's output for a small
+// function, and that it reports each rule when that output is broken by hand.
+static void test_ssa_check(void) {
+#if BUILD_DEBUG
+  Ctx ctx;
+  CHECK(ctx_init(&ctx));
+  IlFunc f;
+  il_init_test(&f, &ctx, IT_I64);
+  SlotId sx = il_slot_add(&f, IT_I64, lex_intern_safe(&ctx, "x"));
+  il_block_start(&f, il_block_declare(&f));
+  il_slot_store(&f, IT_I64, il_emit(&f, OP_PARAM, IT_I64, 0, 0), sx);
+  il_emit(&f, OP_RET, IT_I64, il_emit(&f, OP_LOAD, IT_I64, il_slot_addr(&f, sx), 0), 0);
+  il_func_end(&f);
+  ssa_run(&ctx, &f);
+  expect_il_dump(&f, "",
+                 "func i64 @f\n"
+                 "  ; promoted: slot $0 i64 x\n"
+                 ":0\n"
+                 "  %1 = PARAM i64 0\n"
+                 "  RET i64 %1\n",
+                 "test_ssa_check");
+  expect_ssa_check(&f, NULL, "test_ssa_check");
+
+  Ins param = f.ins.items[1];
+  f.ins.items[1] = ins_make(OP_SLOT, IT_I64, sx.u, 0);
+  expect_ssa_check(&f, "a promoted slot's SLOT is left", "test_ssa_check SLOT");
+  f.ins.items[1] = param;
+
+  f.blocks.items[0].start = 1;
+  expect_ssa_check(&f, "a block's start isn't its BLOCK", "test_ssa_check start");
+  f.blocks.items[0].start = 0;
+
+  il_free(&f);
+  ctx_free(&ctx);
+#endif
+}
+
 static void test_il_call(void) {
   Ctx ctx;
   CHECK(ctx_init(&ctx));
@@ -1446,6 +1494,7 @@ int main(void) {
   test_il_ctx();
   test_il_alloc();
   test_il_slots();
+  test_ssa_check();
   test_il_call();
   test_il_call_env();
   test_il_data();
