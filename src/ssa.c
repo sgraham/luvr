@@ -1,11 +1,10 @@
 #include "luvr.h"
 
-static Ref remap_operand(Ssa* ssa, IlOperand op_type, Ref operand) {
-  if (op_type != OPND_REF || !(operand & REF_INS)) {
-    return operand;
-  }
-  ASSERT(ssa->map.items[operand & ~REF_INS] != UINT32_MAX);
-  return ssa->map.items[operand & ~REF_INS];
+static inline Ref remap_operand(Ssa* ssa, Ref operand) {
+  // block, slot, and agg ids are limited to fit in 23 bits so anything that has
+  // REF_INS set is a Ref (so we don't need to check the type of the operand,
+  // the bit check is enough).
+  return (operand & REF_INS) ? ssa->map.items[operand & ~REF_INS] : operand;
 }
 
 static inline Ref get_block_val(Ref* slot_row, BlockId block) {
@@ -486,7 +485,7 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
       SlotId slot = ref_to_slot(func, ins_b(in));
       Ref* slot_row;
       if (get_promoted_slot_row(ssa, func, slot, &slot_row)) {
-        Ref val = remap_operand(ssa, OPND_REF, ins_a(in));
+        Ref val = remap_operand(ssa, ins_a(in));
         set_block_val(slot_row, cur_block, val);
         continue;
       }
@@ -505,8 +504,8 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
 
     // Remap ref operands from pre-SSA to SSA location for all instructions that
     // we didn't skip due to promotion, and update the map.
-    Ref a = remap_operand(ssa, il_op_operands[op][0], ins_a(in));
-    Ref b = remap_operand(ssa, il_op_operands[op][1], ins_b(in));
+    Ref a = remap_operand(ssa, ins_a(in));
+    Ref b = remap_operand(ssa, ins_b(in));
     if (il_op_has_result[op]) {
       ssa->map.items[i] = REF_INS | ssa->out.num;
     }
