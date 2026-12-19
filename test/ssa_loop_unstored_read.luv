@@ -1,0 +1,10 @@
+# OUT: 50
+# k isn't stored in the loop, so reads of it in the loop find the value from
+# before the loop.
+def int main():
+    k = 5
+    total = 0
+    for i in range(10):
+        total += k
+    print total
+    return 0
