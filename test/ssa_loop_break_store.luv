@@ -1,0 +1,16 @@
+# OUT: 7
+# OUT: 5
+# found is only stored on the path that leaves the loop, so the back edge
+# brings back the value from the loop's header.
+def int find(int target):
+    found = -1
+    for i in range(10):
+        if i == target:
+            found = i
+            break
+    return found
+
+def int main():
+    print find(7)
+    print find(20) + 6
+    return 0

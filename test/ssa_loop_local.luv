@@ -1,0 +1,18 @@
+# OUT: 30
+# OUT: 3
+# sq is first stored inside the loop, so it has no value on entry to the loop.
+def int main():
+    total = 0
+    for i in range(5):
+        sq = i * i
+        total += sq
+    print total
+    count = 0
+    for i in range(3):
+        if i > 0:
+            last = i
+            count += last - i + 1
+        else:
+            count += 1
+    print count
+    return 0

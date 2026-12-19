@@ -1,0 +1,16 @@
+# OUT: 10 45
+# y's address is taken after the loop, so it stays in memory even though the
+# loop stores it, while x and i in the same loop are promoted. y is stored
+# before x in the loop, so it's in the middle of the slots stored in the loop.
+def add(*int p, int v):
+    *p = *p + v
+
+def int main():
+    x = 0
+    y = 0
+    for i in range(10):
+        y += i
+        x += 1
+    add(&y, 0)
+    print "\(x) \(y)"
+    return 0
