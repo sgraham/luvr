@@ -1,0 +1,32 @@
+# OUT: _ArenaState 40
+# OUT: _aligned_next 0
+# OUT: _end 8
+# OUT: _exact_next 16
+# OUT: _base 24
+# OUT: _limit 32
+# OUT: _DictTable 8
+# OUT: _count 0
+# OUT: _hash 0
+# The layouts of the prelude's structs that the runtime uses, which
+# src/runtime.c's static_asserts and misc/interp.py's constants have to match.
+# Each struct's size is followed by the offset of each field the runtime uses.
+def u64 offset(*u8 field, *u8 base):
+    return cast u64(field) - cast u64(base)
+
+def int main():
+    _ArenaState a
+    at = cast *u8(&a)
+    print "_ArenaState \(sizeof(_ArenaState))"
+    print "_aligned_next \(offset(cast *u8(&a._aligned_next), at))"
+    print "_end \(offset(cast *u8(&a._end), at))"
+    print "_exact_next \(offset(cast *u8(&a._exact_next), at))"
+    print "_base \(offset(cast *u8(&a._base), at))"
+    print "_limit \(offset(cast *u8(&a._limit), at))"
+    _DictTable t
+    print "_DictTable \(sizeof(_DictTable))"
+    print "_count \(offset(cast *u8(&t._count), cast *u8(&t)))"
+    # The runtime compares hashes at the start of each entry, whatever the key
+    # and value are.
+    _DictEntry{u8, u8} e
+    print "_hash \(offset(cast *u8(&e._hash), cast *u8(&e)))"
+    return 0

@@ -5,6 +5,7 @@
 
 #include "runtime.h"
 
+#include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
@@ -16,6 +17,17 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #endif
+
+// The layouts that luv code shares with the runtime. test/runtime_layout.luv
+// prints the prelude's side.
+static_assert(sizeof(LuvArenaState) == 40, "_ArenaState's size");
+static_assert(offsetof(LuvArenaState, aligned_next) == 0, "_ArenaState._aligned_next");
+static_assert(offsetof(LuvArenaState, end) == 8, "_ArenaState._end");
+static_assert(offsetof(LuvArenaState, exact_next) == 16, "_ArenaState._exact_next");
+static_assert(offsetof(LuvArenaState, base) == 24, "_ArenaState._base");
+static_assert(offsetof(LuvArenaState, limit) == 32, "_ArenaState._limit");
+// Emitted code reads and writes the current arena here.
+static_assert(offsetof(LuvContext, arena) == 0, "LuvContext.arena");
 
 #if defined(_MSC_VER)
 #define RT_NORETURN __declspec(noreturn)

@@ -1620,7 +1620,6 @@ static void test_runtime_arena_new(void) {
 static void test_runtime_context_init(void) {
   LuvContext* context = luv_context_init();
   CHECK(luv_context == context);
-  CHECK(offsetof(LuvContext, arena) == 0);
   // The three arenas are live, and are different arenas.
   LuvArenaState* arenas[] = {context->arena, context->scratch[0], context->scratch[1]};
   for (int i = 0; i < 3; ++i) {

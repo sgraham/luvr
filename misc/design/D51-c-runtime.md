@@ -150,15 +150,18 @@ The free list and `luv_context` are the runtime's only global state.
 ## The layouts
 
 The runtime's structs have to match the prelude's: `_ArenaState`'s five
-fields, and `_DictTable`'s header with `_count` first (the rest of the
-table is the runtime's own, as `interp.py`'s comment describes). The
-context's current arena has to be at offset 0. `interp.py` writes these
-offsets by hand today.
+fields, `_DictTable`'s header with `_count` first (the rest of the table
+is the runtime's own, as `interp.py`'s comment describes), and
+`_DictEntry`'s `_hash` first. The context's current arena has to be at
+offset 0. `interp.py` writes these offsets by hand.
 
-A unittest compiles the prelude, looks up each struct's fields with the
-compiler's own type information, and compares their offsets and sizes with
-`offsetof` and `sizeof` on the runtime's structs. `unittest.c` is the one
-place that sees both, which is why the check is there.
+Decided 2026-12-19: `runtime.c` has `static_assert`s on its structs' sizes
+and offsets, with the numbers written out, as `interp.py` has. The
+prelude's side is printed by `test/runtime_layout.luv`, whose expected
+output has the same numbers. The unittest doesn't check them against each
+other, since that would need the parser linked into `unittest`, and a way
+to get field offsets out of the compiler. Once programs run natively
+(bring-up step 7), every arena and dict test checks them too.
 
 ## Testing before there's native code
 
@@ -183,8 +186,8 @@ Until then, they're only reviewed.
    released-arena check. Done 2026-12-19, in three parts (1a to 1c).
 2. The rest of the arenas: `luv_scratch_arena`, `luv_arena_reset_top`,
    and `luv_alloc_resize`, with the allocation, bump, and commit helpers
-   they share.
-3. The layout check against the prelude.
+   they share. Done 2026-12-19, in two parts (2a and 2b).
+3. The layout checks. Done 2026-12-19.
 4. `luv_write_stdout`, and the integer, bool, pointer, and quoted
    formatting.
 5. Dicts.
