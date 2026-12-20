@@ -24,7 +24,6 @@ compiler:
 - 2-ended instruction vector like luajit
 - readability/simplification audit
 - recheck NOINLINE/FORCE_INLINE and LTO once there's a fast backend
-- D48: decide what reading a skipped declaration gives, before the C SSA pass (interp.py reads a stale slot now)
 
 runtime:
 - float format optimizing (zmij)
