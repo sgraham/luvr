@@ -619,6 +619,11 @@ plan above:
    fills it with the debug fill first) before it loads the object, so a
    pointer into the compiler that leaked into the object fails at once.
 
+   Revised in [D52](D52-objects-coff.md) (2026-12-20): the object is
+   internal to the compiler and shares `Ctx`'s symbols, names, and data.
+   The writer and the loader both run before the `Ctx` is freed, and the
+   loaded program is what must not point into it.
+
 3. **The first consumer is a COFF `.obj` writer.** `luv build` writes an
    `.obj`, and `link.exe` (or `lld-link`) links it with the runtime into an
    executable. `dumpbin` and the linker check the output independently of

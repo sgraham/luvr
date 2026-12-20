@@ -1,22 +1,28 @@
 # D52 Objects and the COFF writer
 
-Written 2026-12-20. **Proposed**. The plan for [D25](D25-backend.md)
-bring-up step 4: the object (sections, symbols, and relocations), the
-COFF `.obj` writer, and `luv build`, with hand-encoded functions linked by
-`link.exe` before there's a code generator. The questions at the end are
-the user's call.
+Written 2026-12-20, revised and decided the same day. The plan for
+[D25](D25-backend.md) bring-up step 4: the object (sections, symbols, and
+relocations), the COFF `.obj` writer, and `luv build`, with hand-encoded
+functions linked by `link.exe` before there's a code generator. What the
+step 6 loader is given is still open.
+
+This changes D25 Decisions 2. There, the object owns its memory and holds
+no pointers into `Ctx`. Here, the object is internal to the compiler and
+shares `Ctx`'s symbols, names, and data, and the thing that must not point
+into `Ctx` is the loaded program (see "Keeping the program apart from the
+compiler").
 
 ## What exists now
 
 - `luvc_compile` makes IL and nothing else. `LuvcOutput` ends at
   `LUVC_OUTPUT_COMPILE_TO_IL`, and `Ctx.on_func` is only used to dump IL
   text (`luvc_on_func` in `libluvc.c`).
-- Functions are `Sym`s, named as in [D40](D40-mangling.md). The root
-  module's functions and foreign functions both have `module` NULL, so
-  they're printed as bare names (`@main`, `@luv_format_ptr`). The `@` is
-  only the IL dump's sigil and isn't part of the name.
+- Functions are `Sym`s in `Ctx.syms`, named as in [D40](D40-mangling.md).
+  The root module's functions and foreign functions both have `module`
+  NULL, so they're printed as bare names (`@main`, `@luv_format_ptr`). The
+  `@` is only the IL dump's sigil and isn't part of the name.
 - Constant data is `IlData` in `Ctx.data`, with bytes in `Ctx.databytes`
-  and `IlReloc`s for the 8-byte addresses inside it
+  and `IlReloc`s in `Ctx.relocs` for the 8-byte addresses inside it
   ([D34](D34-constant-data.md)). Each relocation is the address of a
   function (`SymId`) or of other data (`DataId`). Code refers to both
   through `KSYM` and `IT_DATA` constants.
@@ -29,90 +35,79 @@ the user's call.
   status, and 0 for a `main` with no result.
 - Tools: the Mac has Homebrew's LLVM in `/opt/homebrew/opt/llvm/bin`
   (`llvm-readobj`, `llvm-objdump`, and `lld-link`). The desktop has
-  `llvm-readobj-18`. The Windows VM has MSVC (`link.exe`, `dumpbin`) and
-  LLVM.
+  `llvm-readobj-18` and `llvm-objdump-18`. The Windows VM has MSVC
+  (`link.exe`, `dumpbin`) and LLVM.
 
 ## The object
 
-The object is the backend's output, as D25 Decisions 2 defines it: the
-bytes of each section, the symbols by name, and the relocations. It owns
-all of its memory and has no pointers into `Ctx`. Two consumers read it:
-the COFF writer in this step, and the in-memory loader in step 6. Since
-the loader isn't part of the compiler, the object is a public type in
-`libluvc.h`, made only of `stdint.h` types.
+The object is what the backend adds to `Ctx` while it compiles: the code,
+the relocations in the code, and where each function starts. Everything
+else in an object file is already in `Ctx` and is read from there, as
+const: the symbols are `Ctx.syms`, their names are built from each
+`Sym`'s interned names, and the data is `Ctx.data`, `Ctx.databytes`, and
+`Ctx.relocs`.
+
+The object is declared in `luvr.h`, not `libluvc.h`. Both of its readers
+run inside `luvc_compile`, before the `Ctx` is freed: the COFF writer in
+this step, and the in-memory loader in step 6. A program that embeds luv
+gets the `.obj` bytes, or later the loaded program, and never sees
+sections or symbols.
 
 ```c
-typedef enum LuvcSectionKind {
-  LUVC_SECTION_TEXT,   // code
-  LUVC_SECTION_RDATA,  // constant data
-  LUVC_SECTION_DATA,   // writable data
-  LUVC_SECTION_BSS,    // writable data that starts as zeros, with no bytes
-  LUVC_SECTION_COUNT,
-} LuvcSectionKind;
-
-typedef struct LuvcSection {
-  uint8_t* bytes;  // NULL for LUVC_SECTION_BSS
-  uint32_t len;
-  uint32_t align;  // the largest alignment of anything in it
-  LuvcReloc* relocs;
-  uint32_t num_relocs;
-} LuvcSection;
-
-typedef enum LuvcRelocKind {
+typedef enum ObjRelocKind {
   // The 4 bytes at off are S + A - (P + 4), where P is the address of the 4
   // bytes. This is a call's or jmp's rel32, and a RIP-relative operand at
   // the end of its instruction.
-  LUVC_RELOC_REL32,
+  OBJ_RELOC_REL32,
   // The 8 bytes at off are S + A.
-  LUVC_RELOC_ADDR64,
-} LuvcRelocKind;
+  OBJ_RELOC_ADDR64,
+} ObjRelocKind;
 
-typedef struct LuvcReloc {
-  uint32_t off;     // in the section
-  uint32_t symbol;  // index in LuvcObject.symbols
-  int32_t addend;
-  LuvcRelocKind kind;
-} LuvcReloc;
+// A relocation in the code. Its target is a function or data, as for an
+// IlReloc.
+typedef struct ObjReloc {
+  u32 off;  // in Obj.text
+  i32 addend;
+  union {
+    SymId sym;
+    DataId data;
+  };
+  bool is_sym;
+  u8 kind;  // ObjRelocKind
+} ObjReloc;
 
-typedef struct LuvcSymbol {
-  uint32_t name_off;  // in LuvcObject.names
-  uint32_t name_len;
-  uint32_t value;  // offset in the section, if it's defined
-  // A LuvcSectionKind, or LUVC_SYMBOL_UNDEFINED for a symbol from another
-  // object, such as a foreign function.
-  uint8_t section;
-  bool is_global;
-  bool is_function;
-} LuvcSymbol;
-
-typedef struct LuvcObject {
-  LuvcSection sections[LUVC_SECTION_COUNT];
-  LuvcSymbol* symbols;
-  uint32_t num_symbols;
-  char* names;  // the symbols' names, not NUL-terminated
-  uint32_t names_len;
-} LuvcObject;
-
-void luvc_object_free(LuvcObject* obj);
+typedef struct Obj {
+  VEC(u8) text;
+  VEC(ObjReloc) text_relocs;
+  // The offset in text of each function that's been emitted, indexed by
+  // SymId. OBJ_NOT_EMITTED for a function that hasn't been, and functions
+  // past the end of the array haven't been either.
+  VEC(u32) func_offs;
+} Obj;
 ```
 
-The names are placeholders until the pieces are written.
+`Ctx` has an `Obj`, which is empty unless the output is an object. The
+names are placeholders until the pieces are written.
 
 ### Why it looks like this
 
-- **One section of each kind, not one per function.** COFF would allow
-  a section per function, as `/Gy` does, so that the linker can drop
-  unused functions and fold duplicates. A program is one unit for now
+- **Sharing `Ctx`, rather than copying out.** A separate object would
+  copy every symbol's name into its own buffer, every piece of data into
+  its own section, and every `IlReloc` into its own relocations, only for
+  the writer to copy them all again into the file. The writer reads them
+  where they are instead.
+- **One `.text`, not a section per function.** COFF would allow a
+  section per function, as `/Gy` does, so that the linker can drop unused
+  functions and fold duplicates. A program is one unit for now
   ([D36](D36-compilation-units.md)), and every generic instance is made
-  once, so there's nothing to fold. One section of each kind also makes
-  the loader's layout a loop over four sections. Section per function can
-  come later, if unused functions, such as most of the prelude's, turn out
-  to matter in executables.
+  once, so there's nothing to fold. A section per function waits until
+  there's a plan for compiling modules separately, which is when unused
+  and duplicate functions start to matter to the linker.
 - **Each relocation has its addend in the record**, as ELF's RELA
   relocations do. COFF stores the addend in the bytes under the
   relocation, so the COFF writer writes the addend there. The loader
-  writes the final value there, and needs no read first. ELF and Mach-O
-  writers in step 10 have the addend at hand either way.
+  writes the final value there, and needs no read first. The ELF and
+  Mach-O writers in step 10 have the addend at hand either way.
 - **REL32's addend is relative to the end of the 4 bytes**, as COFF's
   `IMAGE_REL_AMD64_REL32` is. A call or a RIP-relative operand at the end
   of an instruction then has an addend of 0, and so does almost every
@@ -121,65 +116,134 @@ The names are placeholders until the pieces are written.
   immediate after it, such as `mov dword [rip + x], 5`, has an addend of
   minus the immediate's size. COFF also has `REL32_1` to `REL32_5` for
   that case, but plain `REL32` with an addend in the bytes does the same.
-- **Names are copied into one buffer.** Symbol names are built from a
-  `Sym`'s parts, which are interned names in `Ctx`, so the object needs
-  its own copy. The IL dump's `il_dump_sym_name` becomes a function that
-  writes the name's bytes to a buffer, used by both.
-- **Data gets a local symbol for each `IlData`**, rather than relocations
-  against the section with the data's offset as the addend. clang does the
-  same for a `static const` array. It costs a symbol for each piece of
-  data, and makes `llvm-objdump -d -r` print `lea rcx, [rip + $d3]`
-  instead of an offset into `.rdata`. The name only has to be readable,
-  because the linker resolves a local symbol by its index, not its name.
-  Data sections and their symbols are only needed once code refers to
-  data, which is step 7 (`print`'s strings), so step 4 makes only `.text`.
+- **Where data goes is decided by the writer.** Each `IlData` goes in
+  `.rdata`, `.data`, or `.bss` (`writable` and `zero`), at the next
+  multiple of its alignment. The offsets are only needed while writing,
+  so they're in an array of the writer's, indexed by `DataId`. A
+  relocation inside data (`IlReloc`) becomes an `ADDR64` relocation in
+  that data's section, with an addend of 0.
+- **Each `IlData` gets a local symbol**, rather than relocations against
+  the section with the data's offset as the addend. clang does the same
+  for a `static const` array. It costs a symbol for each piece of data,
+  and makes `llvm-objdump -d -r` print `lea rcx, [rip + $d3]` instead of
+  an offset into `.rdata`. The name only has to be readable, because the
+  linker resolves a local symbol by its index, not its name.
 
-### How the compiler makes it
+Data is only needed once code refers to it, which is step 7 (`print`'s
+strings). Step 4's objects have only `.text`, and the writer's data
+sections are written then.
 
-`Ctx` gets the object being built, and `on_func` is set to a function
-that generates code for the function and appends it to `.text`. In this
-step that's a hand-encoded body, not generated code (see "The pieces").
+### How the compiler fills it
 
-- **Symbols for functions.** A `SymId` maps to its object symbol through
-  an array indexed by `SymId`, filled in the first time the symbol is
-  used. That's when the function is emitted, or when a call or a function
-  value refers to it, whichever comes first. A call to a function that
-  hasn't been emitted yet makes its symbol undefined, and the symbol is
-  defined later when the function is emitted. Any symbol that's still
-  undefined at the end is a foreign function, from another object.
-- **Linkage.** As D40 says, the root module's functions are local, so a
-  root function named like a C function (`write`, `abs`) can't clash
-  when linking. Other modules' functions are also local while a program is
-  one unit. Only the entry point and foreign functions are global.
-- **Handing it over.** `luvc_compile` takes the object out of `Ctx` into
-  a `LuvcObject` given in the options, then frees the `Ctx`. So once
-  `luvc_compile` returns, nothing in the object can point into the
-  compiler's memory, which is the check that D25 Decisions 2 wants for
-  `luv run`. In debug builds, `ctx_free` filling the memory first would
-  make that check fail at once, rather than when the memory is reused.
+With `LUVC_OUTPUT_OBJECT`, `on_func` is set to a function that generates
+code for the function, appends it to `Obj.text`, and sets the function's
+entry in `func_offs`. A call or a function value adds an `ObjReloc` whose
+target is the callee's `SymId`, whether or not the callee has been
+emitted yet.
+
+In this step there's no code generator, and each function gets a
+hand-encoded body instead:
+
+- A function whose IL has a `CALL` of a function by name (a `KSYM`
+  callee) gets `jmp rel32` to the first one. That's a tail call with a
+  `REL32` relocation to a luv function or a foreign one, and like the
+  other body, needs no frame or unwind data.
+- Any other function gets `xor eax, eax`, `ret`.
+
+The bodies are only there to put functions, symbols, and relocations to
+both kinds of target in the object. Running the program only makes sense
+when `main` has no calls, so that its body is `xor eax, eax`, `ret`. A
+`jmp` goes to its target with whatever is in the argument registers, and
+a runtime function called that way can crash. Step 5's code generator
+replaces the bodies.
+
+At the end of `luvc_compile`, and before `ctx_free`, the writer is run on
+the `Ctx`, and passes the file's bytes to a new `on_obj_bytes` callback in
+`LuvcOptions`, in pieces, as `on_il_text` does for IL text.
+
+## Keeping the program apart from the compiler
+
+The aim of D25 Decisions 2 is that a running program never points into
+the compiler's memory, so that the `Ctx` can be freed while the program
+runs.
+
+- **For `luv build`**, the `.obj` file can't point into the compiler.
+  The writer only reads the `Ctx` while it writes.
+- **For `luv run`** (step 6), the loader reads `Obj` and `Ctx` directly,
+  as the writer does, and never COFF. It copies `.text` and the data into
+  memory of its own, applies the relocations, and looks up the foreign
+  functions by name. Then `luvc_compile` frees the `Ctx`, with the debug
+  fill first in debug builds, and only then is the program run. A pointer
+  into the compiler that leaked into the loaded program then fails at
+  once.
+
+So the loaded program is what's checked, and the object can share
+anything in `Ctx`.
+
+What exactly the loader is given, and at what point it takes over from
+the compiler, is decided in step 6. It could be `Obj` and `Ctx` at the
+end of the compile, as above, or something smaller made for the loader,
+such as each function's code and relocations as it's generated. Nothing
+in this step depends on that choice.
 
 ## The COFF writer
 
-`luvc_write_coff(const LuvcObject*, write, user)` writes the object as a
-COFF `.obj` for x64 Windows, through a callback like `on_il_text`. It's
-part of `libluvc`, so that a host which embeds the compiler can write
-objects too. It runs on any host: the Mac writes Windows objects, and
+`coff_write(const Ctx*, write, user)` writes the object as a COFF `.obj`
+for x64 Windows. It runs on any host: the Mac writes Windows objects, and
 `llvm-readobj` reads them there.
 
-Every field is written byte by byte as little endian, with small `put_u16`
-and `put_u32` helpers. COFF's records are packed (a relocation is 10
-bytes, a symbol 18), so C structs would need packing pragmas and the
-host's byte order.
+The records are C structs that are filled in and written whole. There
+are five, with 3 to 10 fields each:
 
-The layout, in file order:
+| Struct | Bytes | Fields | Packing |
+|---|---|---|---|
+| file header | 20 | 7 | natural |
+| section header | 40 | 10 | natural |
+| relocation | 10 | 3 | `#pragma pack(1)` |
+| symbol | 18 | 6 | `#pragma pack(1)` |
+| section symbol's auxiliary record | 18 | 6, and 3 unused bytes | `#pragma pack(1)` |
+
+The file and section headers have no padding with natural alignment. The
+other three would be padded to 12 and 20 bytes, so they're declared
+inside `#pragma pack(push, 1)`, which clang, gcc, and MSVC all accept. Each
+size is checked with a `static_assert`. A section's relocations and the
+symbol table are each built in a `VEC` of these structs and written in
+one call. COFF is little endian, and so is every host luvr supports, so
+nothing is byte swapped.
+
+### Which symbols are written
+
+Symbols are written in `SymId` order, but only the functions that have
+been emitted, and the ones that a relocation refers to. Others, such as a
+foreign function that's declared but never called, are left out. A
+symbol's index in the file is in an array of the writer's, indexed by
+`SymId`, filled in before the relocations are written.
+
+- A function that's been emitted is defined in `.text`. It's local, as
+  D40 says for the root module's functions, so a root function named like
+  a C function (`write`, `abs`) can't clash when linking. Other modules'
+  functions are also local while a program is one unit.
+- A function that's referred to but never emitted is a foreign function,
+  and is an undefined, global symbol for the linker to find in another
+  object.
+- `luv_main`, the entry point, is the only global symbol that's defined
+  (see "`luv build` and the entry point").
+
+Names are built from the `Sym`'s parts by the same function as the IL
+dump's, without the `@`. `il_dump_sym_name` becomes a function that
+appends a symbol's name to a byte buffer, which both use.
+
+### The layout
+
+In file order:
 
 1. **The file header** (20 bytes). `Machine` is `IMAGE_FILE_MACHINE_AMD64`
    (`0x8664`). `TimeDateStamp` is 0, so that the same input always gives
    the same bytes. There's no optional header, and `Characteristics` is 0.
 2. **The section headers** (40 bytes each), for the sections that aren't
-   empty, in `LuvcSectionKind` order. `VirtualSize` and `VirtualAddress`
-   are 0, as they are in objects. `.bss` has its size in `SizeOfRawData`
-   and no raw data. `Characteristics`:
+   empty, in the order `.text`, `.rdata`, `.data`, `.bss`. `VirtualSize`
+   and `VirtualAddress` are 0, as they are in objects. `.bss` has its size
+   in `SizeOfRawData` and no raw data. `Characteristics`:
 
    | Section | Flags |
    |---|---|
@@ -189,7 +253,9 @@ The layout, in file order:
    | `.bss` | `CNT_UNINITIALIZED_DATA`, `MEM_READ`, `MEM_WRITE` |
 
    Each also has an `IMAGE_SCN_ALIGN_*` flag for its alignment, which is
-   `(log2(align) + 1) << 20`, so 16 bytes is `0x00500000`.
+   `(log2(align) + 1) << 20`, so 16 bytes is `0x00500000`. `.text` is
+   aligned to 16 bytes, and a data section to the largest alignment of the
+   data in it.
 3. **Each section's bytes, then its relocations.** A relocation is
    `VirtualAddress` (the offset in the section), `SymbolTableIndex`, and
    `Type`: `IMAGE_REL_AMD64_REL32` (4) or `IMAGE_REL_AMD64_ADDR64` (1).
@@ -202,7 +268,7 @@ The layout, in file order:
    as the section, with one auxiliary record that gives the section's
    length and relocation count. clang and MSVC both emit these, so the
    writer does too, rather than finding out which tools depend on them.
-   Then the object's symbols:
+   Then the functions, `luv_main`, and the data:
    - `Value` is the offset in the section, and `SectionNumber` is the
      section's 1-based index in the file, or 0 for an undefined symbol.
    - `Type` is `0x20` for a function, which `dumpbin` and the debugger
@@ -211,8 +277,7 @@ The layout, in file order:
      undefined symbols, and `IMAGE_SYM_CLASS_STATIC` (3) for local ones.
 
    A symbol's index, which relocations refer to, counts the auxiliary
-   records, so the object's symbol `i` is file symbol `2 * num_sections +
-   i`.
+   records, so the first function is file symbol `2 * num_sections`.
 5. **The string table.** A name of up to 8 bytes is stored in the symbol
    itself, padded with zeros. A longer one is stored here, NUL-terminated,
    and the symbol holds 4 zero bytes and the name's offset. The table
@@ -228,7 +293,8 @@ Left out, compared with clang's objects:
   more sections later (D25 Decisions 3).
 - **`.drectve`**, which can hold linker options such as
   `/DEFAULTLIB:luvrt`, so that the runtime is found without being named
-  on the link line. See question 3.
+  on the link line. Once `luv build` runs the linker, it names the runtime
+  itself, so this won't be needed.
 - **`.pdata` and `.xdata`.** Win64 needs a function table entry for every
   function that changes `rsp` or saves a nonvolatile register. A leaf
   function that does neither, such as `xor eax, eax`, `ret`, or a single
@@ -239,13 +305,18 @@ Left out, compared with clang's objects:
 
 ## `luv build` and the entry point
 
-`luv build x.luv -o x.obj` compiles with a new `LUVC_OUTPUT_OBJECT` and
-writes the `.obj`. It doesn't run a linker in this step (question 2).
+`luv build x.luv -o x.obj` compiles with `LUVC_OUTPUT_OBJECT` and writes
+the bytes from `on_obj_bytes` to the file. The `-o` file's extension
+decides what's made: `.obj` or `.o` is an object, and `.exe` or no
+extension is an executable. Only objects are made in this step, and
+anything else is an error. Running the linker from `luv build` comes
+later, which needs a way to find `link.exe`, `lld-link`, or the system's
+linker, and the runtime library.
 
 The program's `main` and C's `main` can't both be called `main`. Since
 the program's `main` is a root function, it's local, so the two don't
 clash when linking. But the runtime's C `main` has to find it, through a
-global symbol. Proposal:
+global symbol:
 
 - The compiler adds a global symbol **`luv_main`**, which is `main`'s C
   entry ([D42](D42-function-pointers.md), [D51](D51-c-runtime.md) "From C
@@ -289,70 +360,115 @@ which the runtime calls for memory and output, is a default library.
 
 ## Checking the output
 
-- **On the Mac**, after each change:
+### Tests in the repo
+
+The tests run an external tool on what `luv build` writes and compare its
+text with the test's header, rather than checking bytes in a unittest,
+which would only repeat the writer. They're tests in `test/obj/`, run by
+`check_test.py`:
+
+```
+# OBJDUMP: main helper
+# DISASM: <helper>:
+# DISASM:     xor eax, eax
+# DISASM:     ret
+# DISASM: <main>:
+# DISASM:     jmp 0 <main+0x5>
+# DISASM:         IMAGE_REL_AMD64_REL32 helper
+```
+
+The header names the functions to disassemble, since every program also
+has the prelude's 45. The header format is a placeholder until the piece
+that adds it.
+
+- `check_test.py` runs `luv build` to a `.obj` in the build directory,
+  then `llvm-objdump -d -r --no-leading-addr --no-show-raw-insn
+  --x86-asm-syntax=intel --disassemble-symbols=<names>`, and compares the
+  output after the file name and section lines.
+- Without leading addresses, the output doesn't change when a function
+  moves, such as when the prelude changes. Branch targets are still
+  printed as offsets in `.text`, so `check_test.py` replaces the number
+  before a `<symbol+offset>` with 0.
+- `llvm-objdump` is `/opt/homebrew/opt/llvm/bin/llvm-objdump` on the
+  Mac, `llvm-objdump-18` on the desktop, and `llvm-objdump` on `PATH` in
+  the VM, from the LLVM that `setup.ps1` installs. If it isn't found, the
+  `test/obj/` tests fail with a message that names it, rather than being
+  skipped, so that a machine without it doesn't look green.
+
+These tests carry on into step 5, where they show the code that's
+generated for small functions, as `luv il` dumps show the IL now.
+
+The headers, section flags, and the string table aren't in these tests.
+They're checked by hand with `llvm-readobj` and `dumpbin` in the pieces
+that write them, and after that by linking.
+
+### By hand, in the pieces
+
+- **On the Mac**:
   - `llvm-readobj --file-headers --sections --symbols --relocations`
     for the headers, flags, symbols, and relocations.
-  - `llvm-objdump -d -r` to disassemble the code with its relocation
-    targets, which goes in the crit summary.
-  - `lld-link /nodefaultlib /entry:luv_main /subsystem:console` to check
-    that the symbols and relocations resolve into an executable. It can't
-    be run on the Mac.
+  - `lld-link /nodefaultlib /force:unresolved /entry:luv_main
+    /subsystem:console` to check that the relocations between luv
+    functions resolve into an executable. `/force:unresolved` lets the
+    runtime's functions stay unresolved, since the runtime isn't linked
+    here. The executable can't be run on the Mac.
 - **In the VM**: `dumpbin /all`, which is Microsoft's reading of the
   format rather than LLVM's, then a link with `link.exe` and `luvrt.lib`,
   and a run that checks the exit status.
 
-None of these tools are needed by `m d test`. In the repo, a unittest
-builds a small object by hand and checks the written bytes of the file
-header, one section header, and one relocation, at known offsets. That
-keeps the format from changing by accident, without a byte-for-byte
-expected file that nobody can read. Native runs in the test runner come
-with the loader in step 6 (D25 Decisions 5).
+Native runs in the test runner come with the loader in step 6 (D25
+Decisions 5).
 
 ## The pieces
 
-Each is one crit review.
+Each is one crit review. `luv build` comes early, so that every later
+piece is checked by a test in `test/obj/`.
 
-1. **The object type**, `luvc_object_free`, and the functions that add a
-   symbol and append bytes and a relocation to a section. A short
-   unittest.
-2. **The COFF writer for sections and symbols.** The unittest writes a
-   one-function object (`xor eax, eax`, `ret`) and checks the header
-   bytes. Checked with `llvm-readobj`, then `dumpbin` in the VM.
-3. **Relocations in the writer**, including the overflow record. A second
-   hand-built function, `jmp rel32` to the first, is a tail call that
-   needs no frame or unwind data. Checked with `llvm-objdump -d -r`.
-4. **`luv build`.** `LUVC_OUTPUT_OBJECT`, the options' object, the `SymId`
-   to symbol map, and the shared symbol name function. Every function's
-   body is the hand-encoded `xor eax, eax`, `ret`, and the IL is ignored.
-   Checked by linking with `lld-link` on the Mac.
+1. **The symbol name function.** `il_dump_sym_name` split into a function
+   that appends a name to a byte buffer, with the IL dump using it. The
+   dump doesn't change.
+2. **`luv build`, with `.text` and its section header.** `Obj`,
+   `LUVC_OUTPUT_OBJECT`, `on_obj_bytes`, the command and its `-o`
+   extension check in `luv.c`, the `on_func` that appends `xor eax, eax`,
+   `ret` for every function, and the writer's file header, `.text`
+   header, and bytes. No symbols yet, so it's checked with `llvm-readobj
+   --file-headers --sections`, and `dumpbin` in the VM.
+3. **Symbols and the string table**, for the functions that are emitted,
+   with the section symbols and `luv_main`. Adds the `test/obj/` tests to
+   `check_test.py` and the first test.
+4. **Relocations.** `ObjReloc`, the `jmp rel32` body for a function that
+   calls another, the relocations in `.text`, the overflow record, and
+   undefined symbols for the functions that are only referred to. A test
+   with a call to a luv function and one to a foreign function. Checked by
+   linking with `lld-link` on the Mac.
 5. **The runtime's `main`, `luvrt.lib`, and a link in the VM.**
-   `runtime_main.c`, the `luv_main` symbol, the library in `gen_ninja.py`,
-   and a script in `misc/winvm/` that builds, links, and runs a program
-   and prints its exit status. Changing the hand-encoded `main` to
-   `mov eax, 42`, `ret` shows a value coming through.
+   `runtime_main.c`, the library in `gen_ninja.py`, and a script in
+   `misc/winvm/` that builds, links, and runs a program and prints its
+   exit status. The program's `main` has no calls, so it returns 0.
+   Changing its body by hand to `mov eax, 42`, `ret` shows a value coming
+   through.
 
 Before piece 2, the VM's clock is compared with the Mac's
 (`misc/winvm/README.md`), and `misc/winvm/sync.sh d test` is run, so that
 the VM starts from a passing state.
 
-## Questions for the user
+## Decisions (2026-12-20)
 
-1. **The entry point's name.** `luv_main`, as the program's `main`'s C
-   entry, with the runtime's C `main` in `src/runtime_main.c`. Or the
-   other way round: the program's `main` keeps its name and is global, and
-   the runtime uses `/ENTRY` and its own startup without the CRT's.
-   Recommended: `luv_main`, since the CRT's startup (its heap, `argv`, and
-   exit handling) is what C code linked with luv expects.
-2. **Whether `luv build` runs the linker.** In this step it only writes
-   the `.obj`, and the script in `misc/winvm/` links it. Later, `luv
-   build` could run `link.exe` or `lld-link` itself, which needs the
-   runtime library's path and a way to find the linker.
-3. **`.drectve` with `/DEFAULTLIB:luvrt`**, so that the link line needs
-   no runtime library. It's a few lines, but it ties the object to a
-   library name. Recommended: leave it out until `luv build` links.
-4. **The unittest's byte checks.** Checking a few fields at known offsets,
-   as above, or no in-repo check of the format until the loader can run
-   the object in step 6.
-5. **Section per function** later, for the linker to drop the prelude's
-   unused functions. Recommended: not now, and measured once executables
-   exist.
+1. **The entry point** is a global `luv_main`, the program's `main`'s C
+   entry, called by the C `main` in `src/runtime_main.c`, so that the
+   CRT's startup runs as it does for C programs.
+2. **`luv build` doesn't run the linker yet**, so that finding
+   `link.exe`, `lld-link`, or another linker can wait. It will later. The
+   `-o` extension decides: `.obj` or `.o` is compiled only, and `.exe` or
+   no extension is linked, which is an error until linking is added.
+3. **No `.drectve`.** Once `luv build` runs the linker, it names the
+   runtime library on the link line itself.
+4. **No byte-compare unittest.** The tests in `test/obj/` compare
+   `llvm-objdump`'s text instead.
+5. **One `.text`**, until there's a plan for compiling modules
+   separately.
+
+## Still open
+
+- What the loader is given in step 6, and when it takes over from the
+  compiler (see "Keeping the program apart from the compiler").
