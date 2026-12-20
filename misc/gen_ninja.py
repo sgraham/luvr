@@ -44,7 +44,7 @@ FRONT_END = [
 
 # Linked last, so that changes in emission code don't move the code that
 # `luv parse` runs, which changes its timings.
-EMITTING = ["src/parser_emit.c", "src/emit.c", "src/ssa.c", "src/coff.c"]
+EMITTING = ["src/parser_emit.c", "src/emit.c", "src/ssa.c", "src/x64.c", "src/coff.c"]
 
 TARGETS = {
     "luv":

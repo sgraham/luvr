@@ -1619,6 +1619,12 @@ typedef struct Diagnostic {
   SrcLoc loc;
 } Diagnostic;
 
+// The machine code made by the backend. The rest of an object file, such as
+// the symbols and data, is read from Ctx.
+typedef struct Obj {
+  VEC(u8) text;
+} Obj;
+
 // Compiler context, which owns all allocations. There's one per compilation,
 // and it can't be shared between threads.
 struct Ctx {
@@ -1712,6 +1718,9 @@ struct Ctx {
 
   // The layout of each struct type, indexed by AggId.
   VEC(AggInfo) aggs;
+
+  // Empty unless the output is an object.
+  Obj obj;
 };
 
 bool ctx_init(Ctx* ctx);
@@ -1762,6 +1771,9 @@ void parse_file_emit(Ctx* ctx, const char* path);
 
 // Called with an object file's bytes, in pieces.
 typedef void (*ObjWriteFn)(void* user, const u8* bytes, size_t len);
+
+// Appends func's code to ctx->obj.text.
+void x64_func(Ctx* ctx, const IlFunc* func);
 
 // Writes the program compiled into ctx as a COFF object for x64 Windows.
 void coff_write(const Ctx* ctx, ObjWriteFn write, void* user);

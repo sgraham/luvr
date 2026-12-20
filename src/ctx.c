@@ -37,6 +37,7 @@ void ctx_free(Ctx* ctx) {
   free(ctx->databytes.items);
   free(ctx->relocs.items);
   free(ctx->aggs.items);
+  free(ctx->obj.text.items);
   for (u32 i = 0; i < ctx->modules.num; ++i) {
     Module* m = ctx->modules.items[i];
     namemap_free(&m->globals);

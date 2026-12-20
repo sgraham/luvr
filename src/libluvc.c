@@ -24,6 +24,11 @@ static void luvc_on_func(Ctx* ctx, const IlFunc* f, const u8* src) {
   luvc_il_text(ctx->user, "\n", 1);
 }
 
+static void luvc_on_func_obj(Ctx* ctx, const IlFunc* f, const u8* src) {
+  (void)src;
+  x64_func(ctx, f);
+}
+
 static void luvc_on_agg(Ctx* ctx, AggId agg) {
 #if 0
   if (name.u) {
@@ -68,6 +73,9 @@ bool luvc_compile(const LuvcOptions* opts, const char* path) {
   if (opts->output == LUVC_OUTPUT_COMPILE_TO_IL) {
     ctx.on_func = luvc_on_func;
     ctx.on_agg = luvc_on_agg;
+  }
+  if (opts->output == LUVC_OUTPUT_OBJECT) {
+    ctx.on_func = luvc_on_func_obj;
   }
   ctx.no_ssa_pass = opts->no_ssa_pass;
   jmp_buf jb;
