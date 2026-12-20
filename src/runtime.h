@@ -76,6 +76,10 @@ void luv_write_stdout(uint8_t* data, int64_t len);
 int64_t luv_format_i64(uint8_t* dst, int64_t v);
 int64_t luv_format_u64(uint8_t* dst, uint64_t v);
 int64_t luv_format_bool(uint8_t* dst, bool v);
+// A float is written as Python's repr() writes it, with an f32's digits the
+// shortest that read back as the f32.
+int64_t luv_format_f64(uint8_t* dst, double v);
+int64_t luv_format_f32(uint8_t* dst, float v);
 // A pointer is written as null, or in hex with a 0x prefix.
 int64_t luv_format_ptr(uint8_t* dst, uint8_t* v);
 

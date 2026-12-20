@@ -581,7 +581,7 @@ def luv_write_stdout(mem, data, n):
     sys.stdout.buffer.write(read(mem, data, n))
 
 
-# The same format as float_as_str_precise_slow() in ctx.c. That's repr() for an
+# The same format as float_as_str_precise_slow() in float_str.c. That's repr() for an
 # f64, and an f32 is laid out the same way, but with the shortest digits that
 # read back as the f32, and an exponent from 1e7.
 def f32_str(v):

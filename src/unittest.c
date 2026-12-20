@@ -1726,6 +1726,11 @@ static void test_runtime_format(void) {
   expect_runtime_format(luv_format_u64(dst, UINT64_MAX), dst, "18446744073709551615", "u64 max");
   expect_runtime_format(luv_format_bool(dst, true), dst, "true", "bool true");
   expect_runtime_format(luv_format_bool(dst, false), dst, "false", "bool false");
+  // The formatting itself is checked by test_float_as_str_precise_slow().
+  expect_runtime_format(luv_format_f64(dst, 0.1), dst, "0.1", "f64 0.1");
+  expect_runtime_format(luv_format_f64(dst, -1e300), dst, "-1e+300", "f64 -1e300");
+  expect_runtime_format(luv_format_f32(dst, 0.1f), dst, "0.1", "f32 0.1");
+  expect_runtime_format(luv_format_f32(dst, 16777216.0f), dst, "1.6777216e+07", "f32 2^24");
   expect_runtime_format(luv_format_ptr(dst, NULL), dst, "null", "ptr null");
   expect_runtime_format(luv_format_ptr(dst, (uint8_t*)(uintptr_t)0x1f), dst, "0x1f", "ptr 0x1f");
   expect_runtime_format(luv_format_ptr(dst, (uint8_t*)(uintptr_t)0xdeadbeef00), dst, "0xdeadbeef00",

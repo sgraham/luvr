@@ -5,6 +5,8 @@
 
 #include "runtime.h"
 
+#include "float_str.h"
+
 #include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -680,4 +682,16 @@ uint8_t* luv_dict_next(LuvDictTable* t, int64_t* cursor, int64_t entry_size) {
     return NULL;
   }
   return rt_dict_entry(t, (*cursor)++, entry_size);
+}
+
+int64_t luv_format_f64(uint8_t* dst, double v) {
+  char buf[FLOAT_STR_MAX];
+  float_as_str_precise_slow(buf, v, /*is_f32=*/false);
+  return rt_format_text(dst, buf);
+}
+
+int64_t luv_format_f32(uint8_t* dst, float v) {
+  char buf[FLOAT_STR_MAX];
+  float_as_str_precise_slow(buf, v, /*is_f32=*/true);
+  return rt_format_text(dst, buf);
 }

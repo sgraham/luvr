@@ -38,6 +38,7 @@ FRONT_END = [
     "src/il.c",
     "src/path.c",
     "src/ctx.c",
+    "src/float_str.c",
     "src/libluvc.c",
 ]
 
@@ -50,7 +51,7 @@ TARGETS = {
     FRONT_END + ["src/luv.c"] + EMITTING + ["src/runtime.c"],
     "unittest": [
         "src/unittest.c", "src/const_int.c", "src/il.c", "src/path.c", "src/lex.c", "src/ctx.c",
-        "src/ssa.c", "src/runtime.c"
+        "src/ssa.c", "src/float_str.c", "src/runtime.c"
     ],
 }
 

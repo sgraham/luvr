@@ -194,7 +194,7 @@ Until then, they're only reviewed.
    prelude's `_utf8_decode`, and `interp.py`. Moving the prelude's decoder
    into the runtime instead was considered and not done, since iterating
    over a `str` would then call into the runtime for every code point.
-5. Dicts.
+5. Dicts. Done 2026-12-19.
 6. Float formatting: the shared file, then `luv_format_f64` and
    `luv_format_f32`.
 
