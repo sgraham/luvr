@@ -1,6 +1,71 @@
 # D50 Arenas in the compiler
 
-Open, written 2026-12-19. A proposal, for discussion before any code.
+Written 2026-12-19. **Not done**: pieces 1 and 2 were built and measured,
+then dropped the same day. See "Outcome" below. The proposal after it is
+kept as it was when it was tried.
+
+## Outcome (2026-12-19)
+
+Piece 1 (`os.c`, and one 2 TB reservation per `Ctx` handing out 4 GB
+slices) and piece 2 (`vec_grow_` taking a slice for each `VEC`) were
+written, passed the tests on macOS and Linux, and ran on the Windows VM.
+To keep the slices bounded, nested functions were limited to a depth of
+32. All of it was reverted.
+
+Measured on the desktop against `71595e9`, with `il -q`:
+
+| | Before | Slices | Slices, offset |
+|---|---|---|---|
+| dumbbench | 2.456 s | 3.532 s (+44%) | 2.526 s (+2.9%) |
+| betterbench | 3.334 s | 3.527 s (+6%) | 3.382 s (+1.5%) |
+| `longfunc` | 254.6 ms | 259.7 ms | |
+| `test/add_int.luv` | 0.73 ms | 0.98 ms | |
+
+`parse -q` didn't change on the large inputs, and went from 0.63 ms to
+0.74 ms on the small test, which had 141 page faults instead of 108.
+
+The large slowdown was cache aliasing. Every `VEC` started on a 4 GB
+boundary, so all of them had the same low 12 address bits. In the SSA
+pass on a small function, about ten arrays are read and written at small
+offsets at once, and those lines all map to the same L1 cache sets, and
+look alike to the CPU's store-to-load forwarding. `ssa_run` went from 12%
+of dumbbench's profile to 26%, and `lookup_preds` from 2% to 6.7%.
+Starting each slice at a different 64 byte line of its first page
+("offset" above) fixed most of that.
+
+What was left is the TLB. Misses on dumbbench went from 1.2M to 5.7M,
+with or without the offset, since each small array had pages of its own,
+where `malloc` puts several small arrays on one page. Sharing a first page
+among small arrays would have fixed that, at the cost of most of the
+simplicity that was the point.
+
+Two alternatives were considered and not done:
+
+- **Tracked `malloc` blocks**: a header on every allocation linking it
+  into a list in `Ctx`, so that `ctx_free` frees everything. That only
+  replaces the hand-written lists of `free` calls, and doesn't give
+  pointers that stay valid or shorter lifetimes, which isn't worth the
+  header and the list.
+- **mimalloc heaps**, one per `Ctx`, freed at once with
+  `mi_heap_destroy`. Worth revisiting if mimalloc is adopted for speed,
+  but a dependency is too much for only this.
+
+So allocation stays as it is: `VEC`s and tables from `malloc`, freed by
+hand. LeakSanitizer in the nightly Linux fuzz run catches a missed free.
+
+Measurements from this that apply elsewhere:
+
+- On Linux, first touching memory is slow: 256 MB took 140 ms on the
+  desktop, against 20 ms on the laptop, and 36 ms with
+  `madvise(MADV_HUGEPAGE)`. That's probably most of `il`'s system time,
+  and huge pages for the input buffer or the largest arrays could be
+  tried without any of the rest of this.
+- Committing 256 MB with `mprotect` took 53 ms in 4 KB steps, 3.3 ms in
+  64 KB steps, and 0.2 ms in 1 MB steps.
+- Reserving 1 TB, or 4,096 ranges of 4 GB, worked on macOS and Linux,
+  under ASan too, and 2 TB worked on Windows.
+
+## The proposal, as tried
 
 Every allocation in the compiler is to belong to one of a few lifetimes,
 so that nothing is freed by hand and nothing can leak. The backend will add

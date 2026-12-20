@@ -253,8 +253,8 @@ out of the parser was dropped (2026-12-19): it's about 300 lines, and the
 new file would call back into `parse_module`, which is compiled twice (D46
 "Questions").
 
-The compiler's arenas ([D50](D50-compiler-arenas.md)) come before the
-backend, so that the backend's allocations are written against them.
+The compiler's arenas ([D50](D50-compiler-arenas.md)) were tried and dropped
+(2026-12-19), so the backend allocates as the rest of the compiler does.
 
 ## Toward a first complete front end (2026-12-02)
 
