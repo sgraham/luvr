@@ -1660,6 +1660,52 @@ static void test_runtime_arena_reset_top(void) {
   luv_arena_release(arena);
 }
 
+static void test_runtime_alloc_resize(void) {
+  LuvArenaState* saved = luv_context->arena;
+  LuvArenaState* arena = luv_arena_new();
+  luv_context->arena = arena;
+
+  // A new block is aligned, and ends at the top.
+  uint8_t* p = luv_alloc_resize(NULL, 0, 10, 4, 16, false);
+  CHECK(((uintptr_t)p & 15) == 0);
+  CHECK(arena->exact_next == p + 40);
+  CHECK(arena->aligned_next == p + 40);
+  memset(p, 7, 40);
+
+  // At the top, it grows and shrinks in place.
+  CHECK(luv_alloc_resize(p, 10, 20, 4, 16, false) == p);
+  CHECK(arena->exact_next == p + 80);
+  CHECK(p[39] == 7);
+  CHECK(luv_alloc_resize(p, 20, 5, 4, 16, true) == p);
+  CHECK(arena->exact_next == p + 20);
+  CHECK(arena->aligned_next == p + 24);
+#if LUV_RT_DEBUG
+  CHECK(p[20] == 0xDD && p[79] == 0xDD);
+#endif
+
+  // Below the top, shrinking keeps the block, and growing moves it.
+  uint8_t* top = luv_alloc_resize(NULL, 0, 3, 1, 1, false);
+  CHECK(luv_alloc_resize(p, 5, 4, 4, 16, false) == p);
+  CHECK(arena->exact_next == top + 3);
+  uint8_t* moved = luv_alloc_resize(p, 5, 6, 4, 16, true);
+  CHECK(moved != p && moved > top);
+  CHECK(((uintptr_t)moved & 15) == 0);
+  CHECK(moved[0] == 7 && moved[19] == 7);
+  CHECK(arena->exact_next == moved + 24);
+#if LUV_RT_DEBUG
+  CHECK(p[0] == 0xDD && p[19] == 0xDD);
+#endif
+
+  // Growing past what's committed commits more.
+  uint8_t* big = luv_alloc_resize(moved, 6, 3 * LUV_ARENA_COMMIT, 4, 16, false);
+  CHECK(big == moved);
+  CHECK(arena->end >= big + 12 * LUV_ARENA_COMMIT);
+  big[12 * LUV_ARENA_COMMIT - 1] = 1;
+
+  luv_context->arena = saved;
+  luv_arena_release(arena);
+}
+
 int main(void) {
   test_path_dir_len();
   test_path_stem();
@@ -1671,6 +1717,7 @@ int main(void) {
   test_runtime_arena_new();
   test_runtime_scratch_arena();
   test_runtime_arena_reset_top();
+  test_runtime_alloc_resize();
   test_ci_from_i64_u64();
   test_ci_lo_is_neg_is_zero();
   test_ci_cmp();

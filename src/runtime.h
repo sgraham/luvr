@@ -2,6 +2,7 @@
 // It isn't part of the compiler, and neither includes the other's headers.
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 // _ArenaState from prelude. It's stored at the start of the arena, with program
@@ -53,3 +54,16 @@ LuvArenaState* luv_scratch_arena(void);
 // Puts the arena's top back to aligned_next and exact_next, which were saved
 // from the arena earlier.
 void luv_arena_reset_top(LuvArenaState* arena, uint8_t* aligned_next, uint8_t* exact_next);
+
+// Returns space for new_count values of size bytes each, which starts with the
+// values that old had, up to the smaller of the two counts. The result is old
+// when shrinking, or when old is at the top of the current arena, and is a new
+// block in the current arena with the given alignment otherwise. Shrinking a
+// block at the top gives the dropped bytes back. If fill_if_debug is true, a
+// debug runtime fills what's left behind. old can be null if old_count is 0.
+uint8_t* luv_alloc_resize(uint8_t* old,
+                          int64_t old_count,
+                          int64_t new_count,
+                          int64_t size,
+                          int64_t align,
+                          bool fill_if_debug);
