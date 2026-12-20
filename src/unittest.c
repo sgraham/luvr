@@ -1617,6 +1617,18 @@ static void test_runtime_arena_new(void) {
   luv_arena_release(other);
 }
 
+static void test_runtime_context_init(void) {
+  LuvContext* context = luv_context_init();
+  CHECK(luv_context == context);
+  CHECK(offsetof(LuvContext, arena) == 0);
+  // The three arenas are live, and are different arenas.
+  LuvArenaState* arenas[] = {context->arena, context->scratch[0], context->scratch[1]};
+  for (int i = 0; i < 3; ++i) {
+    CHECK(arenas[i]->base == (uint8_t*)arenas[i]);
+  }
+  CHECK(arenas[0] != arenas[1] && arenas[0] != arenas[2] && arenas[1] != arenas[2]);
+}
+
 int main(void) {
   test_path_dir_len();
   test_path_stem();
@@ -1624,6 +1636,7 @@ int main(void) {
   test_path_normalize();
   test_float_as_str_precise_slow();
   test_runtime_arena_new();
+  test_runtime_context_init();
   test_ci_from_i64_u64();
   test_ci_lo_is_neg_is_zero();
   test_ci_cmp();

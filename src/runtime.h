@@ -31,3 +31,18 @@ LuvArenaState* luv_arena_new(void);
 // Gives the arena's range back, to be reused by a later luv_arena_new(). The
 // range keeps what it had committed.
 void luv_arena_release(LuvArenaState* arena);
+
+// A thread's luv context. luv code has it in the context register, and the
+// runtime's C finds it in luv_context. The current arena has to be at offset 0,
+// since that's where emitted code reads and writes it.
+typedef struct LuvContext {
+  LuvArenaState* arena;
+  LuvArenaState* scratch[2];
+} LuvContext;
+
+// The context, for the runtime's C. luv has no threads, so there's only one.
+extern LuvContext* luv_context;
+
+// Sets up the context with a new current arena and two new scratch arenas, and
+// sets luv_context to it. It's called once, before any luv code runs.
+LuvContext* luv_context_init(void);

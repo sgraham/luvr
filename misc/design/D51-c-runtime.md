@@ -86,11 +86,12 @@ luv has no threads, so it's a plain global, not a thread-local. When
 threads are added, it becomes a thread-local, and so does the free list
 of released arenas.
 
-**Making it.** `LuvContext* luv_context_new(void)` makes three new
-arenas, puts them in a `LuvContext` at the start of the first one's
-allocations, sets `luv_context` to it, and returns it. This is the entry
-code that D25 Decisions 4 gives to the runtime. Whatever starts a luv
-program calls it once, before any luv code runs:
+**Making it.** `LuvContext* luv_context_init(void)` makes three new
+arenas, puts them in the runtime's one `LuvContext`, which is a static,
+sets `luv_context` to it, and returns it. The context isn't in an arena,
+since luv code can release the arena that's current when `main` starts.
+This is the entry code that D25 Decisions 4 gives to the runtime.
+Whatever starts a luv program calls it once, before any luv code runs:
 
 - **`unittest`** calls it, then calls runtime functions directly.
 - **`luv run`** (bring-up step 6) loads the program, calls it, then calls
@@ -177,7 +178,8 @@ Until then, they're only reviewed.
 ## Pieces
 
 1. `runtime.c`, `runtime.h`, and the build: the OS layer (reserve,
-   commit, release, write, and fail), `luv_context_new`, and `luv_arena_new` and `luv_arena_release` with the debug fill and the
+   commit, release, write, and fail), `luv_context_init`, and
+   `luv_arena_new` and `luv_arena_release` with the debug fill and the
    released-arena check.
 2. The rest of the arenas: `luv_scratch_arena`, `luv_arena_reset_top`,
    and `luv_alloc_resize`, with the allocation, bump, and commit helpers

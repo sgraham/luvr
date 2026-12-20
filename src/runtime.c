@@ -144,3 +144,16 @@ void luv_arena_release(LuvArenaState* arena) {
   released->end = end;
   rt_free_arenas = released;
 }
+
+// The context isn't in an arena, since luv code can release the arena that's
+// current when main starts.
+static LuvContext rt_context;
+LuvContext* luv_context;
+
+LuvContext* luv_context_init(void) {
+  rt_context.arena = luv_arena_new();
+  rt_context.scratch[0] = luv_arena_new();
+  rt_context.scratch[1] = luv_arena_new();
+  luv_context = &rt_context;
+  return luv_context;
+}
