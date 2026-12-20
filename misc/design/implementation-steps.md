@@ -247,8 +247,8 @@ dominators found in the walk, and CSE with the dominance check.
 
 Lessons 8 and 9 come before the code generator ([D25](D25-backend.md)
 bring-up step 5), when R3's representation is revisited. The C runtime
-(bring-up step 3) can be done alongside these steps. The `unittest.c`
-helper header (`misc/todo.txt`) is optional tidying. Pulling module loading
+(bring-up step 3) was done on 2026-12-19, in [D51](D51-c-runtime.md). The
+`unittest.c` helper header (`misc/todo.txt`) is optional tidying. Pulling module loading
 out of the parser was dropped (2026-12-19): it's about 300 lines, and the
 new file would call back into `parse_module`, which is compiled twice (D46
 "Questions").

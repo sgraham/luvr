@@ -1,7 +1,8 @@
 # D51 The C runtime
 
-Open, written 2026-12-19. The plan for [D25](D25-backend.md) bring-up step
-3, for review before any code.
+Done 2026-12-19. The plan for [D25](D25-backend.md) bring-up step 3, and
+what was built. The runtime is tested from `unittest.c` until native code
+calls it (bring-up step 7).
 
 The runtime is the C code that luv programs call through the prelude's
 `foreign` declarations, and that sets up a thread's context. Today it only
@@ -196,5 +197,5 @@ Until then, they're only reviewed.
    over a `str` would then call into the runtime for every code point.
 5. Dicts. Done 2026-12-19.
 6. Float formatting: the shared file, then `luv_format_f64` and
-   `luv_format_f32`.
+   `luv_format_f32`. Done 2026-12-19.
 
