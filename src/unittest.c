@@ -1629,14 +1629,48 @@ static void test_runtime_context_init(void) {
   CHECK(arenas[0] != arenas[1] && arenas[0] != arenas[2] && arenas[1] != arenas[2]);
 }
 
+static void test_runtime_scratch_arena(void) {
+  LuvContext* context = luv_context;
+  LuvArenaState* current = context->arena;
+  CHECK(luv_scratch_arena() == context->scratch[0]);
+  // Inside a scratch arena, the other one is used.
+  context->arena = context->scratch[0];
+  CHECK(luv_scratch_arena() == context->scratch[1]);
+  context->arena = context->scratch[1];
+  CHECK(luv_scratch_arena() == context->scratch[0]);
+  context->arena = current;
+}
+
+static void test_runtime_arena_reset_top(void) {
+  LuvArenaState* arena = luv_arena_new();
+  uint8_t* aligned_next = arena->aligned_next;
+  uint8_t* exact_next = arena->exact_next;
+  // Allocations after the top was saved, as emitted code and the runtime make
+  // them.
+  memset(arena->aligned_next, 1, 24);
+  arena->aligned_next += 24;
+  arena->exact_next = arena->aligned_next - 3;
+  luv_arena_reset_top(arena, aligned_next, exact_next);
+  CHECK(arena->aligned_next == aligned_next);
+  CHECK(arena->exact_next == exact_next);
+#if LUV_RT_DEBUG
+  // What was allocated since is filled.
+  CHECK(aligned_next[0] == 0xDD && aligned_next[23] == 0xDD);
+#endif
+  luv_arena_release(arena);
+}
+
 int main(void) {
   test_path_dir_len();
   test_path_stem();
   test_path_import_is_invalid();
   test_path_normalize();
   test_float_as_str_precise_slow();
-  test_runtime_arena_new();
+  // Releasing an arena reads the context, so it's set up first.
   test_runtime_context_init();
+  test_runtime_arena_new();
+  test_runtime_scratch_arena();
+  test_runtime_arena_reset_top();
   test_ci_from_i64_u64();
   test_ci_lo_is_neg_is_zero();
   test_ci_cmp();

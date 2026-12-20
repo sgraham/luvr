@@ -180,7 +180,7 @@ Until then, they're only reviewed.
 1. `runtime.c`, `runtime.h`, and the build: the OS layer (reserve,
    commit, release, write, and fail), `luv_context_init`, and
    `luv_arena_new` and `luv_arena_release` with the debug fill and the
-   released-arena check.
+   released-arena check. Done 2026-12-19, in three parts (1a to 1c).
 2. The rest of the arenas: `luv_scratch_arena`, `luv_arena_reset_top`,
    and `luv_alloc_resize`, with the allocation, bump, and commit helpers
    they share.

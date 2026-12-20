@@ -89,6 +89,11 @@ static void rt_commit(uint8_t* mem, uint64_t size) {
 #endif
 }
 
+// The context isn't in an arena, since luv code can release the arena that's
+// current when main starts.
+static LuvContext rt_context;
+LuvContext* luv_context;
+
 // Released arenas' ranges are on a list, through a record that's stored just
 // after each one's LuvArenaState. That's in the first committed step, which a
 // range always has.
@@ -137,6 +142,11 @@ void luv_arena_release(LuvArenaState* arena) {
   uint8_t* end = arena->end;
 #if LUV_RT_DEBUG
   rt_check_live(arena, "luv_arena_release: the arena is released");
+#endif
+  if (arena == luv_context->scratch[0] || arena == luv_context->scratch[1]) {
+    rt_fail("luv_arena_release: the arena is a scratch arena");
+  }
+#if LUV_RT_DEBUG
   memset(base, RT_STALE_FILL, (size_t)(end - base));
 #endif
   RtFreeArena* released = (RtFreeArena*)(base + sizeof(LuvArenaState));
@@ -145,15 +155,25 @@ void luv_arena_release(LuvArenaState* arena) {
   rt_free_arenas = released;
 }
 
-// The context isn't in an arena, since luv code can release the arena that's
-// current when main starts.
-static LuvContext rt_context;
-LuvContext* luv_context;
-
 LuvContext* luv_context_init(void) {
   rt_context.arena = luv_arena_new();
   rt_context.scratch[0] = luv_arena_new();
   rt_context.scratch[1] = luv_arena_new();
   luv_context = &rt_context;
   return luv_context;
+}
+
+LuvArenaState* luv_scratch_arena(void) {
+  if (luv_context->arena == luv_context->scratch[0]) {
+    return luv_context->scratch[1];
+  }
+  return luv_context->scratch[0];
+}
+
+void luv_arena_reset_top(LuvArenaState* arena, uint8_t* aligned_next, uint8_t* exact_next) {
+#if LUV_RT_DEBUG
+  memset(aligned_next, RT_STALE_FILL, (size_t)(arena->aligned_next - aligned_next));
+#endif
+  arena->aligned_next = aligned_next;
+  arena->exact_next = exact_next;
 }

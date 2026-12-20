@@ -29,7 +29,7 @@ typedef struct LuvArenaState {
 LuvArenaState* luv_arena_new(void);
 
 // Gives the arena's range back, to be reused by a later luv_arena_new(). The
-// range keeps what it had committed.
+// range keeps what it had committed. A scratch arena can't be released.
 void luv_arena_release(LuvArenaState* arena);
 
 // A thread's luv context. luv code has it in the context register, and the
@@ -46,3 +46,10 @@ extern LuvContext* luv_context;
 // Sets up the context with a new current arena and two new scratch arenas, and
 // sets luv_context to it. It's called once, before any luv code runs.
 LuvContext* luv_context_init(void);
+
+// Returns the context's scratch arena that isn't current.
+LuvArenaState* luv_scratch_arena(void);
+
+// Puts the arena's top back to aligned_next and exact_next, which were saved
+// from the arena earlier.
+void luv_arena_reset_top(LuvArenaState* arena, uint8_t* aligned_next, uint8_t* exact_next);
