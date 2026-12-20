@@ -364,7 +364,7 @@ static void init_blockvals(Ctx* ctx, Ssa* ssa, IlFunc* func) {
     ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Function too large.");
   }
   vec_ensure_capacity(ctx, &ssa->blockvals, dense_map_size);
-  ssa->blockvals.num = dense_map_size;
+  ssa->blockvals.num = (u32)dense_map_size;
   memset(ssa->blockvals.items, 0, sizeof(Ref) * dense_map_size);
 }
 
@@ -433,8 +433,8 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
         // in the loop's stored list (the front end tracks all stores to slots
         // within its loop body).
         IlLoop* loop = &func->loops.items[block->loop];
-        for (u32 i = loop->stored_first; i != 0; i = func->loop_stores.items[i].next) {
-          SlotId slot = func->loop_stores.items[i].slot;
+        for (u32 j = loop->stored_first; j != 0; j = func->loop_stores.items[j].next) {
+          SlotId slot = func->loop_stores.items[j].slot;
           Ref* slot_row = get_promoted_slot_row(ssa, func, slot);
           if (slot_row) {
             // This is the (only) forward predecessor that naturally enters the
@@ -480,8 +480,8 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
         // which argument of the phi needs to be replaced.
         u32 phi_argi = find_index_of_pred_in_block(func, target, cur_block);
 
-        for (u32 i = loop->stored_first; i != 0; i = func->loop_stores.items[i].next) {
-          SlotId slot = func->loop_stores.items[i].slot;
+        for (u32 j = loop->stored_first; j != 0; j = func->loop_stores.items[j].next) {
+          SlotId slot = func->loop_stores.items[j].slot;
           Ref* slot_row = get_promoted_slot_row(ssa, func, slot);
           if (slot_row) {
             IlType slot_type = func->slots.items[slot.u].type;
