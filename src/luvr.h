@@ -1536,6 +1536,14 @@ void il_dump_data(const Ctx* ctx, u32 i, IlWriteFn write, void* user);
 // Writes the text form of Ctx.aggs[i].
 void il_dump_agg(const Ctx* ctx, u32 i, IlWriteFn write, void* user);
 
+// Writes sym's name, in pieces. A function in an imported module is prefixed
+// with the module's path, as in sub/util.helper, so that names from different
+// modules can't clash. A method is also prefixed with its receiver, as in
+// sub/util.Stuff.get. A nested function is prefixed with its enclosing function
+// and '`', as in main`inner. A '.' there could clash with a module's function,
+// as for a root module function prelude with a nested _range.
+void il_sym_name(const Ctx* ctx, SymId sym, IlWriteFn write, void* user);
+
 // Adds an aggregate that's made of the num_leaves scalars at leaves. The
 // leaves are only read if size <= AGG_MAX_CLASSIFIED.
 AggId il_agg_add(Ctx* ctx, u32 size, u32 align, const AggLeaf* leaves, u32 num_leaves);

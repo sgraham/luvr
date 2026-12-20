@@ -566,35 +566,33 @@ static void il_dump_float(IlType ty, u64 bits, IlText* out) {
   il_text_str(out, buf);
 }
 
-static void il_dump_sym_name(const Ctx* ctx, SymId sym, IlText* out) {
+void il_sym_name(const Ctx* ctx, SymId sym, IlWriteFn write, void* user) {
   const Sym* s = &ctx->syms.items[sym.u];
   if (s->parent.u != SYM_NO_PARENT) {
-    il_dump_sym_name(ctx, s->parent, out);
-    il_text_char(out, '`');
+    il_sym_name(ctx, s->parent, write, user);
+    write(user, "`", 1);
   }
   if (s->module) {
     const Name* module = lex_name(ctx, s->module->name);
-    il_text_bytes(out, module->str, module->len);
-    il_text_char(out, '.');
+    write(user, (const char*)module->str, module->len);
+    write(user, ".", 1);
   }
   if (s->receiver.u != SYM_NO_RECEIVER) {
     const Name* receiver = lex_name(ctx, s->receiver);
-    il_text_bytes(out, receiver->str, receiver->len);
-    il_text_char(out, '.');
+    write(user, (const char*)receiver->str, receiver->len);
+    write(user, ".", 1);
   }
   const Name* name = lex_name(ctx, s->name);
-  il_text_bytes(out, name->str, name->len);
+  write(user, (const char*)name->str, name->len);
 }
 
-// A function in an imported module is prefixed with the module's path, as in
-// @sub/util.helper, so that names from different modules can't clash. A
-// method is also prefixed with its receiver, as in @sub/util.Stuff.get. A
-// nested function is prefixed with its enclosing function and '`', as in
-// @main`inner. A '.' there could clash with a module's function, as for a
-// root module function prelude with a nested _range.
+static void il_text_write(void* user, const char* text, size_t len) {
+  il_text_bytes((IlText*)user, text, len);
+}
+
 static void il_dump_sym(const Ctx* ctx, SymId sym, IlText* out) {
   il_text_char(out, '@');
-  il_dump_sym_name(ctx, sym, out);
+  il_sym_name(ctx, sym, il_text_write, out);
 }
 
 static void il_dump_ref(const IlFunc* f, Ref r, IlText* out) {
