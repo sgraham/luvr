@@ -1732,6 +1732,47 @@ static void test_runtime_format(void) {
                         "ptr 0xdeadbeef00");
 }
 
+static void expect_runtime_quoted(const char* src, const char* want) {
+  uint8_t dst[64];
+  int64_t len = luv_format_quoted(dst, (uint8_t*)src, (int64_t)strlen(src));
+  expect_runtime_format(len, dst, want, "luv_format_quoted");
+}
+
+static void expect_runtime_quoted_codepoint(uint32_t c, const char* want) {
+  uint8_t dst[64];
+  int64_t len = luv_format_quoted_codepoint(dst, c);
+  expect_runtime_format(len, dst, want, "luv_format_quoted_codepoint");
+}
+
+// The expected text is what misc/interp.py gives.
+static void test_runtime_format_quoted(void) {
+  expect_runtime_quoted("", "\"\"");
+  expect_runtime_quoted("a\"b", "\"a\\\"b\"");
+  expect_runtime_quoted("it's", "\"it's\"");
+  expect_runtime_quoted("\n\t\r\\", "\"\\n\\t\\r\\\\\"");
+  expect_runtime_quoted("\x01\x7f", "\"\\x01\\x7f\"");
+  expect_runtime_quoted("\xc3\xa9", "\"\xc3\xa9\"");
+  // U+0080 is a C1 control character.
+  expect_runtime_quoted("\xc2\x80", "\"\\u{80}\"");
+  // Invalid UTF-8: a lone byte, a truncated sequence, an overlong form, and a
+  // surrogate.
+  expect_runtime_quoted("\xff", "\"\\xff\"");
+  expect_runtime_quoted("\xe2\x82", "\"\\xe2\\x82\"");
+  expect_runtime_quoted("\xc0\x80", "\"\\xc0\\x80\"");
+  expect_runtime_quoted("\xed\xa0\x80", "\"\\xed\\xa0\\x80\"");
+
+  expect_runtime_quoted_codepoint('a', "'a'");
+  expect_runtime_quoted_codepoint('\'', "'\\''");
+  expect_runtime_quoted_codepoint('"', "'\"'");
+  expect_runtime_quoted_codepoint(0, "'\\x00'");
+  expect_runtime_quoted_codepoint(0x85, "'\\u{85}'");
+  expect_runtime_quoted_codepoint(0x10FFFF, "'\xf4\x8f\xbf\xbf'");
+  // Values that aren't Unicode scalar values are U+FFFD.
+  expect_runtime_quoted_codepoint(0x110000, "'\xef\xbf\xbd'");
+  expect_runtime_quoted_codepoint(0xD800, "'\xef\xbf\xbd'");
+  expect_runtime_quoted_codepoint(0xFFFFFFFF, "'\xef\xbf\xbd'");
+}
+
 int main(void) {
   test_path_dir_len();
   test_path_stem();
@@ -1745,6 +1786,7 @@ int main(void) {
   test_runtime_arena_reset_top();
   test_runtime_alloc_resize();
   test_runtime_format();
+  test_runtime_format_quoted();
   test_ci_from_i64_u64();
   test_ci_lo_is_neg_is_zero();
   test_ci_cmp();

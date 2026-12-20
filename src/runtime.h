@@ -78,3 +78,11 @@ int64_t luv_format_u64(uint8_t* dst, uint64_t v);
 int64_t luv_format_bool(uint8_t* dst, bool v);
 // A pointer is written as null, or in hex with a 0x prefix.
 int64_t luv_format_ptr(uint8_t* dst, uint8_t* v);
+
+// Writes the len bytes at src as a quoted and escaped luv string literal.
+// Control characters and invalid UTF-8 are escaped. The length is at most 4
+// bytes for each byte of src, plus 2.
+int64_t luv_format_quoted(uint8_t* dst, uint8_t* src, int64_t len);
+// Writes c as a quoted and escaped luv codepoint literal. The length is at most
+// 12 bytes.
+int64_t luv_format_quoted_codepoint(uint8_t* dst, uint32_t c);

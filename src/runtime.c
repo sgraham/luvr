@@ -370,7 +370,7 @@ int64_t luv_format_i64(uint8_t* dst, int64_t v) {
   }
   dst[0] = '-';
   // Negating in uint64_t is defined for INT64_MIN.
-  return 1 + rt_format_digits(dst + 1, -(uint64_t)v, 10);
+  return 1 + rt_format_digits(dst + 1, 0 - (uint64_t)v, 10);
 }
 
 int64_t luv_format_u64(uint8_t* dst, uint64_t v) {
@@ -394,4 +394,168 @@ int64_t luv_format_ptr(uint8_t* dst, uint8_t* v) {
   dst[0] = '0';
   dst[1] = 'x';
   return 2 + rt_format_digits(dst + 2, (uint64_t)(uintptr_t)v, 16);
+}
+
+// Returns the length of the valid UTF-8 sequence of one code point at s, which
+// has len bytes, and sets *out to its code point. Returns 0 if there isn't one,
+// which includes overlong forms, surrogates, and values past 0x10FFFF.
+static int64_t rt_utf8_decode(const uint8_t* s, int64_t len, uint32_t* out) {
+  uint32_t c = s[0];
+  if (c < 0x80) {
+    *out = c;
+    return 1;
+  }
+  int64_t n;
+  uint32_t lowest;
+  if (c >= 0xC0 && c < 0xE0) {
+    n = 2;
+    c &= 0x1F;
+    lowest = 0x80;
+  } else if (c >= 0xE0 && c < 0xF0) {
+    n = 3;
+    c &= 0x0F;
+    lowest = 0x800;
+  } else if (c >= 0xF0 && c < 0xF8) {
+    n = 4;
+    c &= 0x07;
+    lowest = 0x10000;
+  } else {
+    return 0;
+  }
+  if (n > len) {
+    return 0;
+  }
+  for (int64_t k = 1; k < n; ++k) {
+    if ((s[k] & 0xC0) != 0x80) {
+      return 0;
+    }
+    c = c << 6 | (s[k] & 0x3F);
+  }
+  if (c < lowest || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) {
+    return 0;
+  }
+  *out = c;
+  return n;
+}
+
+static int64_t rt_format_hex_escape(uint8_t* dst, uint8_t c) {
+  dst[0] = '\\';
+  dst[1] = 'x';
+  dst[2] = (uint8_t) "0123456789abcdef"[c >> 4];
+  dst[3] = (uint8_t) "0123456789abcdef"[c & 15];
+  return 4;
+}
+
+// Writes the character at s, which has len bytes, as it's written in a literal
+// quoted by quote, and sets *used to its length in bytes. Control characters
+// and invalid UTF-8 are escaped. Returns the length of what's written, which
+// is at most 4 bytes for each byte of s that's used.
+static int64_t rt_format_quoted_char(uint8_t* dst,
+                                     const uint8_t* s,
+                                     int64_t len,
+                                     uint8_t quote,
+                                     int64_t* used) {
+  uint8_t c = s[0];
+  *used = 1;
+  const char* named = NULL;
+  switch (c) {
+    case '\\':
+      named = "\\\\";
+      break;
+    case '\n':
+      named = "\\n";
+      break;
+    case '\t':
+      named = "\\t";
+      break;
+    case '\r':
+      named = "\\r";
+      break;
+    default:
+      break;
+  }
+  if (c == quote) {
+    dst[0] = '\\';
+    dst[1] = c;
+    return 2;
+  }
+  if (named) {
+    return rt_format_text(dst, named);
+  }
+  if (c < 0x20 || c == 0x7F) {
+    return rt_format_hex_escape(dst, c);
+  }
+  if (c < 0x80) {
+    dst[0] = c;
+    return 1;
+  }
+  uint32_t cp;
+  int64_t n = rt_utf8_decode(s, len, &cp);
+  if (n == 0) {
+    return rt_format_hex_escape(dst, c);
+  }
+  *used = n;
+  // U+0080 to U+009F are control characters too, which are valid UTF-8 but
+  // print as nothing or as garbage.
+  if (cp < 0xA0) {
+    int64_t out = rt_format_text(dst, "\\u{");
+    out += rt_format_digits(dst + out, cp, 16);
+    dst[out++] = '}';
+    return out;
+  }
+  memcpy(dst, s, (size_t)n);
+  return n;
+}
+
+int64_t luv_format_quoted(uint8_t* dst, uint8_t* src, int64_t len) {
+  int64_t out = 0;
+  dst[out++] = '"';
+  for (int64_t i = 0; i < len;) {
+    int64_t used;
+    out += rt_format_quoted_char(dst + out, src + i, len - i, '"', &used);
+    i += used;
+  }
+  dst[out++] = '"';
+  return out;
+}
+
+// Returns the length of c's UTF-8 encoding, which is written to dst. c is a
+// Unicode scalar value.
+static int64_t rt_utf8_encode(uint8_t* dst, uint32_t c) {
+  if (c < 0x80) {
+    dst[0] = (uint8_t)c;
+    return 1;
+  }
+  if (c < 0x800) {
+    dst[0] = (uint8_t)(0xC0 | c >> 6);
+    dst[1] = (uint8_t)(0x80 | (c & 0x3F));
+    return 2;
+  }
+  if (c < 0x10000) {
+    dst[0] = (uint8_t)(0xE0 | c >> 12);
+    dst[1] = (uint8_t)(0x80 | (c >> 6 & 0x3F));
+    dst[2] = (uint8_t)(0x80 | (c & 0x3F));
+    return 3;
+  }
+  dst[0] = (uint8_t)(0xF0 | c >> 18);
+  dst[1] = (uint8_t)(0x80 | (c >> 12 & 0x3F));
+  dst[2] = (uint8_t)(0x80 | (c >> 6 & 0x3F));
+  dst[3] = (uint8_t)(0x80 | (c & 0x3F));
+  return 4;
+}
+
+int64_t luv_format_quoted_codepoint(uint8_t* dst, uint32_t c) {
+  // A value that isn't a Unicode scalar value is written as U+FFFD, as it's
+  // printed.
+  if (c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) {
+    c = 0xFFFD;
+  }
+  uint8_t encoded[4];
+  int64_t len = rt_utf8_encode(encoded, c);
+  int64_t out = 0;
+  dst[out++] = '\'';
+  int64_t used;
+  out += rt_format_quoted_char(dst + out, encoded, len, '\'', &used);
+  dst[out++] = '\'';
+  return out;
 }
