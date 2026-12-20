@@ -47,10 +47,10 @@ EMITTING = ["src/parser_emit.c", "src/emit.c", "src/ssa.c"]
 
 TARGETS = {
     "luv":
-    FRONT_END + ["src/luv.c"] + EMITTING,
+    FRONT_END + ["src/luv.c"] + EMITTING + ["src/runtime.c"],
     "unittest": [
         "src/unittest.c", "src/const_int.c", "src/il.c", "src/path.c", "src/lex.c", "src/ctx.c",
-        "src/ssa.c"
+        "src/ssa.c", "src/runtime.c"
     ],
 }
 

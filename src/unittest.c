@@ -4,6 +4,7 @@
 // Prints each failure. Exit status is 1 if any failed.
 
 #include "luvr.h"
+#include "runtime.h"
 
 static int failures;
 
@@ -1574,12 +1575,42 @@ static void test_il_agg_result(void) {
   ctx_free(&ctx);
 }
 
+static void test_runtime_arena_new(void) {
+  LuvArenaState* arena = luv_arena_new();
+  uint8_t* base = (uint8_t*)arena;
+  CHECK(arena->base == base);
+  CHECK(arena->aligned_next == base + sizeof(LuvArenaState));
+  CHECK(arena->exact_next == base + sizeof(LuvArenaState));
+  CHECK(arena->end == base + LUV_ARENA_COMMIT);
+  CHECK(arena->limit == base + LUV_ARENA_RESERVE);
+  // All of the first step is usable.
+  arena->end[-1] = 1;
+  CHECK(arena->end[-1] == 1);
+
+  // A second arena is in another range.
+  LuvArenaState* other = luv_arena_new();
+  CHECK((uint8_t*)other >= arena->limit || other->limit <= base);
+
+  // A released range is reused, and keeps what it had committed.
+  arena->end[-1] = 2;
+  luv_arena_release(arena);
+  LuvArenaState* reused = luv_arena_new();
+  CHECK(reused == arena);
+  CHECK(reused->aligned_next == base + sizeof(LuvArenaState));
+  CHECK(reused->end == base + LUV_ARENA_COMMIT);
+  CHECK(reused->end[-1] == 2);
+
+  luv_arena_release(reused);
+  luv_arena_release(other);
+}
+
 int main(void) {
   test_path_dir_len();
   test_path_stem();
   test_path_import_is_invalid();
   test_path_normalize();
   test_float_as_str_precise_slow();
+  test_runtime_arena_new();
   test_ci_from_i64_u64();
   test_ci_lo_is_neg_is_zero();
   test_ci_cmp();
