@@ -1705,6 +1705,33 @@ static void test_runtime_alloc_resize(void) {
   luv_arena_release(arena);
 }
 
+static void expect_runtime_format(int64_t len,
+                                  const uint8_t* dst,
+                                  const char* want,
+                                  const char* what) {
+  if (len != (int64_t)strlen(want) || memcmp(dst, want, (size_t)len) != 0) {
+    printf("%s: got '%.*s', want '%s'\n", what, (int)len, dst, want);
+    ++failures;
+  }
+}
+
+static void test_runtime_format(void) {
+  uint8_t dst[64];
+  expect_runtime_format(luv_format_i64(dst, 0), dst, "0", "i64 0");
+  expect_runtime_format(luv_format_i64(dst, 42), dst, "42", "i64 42");
+  expect_runtime_format(luv_format_i64(dst, -7), dst, "-7", "i64 -7");
+  expect_runtime_format(luv_format_i64(dst, INT64_MAX), dst, "9223372036854775807", "i64 max");
+  expect_runtime_format(luv_format_i64(dst, INT64_MIN), dst, "-9223372036854775808", "i64 min");
+  expect_runtime_format(luv_format_u64(dst, 0), dst, "0", "u64 0");
+  expect_runtime_format(luv_format_u64(dst, UINT64_MAX), dst, "18446744073709551615", "u64 max");
+  expect_runtime_format(luv_format_bool(dst, true), dst, "true", "bool true");
+  expect_runtime_format(luv_format_bool(dst, false), dst, "false", "bool false");
+  expect_runtime_format(luv_format_ptr(dst, NULL), dst, "null", "ptr null");
+  expect_runtime_format(luv_format_ptr(dst, (uint8_t*)(uintptr_t)0x1f), dst, "0x1f", "ptr 0x1f");
+  expect_runtime_format(luv_format_ptr(dst, (uint8_t*)(uintptr_t)0xdeadbeef00), dst, "0xdeadbeef00",
+                        "ptr 0xdeadbeef00");
+}
+
 int main(void) {
   test_path_dir_len();
   test_path_stem();
@@ -1717,6 +1744,7 @@ int main(void) {
   test_runtime_scratch_arena();
   test_runtime_arena_reset_top();
   test_runtime_alloc_resize();
+  test_runtime_format();
   test_ci_from_i64_u64();
   test_ci_lo_is_neg_is_zero();
   test_ci_cmp();

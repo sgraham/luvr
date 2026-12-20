@@ -14,6 +14,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #else
+#include <errno.h>
 #include <sys/mman.h>
 #include <unistd.h>
 #endif
@@ -39,15 +40,48 @@ static_assert(offsetof(LuvContext, arena) == 0, "LuvContext.arena");
 #define RT_TRAP() __builtin_trap()
 #endif
 
-static void rt_write_stderr(const char* s) {
 #if defined(_WIN32)
-  DWORD written;
-  WriteFile(GetStdHandle(STD_ERROR_HANDLE), s, (DWORD)strlen(s), &written, NULL);
+typedef DWORD RtStream;
+#define RT_STDOUT STD_OUTPUT_HANDLE
+#define RT_STDERR STD_ERROR_HANDLE
 #else
-  // Nothing can be done if stderr can't be written, so the result is ignored.
-  ssize_t ignored = write(2, s, strlen(s));
-  (void)ignored;
+typedef int RtStream;
+#define RT_STDOUT 1
+#define RT_STDERR 2
 #endif
+
+// Writes all len bytes at data, or as many as can be written. Nothing can be
+// done about a failed write, so it isn't reported.
+static void rt_write(RtStream stream, const uint8_t* data, int64_t len) {
+#if defined(_WIN32)
+  HANDLE handle = GetStdHandle(stream);
+  while (len > 0) {
+    // WriteFile takes a 32-bit count.
+    DWORD chunk = len > UINT32_MAX ? UINT32_MAX : (DWORD)len;
+    DWORD written;
+    if (!WriteFile(handle, data, chunk, &written, NULL)) {
+      return;
+    }
+    data += written;
+    len -= written;
+  }
+#else
+  while (len > 0) {
+    ssize_t written = write(stream, data, (size_t)len);
+    if (written < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      return;
+    }
+    data += written;
+    len -= written;
+  }
+#endif
+}
+
+static void rt_write_stderr(const char* s) {
+  rt_write(RT_STDERR, (const uint8_t*)s, (int64_t)strlen(s));
 }
 
 // Every failure in the runtime ends here. func is the runtime function that
@@ -307,4 +341,57 @@ uint8_t* luv_alloc_resize(uint8_t* old,
 #endif
   }
   return start;
+}
+
+void luv_write_stdout(uint8_t* data, int64_t len) {
+  rt_write(RT_STDOUT, data, len);
+}
+
+// Writes v's digits in base 10 or 16, and returns how many there are.
+static int64_t rt_format_digits(uint8_t* dst, uint64_t v, uint64_t base) {
+  uint8_t digits[20];
+  int64_t len = 0;
+  for (;;) {
+    digits[len++] = (uint8_t) "0123456789abcdef"[v % base];
+    v /= base;
+    if (v == 0) {
+      break;
+    }
+  }
+  for (int64_t i = 0; i < len; ++i) {
+    dst[i] = digits[len - 1 - i];
+  }
+  return len;
+}
+
+int64_t luv_format_i64(uint8_t* dst, int64_t v) {
+  if (v >= 0) {
+    return rt_format_digits(dst, (uint64_t)v, 10);
+  }
+  dst[0] = '-';
+  // Negating in uint64_t is defined for INT64_MIN.
+  return 1 + rt_format_digits(dst + 1, -(uint64_t)v, 10);
+}
+
+int64_t luv_format_u64(uint8_t* dst, uint64_t v) {
+  return rt_format_digits(dst, v, 10);
+}
+
+static int64_t rt_format_text(uint8_t* dst, const char* text) {
+  size_t len = strlen(text);
+  memcpy(dst, text, len);
+  return (int64_t)len;
+}
+
+int64_t luv_format_bool(uint8_t* dst, bool v) {
+  return rt_format_text(dst, v ? "true" : "false");
+}
+
+int64_t luv_format_ptr(uint8_t* dst, uint8_t* v) {
+  if (!v) {
+    return rt_format_text(dst, "null");
+  }
+  dst[0] = '0';
+  dst[1] = 'x';
+  return 2 + rt_format_digits(dst + 2, (uint64_t)(uintptr_t)v, 16);
 }

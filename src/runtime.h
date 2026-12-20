@@ -67,3 +67,14 @@ uint8_t* luv_alloc_resize(uint8_t* old,
                           int64_t size,
                           int64_t align,
                           bool fill_if_debug);
+
+// Writes the len bytes at data to stdout.
+void luv_write_stdout(uint8_t* data, int64_t len);
+
+// The luv_format_* functions write a value's text to dst, and return its
+// length, which is at most 64 bytes.
+int64_t luv_format_i64(uint8_t* dst, int64_t v);
+int64_t luv_format_u64(uint8_t* dst, uint64_t v);
+int64_t luv_format_bool(uint8_t* dst, bool v);
+// A pointer is written as null, or in hex with a 0x prefix.
+int64_t luv_format_ptr(uint8_t* dst, uint8_t* v);
