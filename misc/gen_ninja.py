@@ -247,9 +247,9 @@ def windows_rules(out, debug, msvc, tools):
     cflags = ["/nologo", "-D_CRT_SECURE_NO_WARNINGS=0", "/Z7", "/W4", "/WX", f"/I{out}/gen"]
     ldflags = ["/nologo", "/DEBUG"]
     if debug:
-        cflags += ["/Od", "-DBUILD_DEBUG=1"]
+        cflags += ["/Od", "-DBUILD_DEBUG=1", "-DLUV_RT_DEBUG=1"]
     else:
-        cflags += ["/Ox", "-DBUILD_DEBUG=0"]
+        cflags += ["/Ox", "-DBUILD_DEBUG=0", "-DLUV_RT_DEBUG=0"]
         if msvc:
             cflags += ["/GL"]
             ldflags += ["/LTCG"]
@@ -290,7 +290,7 @@ def posix_rules(out, config):
     ldflags = ["-g"]
     if config == "d":
         san = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
-        cflags += ["-O0", "-DBUILD_DEBUG=1"] + san
+        cflags += ["-O0", "-DBUILD_DEBUG=1", "-DLUV_RT_DEBUG=1"] + san
         ldflags += san
     elif config == "f":
         # -fsanitize=fuzzer only adds coverage instrumentation and libFuzzer's
@@ -298,13 +298,13 @@ def posix_rules(out, config):
         # per second than -O0, and ASSERTs are on so that broken invariants
         # are found and not only crashes.
         san = ["-fsanitize=fuzzer,address,undefined", "-fno-sanitize-recover=all"]
-        cflags += ["-O1", "-DBUILD_DEBUG=1"] + san
+        cflags += ["-O1", "-DBUILD_DEBUG=1", "-DLUV_RT_DEBUG=1"] + san
         ldflags += san
     else:
         # Without the alignment, a size change in one file moves the
         # functions after it, and lex_next's speed varies by ~4% depending
         # on where it lands relative to 64 byte boundaries.
-        cflags += ["-O2", "-DBUILD_DEBUG=0", "-falign-functions=64"]
+        cflags += ["-O2", "-DBUILD_DEBUG=0", "-DLUV_RT_DEBUG=0", "-falign-functions=64"]
     return f"""\
 cflags = {" ".join(cflags)}
 ldflags = {" ".join(ldflags)}

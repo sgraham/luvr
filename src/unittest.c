@@ -1583,6 +1583,11 @@ static void test_runtime_arena_new(void) {
   CHECK(arena->exact_next == base + sizeof(LuvArenaState));
   CHECK(arena->end == base + LUV_ARENA_COMMIT);
   CHECK(arena->limit == base + LUV_ARENA_RESERVE);
+#if LUV_RT_DEBUG
+  // New memory isn't zeroed.
+  CHECK(arena->aligned_next[0] == 0xA5);
+  CHECK(arena->end[-1] == 0xA5);
+#endif
   // All of the first step is usable.
   arena->end[-1] = 1;
   CHECK(arena->end[-1] == 1);
@@ -1592,13 +1597,21 @@ static void test_runtime_arena_new(void) {
   CHECK((uint8_t*)other >= arena->limit || other->limit <= base);
 
   // A released range is reused, and keeps what it had committed.
-  arena->end[-1] = 2;
   luv_arena_release(arena);
+#if LUV_RT_DEBUG
+  // The released arena is filled, including its LuvArenaState.
+  CHECK(base[offsetof(LuvArenaState, limit)] == 0xDD);
+  CHECK(base[LUV_ARENA_COMMIT - 1] == 0xDD);
+#endif
   LuvArenaState* reused = luv_arena_new();
   CHECK(reused == arena);
   CHECK(reused->aligned_next == base + sizeof(LuvArenaState));
   CHECK(reused->end == base + LUV_ARENA_COMMIT);
-  CHECK(reused->end[-1] == 2);
+#if LUV_RT_DEBUG
+  CHECK(reused->end[-1] == 0xDD);
+#else
+  CHECK(reused->end[-1] == 1);
+#endif
 
   luv_arena_release(reused);
   luv_arena_release(other);

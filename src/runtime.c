@@ -46,6 +46,15 @@ static RT_NORETURN void rt_fail(const char* msg) {
   RT_TRAP();
 }
 
+#if LUV_RT_DEBUG
+// Newly committed memory is filled with this, so that code that relies on
+// allocations being zeroed fails.
+#define RT_ALLOC_FILL 0xA5
+// Released arenas are filled with this, so that a pointer into one that's used
+// afterwards reads values that are obviously wrong.
+#define RT_STALE_FILL 0xDD
+#endif
+
 // Returns a range of size bytes of address space, none of which is usable until
 // it's committed.
 static uint8_t* rt_reserve(uint64_t size) {
@@ -75,6 +84,9 @@ static void rt_commit(uint8_t* mem, uint64_t size) {
   if (!ok) {
     rt_fail("Out of memory.");
   }
+#if LUV_RT_DEBUG
+  memset(mem, RT_ALLOC_FILL, size);
+#endif
 }
 
 // Released arenas' ranges are on a list, through a record that's stored just
@@ -110,9 +122,25 @@ LuvArenaState* luv_arena_new(void) {
   return arena;
 }
 
+#if LUV_RT_DEBUG
+// A released arena's LuvArenaState has been filled, so its base no longer
+// points at itself.
+static void rt_check_live(LuvArenaState* arena, const char* msg) {
+  if (arena->base != (uint8_t*)arena) {
+    rt_fail(msg);
+  }
+}
+#endif
+
 void luv_arena_release(LuvArenaState* arena) {
-  RtFreeArena* released = (RtFreeArena*)(arena->base + sizeof(LuvArenaState));
+  uint8_t* base = arena->base;
+  uint8_t* end = arena->end;
+#if LUV_RT_DEBUG
+  rt_check_live(arena, "luv_arena_release: the arena is released");
+  memset(base, RT_STALE_FILL, (size_t)(end - base));
+#endif
+  RtFreeArena* released = (RtFreeArena*)(base + sizeof(LuvArenaState));
   released->next = rt_free_arenas;
-  released->end = arena->end;
+  released->end = end;
   rt_free_arenas = released;
 }
