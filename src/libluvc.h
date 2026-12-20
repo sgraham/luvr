@@ -26,6 +26,8 @@ typedef enum LuvcOutput {
   LUVC_OUTPUT_PARSE_ONLY,
   LUVC_OUTPUT_COMPILE_NO_OUTPUT,
   LUVC_OUTPUT_COMPILE_TO_IL,
+  // A COFF object for x64 Windows, passed to on_obj_bytes.
+  LUVC_OUTPUT_OBJECT,
 } LuvcOutput;
 
 // Source buffers have to be followed by this many 0 bytes.
@@ -44,6 +46,9 @@ typedef struct LuvcOptions {
   // Called with the IL text, in pieces. Can be NULL, to only time
   // making the IL.
   void (*on_il_text)(void* user, const char* text, size_t len);
+  // Called with the object file's bytes, in pieces, once the whole program has
+  // compiled without errors.
+  void (*on_obj_bytes)(void* user, const uint8_t* bytes, size_t len);
   // Desired compilation mode.
   LuvcOutput output;
   // Skip the SSA pass when compiling. Only useful for debugging/benchmarking,

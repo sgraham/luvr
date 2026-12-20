@@ -29,6 +29,8 @@ typedef struct LoadedFile {
 typedef struct Program {
   LoadedFile* files;
   size_t nbytes;
+  // The object file being written by luv build.
+  FILE* obj_out;
 } Program;
 
 static uint8_t* load_file(void* user, const char* path, size_t* len) {
@@ -87,8 +89,9 @@ static double now_sec(void) {
 
 static int usage(void) {
   fprintf(stderr,
-          "usage: luv parse [-q] file...\n"  //
-          "       luv il [-q] [--no-ssa] file\n");
+          "usage: luv parse [-q] file...\n"       //
+          "       luv il [-q] [--no-ssa] file\n"  //
+          "       luv build file -o out.obj|out.o\n");
   return 2;
 }
 
@@ -184,12 +187,73 @@ static int cmd_il(int argc, char** argv) {
   return run_file(output, no_ssa, argv[first], &nbytes, &secs) ? 0 : 1;
 }
 
+static bool ends_with(const char* s, const char* suffix) {
+  size_t len = strlen(s);
+  size_t suffix_len = strlen(suffix);
+  return len >= suffix_len && strcmp(s + len - suffix_len, suffix) == 0;
+}
+
+static void write_obj_bytes(void* user, const uint8_t* bytes, size_t len) {
+  fwrite(bytes, 1, len, ((Program*)user)->obj_out);
+}
+
+// The output's extension decides what's built: .obj or .o is an object, and
+// .exe or no extension is an executable, which can't be built yet.
+static int cmd_build(int argc, char** argv) {
+  const char* path = NULL;
+  const char* out_path = NULL;
+  for (int i = 0; i < argc; ++i) {
+    if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
+      out_path = argv[++i];
+    } else if (!path) {
+      path = argv[i];
+    } else {
+      return usage();
+    }
+  }
+  if (!path || !out_path) {
+    return usage();
+  }
+  if (!ends_with(out_path, ".obj") && !ends_with(out_path, ".o")) {
+    fprintf(stderr, "%s: error: Linking isn't supported yet.\n", out_path);
+    return 1;
+  }
+  FILE* out = fopen(out_path, "wb");
+  if (!out) {
+    fprintf(stderr, "%s: error: Couldn't open for writing.\n", out_path);
+    return 1;
+  }
+  Program prog = {.obj_out = out};
+  LuvcOptions opts = {
+      .user = &prog,
+      .load_file = load_file,
+      .on_diagnostic = print_diagnostic,
+      .on_obj_bytes = write_obj_bytes,
+      .output = LUVC_OUTPUT_OBJECT,
+  };
+  bool ok = luvc_compile(&opts, path);
+  program_free(&prog);
+  bool write_failed = ferror(out) != 0;
+  fclose(out);
+  if (write_failed) {
+    fprintf(stderr, "%s: error: Couldn't write.\n", out_path);
+  }
+  if (!ok || write_failed) {
+    remove(out_path);
+    return 1;
+  }
+  return 0;
+}
+
 int main(int argc, char** argv) {
   if (argc > 1 && strcmp(argv[1], "parse") == 0) {
     return cmd_parse(argc - 2, argv + 2);
   }
   if (argc > 1 && strcmp(argv[1], "il") == 0) {
     return cmd_il(argc - 2, argv + 2);
+  }
+  if (argc > 1 && strcmp(argv[1], "build") == 0) {
+    return cmd_build(argc - 2, argv + 2);
   }
   return usage();
 }

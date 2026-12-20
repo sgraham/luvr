@@ -1760,6 +1760,12 @@ void parse_file(Ctx* ctx, const char* path);
 // The same as parse_file(), and also emits IL for each function.
 void parse_file_emit(Ctx* ctx, const char* path);
 
+// Called with an object file's bytes, in pieces.
+typedef void (*ObjWriteFn)(void* user, const u8* bytes, size_t len);
+
+// Writes the program compiled into ctx as a COFF object for x64 Windows.
+void coff_write(const Ctx* ctx, ObjWriteFn write, void* user);
+
 static inline const Name* lex_name(const Ctx* ctx, NameId id) {
   return &ctx->names.items[id.u];
 }

@@ -85,6 +85,9 @@ bool luvc_compile(const LuvcOptions* opts, const char* path) {
   } else {
     parse_file(&ctx, path);
   }
+  if (opts->output == LUVC_OUTPUT_OBJECT) {
+    coff_write(&ctx, opts->on_obj_bytes, opts->user);
+  }
   ctx_free(&ctx);
   return true;
 }
