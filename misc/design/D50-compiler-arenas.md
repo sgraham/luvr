@@ -57,9 +57,11 @@ Measurements from this that apply elsewhere:
 
 - On Linux, first touching memory is slow: 256 MB took 140 ms on the
   desktop, against 20 ms on the laptop, and 36 ms with
-  `madvise(MADV_HUGEPAGE)`. That's probably most of `il`'s system time,
-  and huge pages for the input buffer or the largest arrays could be
-  tried without any of the rest of this.
+  `madvise(MADV_HUGEPAGE)`. `luv` asks for huge pages for the input
+  buffer, which made `parse` 6 to 10% faster and `il` 3 to 6% faster on
+  betterbench and dumbbench. Asking for them for every large compiler
+  array as well helped `parse` slightly more, but cancelled the gain in
+  `il` on dumbbench, so that wasn't kept.
 - Committing 256 MB with `mprotect` took 53 ms in 4 KB steps, 3.3 ms in
   64 KB steps, and 0.2 ms in 1 MB steps.
 - Reserving 1 TB, or 4,096 ranges of 4 GB, worked on macOS and Linux,

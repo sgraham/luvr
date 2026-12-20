@@ -1,9 +1,18 @@
+// madvise() is only declared with -std=c11 if this is defined.
+#if defined(__linux__)
+#define _DEFAULT_SOURCE
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
 #include "libluvc.h"
+
+#if defined(__linux__)
+#include <sys/mman.h>
+#endif
 
 #ifdef _MSC_VER
 #pragma warning(disable : 4200)  // zero-sized array
@@ -34,7 +43,19 @@ static uint8_t* load_file(void* user, const char* path, size_t* len) {
     fclose(f);
     return NULL;
   }
-  LoadedFile* file = (LoadedFile*)malloc(sizeof(LoadedFile) + (size_t)n + LUVC_PADDING);
+  size_t size = sizeof(LoadedFile) + (size_t)n + LUVC_PADDING;
+  LoadedFile* file = (LoadedFile*)malloc(size);
+#if defined(__linux__)
+  // Linux provides fresh memory 4 KB at a time when it's first touched, which
+  // is slow for a large file. Asking for huge pages for the whole 2 MB pages
+  // inside the buffer makes reading it much faster.
+  uintptr_t huge = (uintptr_t)2 << 20;
+  uintptr_t start = ((uintptr_t)file + huge - 1) & ~(huge - 1);
+  uintptr_t end = ((uintptr_t)file + size) & ~(huge - 1);
+  if (file && start < end) {
+    madvise((void*)start, end - start, MADV_HUGEPAGE);
+  }
+#endif
   if (!file || fread(file->bytes, 1, (size_t)n, f) != (size_t)n) {
     fclose(f);
     free(file);
