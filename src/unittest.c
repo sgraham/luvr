@@ -1773,6 +1773,80 @@ static void test_runtime_format_quoted(void) {
   expect_runtime_quoted_codepoint(0xFFFFFFFF, "'\xef\xbf\xbd'");
 }
 
+// The layout of a _DictEntry{int, int}.
+typedef struct TestDictEntry {
+  uint64_t hash;
+  int64_t key;
+  int64_t value;
+} TestDictEntry;
+
+static TestDictEntry* test_dict_insert(LuvDictTable** t, uint64_t hash, int64_t key) {
+  TestDictEntry* e = (TestDictEntry*)luv_dict_insert(t, hash, sizeof(TestDictEntry), 8);
+  CHECK(e->hash == hash && e->key == 0 && e->value == 0);
+  e->key = key;
+  return e;
+}
+
+static void test_runtime_dict(void) {
+  LuvArenaState* saved = luv_context->arena;
+  LuvArenaState* arena = luv_arena_new();
+  luv_context->arena = arena;
+  int64_t size = sizeof(TestDictEntry);
+
+  // A null table is empty.
+  int64_t cursor = 0;
+  CHECK(luv_dict_find(NULL, 1, &cursor, size) == NULL);
+  CHECK(luv_dict_next(NULL, &cursor, size) == NULL);
+
+  // Enough entries to fill several segments and grow the index several times.
+  LuvDictTable* t = NULL;
+  TestDictEntry* first = test_dict_insert(&t, 0, 0);
+  LuvDictTable* before_growth = t;
+  for (int64_t i = 1; i < 300; ++i) {
+    test_dict_insert(&t, (uint64_t)i * 0x9E3779B97F4A7C15, i);
+  }
+  CHECK(t->count == 300);
+  // The index is grown to keep it at most 2/3 full.
+  CHECK(t->mask + 1 == 512);
+  CHECK(t != before_growth);
+#if LUV_RT_DEBUG
+  // The tables that were replaced are filled.
+  CHECK((uint64_t)before_growth->mask == 0xDDDDDDDDDDDDDDDD);
+#endif
+  // Entries don't move.
+  CHECK(first->key == 0);
+  for (int64_t i = 0; i < 300; ++i) {
+    cursor = 0;
+    TestDictEntry* e =
+        (TestDictEntry*)luv_dict_find(t, (uint64_t)i * 0x9E3779B97F4A7C15, &cursor, size);
+    CHECK(e && e->key == i);
+  }
+  cursor = 0;
+  CHECK(luv_dict_find(t, 12345, &cursor, size) == NULL);
+  // Entries are iterated in the order they were added.
+  cursor = 0;
+  for (int64_t i = 0; i < 300; ++i) {
+    TestDictEntry* e = (TestDictEntry*)luv_dict_next(t, &cursor, size);
+    CHECK(e && e->key == i);
+  }
+  CHECK(luv_dict_next(t, &cursor, size) == NULL);
+
+  // Entries with the same hash are all found, one after another.
+  LuvDictTable* same = NULL;
+  for (int64_t i = 0; i < 3; ++i) {
+    test_dict_insert(&same, 42, i);
+  }
+  cursor = 0;
+  for (int64_t i = 0; i < 3; ++i) {
+    TestDictEntry* e = (TestDictEntry*)luv_dict_find(same, 42, &cursor, size);
+    CHECK(e && e->key == i);
+  }
+  CHECK(luv_dict_find(same, 42, &cursor, size) == NULL);
+
+  luv_context->arena = saved;
+  luv_arena_release(arena);
+}
+
 int main(void) {
   test_path_dir_len();
   test_path_stem();
@@ -1787,6 +1861,7 @@ int main(void) {
   test_runtime_alloc_resize();
   test_runtime_format();
   test_runtime_format_quoted();
+  test_runtime_dict();
   test_ci_from_i64_u64();
   test_ci_lo_is_neg_is_zero();
   test_ci_cmp();

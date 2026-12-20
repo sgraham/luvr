@@ -27,6 +27,7 @@ static_assert(offsetof(LuvArenaState, end) == 8, "_ArenaState._end");
 static_assert(offsetof(LuvArenaState, exact_next) == 16, "_ArenaState._exact_next");
 static_assert(offsetof(LuvArenaState, base) == 24, "_ArenaState._base");
 static_assert(offsetof(LuvArenaState, limit) == 32, "_ArenaState._limit");
+static_assert(offsetof(LuvDictTable, count) == 0, "_DictTable._count");
 // Emitted code reads and writes the current arena here.
 static_assert(offsetof(LuvContext, arena) == 0, "LuvContext.arena");
 
@@ -558,4 +559,125 @@ int64_t luv_format_quoted_codepoint(uint8_t* dst, uint32_t c) {
   out += rt_format_quoted_char(dst + out, encoded, len, '\'', &used);
   dst[out++] = '\'';
   return out;
+}
+
+#define RT_DICT_FIRST_SEGMENT 64
+#define RT_DICT_INDEX_SLOTS 16
+
+static uint32_t* rt_dict_index(LuvDictTable* t) {
+  return (uint32_t*)(t + 1);
+}
+
+// Returns the segment that entry n is in, which is log2((n >> 6) + 1).
+static int rt_dict_segment(int64_t n) {
+  uint64_t v = (uint64_t)(n >> 6) + 1;
+  int s = 0;
+  while (v >>= 1) {
+    ++s;
+  }
+  return s;
+}
+
+// Returns the number of the first entry in segment s.
+static int64_t rt_dict_segment_first(int s) {
+  return ((int64_t)RT_DICT_FIRST_SEGMENT << s) - RT_DICT_FIRST_SEGMENT;
+}
+
+// Returns entry n of the table, whose entries are size bytes each.
+static uint8_t* rt_dict_entry(LuvDictTable* t, int64_t n, int64_t size) {
+  int s = rt_dict_segment(n);
+  return t->segments[s] + (n - rt_dict_segment_first(s)) * size;
+}
+
+uint8_t* luv_dict_find(LuvDictTable* t, uint64_t hash, int64_t* cursor, int64_t entry_size) {
+  if (!t) {
+    return NULL;
+  }
+  for (int64_t probed = *cursor;;) {
+    uint32_t slot = rt_dict_index(t)[(hash + (uint64_t)probed) & (uint64_t)t->mask];
+    if (slot == 0) {
+      return NULL;
+    }
+    ++probed;
+    uint8_t* entry = rt_dict_entry(t, slot - 1, entry_size);
+    if (*(uint64_t*)entry == hash) {
+      *cursor = probed;
+      return entry;
+    }
+  }
+}
+
+// Returns zeroed space for num_bytes bytes in the current arena.
+static uint8_t* rt_dict_alloc_zeroed(int64_t num_bytes, int64_t align) {
+  int64_t allocated;
+  uint8_t* mem = rt_arena_alloc("luv_dict_insert", num_bytes, 1, align, &allocated);
+  memset(mem, 0, (size_t)allocated);
+  return mem;
+}
+
+// Returns a new table with slots index slots, which are all empty.
+static LuvDictTable* rt_dict_alloc_table(int64_t slots) {
+  LuvDictTable* t = (LuvDictTable*)rt_dict_alloc_zeroed(
+      (int64_t)sizeof(LuvDictTable) + slots * (int64_t)sizeof(uint32_t), 8);
+  t->mask = slots - 1;
+  return t;
+}
+
+// Puts entry n, whose hash is hash, in the first empty slot at or after slot
+// hash & mask, wrapping around.
+static void rt_dict_index_add(LuvDictTable* t, uint64_t hash, int64_t n) {
+  uint32_t* index = rt_dict_index(t);
+  uint64_t i = hash & (uint64_t)t->mask;
+  while (index[i] != 0) {
+    i = (i + 1) & (uint64_t)t->mask;
+  }
+  index[i] = (uint32_t)(n + 1);
+}
+
+// Returns a copy of the table with twice as many index slots, refilled from the
+// hashes stored in the entries, which don't move.
+static LuvDictTable* rt_dict_grow(LuvDictTable* t, int64_t entry_size) {
+  LuvDictTable* grown = rt_dict_alloc_table(2 * (t->mask + 1));
+  grown->count = t->count;
+  memcpy(grown->segments, t->segments, sizeof(t->segments));
+  for (int64_t n = 0; n < t->count; ++n) {
+    rt_dict_index_add(grown, *(uint64_t*)rt_dict_entry(grown, n, entry_size), n);
+  }
+#if LUV_RT_DEBUG
+  memset(t, RT_STALE_FILL, sizeof(LuvDictTable) + (size_t)(t->mask + 1) * sizeof(uint32_t));
+#endif
+  return grown;
+}
+
+uint8_t* luv_dict_insert(LuvDictTable** table,
+                         uint64_t hash,
+                         int64_t entry_size,
+                         int64_t entry_align) {
+  LuvDictTable* t = *table;
+  if (!t) {
+    t = rt_dict_alloc_table(RT_DICT_INDEX_SLOTS);
+  }
+  int64_t count = t->count;
+  int s = rt_dict_segment(count);
+  if (count == rt_dict_segment_first(s)) {
+    int64_t num_bytes =
+        rt_alloc_size("luv_dict_insert", (int64_t)RT_DICT_FIRST_SEGMENT << s, entry_size);
+    t->segments[s] = rt_dict_alloc_zeroed(num_bytes, entry_align);
+  }
+  uint8_t* entry = rt_dict_entry(t, count, entry_size);
+  *(uint64_t*)entry = hash;
+  rt_dict_index_add(t, hash, count);
+  t->count = count + 1;
+  if (3 * t->count > 2 * (t->mask + 1)) {
+    t = rt_dict_grow(t, entry_size);
+  }
+  *table = t;
+  return entry;
+}
+
+uint8_t* luv_dict_next(LuvDictTable* t, int64_t* cursor, int64_t entry_size) {
+  if (!t || *cursor == t->count) {
+    return NULL;
+  }
+  return rt_dict_entry(t, (*cursor)++, entry_size);
 }

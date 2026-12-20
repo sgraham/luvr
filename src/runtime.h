@@ -86,3 +86,39 @@ int64_t luv_format_quoted(uint8_t* dst, uint8_t* src, int64_t len);
 // Writes c as a quoted and escaped luv codepoint literal. The length is at most
 // 12 bytes.
 int64_t luv_format_quoted_codepoint(uint8_t* dst, uint32_t c);
+
+// A dict's table, which starts with the prelude's _DictTable.
+//
+// Entries never move once they're added. Dict's $[] returns a pointer to an
+// entry's value, and in d[a] = d[b], the pointer for d[a] is computed before
+// d[b] is evaluated, which may insert. If inserting could move entries, d[a]'s
+// pointer would be left pointing at the old storage. So entries are in
+// segments that are never moved or freed: entry n is in segment
+// s = log2((n >> 6) + 1), which holds 64 << s entries. Growing allocates the
+// next segment, and 26 segments hold more entries than a u32 entry number
+// can count.
+//
+// Lookups go through the index, which follows the segments and is mask + 1
+// slots, probed linearly. A slot holds 0 if it's empty, or an entry number
+// plus 1. Entries start with their hash, so a larger index is filled from the
+// stored hashes without hashing any key again, and without moving any entry.
+// The table with the old index is left in its arena.
+typedef struct LuvDictTable {
+  int64_t count;
+  int64_t mask;
+  uint8_t* segments[26];
+} LuvDictTable;
+
+// Returns the next entry whose hash is hash, or null if there are no more.
+// *cursor starts at 0, and is advanced past the entry that's returned.
+uint8_t* luv_dict_find(LuvDictTable* t, uint64_t hash, int64_t* cursor, int64_t entry_size);
+
+// Adds a zeroed entry with hash, and returns it. The caller has already found
+// that its key isn't in the table. *t is allocated in the current arena if it's
+// null, and is replaced by a table with a larger index to keep the index at
+// most 2/3 full. Entries never move.
+uint8_t* luv_dict_insert(LuvDictTable** t, uint64_t hash, int64_t entry_size, int64_t entry_align);
+
+// Returns entry *cursor and advances *cursor, or returns null after the last
+// entry. Entries are in the order they were added.
+uint8_t* luv_dict_next(LuvDictTable* t, int64_t* cursor, int64_t entry_size);

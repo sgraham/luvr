@@ -189,7 +189,11 @@ Until then, they're only reviewed.
    they share. Done 2026-12-19, in two parts (2a and 2b).
 3. The layout checks. Done 2026-12-19.
 4. `luv_write_stdout`, and the integer, bool, pointer, and quoted
-   formatting.
+   formatting. Done 2026-12-19, in two parts (4a and 4b). The quoted
+   formatting has its own UTF-8 decoder, a fourth copy after `lex.c`, the
+   prelude's `_utf8_decode`, and `interp.py`. Moving the prelude's decoder
+   into the runtime instead was considered and not done, since iterating
+   over a `str` would then call into the runtime for every code point.
 5. Dicts.
 6. Float formatting: the shared file, then `luv_format_f64` and
    `luv_format_f32`.
