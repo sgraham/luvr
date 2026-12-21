@@ -744,7 +744,8 @@ and each leaves the existing tests passing.
    weren't promoted, with Win64's prologues, epilogues and unwind data.
    Phis at joins and loops start with a short design note, after lessons
    8 and 9. Milestone: the 58 tests that only check a return value run
-   natively, built with `luv build` and linked.
+   natively, built with `luv build` and linked. Planned in
+   [D53](D53-code-generator.md).
 6. **The loader and `luv run`.** The object loaded in memory, with the
    `Ctx` freed first (Decisions 2), external symbols from the host, and
    `RtlAddFunctionTable`. The test runner adds the native mode here,

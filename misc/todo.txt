@@ -42,6 +42,7 @@ backend:
 - D25 bring-up: SSA lessons in misc/ssa/, SSA pass, runtime.c, win x64 .obj writer, codegen, loader (see D25 "Bring-up")
 - set up a win11 VM on the desktop for native tests (misc/winvm/README.md)
 - maybe someday riscv64 or other arm64s
+- after the loader: PE writer, CRT-free runtime, COFF reader for C objects, so no system linker (D54)
 
 general:
 - windows: luv.c should turn '\' into '/' in the root path, so `luv parse doc\tour.luv` works (path.c ASSERTs there's no '\'; makedoc passes '/')
