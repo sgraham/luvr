@@ -481,6 +481,30 @@ the VM starts from a passing state.
 5. **One `.text`**, until there's a plan for compiling modules
    separately.
 
+## Done (2026-12-20)
+
+All five pieces are in, as described above, except for these
+differences:
+
+- **`Obj`** has `funcs`, a list of each emitted function's `SymId` and
+  offset in emission order, instead of `func_offs` indexed by `SymId`.
+  `ObjReloc` is `{off, addend, sym}`: the kind and the data target come
+  with `ADDR64` and data in step 7. The 4 bytes at a relocation hold its
+  addend, as COFF expects, so the writer doesn't change `.text`.
+- **`coff_write` takes `Ctx*`**, since it allocates. It only changes
+  `Ctx.coff`, which has the relocations, symbol table, string table, and
+  each function's symbol index while they're built.
+- **More than 65535 relocations** is a `CHECK`, rather than the overflow
+  record, until a program needs it.
+- **Symbol order** is `.text` and its auxiliary record, the emitted
+  functions in emission order, `luv_main`, then undefined symbols for the
+  functions that a relocation refers to and that weren't emitted.
+- **`test/obj/` tests** disassemble every function except the prelude's,
+  with `--show-all-symbols`, so there's no header naming the functions.
+- **Linking** is checked with `misc/winvm/run.sh`. With `main`'s body
+  changed by hand to `mov eax, 42`, `ret`, a `main` with no calls and one
+  that jumps to another function both exit with 42 in the VM.
+
 ## Still open
 
 - What the loader is given in step 6, and when it takes over from the

@@ -735,7 +735,8 @@ and each leaves the existing tests passing.
    desktop with ssh, MSVC and clang. The object (sections, symbols,
    relocations), the COFF writer, and `luv build`. The first function is
    hand-encoded (`xor eax, eax`, `ret`) and linked with `link.exe` to test
-   the plumbing before there's a code generator.
+   the plumbing before there's a code generator. Done 2026-12-20, in
+   [D52](D52-objects-coff.md).
 5. **The code generator, integers only.** The backward pass from "The IL"
    above: selection, register allocation, and encoding for integer
    arithmetic, compares, `BLOCK`, `JMP`, `BR`, `RET`, `PARAM`, direct

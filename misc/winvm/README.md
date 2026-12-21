@@ -66,6 +66,10 @@ Then from the repo:
 
     misc/winvm/sync.sh            # copy the working tree to C:\luvr
     misc/winvm/sync.sh d test     # copy, then `m d test` in the VM
+    misc/winvm/run.sh d x.luv     # build x.luv to an .obj, link it with
+                                  # luvrt.lib, run it, print the exit status
+
+`run.sh`'s file has to be in the working tree, since that's what's copied.
 
 `vc.cmd` runs a command with the MSVC environment, which ssh sessions
 don't get. For anything else by hand:
