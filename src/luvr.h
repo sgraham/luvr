@@ -167,6 +167,7 @@ typedef uint8_t u8;
 typedef uint16_t u16;
 typedef int16_t i16;
 typedef uint32_t u32;
+typedef int32_t i32;
 typedef uint64_t u64;
 
 // align must be a power of 2.
@@ -1626,10 +1627,20 @@ typedef struct ObjFunc {
   u32 off;
 } ObjFunc;
 
+// A reference to a function in Obj.text. The 4 bytes at off are S + A - (P +
+// 4), where S is the function's address, A is addend, and P is the address of
+// the 4 bytes. This is a call's or jmp's rel32.
+typedef struct ObjReloc {
+  u32 off;
+  i32 addend;
+  SymId sym;
+} ObjReloc;
+
 // The machine code made by the backend. The rest of an object file, such as
 // the symbols and data, is read from Ctx.
 typedef struct Obj {
   VEC(u8) text;
+  VEC(ObjReloc) text_relocs;
   // The functions in text, in the order they were emitted.
   VEC(ObjFunc) funcs;
 } Obj;

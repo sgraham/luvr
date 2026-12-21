@@ -38,6 +38,7 @@ void ctx_free(Ctx* ctx) {
   free(ctx->relocs.items);
   free(ctx->aggs.items);
   free(ctx->obj.text.items);
+  free(ctx->obj.text_relocs.items);
   free(ctx->obj.funcs.items);
   free(ctx->coff.symbols.items);
   free(ctx->coff.strings.items);

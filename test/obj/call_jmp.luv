@@ -1,0 +1,13 @@
+# A function that calls another by name is a jmp to the first function that it
+# calls, until there's a code generator.
+# DISASM: <helper>:
+# DISASM:     xor eax, eax
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     jmp 0 <main+0x5>
+def int helper():
+    return 1
+
+def int main():
+    return helper()

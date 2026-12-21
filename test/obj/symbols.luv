@@ -32,4 +32,4 @@ def int main():
     def int inner():
         return 1
 
-    return inner()
+    return 0

@@ -204,10 +204,13 @@ def is_label(line):
 # address and the instructions after them are a block, which is left out if
 # all of its labels are the prelude's. Sections' labels are left out too.
 # Section names start with '.', which a luv name can't.
+#
+# A branch target's address is replaced with 0, since it changes whenever the
+# code before it does, and the <symbol+offset> after it is enough.
 def disasm_without_prelude(dump):
     blocks = []
     for l in dump.splitlines():
-        l = " ".join(l.split())
+        l = re.sub(r"\b0x[0-9a-f]+ <", "0 <", " ".join(l.split()))
         if not l or "file format" in l or l.startswith(("Disassembly of section", "<.")):
             continue
         if is_label(l) and (not blocks or not is_label(blocks[-1][-1])):
