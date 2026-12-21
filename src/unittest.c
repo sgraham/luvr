@@ -1899,6 +1899,58 @@ static void print_x64_forms(void) {
       }
     }
   }
+  // llvm-mc prints a 32-bit operation's imm8 as signed, and its imm32 as
+  // unsigned. The 64-bit moves with a u32 are expected to be 32-bit moves,
+  // and the others with an i32 to be sign-extended, not movabs.
+  static const struct {
+    X64Size size;
+    int64_t imm;
+    X64Size want_size;
+    const char* want;
+  } movs[] = {
+      {X64_SIZE_32, 0, X64_SIZE_32, "mov %s, 0"},
+      {X64_SIZE_32, -1, X64_SIZE_32, "mov %s, 4294967295"},
+      {X64_SIZE_32, INT32_MIN, X64_SIZE_32, "mov %s, 2147483648"},
+      {X64_SIZE_64, 0, X64_SIZE_32, "mov %s, 0"},
+      {X64_SIZE_64, UINT32_MAX, X64_SIZE_32, "mov %s, 4294967295"},
+      {X64_SIZE_64, -1, X64_SIZE_64, "mov %s, -1"},
+      {X64_SIZE_64, INT32_MIN, X64_SIZE_64, "mov %s, -2147483648"},
+      {X64_SIZE_64, (int64_t)UINT32_MAX + 1, X64_SIZE_64, "movabs %s, 4294967296"},
+      {X64_SIZE_64, INT64_MIN, X64_SIZE_64, "movabs %s, -9223372036854775808"},
+      {X64_SIZE_64, INT64_MAX, X64_SIZE_64, "movabs %s, 9223372036854775807"},
+  };
+  static const struct {
+    i32 imm;
+    const char* want[2];
+  } alu_imms[] = {
+      {0, {"0", "0"}},
+      {-1, {"-1", "-1"}},
+      {INT8_MAX, {"127", "127"}},
+      {INT8_MIN, {"-128", "-128"}},
+      {INT8_MAX + 1, {"128", "128"}},
+      {INT8_MIN - 1, {"4294967167", "-129"}},
+      {INT32_MAX, {"2147483647", "2147483647"}},
+      {INT32_MIN, {"2147483648", "-2147483648"}},
+  };
+  for (X64Reg dst = X64_RAX; dst <= X64_R15; ++dst) {
+    for (u32 i = 0; i < sizeof(movs) / sizeof(movs[0]); ++i) {
+      x64_func_begin(&ctx);
+      x64_mov_ri(&ctx, movs[i].size, dst, movs[i].imm);
+      snprintf(text, sizeof(text), movs[i].want, x64_reg_names[movs[i].want_size][dst]);
+      print_x64_form(&ctx, text);
+    }
+    for (X64Size size = X64_SIZE_32; size <= X64_SIZE_64; ++size) {
+      for (u32 i = 0; i < sizeof(alus) / sizeof(alus[0]); ++i) {
+        for (u32 j = 0; j < sizeof(alu_imms) / sizeof(alu_imms[0]); ++j) {
+          x64_func_begin(&ctx);
+          x64_alu_ri(&ctx, alus[i].op, size, dst, alu_imms[j].imm);
+          snprintf(text, sizeof(text), "%s %s, %s", alus[i].name, x64_reg_names[size][dst],
+                   alu_imms[j].want[size]);
+          print_x64_form(&ctx, text);
+        }
+      }
+    }
+  }
   for (X64Reg reg = X64_RAX; reg <= X64_R15; ++reg) {
     x64_func_begin(&ctx);
     x64_push(&ctx, reg);

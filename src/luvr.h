@@ -1873,6 +1873,12 @@ void x64_func_begin(Ctx* ctx);
 void x64_mov_rr(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src);
 // dst = dst op src.
 void x64_alu_rr(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Reg src);
+// dst = imm, with the shortest encoding. For a 32-bit move, imm must fit in
+// 32 bits, as either an i32 or a u32, and the upper 32 bits of dst are zeroed.
+void x64_mov_ri(Ctx* ctx, X64Size size, X64Reg dst, int64_t imm);
+// dst = dst op imm, with the shortest encoding. For a 64-bit operation, imm is
+// sign-extended.
+void x64_alu_ri(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, i32 imm);
 void x64_push(Ctx* ctx, X64Reg reg);
 void x64_pop(Ctx* ctx, X64Reg reg);
 void x64_ret(Ctx* ctx);

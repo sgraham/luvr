@@ -35,20 +35,37 @@ static u8 x64_rex(X64Size size, X64Reg reg, X64Reg rm) {
   return (u8)(0x40 | (size == X64_SIZE_64) << 3 | (reg >> 3) << 2 | rm >> 3);
 }
 
-// Writes an instruction with a one byte opcode and two register operands, reg
-// in the ModRM byte's reg field and rm in its rm field.
-static void x64_op_rr(Ctx* ctx, u8 opcode, X64Size size, X64Reg reg, X64Reg rm) {
-  u8 bytes[3];
+// Writes the start of an instruction with a one byte opcode and a register in
+// the ModRM byte's rm field to bytes, and returns its length. reg is either a
+// register or the opcode extension written as /n in the manuals.
+static u32 x64_encode_rr(u8* bytes, u8 opcode, X64Size size, u32 reg, X64Reg rm) {
   u32 len = 0;
   // A REX prefix with none of its bits set changes nothing for these
   // instructions, so it's left out.
-  u8 rex = x64_rex(size, reg, rm);
+  u8 rex = x64_rex(size, (X64Reg)reg, rm);
   if (rex != 0x40) {
     bytes[len++] = rex;
   }
   bytes[len++] = opcode;
   // A mod field of 3 makes rm a register rather than memory.
   bytes[len++] = (u8)(0xC0 | (reg & 7) << 3 | (rm & 7));
+  return len;
+}
+
+// Writes the low size bytes of imm to bytes, least significant first, and
+// returns size.
+static u32 x64_encode_imm(u8* bytes, uint64_t imm, u32 size) {
+  for (u32 i = 0; i < size; ++i) {
+    bytes[i] = (u8)(imm >> (8 * i));
+  }
+  return size;
+}
+
+// Writes an instruction with a one byte opcode and two register operands, reg
+// in the ModRM byte's reg field and rm in its rm field.
+static void x64_op_rr(Ctx* ctx, u8 opcode, X64Size size, X64Reg reg, X64Reg rm) {
+  u8 bytes[3];
+  u32 len = x64_encode_rr(bytes, opcode, size, reg, rm);
   x64_put(ctx, bytes, len);
 }
 
@@ -59,6 +76,56 @@ void x64_mov_rr(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src) {
 void x64_alu_rr(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Reg src) {
   // The "op r/m, r" forms of these operations are opcodes 8 * op + 1.
   x64_op_rr(ctx, (u8)(op << 3 | 1), size, src, dst);
+}
+
+void x64_mov_ri(Ctx* ctx, X64Size size, X64Reg dst, int64_t imm) {
+  u8 bytes[10];
+  u32 len = 0;
+  ASSERT(size == X64_SIZE_64 || (imm >= INT32_MIN && imm <= UINT32_MAX));
+  // A 32-bit move zeroes the upper 32 bits of dst, so it's also the shortest
+  // 64-bit move of any value that fits in a u32.
+  if (size == X64_SIZE_32 || (uint64_t)imm <= UINT32_MAX) {
+    // mov r32, imm32 has the register's number in the opcode, and no ModRM
+    // byte, so REX.B is the only bit that might be needed.
+    u8 rex = x64_rex(X64_SIZE_32, X64_RAX, dst);
+    if (rex != 0x40) {
+      bytes[len++] = rex;
+    }
+    bytes[len++] = (u8)(0xB8 + (dst & 7));
+    len += x64_encode_imm(bytes + len, (uint64_t)imm, 4);
+  } else if (imm >= INT32_MIN && imm <= INT32_MAX) {
+    len = x64_encode_rr(bytes, 0xC7, size, 0, dst);  // mov r/m64, imm32
+    len += x64_encode_imm(bytes + len, (uint64_t)imm, 4);
+  } else {
+    bytes[len++] = x64_rex(X64_SIZE_64, X64_RAX, dst);
+    bytes[len++] = (u8)(0xB8 + (dst & 7));  // mov r64, imm64
+    len += x64_encode_imm(bytes + len, (uint64_t)imm, 8);
+  }
+  x64_put(ctx, bytes, len);
+}
+
+void x64_alu_ri(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, i32 imm) {
+  u8 bytes[7];
+  u32 len;
+  // 0x83 is "op r/m, imm8", with imm8 sign-extended, and 0x81 is
+  // "op r/m, imm32". Both have op in the ModRM byte's reg field. With eax or
+  // rax, there's an imm32 form that's 1 byte shorter.
+  if (imm >= INT8_MIN && imm <= INT8_MAX) {
+    len = x64_encode_rr(bytes, 0x83, size, op, dst);
+    len += x64_encode_imm(bytes + len, (uint64_t)imm, 1);
+  } else if (dst == X64_RAX) {
+    // "op eax, imm32" is opcode 8 * op + 5, with no ModRM byte.
+    len = 0;
+    if (size == X64_SIZE_64) {
+      bytes[len++] = 0x48;  // REX.W
+    }
+    bytes[len++] = (u8)(op << 3 | 5);
+    len += x64_encode_imm(bytes + len, (uint64_t)imm, 4);
+  } else {
+    len = x64_encode_rr(bytes, 0x81, size, op, dst);
+    len += x64_encode_imm(bytes + len, (uint64_t)imm, 4);
+  }
+  x64_put(ctx, bytes, len);
 }
 
 // push and pop are always 64 bits. Their opcode has the low 3 bits of the
