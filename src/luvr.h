@@ -165,6 +165,7 @@
 
 typedef uint8_t u8;
 typedef uint16_t u16;
+typedef int16_t i16;
 typedef uint32_t u32;
 typedef uint64_t u64;
 
@@ -1619,11 +1620,26 @@ typedef struct Diagnostic {
   SrcLoc loc;
 } Diagnostic;
 
+// A function's code in Obj.text.
+typedef struct ObjFunc {
+  SymId sym;
+  u32 off;
+} ObjFunc;
+
 // The machine code made by the backend. The rest of an object file, such as
 // the symbols and data, is read from Ctx.
 typedef struct Obj {
   VEC(u8) text;
+  // The functions in text, in the order they were emitted.
+  VEC(ObjFunc) funcs;
 } Obj;
+
+// The object writer's temporary data. The symbol table and string table are
+// built here before they're written.
+typedef struct Coff {
+  VEC(u8) symbols;
+  VEC(u8) strings;
+} Coff;
 
 // Compiler context, which owns all allocations. There's one per compilation,
 // and it can't be shared between threads.
@@ -1721,6 +1737,7 @@ struct Ctx {
 
   // Empty unless the output is an object.
   Obj obj;
+  Coff coff;
 };
 
 bool ctx_init(Ctx* ctx);
@@ -1772,11 +1789,12 @@ void parse_file_emit(Ctx* ctx, const char* path);
 // Called with an object file's bytes, in pieces.
 typedef void (*ObjWriteFn)(void* user, const u8* bytes, size_t len);
 
-// Appends func's code to ctx->obj.text.
+// Appends func's code to ctx->obj.text, and func to ctx->obj.funcs.
 void x64_func(Ctx* ctx, const IlFunc* func);
 
-// Writes the program compiled into ctx as a COFF object for x64 Windows.
-void coff_write(const Ctx* ctx, ObjWriteFn write, void* user);
+// Writes the program compiled into ctx as a COFF object for x64 Windows. Only
+// ctx->coff is changed.
+void coff_write(Ctx* ctx, ObjWriteFn write, void* user);
 
 static inline const Name* lex_name(const Ctx* ctx, NameId id) {
   return &ctx->names.items[id.u];

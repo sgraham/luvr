@@ -39,20 +39,170 @@ typedef struct CoffSectionHeader {
 
 static_assert(sizeof(CoffSectionHeader) == 40, "unexpected CoffSectionHeader size");
 
-void coff_write(const Ctx* ctx, ObjWriteFn write, void* user) {
+#define IMAGE_SYM_DTYPE_FUNCTION 0x20
+#define IMAGE_SYM_CLASS_EXTERNAL 2
+#define IMAGE_SYM_CLASS_STATIC 3
+
+#pragma pack(push, 1)
+
+// An entry in the symbol table. A name of up to 8 bytes is in short_name,
+// padded with zeros. A longer one is in the string table, at
+// long_name.offset, and long_name.zeros is 0.
+typedef struct CoffSymbol {
+  union {
+    char short_name[8];
+    struct {
+      u32 zeros;
+      u32 offset;
+    } long_name;
+  };
+  u32 value;
+  // 1-based, or 0 for an undefined symbol.
+  i16 section_number;
+  u16 type;
+  u8 storage_class;
+  u8 number_of_aux_symbols;
+} CoffSymbol;
+
+// The auxiliary record after a section's symbol.
+typedef struct CoffAuxSection {
+  u32 length;
+  u16 number_of_relocations;
+  u16 number_of_linenumbers;
+  // Only used for COMDAT sections.
+  u32 check_sum;
+  u16 number;
+  u8 selection;
+  u8 unused[3];
+} CoffAuxSection;
+
+#pragma pack(pop)
+
+static_assert(sizeof(CoffSymbol) == 18, "unexpected CoffSymbol size");
+static_assert(sizeof(CoffAuxSection) == 18, "unexpected CoffAuxSection size");
+
+// user is the Ctx.
+static void coff_strings_append(void* user, const char* text, size_t len) {
+  Ctx* ctx = (Ctx*)user;
+  Coff* coff = &ctx->coff;
+  vec_reserve(ctx, &coff->strings, len);
+  memcpy(coff->strings.items + coff->strings.num, text, len);
+  coff->strings.num += (u32)len;
+}
+
+static void coff_symbol_add(Ctx* ctx, const CoffSymbol* symbol) {
+  Coff* coff = &ctx->coff;
+  vec_reserve(ctx, &coff->symbols, sizeof(*symbol));
+  memcpy(coff->symbols.items + coff->symbols.num, symbol, sizeof(*symbol));
+  coff->symbols.num += sizeof(*symbol);
+}
+
+// Sets symbol's name to sym's. The name is appended to the string table, and
+// removed again if it's short enough to be in the symbol.
+static void coff_symbol_name_set(Ctx* ctx, CoffSymbol* symbol, SymId sym) {
+  Coff* coff = &ctx->coff;
+  u32 start = coff->strings.num;
+  il_sym_name(ctx, sym, coff_strings_append, ctx);
+  u32 len = coff->strings.num - start;
+  if (len <= sizeof(symbol->short_name)) {
+    memcpy(symbol->short_name, coff->strings.items + start, len);
+    coff->strings.num = start;
+    return;
+  }
+  *vec_push(ctx, &coff->strings) = 0;
+  symbol->long_name.offset = start;
+}
+
+// Returns whether sym is the root module's main.
+static bool sym_is_main(const Ctx* ctx, SymId sym) {
+  const Sym* s = &ctx->syms.items[sym.u];
+  if (s->module != NULL || s->receiver.u != SYM_NO_RECEIVER || s->parent.u != SYM_NO_PARENT) {
+    return false;
+  }
+  const Name* name = lex_name(ctx, s->name);
+  return name->len == 4 && memcmp(name->str, "main", 4) == 0;
+}
+
+// Fills in ctx->coff with the symbol table and the string table.
+static void coff_symbols_build(Ctx* ctx) {
   const Obj* obj = &ctx->obj;
+  Coff* coff = &ctx->coff;
+  // The string table starts with its size, which is filled in at the end.
+  vec_reserve(ctx, &coff->strings, sizeof(u32));
+  coff->strings.num = sizeof(u32);
+
+  CoffSymbol text_symbol = {
+      .short_name = ".text",
+      .section_number = 1,
+      .storage_class = IMAGE_SYM_CLASS_STATIC,
+      .number_of_aux_symbols = 1,
+  };
+  coff_symbol_add(ctx, &text_symbol);
+  // A section's symbol is followed by an auxiliary record, which is an entry
+  // in the symbol table that holds more about the section instead of a
+  // symbol. A linker only needs it for COMDAT sections, and the rest of what
+  // it holds is also in the section header. It's written anyway because clang
+  // and MSVC always write one, so tools may expect it.
+  CoffAuxSection text_aux = {.length = obj->text.num};
+  static_assert(sizeof(text_aux) == sizeof(CoffSymbol), "aux record isn't a symbol's size");
+  coff_symbol_add(ctx, (const CoffSymbol*)&text_aux);
+
+  const ObjFunc* main_func = NULL;
+  for (u32 i = 0; i < obj->funcs.num; ++i) {
+    const ObjFunc* func = &obj->funcs.items[i];
+    CoffSymbol symbol = {
+        .value = func->off,
+        .section_number = 1,
+        .type = IMAGE_SYM_DTYPE_FUNCTION,
+        .storage_class = IMAGE_SYM_CLASS_STATIC,
+    };
+    coff_symbol_name_set(ctx, &symbol, func->sym);
+    coff_symbol_add(ctx, &symbol);
+    if (sym_is_main(ctx, func->sym)) {
+      main_func = func;
+    }
+  }
+
+  // The runtime's C main calls the program through luv_main, so it's global.
+  // An object without a main has no luv_main. It can't be linked with the
+  // runtime's C main, but it can be linked with C code that has its own.
+  if (main_func != NULL) {
+    CoffSymbol luv_main = {
+        .value = main_func->off,
+        .section_number = 1,
+        .type = IMAGE_SYM_DTYPE_FUNCTION,
+        .storage_class = IMAGE_SYM_CLASS_EXTERNAL,
+    };
+    // The name is exactly 8 bytes, so it has no NUL.
+    memcpy(luv_main.short_name, "luv_main", 8);
+    coff_symbol_add(ctx, &luv_main);
+  }
+
+  u32 strings_size = coff->strings.num;
+  memcpy(&coff->strings.items[0], &strings_size, sizeof(strings_size));
+}
+
+void coff_write(Ctx* ctx, ObjWriteFn write, void* user) {
+  coff_symbols_build(ctx);
+  const Obj* obj = &ctx->obj;
+  const Coff* coff = &ctx->coff;
+  u32 text_off = sizeof(CoffFileHeader) + sizeof(CoffSectionHeader);
   CoffFileHeader file_header = {
       .machine = IMAGE_FILE_MACHINE_AMD64,
       .number_of_sections = 1,
+      .pointer_to_symbol_table = text_off + obj->text.num,
+      .number_of_symbols = coff->symbols.num / sizeof(CoffSymbol),
   };
   CoffSectionHeader text_header = {
       .name = ".text",
       .size_of_raw_data = obj->text.num,
-      .pointer_to_raw_data = sizeof(file_header) + sizeof(text_header),
+      .pointer_to_raw_data = text_off,
       .characteristics =
           IMAGE_SCN_CNT_CODE | IMAGE_SCN_ALIGN_16BYTES | IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_READ,
   };
   write(user, (const u8*)&file_header, sizeof(file_header));
   write(user, (const u8*)&text_header, sizeof(text_header));
   write(user, obj->text.items, obj->text.num);
+  write(user, coff->symbols.items, coff->symbols.num);
+  write(user, coff->strings.items, coff->strings.num);
 }

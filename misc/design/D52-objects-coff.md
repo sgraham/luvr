@@ -76,13 +76,17 @@ typedef struct ObjReloc {
   u8 kind;  // ObjRelocKind
 } ObjReloc;
 
+// A function's code in Obj.text.
+typedef struct ObjFunc {
+  SymId sym;
+  u32 off;
+} ObjFunc;
+
 typedef struct Obj {
   VEC(u8) text;
   VEC(ObjReloc) text_relocs;
-  // The offset in text of each function that's been emitted, indexed by
-  // SymId. OBJ_NOT_EMITTED for a function that hasn't been, and functions
-  // past the end of the array haven't been either.
-  VEC(u32) func_offs;
+  // The functions in text, in the order they were emitted.
+  VEC(ObjFunc) funcs;
 } Obj;
 ```
 
@@ -136,8 +140,8 @@ sections are written then.
 ### How the compiler fills it
 
 With `LUVC_OUTPUT_OBJECT`, `on_func` is set to a function that generates
-code for the function, appends it to `Obj.text`, and sets the function's
-entry in `func_offs`. A call or a function value adds an `ObjReloc` whose
+code for the function, appends it to `Obj.text`, and appends the
+function and its offset to `Obj.funcs`. A call or a function value adds an `ObjReloc` whose
 target is the callee's `SymId`, whether or not the callee has been
 emitted yet.
 
@@ -213,8 +217,8 @@ nothing is byte swapped.
 
 ### Which symbols are written
 
-Symbols are written in `SymId` order, but only the functions that have
-been emitted, and the ones that a relocation refers to. Others, such as a
+The functions that have been emitted are written in the order they were
+emitted, followed by the ones that a relocation refers to. Others, such as a
 foreign function that's declared but never called, are left out. A
 symbol's index in the file is in an array of the writer's, indexed by
 `SymId`, filled in before the relocations are written.
