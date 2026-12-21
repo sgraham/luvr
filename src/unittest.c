@@ -2,6 +2,8 @@
 // files.
 //   unittest
 // Prints each failure. Exit status is 1 if any failed.
+//   unittest --x64-forms
+// Prints the x64 encoder's instruction forms, for misc/check_x64.py.
 
 #include "luvr.h"
 #include "runtime.h"
@@ -1852,7 +1854,72 @@ static void test_runtime_dict(void) {
   luv_arena_release(arena);
 }
 
-int main(void) {
+static const char* const x64_reg_names[2][16] = {
+    {"eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi", "r8d", "r9d", "r10d", "r11d", "r12d",
+     "r13d", "r14d", "r15d"},
+    {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13",
+     "r14", "r15"},
+};
+
+// Prints the instruction that was just written to ctx->x64 as a line of its
+// bytes, a tab, and the text that llvm-mc should disassemble the bytes to.
+static void print_x64_form(Ctx* ctx, const char* text) {
+  for (u32 i = ctx->x64.pos; i < X64_CODE_SIZE; ++i) {
+    printf("0x%02x ", ctx->x64.code[i]);
+  }
+  printf("\t%s\n", text);
+}
+
+// Prints every instruction form that the encoder has, with every register,
+// for misc/check_x64.py to check with llvm-mc.
+static void print_x64_forms(void) {
+  Ctx ctx;
+  CHECK(ctx_init(&ctx));
+  char text[64];
+  static const struct {
+    X64Alu op;
+    const char* name;
+  } alus[] = {{X64_ADD, "add"}, {X64_OR, "or"},   {X64_AND, "and"},
+              {X64_SUB, "sub"}, {X64_XOR, "xor"}, {X64_CMP, "cmp"}};
+  for (X64Size size = X64_SIZE_32; size <= X64_SIZE_64; ++size) {
+    for (X64Reg dst = X64_RAX; dst <= X64_R15; ++dst) {
+      for (X64Reg src = X64_RAX; src <= X64_R15; ++src) {
+        const char* dst_name = x64_reg_names[size][dst];
+        const char* src_name = x64_reg_names[size][src];
+        x64_func_begin(&ctx);
+        x64_mov_rr(&ctx, size, dst, src);
+        snprintf(text, sizeof(text), "mov %s, %s", dst_name, src_name);
+        print_x64_form(&ctx, text);
+        for (u32 i = 0; i < sizeof(alus) / sizeof(alus[0]); ++i) {
+          x64_func_begin(&ctx);
+          x64_alu_rr(&ctx, alus[i].op, size, dst, src);
+          snprintf(text, sizeof(text), "%s %s, %s", alus[i].name, dst_name, src_name);
+          print_x64_form(&ctx, text);
+        }
+      }
+    }
+  }
+  for (X64Reg reg = X64_RAX; reg <= X64_R15; ++reg) {
+    x64_func_begin(&ctx);
+    x64_push(&ctx, reg);
+    snprintf(text, sizeof(text), "push %s", x64_reg_names[X64_SIZE_64][reg]);
+    print_x64_form(&ctx, text);
+    x64_func_begin(&ctx);
+    x64_pop(&ctx, reg);
+    snprintf(text, sizeof(text), "pop %s", x64_reg_names[X64_SIZE_64][reg]);
+    print_x64_form(&ctx, text);
+  }
+  x64_func_begin(&ctx);
+  x64_ret(&ctx);
+  print_x64_form(&ctx, "ret");
+  ctx_free(&ctx);
+}
+
+int main(int argc, char** argv) {
+  if (argc == 2 && strcmp(argv[1], "--x64-forms") == 0) {
+    print_x64_forms();
+    return 0;
+  }
   test_path_dir_len();
   test_path_stem();
   test_path_import_is_invalid();

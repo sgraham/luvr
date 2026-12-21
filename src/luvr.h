@@ -1826,6 +1826,57 @@ typedef void (*ObjWriteFn)(void* user, const u8* bytes, size_t len);
 // Appends func's code to ctx->obj.text, and func to ctx->obj.funcs.
 void x64_func(Ctx* ctx, const IlFunc* func);
 
+// x64's general purpose registers, numbered as in their encodings.
+typedef enum X64Reg {
+  X64_RAX,
+  X64_RCX,
+  X64_RDX,
+  X64_RBX,
+  X64_RSP,
+  X64_RBP,
+  X64_RSI,
+  X64_RDI,
+  X64_R8,
+  X64_R9,
+  X64_R10,
+  X64_R11,
+  X64_R12,
+  X64_R13,
+  X64_R14,
+  X64_R15,
+} X64Reg;
+
+// The width of an operation. A 32-bit operation sets the upper 32 bits of a
+// register that it writes to zero.
+typedef enum X64Size {
+  X64_SIZE_32,
+  X64_SIZE_64,
+} X64Size;
+
+// The arithmetic operations that share the same encodings, numbered as in the
+// ModRM reg field of their forms with an immediate. CMP sets the flags as SUB
+// does, without changing the destination.
+typedef enum X64Alu {
+  X64_ADD = 0,
+  X64_OR = 1,
+  X64_AND = 4,
+  X64_SUB = 5,
+  X64_XOR = 6,
+  X64_CMP = 7,
+} X64Alu;
+
+// Gets ctx->x64 ready for a new function's code.
+void x64_func_begin(Ctx* ctx);
+
+// Each of these writes one instruction, at the addresses just lower than the
+// code written so far.
+void x64_mov_rr(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src);
+// dst = dst op src.
+void x64_alu_rr(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Reg src);
+void x64_push(Ctx* ctx, X64Reg reg);
+void x64_pop(Ctx* ctx, X64Reg reg);
+void x64_ret(Ctx* ctx);
+
 // Writes the program compiled into ctx as a COFF object for x64 Windows. Only
 // ctx->coff is changed.
 void coff_write(Ctx* ctx, ObjWriteFn write, void* user);

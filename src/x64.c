@@ -1,7 +1,6 @@
 #include "luvr.h"
 
-// Gets the buffer ready for a new function's code.
-static void x64_func_begin(Ctx* ctx) {
+void x64_func_begin(Ctx* ctx) {
   X64* x64 = &ctx->x64;
   if (!x64->code) {
     // The OS gives a large allocation's pages physical memory when they're
@@ -27,6 +26,64 @@ static void x64_put(Ctx* ctx, const u8* bytes, u32 len) {
 static void x64_reloc(Ctx* ctx, u32 off, SymId sym) {
   X64* x64 = &ctx->x64;
   *vec_push(ctx, &x64->relocs) = (ObjReloc){.off = x64->pos + off, .sym = sym};
+}
+
+// Returns the REX prefix for an instruction with registers reg and rm in its
+// ModRM byte. W makes it a 64-bit operation, and R and B are bit 3 of reg's
+// and rm's numbers, which the ModRM byte only has the low 3 bits of.
+static u8 x64_rex(X64Size size, X64Reg reg, X64Reg rm) {
+  return (u8)(0x40 | (size == X64_SIZE_64) << 3 | (reg >> 3) << 2 | rm >> 3);
+}
+
+// Writes an instruction with a one byte opcode and two register operands, reg
+// in the ModRM byte's reg field and rm in its rm field.
+static void x64_op_rr(Ctx* ctx, u8 opcode, X64Size size, X64Reg reg, X64Reg rm) {
+  u8 bytes[3];
+  u32 len = 0;
+  // A REX prefix with none of its bits set changes nothing for these
+  // instructions, so it's left out.
+  u8 rex = x64_rex(size, reg, rm);
+  if (rex != 0x40) {
+    bytes[len++] = rex;
+  }
+  bytes[len++] = opcode;
+  // A mod field of 3 makes rm a register rather than memory.
+  bytes[len++] = (u8)(0xC0 | (reg & 7) << 3 | (rm & 7));
+  x64_put(ctx, bytes, len);
+}
+
+void x64_mov_rr(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src) {
+  x64_op_rr(ctx, 0x89, size, src, dst);  // mov r/m, r
+}
+
+void x64_alu_rr(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Reg src) {
+  // The "op r/m, r" forms of these operations are opcodes 8 * op + 1.
+  x64_op_rr(ctx, (u8)(op << 3 | 1), size, src, dst);
+}
+
+// push and pop are always 64 bits. Their opcode has the low 3 bits of the
+// register's number, and REX.B has bit 3.
+static void x64_push_pop(Ctx* ctx, u8 opcode, X64Reg reg) {
+  u8 bytes[2];
+  u32 len = 0;
+  if (reg >= X64_R8) {
+    bytes[len++] = 0x41;
+  }
+  bytes[len++] = (u8)(opcode + (reg & 7));
+  x64_put(ctx, bytes, len);
+}
+
+void x64_push(Ctx* ctx, X64Reg reg) {
+  x64_push_pop(ctx, 0x50, reg);
+}
+
+void x64_pop(Ctx* ctx, X64Reg reg) {
+  x64_push_pop(ctx, 0x58, reg);
+}
+
+void x64_ret(Ctx* ctx) {
+  static const u8 ret[] = {0xC3};
+  x64_put(ctx, ret, sizeof(ret));
 }
 
 // Appends the function's code to ctx->obj.text, with its relocations converted
@@ -77,10 +134,8 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
     x64_put(ctx, jmp, sizeof(jmp));
     x64_reloc(ctx, 1, callee);
   } else {
-    static const u8 ret[] = {0xC3};
-    static const u8 xor_eax[] = {0x31, 0xC0};  // xor eax, eax
-    x64_put(ctx, ret, sizeof(ret));
-    x64_put(ctx, xor_eax, sizeof(xor_eax));
+    x64_ret(ctx);
+    x64_alu_rr(ctx, X64_XOR, X64_SIZE_32, X64_RAX, X64_RAX);
   }
   x64_func_end(ctx);
 }

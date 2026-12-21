@@ -51,7 +51,7 @@ TARGETS = {
     FRONT_END + ["src/luv.c"] + EMITTING + ["src/runtime.c"],
     "unittest": [
         "src/unittest.c", "src/const_int.c", "src/il.c", "src/path.c", "src/lex.c", "src/ctx.c",
-        "src/ssa.c", "src/float_str.c", "src/runtime.c"
+        "src/ssa.c", "src/x64.c", "src/float_str.c", "src/runtime.c"
     ],
 }
 
@@ -150,8 +150,16 @@ build FORCE: phony
     # The unittest edge's output is never written, so it always runs. The summary
     # waits for it, so that it's only printed if the unittests pass too.
     text += f"build {out}/results/unittest: run | {unittest}\n  cmd = {run}{unittest}\n"
+    # The x64 encoder is checked with llvm-mc, which the Windows VM doesn't have.
+    # The encoder's output doesn't depend on the host, so the other hosts are
+    # enough.
+    checks = f"{out}/results/unittest"
+    if PLATFORM != "win":
+        text += (f"build {out}/results/x64_forms: run | {unittest}\n"
+                 f"  cmd = {py} misc/check_x64.py {run}{unittest}\n")
+        checks += f" {out}/results/x64_forms"
     text += (f"build {out}/results/summary: test_summary {' '.join(results)} | FORCE "
-             f"{out}/results/unittest\n")
+             f"{checks}\n")
     text += f"build test: phony {out}/results/summary {out}/doc/luv.txt\n"
     return text
 
