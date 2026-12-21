@@ -1,4 +1,4 @@
-# D53 The code generator (draft)
+# D53 The code generator (decided)
 
 Written 2026-12-21. The plan for [D25](D25-backend.md) bring-up step 5:
 the backward pass that selects instructions, assigns registers, and encodes
@@ -80,7 +80,7 @@ note is said as higher or lower addresses, or as an offset from `rsp`.
 
 **A function's frame**, after its prologue, from the highest address to
 the lowest. `k` is the number of nonvolatile registers pushed, `N` is the
-size of the `sub rsp, N`, and `O` is the size of the outgoing area.
+size of the `sub rsp, N`, and `A` is the size of the outgoing area.
 
 | Offset from `rsp` | Contents |
 |---|---|
@@ -88,8 +88,8 @@ size of the `sub rsp, N`, and `O` is the size of the outgoing area.
 | `N + 8k + 8` to `N + 8k + 39` | incoming home space (in the caller's frame) |
 | `N + 8k` | the return address |
 | `N` to `N + 8k - 1` | the pushed registers. The first one pushed is at the highest address, `N + 8k - 8`. |
-| `O` to `N - 1` | the slots, then the homes and spill slots, at increasing offsets, then padding to make `N + 8k + 8` a multiple of 16 |
-| `0` to `O - 1` | the outgoing area: home space for the functions this one calls at `0` to `31`, then their stack arguments from `32` |
+| `A` to `N - 1` | the slots, then the homes and spill slots, at increasing offsets, then padding to make `N + 8k + 8` a multiple of 16 |
+| `0` to `A - 1` | the outgoing area: home space for the functions this one calls at `0` to `31`, then their stack arguments from `32` |
 
 For example, `push rbx`, `push rsi`, `sub rsp, 40` with an outgoing area
 of 32 bytes: the outgoing area is `[rsp]` to `[rsp + 31]`, bytes 32 to 39
@@ -327,6 +327,28 @@ block is at the end.
    then an inline probe loop rather than `__chkstk`, so that a CRT-free
    runtime ([D54](D54-own-linker.md)) doesn't need it.
 
+## Decisions (2026-12-21)
+
+1. **The code is written backwards**, into a buffer that's filled toward
+   its lowest address, with the epilogue starting at `E` and each `RET` a
+   `jmp` to it, as in question 1. LuaJIT and QBE both emit in this order.
+   The cost is that the encoder's calls in the pass read in the reverse of
+   execution order, so the pieces' summaries show the generated code in
+   execution order next to the walk.
+2. **The forward scan is in `x64.c` for now**, as its own function that's
+   clearly separate from the backward pass, with its results in `Ssa`
+   rather than in the code generator's state. Most of what it finds (use
+   counts, uses outside the defining block) isn't specific to x64, and
+   `Ssa` is already reused for every function. If it turns out to fit,
+   it's folded into `ssa_run`'s walk later, so that there's no extra walk
+   over the function. The outgoing area's size is the one result that
+   depends on the target's calling convention.
+3. **`ud2` bodies** for functions with operations that aren't supported
+   yet.
+4. **No frame pointer.** `rbp` is assigned like the other nonvolatile
+   registers.
+5. **A `CHECK` on frames of 4 KB or more**, until a test needs one.
+
 ## Checking it
 
 - **`test/obj/` DISASM tests**, as in D52, show what's generated for small
@@ -358,7 +380,7 @@ including the user's, unless the user would rather.
 |---|---|---|
 | 1a | The encoder's core: register numbers, the downward buffer and its copy into `Obj.text` with relocations, REX, ModRM, SIB, and displacements, and `mov`, `add`/`sub`/`and`/`or`/`xor`/`cmp` (register, immediate, and memory forms), `lea`, `push`, `pop`, `ret`. With the `llvm-mc` check. | Claude |
 | 1b | The rest of the integer forms: `imul`, `cqo`, `idiv`/`div`, `neg`, shifts by `cl` and by an immediate, `setcc`, `movzx`/`movsx`/`movsxd`, `cmovcc`, `jcc`/`jmp` with `rel8` and `rel32`, `call rel32` with its relocation, and `ud2`. | Claude |
-| 1c | The forward scan (use counts, uses outside the block, the outgoing area, unsupported instructions), `ud2` bodies, and the VM test script. The generated bodies still return 0 until 2a. | Claude |
+| 1c | The forward scan (use counts, uses outside the block, the outgoing area, unsupported instructions) as a separate function with its results in `Ssa`, `ud2` bodies, and the VM test script. The generated bodies still return 0 until 2a. | Claude |
 | 2a | The backward pass in one block, with no calls and no spilling: `PARAM` in registers, constants, `ADD` to `XOR`, `RET`. Only the 7 volatile registers, with a `CHECK` on running out. | User |
 | 2b | Fixed registers and hints: parameters 1 to 4 arrive in `rcx`, `rdx`, `r8`, `r9`, the result goes in `rax`, and values are given the register that they'll be needed in where possible. | User |
 | 2c | `MUL`, `DIV`, `UDIV`, `REM`, `UREM` (`rax`/`rdx`), shifts (`cl`), `NEG`, `MIN`/`MAX` with `cmov`, extensions and `TRUNC`, and compares that make 0 or 1 (`setcc`). | User |
