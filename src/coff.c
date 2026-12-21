@@ -39,12 +39,21 @@ typedef struct CoffSectionHeader {
 
 static_assert(sizeof(CoffSectionHeader) == 40, "unexpected CoffSectionHeader size");
 
+#define IMAGE_REL_AMD64_REL32 4
+
 #define IMAGE_SYM_UNDEFINED 0
 #define IMAGE_SYM_DTYPE_FUNCTION 0x20
 #define IMAGE_SYM_CLASS_EXTERNAL 2
 #define IMAGE_SYM_CLASS_STATIC 3
 
 #pragma pack(push, 1)
+
+// A relocation in a section. virtual_address is the offset in the section.
+typedef struct CoffReloc {
+  u32 virtual_address;
+  u32 symbol_table_index;
+  u16 type;
+} CoffReloc;
 
 // An entry in the symbol table. A name of up to 8 bytes is in short_name,
 // padded with zeros. A longer one is in the string table, at
@@ -79,6 +88,7 @@ typedef struct CoffAuxSection {
 
 #pragma pack(pop)
 
+static_assert(sizeof(CoffReloc) == 10, "unexpected CoffReloc size");
 static_assert(sizeof(CoffSymbol) == 18, "unexpected CoffSymbol size");
 static_assert(sizeof(CoffAuxSection) == 18, "unexpected CoffAuxSection size");
 
@@ -150,7 +160,10 @@ static void coff_symbols_build(Ctx* ctx) {
   // symbol. A linker only needs it for COMDAT sections, and the rest of what
   // it holds is also in the section header. It's written anyway because clang
   // and MSVC always write one, so tools may expect it.
-  CoffAuxSection text_aux = {.length = obj->text.num};
+  CoffAuxSection text_aux = {
+      .length = obj->text.num,
+      .number_of_relocations = (u16)obj->text_relocs.num,
+  };
   static_assert(sizeof(text_aux) == sizeof(CoffSymbol), "aux record isn't a symbol's size");
   coff_symbol_add(ctx, (const CoffSymbol*)&text_aux);
 
@@ -205,27 +218,49 @@ static void coff_symbols_build(Ctx* ctx) {
   memcpy(&coff->strings.items[0], &strings_size, sizeof(strings_size));
 }
 
+// Fills in ctx->coff.text_relocs. The symbols have to be built first.
+static void coff_text_relocs_build(Ctx* ctx) {
+  const Obj* obj = &ctx->obj;
+  Coff* coff = &ctx->coff;
+  vec_reserve(ctx, &coff->text_relocs, sizeof(CoffReloc) * obj->text_relocs.num);
+  for (u32 i = 0; i < obj->text_relocs.num; ++i) {
+    const ObjReloc* reloc = &obj->text_relocs.items[i];
+    CoffReloc coff_reloc = {
+        .virtual_address = reloc->off,
+        .symbol_table_index = coff->sym_indexes.items[reloc->sym.u],
+        .type = IMAGE_REL_AMD64_REL32,
+    };
+    memcpy(coff->text_relocs.items + coff->text_relocs.num, &coff_reloc, sizeof(coff_reloc));
+    coff->text_relocs.num += sizeof(coff_reloc);
+  }
+}
+
 void coff_write(Ctx* ctx, ObjWriteFn write, void* user) {
   coff_symbols_build(ctx);
+  coff_text_relocs_build(ctx);
   const Obj* obj = &ctx->obj;
   const Coff* coff = &ctx->coff;
   u32 text_off = sizeof(CoffFileHeader) + sizeof(CoffSectionHeader);
+  u32 text_relocs_off = text_off + obj->text.num;
   CoffFileHeader file_header = {
       .machine = IMAGE_FILE_MACHINE_AMD64,
       .number_of_sections = 1,
-      .pointer_to_symbol_table = text_off + obj->text.num,
+      .pointer_to_symbol_table = text_relocs_off + coff->text_relocs.num,
       .number_of_symbols = coff->symbols.num / sizeof(CoffSymbol),
   };
   CoffSectionHeader text_header = {
       .name = ".text",
       .size_of_raw_data = obj->text.num,
       .pointer_to_raw_data = text_off,
+      .pointer_to_relocations = text_relocs_off,
+      .number_of_relocations = (u16)obj->text_relocs.num,
       .characteristics =
           IMAGE_SCN_CNT_CODE | IMAGE_SCN_ALIGN_16BYTES | IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_READ,
   };
   write(user, (const u8*)&file_header, sizeof(file_header));
   write(user, (const u8*)&text_header, sizeof(text_header));
   write(user, obj->text.items, obj->text.num);
+  write(user, coff->text_relocs.items, coff->text_relocs.num);
   write(user, coff->symbols.items, coff->symbols.num);
   write(user, coff->strings.items, coff->strings.num);
 }

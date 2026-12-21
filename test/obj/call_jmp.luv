@@ -1,13 +1,23 @@
 # A function that calls another by name is a jmp to the first function that it
-# calls, until there's a code generator.
+# calls, until there's a code generator. The jmp has a relocation to a luv
+# function or a foreign one.
 # DISASM: <helper>:
 # DISASM:     xor eax, eax
 # DISASM:     ret
+# DISASM: <uses_foreign>:
+# DISASM:     jmp 0 <main>
+# DISASM:         IMAGE_REL_AMD64_REL32 labs
 # DISASM: <luv_main>:
 # DISASM: <main>:
 # DISASM:     jmp 0 <main+0x5>
+# DISASM:         IMAGE_REL_AMD64_REL32 helper
+foreign i64 labs(i64 n)
+
 def int helper():
     return 1
+
+def int uses_foreign():
+    return labs(-2)
 
 def int main():
     return helper()

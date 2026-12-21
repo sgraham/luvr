@@ -1629,7 +1629,8 @@ typedef struct ObjFunc {
 
 // A reference to a function in Obj.text. The 4 bytes at off are S + A - (P +
 // 4), where S is the function's address, A is addend, and P is the address of
-// the 4 bytes. This is a call's or jmp's rel32.
+// the 4 bytes. This is a call's or jmp's rel32. Until they're relocated, the
+// 4 bytes hold A, as they do in a COFF object.
 typedef struct ObjReloc {
   u32 off;
   i32 addend;
@@ -1645,9 +1646,10 @@ typedef struct Obj {
   VEC(ObjFunc) funcs;
 } Obj;
 
-// The object writer's temporary data. The symbol table and string table are
-// built here before they're written.
+// The object writer's temporary data. The relocations, symbol table, and
+// string table are built here before they're written.
 typedef struct Coff {
+  VEC(u8) text_relocs;
   VEC(u8) symbols;
   VEC(u8) strings;
   // The index in symbols of each function's symbol, indexed by SymId. It's 0
