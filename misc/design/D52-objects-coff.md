@@ -372,30 +372,38 @@ which would only repeat the writer. They're tests in `test/obj/`, run by
 `check_test.py`:
 
 ```
-# OBJDUMP: main helper
 # DISASM: <helper>:
 # DISASM:     xor eax, eax
 # DISASM:     ret
+# DISASM: <luv_main>:
 # DISASM: <main>:
 # DISASM:     jmp 0 <main+0x5>
 # DISASM:         IMAGE_REL_AMD64_REL32 helper
 ```
 
-The header names the functions to disassemble, since every program also
-has the prelude's 45. The header format is a placeholder until the piece
-that adds it.
+Every function is disassembled except the prelude's 45, so a function
+that isn't expected shows up as a failure. Whitespace in each line is
+collapsed before comparing, so the instructions can be indented in the
+header.
 
-- `check_test.py` runs `luv build` to a `.obj` in the build directory,
-  then `llvm-objdump -d -r --no-leading-addr --no-show-raw-insn
-  --x86-asm-syntax=intel --disassemble-symbols=<names>`, and compares the
-  output after the file name and section lines.
+- `check_test.py` runs `luv build` to a `.obj` next to the test's result
+  file in the build directory, then `llvm-objdump -d -r
+  --show-all-symbols --no-leading-addr --no-show-raw-insn
+  --x86-asm-syntax=intel`. It leaves out the file name and section lines,
+  the section symbols' labels, and each block of labels whose labels are
+  all the prelude's, with the instructions after it.
+- `--show-all-symbols` prints every label at an address. Without it,
+  `llvm-objdump` prints only one, so `luv_main` wouldn't be shown with
+  `main`.
 - Without leading addresses, the output doesn't change when a function
   moves, such as when the prelude changes. Branch targets are still
   printed as offsets in `.text`, so `check_test.py` replaces the number
   before a `<symbol+offset>` with 0.
 - `llvm-objdump` is `/opt/homebrew/opt/llvm/bin/llvm-objdump` on the
-  Mac, `llvm-objdump-18` on the desktop, and `llvm-objdump` on `PATH` in
-  the VM, from the LLVM that `setup.ps1` installs. If it isn't found, the
+  Mac, `llvm-objdump-18` on the desktop, and
+  `C:\Program Files\LLVM\bin\llvm-objdump.exe` in the VM, from the
+  LLVM that `setup.ps1` installs, which isn't on `PATH` in an ssh session.
+  `llvm-objdump` on `PATH` is tried first. If it isn't found, the
   `test/obj/` tests fail with a message that names it, rather than being
   skipped, so that a machine without it doesn't look green.
 

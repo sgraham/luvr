@@ -11,6 +11,7 @@
 import io
 import os
 import re
+import shutil
 import subprocess
 import sys
 import traceback
@@ -175,6 +176,78 @@ def check_il(luv, path, text):
     return None, ran + "\n" + ssa_ran
 
 
+# The places llvm-objdump is installed on the machines that run the tests:
+# Homebrew's llvm on macOS, Ubuntu's llvm-18 package, and the LLVM installer
+# on Windows, which isn't on PATH in an ssh session.
+OBJDUMP_PATHS = [
+    "llvm-objdump",
+    "/opt/homebrew/opt/llvm/bin/llvm-objdump",
+    "llvm-objdump-18",
+    r"C:\Program Files\LLVM\bin\llvm-objdump.exe",
+]
+
+
+def find_objdump():
+    for p in OBJDUMP_PATHS:
+        found = shutil.which(p)
+        if found:
+            return found
+    return None
+
+
+def is_label(line):
+    return line.startswith("<") and line.endswith(">:")
+
+
+# Returns the lines of llvm-objdump's disassembly with the prelude's functions
+# left out, and with each line's whitespace collapsed. The labels at one
+# address and the instructions after them are a block, which is left out if
+# all of its labels are the prelude's. Sections' labels are left out too.
+# Section names start with '.', which a luv name can't.
+def disasm_without_prelude(dump):
+    blocks = []
+    for l in dump.splitlines():
+        l = " ".join(l.split())
+        if not l or "file format" in l or l.startswith(("Disassembly of section", "<.")):
+            continue
+        if is_label(l) and (not blocks or not is_label(blocks[-1][-1])):
+            blocks.append([])
+        blocks[-1].append(l)
+    kept = []
+    for block in blocks:
+        if any(is_label(l) and not l.startswith("<prelude.") for l in block):
+            kept += block
+    return kept
+
+
+# Tests in test/obj/ are built with luv build and disassembled with
+# llvm-objdump. The disassembly of the functions that aren't the prelude's has
+# to match the DISASM headers, with whitespace collapsed in both.
+def check_obj(luv, result, path, text):
+    objdump = find_objdump()
+    if not objdump:
+        return f"{path}: llvm-objdump not found, looked for {', '.join(OBJDUMP_PATHS)}"
+    obj = result + ".obj"
+    os.makedirs(os.path.dirname(obj), exist_ok=True)
+    r = subprocess.run(luv + ["build", path, "-o", obj], capture_output=True, text=True)
+    if r.returncode != 0:
+        return f"{path}: luv build failed\n{indent(r.stderr.strip(), '  got: ')}"
+    # --show-all-symbols prints each label at an address, such as luv_main's
+    # with main's, rather than only one of them.
+    flags = [
+        "-d", "-r", "--show-all-symbols", "--no-leading-addr", "--no-show-raw-insn",
+        "--x86-asm-syntax=intel"
+    ]
+    r = subprocess.run([objdump] + flags + [obj], capture_output=True, text=True)
+    if r.returncode != 0:
+        return f"{path}: llvm-objdump failed\n{indent(r.stderr.strip(), '  got: ')}"
+    got = "\n".join(disasm_without_prelude(r.stdout))
+    want = "\n".join(" ".join(l.split()) for l in re.findall(r"^# DISASM: (.*)$", text, re.M))
+    if got != want:
+        return f"{path}: wrong disassembly\n{indent(want, '  want: ')}\n{indent(got, '   got: ')}"
+    return None
+
+
 # Files ending in .luvil are hand-written IL, which is interpreted directly, with
 # the same headers as a .luv test in ; comments. They test things in
 # interp.py that luv il doesn't emit yet, so their result is empty, as for a
@@ -207,6 +280,9 @@ def run_one(verbose, wine, out, result, path):
         status, ran = "disabled", f"{path}: {text.splitlines()[0][2:]}"
     else:
         failure = check_parse(luv, path, text)
+        if not failure and path.startswith("test/obj/"):
+            failure = check_obj(luv, result, path, text)
+            ran = f"{path}: built and disassembled"
         # A test with C code can only be run once there's native code.
         if not failure and os.path.dirname(path) == "test" and "# WITH_C:" not in text:
             failure, ran = check_il(luv, path, text)

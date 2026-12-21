@@ -1,0 +1,35 @@
+# Each function has a symbol at its code, named as in the IL, for names both
+# up to and longer than 8 bytes. luv_main is at main's code.
+# DISASM: <Stuff.get>:
+# DISASM:     xor eax, eax
+# DISASM:     ret
+# DISASM: <f>:
+# DISASM:     xor eax, eax
+# DISASM:     ret
+# DISASM: <a_longer_name>:
+# DISASM:     xor eax, eax
+# DISASM:     ret
+# DISASM: <main`inner>:
+# DISASM:     xor eax, eax
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     xor eax, eax
+# DISASM:     ret
+struct Stuff:
+    int a
+
+on Stuff def int get(self):
+    return self.a
+
+def f():
+    pass
+
+def a_longer_name():
+    pass
+
+def int main():
+    def int inner():
+        return 1
+
+    return inner()

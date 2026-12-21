@@ -24,6 +24,12 @@ compiler:
 - 2-ended instruction vector like luajit
 - readability/simplification audit
 - recheck NOINLINE/FORCE_INLINE and LTO once there's a fast backend
+- export/@export or something for C-callable name, handle visibility as well as mangling
+- @inline for various iterators, etc.
+- json, some sort of reflection/mapping/whatever
+- maybe switch "\(name)" to "$name" and "${expr.stuff()}"; """ for raw with + as consts
+  - "${name=}" and "${name:08x}"? or prelude helper functions?
+
 
 runtime:
 - float format optimizing (zmij)
