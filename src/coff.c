@@ -236,6 +236,9 @@ static void coff_text_relocs_build(Ctx* ctx) {
 }
 
 void coff_write(Ctx* ctx, ObjWriteFn write, void* user) {
+  // A section's relocation count is 16 bits. COFF has a way to write more,
+  // which isn't written yet.
+  CHECK(ctx->obj.text_relocs.num <= UINT16_MAX);
   coff_symbols_build(ctx);
   coff_text_relocs_build(ctx);
   const Obj* obj = &ctx->obj;
