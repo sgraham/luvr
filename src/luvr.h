@@ -1865,6 +1865,13 @@ typedef enum X64Alu {
   X64_CMP = 7,
 } X64Alu;
 
+// The shift operations, numbered as the opcode extensions in their ModRM bytes.
+typedef enum X64Shift {
+  X64_SHL = 4,
+  X64_SHR = 5,
+  X64_SAR = 7,
+} X64Shift;
+
 // A memory operand at the address in base plus disp.
 typedef struct X64Mem {
   X64Reg base;
@@ -1893,6 +1900,23 @@ void x64_mov_mr(Ctx* ctx, X64Size size, X64Mem dst, X64Reg src);
 void x64_lea(Ctx* ctx, X64Reg dst, X64Mem src);
 // dst = dst op the value at src.
 void x64_alu_rm(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Mem src);
+// dst = dst * src.
+void x64_imul_rr(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src);
+// dst = src * imm. For a 64-bit operation, imm is sign-extended.
+void x64_imul_rri(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src, i32 imm);
+// Sets edx or rdx to the sign extension of eax or rax (cdq or cqo), for idiv.
+void x64_cqo(Ctx* ctx, X64Size size);
+// reg = -reg.
+void x64_neg(Ctx* ctx, X64Size size, X64Reg reg);
+// Divides edx:eax or rdx:rax by src, unsigned for div and signed for idiv. The
+// quotient is in eax or rax, and the remainder is in edx or rdx.
+void x64_div(Ctx* ctx, X64Size size, X64Reg src);
+void x64_idiv(Ctx* ctx, X64Size size, X64Reg src);
+// dst = dst op cl. Only the low 5 or 6 bits of cl are used, for a 32 or 64-bit
+// operation.
+void x64_shift_cl(Ctx* ctx, X64Shift op, X64Size size, X64Reg dst);
+// dst = dst op count. count must be less than the size in bits.
+void x64_shift_ri(Ctx* ctx, X64Shift op, X64Size size, X64Reg dst, u32 count);
 void x64_push(Ctx* ctx, X64Reg reg);
 void x64_pop(Ctx* ctx, X64Reg reg);
 void x64_ret(Ctx* ctx);

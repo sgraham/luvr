@@ -35,10 +35,11 @@ static u8 x64_rex(X64Size size, X64Reg reg, X64Reg rm) {
   return (u8)(0x40 | (size == X64_SIZE_64) << 3 | (reg >> 3) << 2 | rm >> 3);
 }
 
-// Writes the start of an instruction with a one byte opcode and a register in
-// the ModRM byte's rm field to bytes, and returns its length. reg is either a
-// register or the opcode extension written as /n in the manuals.
-static u32 x64_encode_rr(u8* bytes, u8 opcode, X64Size size, u32 reg, X64Reg rm) {
+// Writes the start of an instruction with a register in the ModRM byte's rm
+// field to bytes, and returns its length. reg is either a register or the
+// opcode extension written as /n in the manuals. An opcode greater than 0xFF is
+// the two byte opcode 0x0F, opcode & 0xFF.
+static u32 x64_encode_rr(u8* bytes, u32 opcode, X64Size size, u32 reg, X64Reg rm) {
   u32 len = 0;
   // A REX prefix with none of its bits set changes nothing for these
   // instructions, so it's left out.
@@ -46,7 +47,10 @@ static u32 x64_encode_rr(u8* bytes, u8 opcode, X64Size size, u32 reg, X64Reg rm)
   if (rex != 0x40) {
     bytes[len++] = rex;
   }
-  bytes[len++] = opcode;
+  if (opcode > 0xFF) {
+    bytes[len++] = 0x0F;
+  }
+  bytes[len++] = (u8)opcode;
   // A mod field of 3 makes rm a register rather than memory.
   bytes[len++] = (u8)(0xC0 | (reg & 7) << 3 | (rm & 7));
   return len;
@@ -97,10 +101,10 @@ static void x64_op_rm(Ctx* ctx, u8 opcode, X64Size size, X64Reg reg, X64Mem mem)
   x64_put(ctx, bytes, len);
 }
 
-// Writes an instruction with a one byte opcode and two register operands, reg
-// in the ModRM byte's reg field and rm in its rm field.
-static void x64_op_rr(Ctx* ctx, u8 opcode, X64Size size, X64Reg reg, X64Reg rm) {
-  u8 bytes[3];
+// Writes an instruction with two register operands, reg in the ModRM byte's
+// reg field and rm in its rm field. opcode is as for x64_encode_rr().
+static void x64_op_rr(Ctx* ctx, u32 opcode, X64Size size, X64Reg reg, X64Reg rm) {
+  u8 bytes[4];
   u32 len = x64_encode_rr(bytes, opcode, size, reg, rm);
   x64_put(ctx, bytes, len);
 }
@@ -177,6 +181,72 @@ void x64_alu_ri(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, i32 imm) {
   } else {
     len = x64_encode_rr(bytes, 0x81, size, op, dst);
     len += x64_encode_imm(bytes + len, (uint64_t)imm, 4);
+  }
+  x64_put(ctx, bytes, len);
+}
+
+void x64_imul_rr(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src) {
+  x64_op_rr(ctx, 0x0FAF, size, dst, src);  // imul r, r/m
+}
+
+void x64_imul_rri(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src, i32 imm) {
+  u8 bytes[7];
+  u32 len;
+  if (imm >= INT8_MIN && imm <= INT8_MAX) {
+    len = x64_encode_rr(bytes, 0x6B, size, dst, src);  // imul r, r/m, imm8
+    len += x64_encode_imm(bytes + len, (uint64_t)imm, 1);
+  } else {
+    len = x64_encode_rr(bytes, 0x69, size, dst, src);  // imul r, r/m, imm32
+    len += x64_encode_imm(bytes + len, (uint64_t)imm, 4);
+  }
+  x64_put(ctx, bytes, len);
+}
+
+void x64_cqo(Ctx* ctx, X64Size size) {
+  u8 bytes[2];
+  u32 len = 0;
+  if (size == X64_SIZE_64) {
+    bytes[len++] = 0x48;  // REX.W
+  }
+  bytes[len++] = 0x99;
+  x64_put(ctx, bytes, len);
+}
+
+// Writes one of the instructions with opcode 0xF7 and one register operand.
+// ext is the opcode extension in the ModRM byte's reg field.
+static void x64_op_f7(Ctx* ctx, u32 ext, X64Size size, X64Reg reg) {
+  u8 bytes[3];
+  u32 len = x64_encode_rr(bytes, 0xF7, size, ext, reg);
+  x64_put(ctx, bytes, len);
+}
+
+void x64_neg(Ctx* ctx, X64Size size, X64Reg reg) {
+  x64_op_f7(ctx, 3, size, reg);
+}
+
+void x64_div(Ctx* ctx, X64Size size, X64Reg src) {
+  x64_op_f7(ctx, 6, size, src);
+}
+
+void x64_idiv(Ctx* ctx, X64Size size, X64Reg src) {
+  x64_op_f7(ctx, 7, size, src);
+}
+
+void x64_shift_cl(Ctx* ctx, X64Shift op, X64Size size, X64Reg dst) {
+  u8 bytes[3];
+  u32 len = x64_encode_rr(bytes, 0xD3, size, op, dst);  // op r/m, cl
+  x64_put(ctx, bytes, len);
+}
+
+void x64_shift_ri(Ctx* ctx, X64Shift op, X64Size size, X64Reg dst, u32 count) {
+  ASSERT(count < (size == X64_SIZE_64 ? 64u : 32u));
+  u8 bytes[4];
+  u32 len;
+  if (count == 1) {
+    len = x64_encode_rr(bytes, 0xD1, size, op, dst);  // op r/m, 1
+  } else {
+    len = x64_encode_rr(bytes, 0xC1, size, op, dst);  // op r/m, imm8
+    len += x64_encode_imm(bytes + len, count, 1);
   }
   x64_put(ctx, bytes, len);
 }

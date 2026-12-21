@@ -1934,7 +1934,7 @@ static void print_x64_forms(void) {
   static const struct {
     i32 imm;
     const char* want[2];
-  } alu_imms[] = {
+  } imms[] = {
       {0, {"0", "0"}},
       {-1, {"-1", "-1"}},
       {INT8_MAX, {"127", "127"}},
@@ -1953,11 +1953,70 @@ static void print_x64_forms(void) {
     }
     for (X64Size size = X64_SIZE_32; size <= X64_SIZE_64; ++size) {
       for (u32 i = 0; i < sizeof(alus) / sizeof(alus[0]); ++i) {
-        for (u32 j = 0; j < sizeof(alu_imms) / sizeof(alu_imms[0]); ++j) {
+        for (u32 j = 0; j < sizeof(imms) / sizeof(imms[0]); ++j) {
           x64_func_begin(&ctx);
-          x64_alu_ri(&ctx, alus[i].op, size, dst, alu_imms[j].imm);
+          x64_alu_ri(&ctx, alus[i].op, size, dst, imms[j].imm);
           snprintf(text, sizeof(text), "%s %s, %s", alus[i].name, x64_reg_names[size][dst],
-                   alu_imms[j].want[size]);
+                   imms[j].want[size]);
+          print_x64_form(&ctx, text);
+        }
+      }
+    }
+  }
+  static const struct {
+    X64Shift op;
+    const char* name;
+  } shifts[] = {{X64_SHL, "shl"}, {X64_SHR, "shr"}, {X64_SAR, "sar"}};
+  // llvm-mc prints a shift by 1 without the count.
+  static const u32 shift_counts[] = {1, 2, 31, 63};
+  for (X64Size size = X64_SIZE_32; size <= X64_SIZE_64; ++size) {
+    x64_func_begin(&ctx);
+    x64_cqo(&ctx, size);
+    print_x64_form(&ctx, size == X64_SIZE_64 ? "cqo" : "cdq");
+    for (X64Reg dst = X64_RAX; dst <= X64_R15; ++dst) {
+      const char* dst_name = x64_reg_names[size][dst];
+      x64_func_begin(&ctx);
+      x64_neg(&ctx, size, dst);
+      snprintf(text, sizeof(text), "neg %s", dst_name);
+      print_x64_form(&ctx, text);
+      x64_func_begin(&ctx);
+      x64_div(&ctx, size, dst);
+      snprintf(text, sizeof(text), "div %s", dst_name);
+      print_x64_form(&ctx, text);
+      x64_func_begin(&ctx);
+      x64_idiv(&ctx, size, dst);
+      snprintf(text, sizeof(text), "idiv %s", dst_name);
+      print_x64_form(&ctx, text);
+      for (u32 i = 0; i < sizeof(shifts) / sizeof(shifts[0]); ++i) {
+        x64_func_begin(&ctx);
+        x64_shift_cl(&ctx, shifts[i].op, size, dst);
+        snprintf(text, sizeof(text), "%s %s, cl", shifts[i].name, dst_name);
+        print_x64_form(&ctx, text);
+        for (u32 j = 0; j < sizeof(shift_counts) / sizeof(shift_counts[0]); ++j) {
+          u32 count = shift_counts[j];
+          if (size == X64_SIZE_32 && count >= 32) {
+            continue;
+          }
+          x64_func_begin(&ctx);
+          x64_shift_ri(&ctx, shifts[i].op, size, dst, count);
+          if (count == 1) {
+            snprintf(text, sizeof(text), "%s %s", shifts[i].name, dst_name);
+          } else {
+            snprintf(text, sizeof(text), "%s %s, %u", shifts[i].name, dst_name, count);
+          }
+          print_x64_form(&ctx, text);
+        }
+      }
+      for (X64Reg src = X64_RAX; src <= X64_R15; ++src) {
+        const char* src_name = x64_reg_names[size][src];
+        x64_func_begin(&ctx);
+        x64_imul_rr(&ctx, size, dst, src);
+        snprintf(text, sizeof(text), "imul %s, %s", dst_name, src_name);
+        print_x64_form(&ctx, text);
+        for (u32 i = 0; i < sizeof(imms) / sizeof(imms[0]); ++i) {
+          x64_func_begin(&ctx);
+          x64_imul_rri(&ctx, size, dst, src, imms[i].imm);
+          snprintf(text, sizeof(text), "imul %s, %s, %s", dst_name, src_name, imms[i].want[size]);
           print_x64_form(&ctx, text);
         }
       }
