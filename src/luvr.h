@@ -1646,6 +1646,23 @@ typedef struct Obj {
   VEC(ObjFunc) funcs;
 } Obj;
 
+// The most bytes of code that a function can have. A function's IL can have
+// up to 8M instructions, and this allows 8 bytes for each.
+#define X64_CODE_SIZE (64u << 20)
+
+// The code generator's temporary data, for the function being generated.
+typedef struct X64 {
+  // A buffer of X64_CODE_SIZE bytes, allocated for the first function. The
+  // code is written backwards: each instruction is written at lower addresses
+  // than the one that follows it. The function's code so far is from
+  // code[pos] to code[X64_CODE_SIZE - 1].
+  u8* code;
+  u32 pos;
+  // The relocations in the code. Each one's off is the index in code of its 4
+  // bytes.
+  VEC(ObjReloc) relocs;
+} X64;
+
 // The object writer's temporary data. The relocations, symbol table, and
 // string table are built here before they're written.
 typedef struct Coff {
@@ -1753,6 +1770,7 @@ struct Ctx {
 
   // Empty unless the output is an object.
   Obj obj;
+  X64 x64;
   Coff coff;
 };
 

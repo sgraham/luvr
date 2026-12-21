@@ -273,21 +273,23 @@ block is at the end.
 
 1. **Which direction the code is written.**
    - *Backwards, into a buffer that's filled toward its lowest address*, as
-     LuaJIT does. The body's last instruction is written first, ending at a
-     fixed address `E` near the buffer's highest one, with room left at
-     addresses higher than `E` for the epilogue. Each instruction after
-     that is written at the addresses just lower than the instruction that
-     follows it in execution. When the function's done, the bytes that were
-     written are copied into `Obj.text`, and the relocations' offsets,
-     which are recorded as how many bytes lower than `E` they are, are
-     converted to offsets in `.text`. The prologue is written last, at the
-     lowest addresses, once the nonvolatile registers that were used and
-     the frame size are known. The epilogue's contents are unknown when a
-     `RET` is reached, since that's the start of the walk. So the epilogue
-     is written after the walk, starting at `E`, and each `RET` is a `jmp`
-     to it. The `jmp`'s distance is known when it's written, because `E` is
-     fixed from the start. A `RET` that's the body's last instruction needs
-     no `jmp`, and runs into the epilogue.
+     LuaJIT does. The body's last instruction is written first, ending at
+     the buffer's highest address, `E`. Each instruction after that is
+     written at the addresses just lower than the instruction that follows
+     it in execution. When the function's done, the bytes that were written
+     are copied into `Obj.text`, and the relocations' offsets, which are
+     recorded as how many bytes lower than `E` they are, are converted to
+     offsets in `.text`. The prologue is written last, at the lowest
+     addresses, once the nonvolatile registers that were used and the frame
+     size are known. The epilogue's contents are unknown when a `RET` is
+     reached, since that's the start of the walk. So the epilogue is
+     appended to `Obj.text` after the body has been copied there, so it
+     starts where the body ends, and each `RET` is a `jmp` to it. The
+     `jmp`'s distance is known when it's written, because `E` is fixed. The
+     buffer is a fixed 64 MB, 8 bytes for each of the IL's 8M instructions,
+     so nothing in it ever moves, and a function that needs more is
+     "Function too large.", as for the IL. A `RET` that's the body's last
+     instruction needs no `jmp`, and runs into the epilogue.
    - *Forwards*, from a record of the backward pass's decisions. A second
      walk, and a record format to design, but the epilogue can be written
      at each `RET`.
