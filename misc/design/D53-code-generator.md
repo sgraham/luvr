@@ -58,18 +58,45 @@ That leaves 14 registers to assign: 7 volatile and 7 nonvolatile
 (`rbx rbp rsi rdi r12 r13 r14`). `rbp` is an ordinary register unless the
 function has a frame pointer, which luv doesn't need (see "Questions").
 
-**The stack at a call.**
+**The stack at a call.** The stack grows toward lower addresses: `push`
+subtracts 8 from `rsp` and then stores at `[rsp]`, and `sub rsp, N`
+reserves the `N` bytes from `rsp` to `rsp + N - 1`. Everything in this
+note is said as higher or lower addresses, or as an offset from `rsp`.
 
-- `rsp` is a multiple of 16 just before the `call`, so at the callee's
-  first instruction it's 8 more than a multiple of 16 (the return address).
-- The caller always reserves 32 bytes of *home space* above the return
-  address, for the callee to save `rcx`, `rdx`, `r8`, and `r9` into if it
-  wants. It's reserved even when there are fewer than four arguments.
-- Argument 5 onwards are at `[rsp + 32]`, `[rsp + 40]`, ... at the
-  `call`, so at the callee's entry, before it pushes anything, argument `i`
-  (counting from 0, `i >= 4`) is at `[rsp + 8 + 8 * i]`.
-- There's no red zone. Memory below `rsp` can be overwritten at any time
-  (by the debugger or an exception), so everything goes above it.
+- `rsp` is a multiple of 16 just before the `call`. The `call` pushes the
+  8-byte return address, so at the callee's first instruction `rsp` is 8
+  more than a multiple of 16, and the return address is at `[rsp]`.
+- The caller always reserves 32 bytes of *home space*, at the 32 addresses
+  just higher than the return address: `[rsp + 8]` to `[rsp + 39]` at the
+  callee's entry. The callee may save `rcx`, `rdx`, `r8`, and `r9` there if
+  it wants. It's reserved even when there are fewer than four arguments.
+- Argument 5 onwards are at `[rsp + 32]`, `[rsp + 40]`, ... just before
+  the `call`, at higher addresses than the home space. At the callee's
+  entry, before it pushes anything, argument `i` (counting from 0,
+  `i >= 4`) is at `[rsp + 8 + 8 * i]`.
+- There's no red zone. Memory at addresses lower than `rsp` can be
+  overwritten at any time (by the debugger or an exception), so a function
+  keeps nothing there. Everything it stores is at `[rsp]` or higher.
+
+**A function's frame**, after its prologue, from the highest address to
+the lowest. `k` is the number of nonvolatile registers pushed, `N` is the
+size of the `sub rsp, N`, and `O` is the size of the outgoing area.
+
+| Offset from `rsp` | Contents |
+|---|---|
+| `N + 8k + 40 + 8 * (i - 4)` | incoming argument `i`, for `i >= 4` (in the caller's frame) |
+| `N + 8k + 8` to `N + 8k + 39` | incoming home space (in the caller's frame) |
+| `N + 8k` | the return address |
+| `N` to `N + 8k - 1` | the pushed registers. The first one pushed is at the highest address, `N + 8k - 8`. |
+| `O` to `N - 1` | the slots, then the homes and spill slots, at increasing offsets, then padding to make `N + 8k + 8` a multiple of 16 |
+| `0` to `O - 1` | the outgoing area: home space for the functions this one calls at `0` to `31`, then their stack arguments from `32` |
+
+For example, `push rbx`, `push rsi`, `sub rsp, 40` with an outgoing area
+of 32 bytes: the outgoing area is `[rsp]` to `[rsp + 31]`, bytes 32 to 39
+are free for slots or padding, `rsi` is at `[rsp + 40]`, `rbx` at
+`[rsp + 48]`, the return address at `[rsp + 56]`, and the caller's home
+space from `[rsp + 64]`. 2 pushes, 40, and the return address's 8 make 64,
+a multiple of 16.
 
 **Narrow values.** A 32-bit argument or result has undefined upper 32
 bits. A 32-bit operation on x64 zeroes the upper half of its destination,
@@ -184,10 +211,11 @@ At a `CALL`, every volatile register is changed by the callee. Going
 backwards, the values that hold a volatile register when the `CALL` is
 reached are used after it and defined before it, so they're live across
 it. Each is moved to a free nonvolatile register, or spilled. Before the
-`CALL` (after it, in the backward walk), the arguments are put in `rcx`,
-`rdx`, `r8`, `r9`, and `[rsp + 32 + 8 * (i - 4)]`, and the result is in
-`rax`. The outgoing area, the home space and stack arguments, is at the
-bottom of the frame and as large as the largest call needs.
+`CALL` in execution order (which the backward walk reaches after the
+`CALL`), the arguments are put in `rcx`, `rdx`, `r8`, `r9`, and
+`[rsp + 32 + 8 * (i - 4)]`, and the result is in `rax`. The outgoing area,
+the home space and stack arguments, starts at `[rsp]`, at the frame's
+lowest addresses, and is as large as the largest call needs.
 
 A value that's live across many calls is better off in a nonvolatile
 register from the start, which the pass can't know at its last use.
@@ -244,27 +272,35 @@ block is at the end.
 ## Questions for the user
 
 1. **Which direction the code is written.**
-   - *Backwards, into a buffer that grows down*, as LuaJIT does. Each
-     instruction is encoded in front of the one after it. When the
-     function's done, the buffer is copied into `Obj.text`, with the
-     relocations' offsets (recorded from the buffer's end) converted. The
-     prologue is written last, at the front, when the nonvolatile
-     registers that were used and the frame size are known. The
-     epilogue's contents are unknown when a `RET` is reached, since that's
-     the start of the walk, so the epilogue is written after the walk, at
-     the buffer's end, and each `RET` is a `jmp` to it (whose distance is
-     known, because the buffer's end doesn't move). A `RET` at the end of
-     the last block falls into it with no `jmp`.
+   - *Backwards, into a buffer that's filled toward its lowest address*, as
+     LuaJIT does. The body's last instruction is written first, ending at a
+     fixed address `E` near the buffer's highest one, with room left at
+     addresses higher than `E` for the epilogue. Each instruction after
+     that is written at the addresses just lower than the instruction that
+     follows it in execution. When the function's done, the bytes that were
+     written are copied into `Obj.text`, and the relocations' offsets,
+     which are recorded as how many bytes lower than `E` they are, are
+     converted to offsets in `.text`. The prologue is written last, at the
+     lowest addresses, once the nonvolatile registers that were used and
+     the frame size are known. The epilogue's contents are unknown when a
+     `RET` is reached, since that's the start of the walk. So the epilogue
+     is written after the walk, starting at `E`, and each `RET` is a `jmp`
+     to it. The `jmp`'s distance is known when it's written, because `E` is
+     fixed from the start. A `RET` that's the body's last instruction needs
+     no `jmp`, and runs into the epilogue.
    - *Forwards*, from a record of the backward pass's decisions. A second
      walk, and a record format to design, but the epilogue can be written
      at each `RET`.
 
    Suggested: backwards. Offsets from `rsp` don't depend on what's found
-   later if the frame is laid out from the bottom: the outgoing area (its
-   size from the forward scan), the slots (known from `IlFunc.slots`), then
-   the homes and spill slots as they're made. Only the incoming stack
-   arguments are above all of that, and their `PARAM`s are in the entry
-   block, which is reached last, when the frame's size is known.
+   later if the frame is laid out from `[rsp]` toward higher addresses, as
+   in the frame table above: the outgoing area (its size from the forward
+   scan), the slots (known from `IlFunc.slots`), then the homes and spill
+   slots as they're made. Only the pushed registers, the return address,
+   and the incoming arguments have offsets that depend on `N` and `k`.
+   Of those, the code only refers to the incoming stack arguments, and
+   their `PARAM`s are in the entry block, which is reached last, when `N`
+   and `k` are known.
 
 2. **Use counts and the other facts the pass needs first.** A forward scan
    in `x64.c` before the backward pass, filling: each value's use count
