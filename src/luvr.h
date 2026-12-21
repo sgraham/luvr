@@ -1872,6 +1872,28 @@ typedef enum X64Shift {
   X64_SAR = 7,
 } X64Shift;
 
+// The conditions that setcc and cmovcc test, numbered as in their opcodes. After
+// a cmp, B, AE, BE, and A are for unsigned operands, and L, GE, LE, and G are for
+// signed ones. Flipping the low bit inverts the condition.
+typedef enum X64Cond {
+  X64_COND_O,
+  X64_COND_NO,
+  X64_COND_B,
+  X64_COND_AE,
+  X64_COND_E,
+  X64_COND_NE,
+  X64_COND_BE,
+  X64_COND_A,
+  X64_COND_S,
+  X64_COND_NS,
+  X64_COND_P,
+  X64_COND_NP,
+  X64_COND_L,
+  X64_COND_GE,
+  X64_COND_LE,
+  X64_COND_G,
+} X64Cond;
+
 // A memory operand at the address in base plus disp.
 typedef struct X64Mem {
   X64Reg base;
@@ -1917,6 +1939,21 @@ void x64_idiv(Ctx* ctx, X64Size size, X64Reg src);
 void x64_shift_cl(Ctx* ctx, X64Shift op, X64Size size, X64Reg dst);
 // dst = dst op count. count must be less than the size in bits.
 void x64_shift_ri(Ctx* ctx, X64Shift op, X64Size size, X64Reg dst, u32 count);
+// Sets the low 8 bits of dst to 1 if cond is true, or 0 if not. The other bits
+// of dst are unchanged.
+void x64_setcc(Ctx* ctx, X64Cond cond, X64Reg dst);
+// dst = src if cond is true. A 32-bit operation zeroes the upper 32 bits of dst
+// even if cond is false.
+void x64_cmovcc(Ctx* ctx, X64Cond cond, X64Size size, X64Reg dst, X64Reg src);
+// dst = the low 8 or 16 bits of src, zero-extended to 64 bits.
+void x64_movzx8(Ctx* ctx, X64Reg dst, X64Reg src);
+void x64_movzx16(Ctx* ctx, X64Reg dst, X64Reg src);
+// dst = the low 8 or 16 bits of src, sign-extended to size. A 32-bit operation
+// zeroes the upper 32 bits of dst.
+void x64_movsx8(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src);
+void x64_movsx16(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src);
+// dst = the low 32 bits of src, sign-extended to 64 bits.
+void x64_movsxd(Ctx* ctx, X64Reg dst, X64Reg src);
 void x64_push(Ctx* ctx, X64Reg reg);
 void x64_pop(Ctx* ctx, X64Reg reg);
 void x64_ret(Ctx* ctx);

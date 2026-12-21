@@ -109,6 +109,19 @@ static void x64_op_rr(Ctx* ctx, u32 opcode, X64Size size, X64Reg reg, X64Reg rm)
   x64_put(ctx, bytes, len);
 }
 
+// Writes an instruction as x64_op_rr() does, with rm as an 8-bit register.
+static void x64_op_rr8(Ctx* ctx, u32 opcode, X64Size size, X64Reg reg, X64Reg rm) {
+  u8 bytes[5];
+  u32 len = 0;
+  // Without a REX prefix, 8-bit registers 4 to 7 are ah, ch, dh, and bh. With
+  // one, even with none of its bits set, they're spl, bpl, sil, and dil.
+  if (rm >= X64_RSP && x64_rex(size, reg, rm) == 0x40) {
+    bytes[len++] = 0x40;
+  }
+  len += x64_encode_rr(bytes + len, opcode, size, reg, rm);
+  x64_put(ctx, bytes, len);
+}
+
 void x64_mov_rr(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src) {
   x64_op_rr(ctx, 0x89, size, src, dst);  // mov r/m, r
 }
@@ -249,6 +262,35 @@ void x64_shift_ri(Ctx* ctx, X64Shift op, X64Size size, X64Reg dst, u32 count) {
     len += x64_encode_imm(bytes + len, count, 1);
   }
   x64_put(ctx, bytes, len);
+}
+
+void x64_setcc(Ctx* ctx, X64Cond cond, X64Reg dst) {
+  // The ModRM byte's reg field isn't used, so it's 0.
+  x64_op_rr8(ctx, 0x0F90 + cond, X64_SIZE_32, X64_RAX, dst);
+}
+
+void x64_cmovcc(Ctx* ctx, X64Cond cond, X64Size size, X64Reg dst, X64Reg src) {
+  x64_op_rr(ctx, 0x0F40 + cond, size, dst, src);
+}
+
+void x64_movzx8(Ctx* ctx, X64Reg dst, X64Reg src) {
+  x64_op_rr8(ctx, 0x0FB6, X64_SIZE_32, dst, src);
+}
+
+void x64_movzx16(Ctx* ctx, X64Reg dst, X64Reg src) {
+  x64_op_rr(ctx, 0x0FB7, X64_SIZE_32, dst, src);
+}
+
+void x64_movsx8(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src) {
+  x64_op_rr8(ctx, 0x0FBE, size, dst, src);
+}
+
+void x64_movsx16(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src) {
+  x64_op_rr(ctx, 0x0FBF, size, dst, src);
+}
+
+void x64_movsxd(Ctx* ctx, X64Reg dst, X64Reg src) {
+  x64_op_rr(ctx, 0x63, X64_SIZE_64, dst, src);
 }
 
 // push and pop are always 64 bits. Their opcode has the low 3 bits of the

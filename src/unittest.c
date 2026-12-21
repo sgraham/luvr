@@ -1861,6 +1861,21 @@ static const char* const x64_reg_names[2][16] = {
      "r14", "r15"},
 };
 
+static const char* const x64_reg8_names[16] = {
+    "al",  "cl",  "dl",   "bl",   "spl",  "bpl",  "sil",  "dil",
+    "r8b", "r9b", "r10b", "r11b", "r12b", "r13b", "r14b", "r15b",
+};
+
+static const char* const x64_reg16_names[16] = {
+    "ax",  "cx",  "dx",   "bx",   "sp",   "bp",   "si",   "di",
+    "r8w", "r9w", "r10w", "r11w", "r12w", "r13w", "r14w", "r15w",
+};
+
+// Indexed by X64Cond.
+static const char* const x64_cond_names[16] = {
+    "o", "no", "b", "ae", "e", "ne", "be", "a", "s", "ns", "p", "np", "l", "ge", "le", "g",
+};
+
 // Prints the instruction that was just written to ctx->x64 as a line of its
 // bytes, a tab, and the text that llvm-mc should disassemble the bytes to.
 static void print_x64_form(Ctx* ctx, const char* text) {
@@ -2017,6 +2032,49 @@ static void print_x64_forms(void) {
           x64_func_begin(&ctx);
           x64_imul_rri(&ctx, size, dst, src, imms[i].imm);
           snprintf(text, sizeof(text), "imul %s, %s, %s", dst_name, src_name, imms[i].want[size]);
+          print_x64_form(&ctx, text);
+        }
+      }
+    }
+  }
+  for (X64Reg dst = X64_RAX; dst <= X64_R15; ++dst) {
+    for (X64Cond cond = X64_COND_O; cond <= X64_COND_G; ++cond) {
+      x64_func_begin(&ctx);
+      x64_setcc(&ctx, cond, dst);
+      snprintf(text, sizeof(text), "set%s %s", x64_cond_names[cond], x64_reg8_names[dst]);
+      print_x64_form(&ctx, text);
+    }
+    for (X64Reg src = X64_RAX; src <= X64_R15; ++src) {
+      x64_func_begin(&ctx);
+      x64_movzx8(&ctx, dst, src);
+      snprintf(text, sizeof(text), "movzx %s, %s", x64_reg_names[X64_SIZE_32][dst],
+               x64_reg8_names[src]);
+      print_x64_form(&ctx, text);
+      x64_func_begin(&ctx);
+      x64_movzx16(&ctx, dst, src);
+      snprintf(text, sizeof(text), "movzx %s, %s", x64_reg_names[X64_SIZE_32][dst],
+               x64_reg16_names[src]);
+      print_x64_form(&ctx, text);
+      x64_func_begin(&ctx);
+      x64_movsxd(&ctx, dst, src);
+      snprintf(text, sizeof(text), "movsxd %s, %s", x64_reg_names[X64_SIZE_64][dst],
+               x64_reg_names[X64_SIZE_32][src]);
+      print_x64_form(&ctx, text);
+      for (X64Size size = X64_SIZE_32; size <= X64_SIZE_64; ++size) {
+        const char* dst_name = x64_reg_names[size][dst];
+        x64_func_begin(&ctx);
+        x64_movsx8(&ctx, size, dst, src);
+        snprintf(text, sizeof(text), "movsx %s, %s", dst_name, x64_reg8_names[src]);
+        print_x64_form(&ctx, text);
+        x64_func_begin(&ctx);
+        x64_movsx16(&ctx, size, dst, src);
+        snprintf(text, sizeof(text), "movsx %s, %s", dst_name, x64_reg16_names[src]);
+        print_x64_form(&ctx, text);
+        for (X64Cond cond = X64_COND_O; cond <= X64_COND_G; ++cond) {
+          x64_func_begin(&ctx);
+          x64_cmovcc(&ctx, cond, size, dst, src);
+          snprintf(text, sizeof(text), "cmov%s %s, %s", x64_cond_names[cond], dst_name,
+                   x64_reg_names[size][src]);
           print_x64_form(&ctx, text);
         }
       }
