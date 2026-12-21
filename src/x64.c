@@ -61,6 +61,42 @@ static u32 x64_encode_imm(u8* bytes, uint64_t imm, u32 size) {
   return size;
 }
 
+// Writes an instruction with a one byte opcode, a register in the ModRM byte's
+// reg field, and a memory operand.
+static void x64_op_rm(Ctx* ctx, u8 opcode, X64Size size, X64Reg reg, X64Mem mem) {
+  u8 bytes[8];
+  u32 len = 0;
+  u8 rex = x64_rex(size, reg, mem.base);
+  if (rex != 0x40) {
+    bytes[len++] = rex;
+  }
+  bytes[len++] = opcode;
+  // The ModRM byte's mod field is the size of the displacement: 0 for none, 1
+  // for 1 byte, and 2 for 4 bytes. With mod 0, an rm of 5 (rbp or r13) means
+  // a 4 byte displacement from rip instead, so those always have at least a 1
+  // byte displacement.
+  u32 mod;
+  if (mem.disp == 0 && (mem.base & 7) != X64_RBP) {
+    mod = 0;
+  } else if (mem.disp >= INT8_MIN && mem.disp <= INT8_MAX) {
+    mod = 1;
+  } else {
+    mod = 2;
+  }
+  bytes[len++] = (u8)(mod << 6 | (reg & 7) << 3 | (mem.base & 7));
+  // An rm of 4 (rsp or r12) means there's a SIB byte for base + index *
+  // scale. 0x24 is base 4 and no index.
+  if ((mem.base & 7) == X64_RSP) {
+    bytes[len++] = 0x24;
+  }
+  if (mod == 1) {
+    len += x64_encode_imm(bytes + len, (uint64_t)mem.disp, 1);
+  } else if (mod == 2) {
+    len += x64_encode_imm(bytes + len, (uint64_t)mem.disp, 4);
+  }
+  x64_put(ctx, bytes, len);
+}
+
 // Writes an instruction with a one byte opcode and two register operands, reg
 // in the ModRM byte's reg field and rm in its rm field.
 static void x64_op_rr(Ctx* ctx, u8 opcode, X64Size size, X64Reg reg, X64Reg rm) {
@@ -76,6 +112,23 @@ void x64_mov_rr(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src) {
 void x64_alu_rr(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Reg src) {
   // The "op r/m, r" forms of these operations are opcodes 8 * op + 1.
   x64_op_rr(ctx, (u8)(op << 3 | 1), size, src, dst);
+}
+
+void x64_mov_rm(Ctx* ctx, X64Size size, X64Reg dst, X64Mem src) {
+  x64_op_rm(ctx, 0x8B, size, dst, src);  // mov r, r/m
+}
+
+void x64_mov_mr(Ctx* ctx, X64Size size, X64Mem dst, X64Reg src) {
+  x64_op_rm(ctx, 0x89, size, src, dst);  // mov r/m, r
+}
+
+void x64_lea(Ctx* ctx, X64Reg dst, X64Mem src) {
+  x64_op_rm(ctx, 0x8D, X64_SIZE_64, dst, src);
+}
+
+void x64_alu_rm(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Mem src) {
+  // The "op r, r/m" forms of these operations are opcodes 8 * op + 3.
+  x64_op_rm(ctx, (u8)(op << 3 | 3), size, dst, src);
 }
 
 void x64_mov_ri(Ctx* ctx, X64Size size, X64Reg dst, int64_t imm) {

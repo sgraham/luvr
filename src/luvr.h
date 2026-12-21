@@ -1865,6 +1865,12 @@ typedef enum X64Alu {
   X64_CMP = 7,
 } X64Alu;
 
+// A memory operand at the address in base plus disp.
+typedef struct X64Mem {
+  X64Reg base;
+  i32 disp;
+} X64Mem;
+
 // Gets ctx->x64 ready for a new function's code.
 void x64_func_begin(Ctx* ctx);
 
@@ -1879,6 +1885,14 @@ void x64_mov_ri(Ctx* ctx, X64Size size, X64Reg dst, int64_t imm);
 // dst = dst op imm, with the shortest encoding. For a 64-bit operation, imm is
 // sign-extended.
 void x64_alu_ri(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, i32 imm);
+// dst = the value at src.
+void x64_mov_rm(Ctx* ctx, X64Size size, X64Reg dst, X64Mem src);
+// Stores src at dst.
+void x64_mov_mr(Ctx* ctx, X64Size size, X64Mem dst, X64Reg src);
+// dst = the address of src.
+void x64_lea(Ctx* ctx, X64Reg dst, X64Mem src);
+// dst = dst op the value at src.
+void x64_alu_rm(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Mem src);
 void x64_push(Ctx* ctx, X64Reg reg);
 void x64_pop(Ctx* ctx, X64Reg reg);
 void x64_ret(Ctx* ctx);

@@ -1870,6 +1870,18 @@ static void print_x64_form(Ctx* ctx, const char* text) {
   printf("\t%s\n", text);
 }
 
+// Writes mem as llvm-mc prints it, such as "[rcx + 8]", to buf.
+static void format_x64_mem(char* buf, size_t buf_size, X64Mem mem) {
+  const char* base = x64_reg_names[X64_SIZE_64][mem.base];
+  if (mem.disp == 0) {
+    snprintf(buf, buf_size, "[%s]", base);
+  } else if (mem.disp > 0) {
+    snprintf(buf, buf_size, "[%s + %d]", base, mem.disp);
+  } else {
+    snprintf(buf, buf_size, "[%s - %" PRId64 "]", base, -(int64_t)mem.disp);
+  }
+}
+
 // Prints every instruction form that the encoder has, with every register,
 // for misc/check_x64.py to check with llvm-mc.
 static void print_x64_forms(void) {
@@ -1947,6 +1959,40 @@ static void print_x64_forms(void) {
           snprintf(text, sizeof(text), "%s %s, %s", alus[i].name, x64_reg_names[size][dst],
                    alu_imms[j].want[size]);
           print_x64_form(&ctx, text);
+        }
+      }
+    }
+  }
+  static const i32 disps[] = {
+      0, 1, -1, INT8_MAX, INT8_MIN, INT8_MAX + 1, INT8_MIN - 1, INT32_MAX, INT32_MIN};
+  static const char* const ptr_names[2] = {"dword ptr", "qword ptr"};
+  char mem_text[48];
+  for (X64Reg base = X64_RAX; base <= X64_R15; ++base) {
+    for (u32 i = 0; i < sizeof(disps) / sizeof(disps[0]); ++i) {
+      X64Mem mem = {.base = base, .disp = disps[i]};
+      format_x64_mem(mem_text, sizeof(mem_text), mem);
+      for (X64Reg reg = X64_RAX; reg <= X64_R15; ++reg) {
+        x64_func_begin(&ctx);
+        x64_lea(&ctx, reg, mem);
+        snprintf(text, sizeof(text), "lea %s, %s", x64_reg_names[X64_SIZE_64][reg], mem_text);
+        print_x64_form(&ctx, text);
+        for (X64Size size = X64_SIZE_32; size <= X64_SIZE_64; ++size) {
+          const char* reg_name = x64_reg_names[size][reg];
+          x64_func_begin(&ctx);
+          x64_mov_rm(&ctx, size, reg, mem);
+          snprintf(text, sizeof(text), "mov %s, %s %s", reg_name, ptr_names[size], mem_text);
+          print_x64_form(&ctx, text);
+          x64_func_begin(&ctx);
+          x64_mov_mr(&ctx, size, mem, reg);
+          snprintf(text, sizeof(text), "mov %s %s, %s", ptr_names[size], mem_text, reg_name);
+          print_x64_form(&ctx, text);
+          for (u32 j = 0; j < sizeof(alus) / sizeof(alus[0]); ++j) {
+            x64_func_begin(&ctx);
+            x64_alu_rm(&ctx, alus[j].op, size, reg, mem);
+            snprintf(text, sizeof(text), "%s %s, %s %s", alus[j].name, reg_name, ptr_names[size],
+                     mem_text);
+            print_x64_form(&ctx, text);
+          }
         }
       }
     }
