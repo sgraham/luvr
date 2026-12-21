@@ -55,6 +55,12 @@ TARGETS = {
     ],
 }
 
+# Static libraries that are only built on Windows. luvrt is the runtime that a
+# luv object is linked with, with the C main that calls the program's.
+WINDOWS_LIBS = {
+    "luvrt": ["src/runtime.c", "src/runtime_main.c", "src/float_str.c"],
+}
+
 # The f configuration only builds the fuzzer, since every object is built with
 # its instrumentation.
 FUZZ_TARGETS = {
@@ -247,6 +253,7 @@ def windows_rules(out, debug, msvc, tools):
     # that compiles can run in parallel.
     cflags = ["/nologo", "-D_CRT_SECURE_NO_WARNINGS=0", "/Z7", "/W4", "/WX", f"/I{out}/gen"]
     ldflags = ["/nologo", "/DEBUG"]
+    libflags = ["/nologo"]
     if debug:
         cflags += ["/Od", "-DBUILD_DEBUG=1", "-DLUV_RT_DEBUG=1"]
     else:
@@ -254,9 +261,11 @@ def windows_rules(out, debug, msvc, tools):
         if msvc:
             cflags += ["/GL"]
             ldflags += ["/LTCG"]
+            libflags += ["/LTCG"]
     return f"""\
 cflags = {" ".join(cflags)}
 ldflags = {" ".join(ldflags)}
+libflags = {" ".join(libflags)}
 
 rule cc
   command = {cc} $cflags /showIncludes /c $in /Fo$out
@@ -266,6 +275,10 @@ rule cc
 rule link
   command = {tools}link $ldflags $in $libs /out:$out
   description = LINK $out
+
+rule lib
+  command = {tools}lib $libflags $in /out:$out
+  description = LIB $out
 """
 
 
@@ -370,7 +383,8 @@ def generate(args):
     text = f"ninja_required_version = 1.10\nbuilddir = {out}\n\n"
     text += windows_rules(out, debug, msvc, tools) if win else posix_rules(out, config)
     targets = FUZZ_TARGETS if fuzz else TARGETS
-    srcs = sorted({s for ss in targets.values() for s in ss})
+    static_libs = WINDOWS_LIBS if win else {}
+    srcs = sorted({s for ss in list(targets.values()) + list(static_libs.values()) for s in ss})
     obj = {s: f"{out}/obj/{os.path.splitext(s)[0]}{obj_ext}" for s in srcs}
     text += "\n"
     for s in srcs:
@@ -379,15 +393,20 @@ def generate(args):
     # Objects are linked in the order listed in TARGETS, since that decides
     # where functions land in the executable.
     libs = {"unittest": clang_builtins_lib()} if win and not msvc and not fuzz else {}
-    exes = []
+    defaults = []
     for name, ss in targets.items():
         exe = f"{out}/{name}{exe_ext}"
-        exes.append(exe)
+        defaults.append(exe)
         text += f"build {name}: phony {exe}\n"
         text += f"build {exe}: link {' '.join(obj[s] for s in ss)}\n"
         if name in libs:
             text += f'  libs = "{libs[name]}"\n'
-    text += f"\ndefault {' '.join(exes)}\n"
+    for name, ss in static_libs.items():
+        lib = f"{out}/{name}.lib"
+        defaults.append(lib)
+        text += f"build {name}: phony {lib}\n"
+        text += f"build {lib}: lib {' '.join(obj[s] for s in ss)}\n"
+    text += f"\ndefault {' '.join(defaults)}\n"
     if fuzz:
         text += fuzz_edges(out)
     else:

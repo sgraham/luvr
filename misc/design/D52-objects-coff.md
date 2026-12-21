@@ -336,9 +336,10 @@ global symbol:
   }
   ```
 
-- `luv_main` returns an `int` exit status in `eax`. It's `main`'s result
-  for an `int main`, and 0 for a `main` with no result, as the test runner
-  expects.
+- `luv_main` returns the exit status as an `int64_t` in `rax`, since a
+  luv `int` is 64 bits. It's `main`'s result for an `int main`, and 0 for
+  a `main` with no result, as the test runner expects. The C `main`
+  truncates it to an `int`.
 
 In step 4, nothing uses `r15`, so `luv_main` is a second symbol at
 `main`'s offset instead of a separate C entry. The real C entry, with
