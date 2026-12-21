@@ -318,6 +318,78 @@ void x64_ret(Ctx* ctx) {
   x64_put(ctx, ret, sizeof(ret));
 }
 
+void x64_ud2(Ctx* ctx) {
+  static const u8 ud2[] = {0x0F, 0x0B};
+  x64_put(ctx, ud2, sizeof(ud2));
+}
+
+// Writes an instruction with a one byte opcode and a 4 byte offset to sym.
+static void x64_op_sym(Ctx* ctx, u8 opcode, SymId sym) {
+  u8 bytes[5] = {opcode};
+  x64_put(ctx, bytes, sizeof(bytes));
+  x64_reloc(ctx, 1, sym);
+}
+
+void x64_call(Ctx* ctx, SymId sym) {
+  x64_op_sym(ctx, 0xE8, sym);
+}
+
+// Returns the distance to target from the end of the next instruction to be
+// written, which is what a jump's offset is relative to.
+static u32 x64_jump_dist(Ctx* ctx, u32 target) {
+  ASSERT(target >= ctx->x64.pos);
+  return target - ctx->x64.pos;
+}
+
+void x64_jmp(Ctx* ctx, u32 target) {
+  u8 bytes[5];
+  u32 len = 0;
+  u32 dist = x64_jump_dist(ctx, target);
+  if (dist <= INT8_MAX) {
+    bytes[len++] = 0xEB;  // jmp rel8
+    len += x64_encode_imm(bytes + len, dist, 1);
+  } else {
+    bytes[len++] = 0xE9;  // jmp rel32
+    len += x64_encode_imm(bytes + len, dist, 4);
+  }
+  x64_put(ctx, bytes, len);
+}
+
+void x64_jcc(Ctx* ctx, X64Cond cond, u32 target) {
+  u8 bytes[6];
+  u32 len = 0;
+  u32 dist = x64_jump_dist(ctx, target);
+  if (dist <= INT8_MAX) {
+    bytes[len++] = (u8)(0x70 + cond);  // jcc rel8
+    len += x64_encode_imm(bytes + len, dist, 1);
+  } else {
+    bytes[len++] = 0x0F;
+    bytes[len++] = (u8)(0x80 + cond);  // jcc rel32
+    len += x64_encode_imm(bytes + len, dist, 4);
+  }
+  x64_put(ctx, bytes, len);
+}
+
+// The distance back isn't known when the jump is written, so these always use
+// rel32.
+X64PatchId x64_jmp_back(Ctx* ctx) {
+  static const u8 jmp[] = {0xE9, 0, 0, 0, 0};
+  x64_put(ctx, jmp, sizeof(jmp));
+  return (X64PatchId){ctx->x64.pos + 1};
+}
+
+X64PatchId x64_jcc_back(Ctx* ctx, X64Cond cond) {
+  u8 bytes[6] = {0x0F, (u8)(0x80 + cond)};
+  x64_put(ctx, bytes, sizeof(bytes));
+  return (X64PatchId){ctx->x64.pos + 2};
+}
+
+void x64_patch_back(Ctx* ctx, X64PatchId patch) {
+  X64* x64 = &ctx->x64;
+  // The offset is negative, and relative to the end of its 4 bytes.
+  x64_encode_imm(x64->code + patch.u, x64->pos - (patch.u + 4), 4);
+}
+
 // Appends the function's code to ctx->obj.text, with its relocations converted
 // to offsets in ctx->obj.text.
 static void x64_func_end(Ctx* ctx) {
@@ -362,9 +434,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
   // before xor.
   SymId callee;
   if (x64_first_callee(func, &callee)) {
-    static const u8 jmp[] = {0xE9, 0, 0, 0, 0};  // jmp rel32
-    x64_put(ctx, jmp, sizeof(jmp));
-    x64_reloc(ctx, 1, callee);
+    x64_op_sym(ctx, 0xE9, callee);  // jmp rel32
   } else {
     x64_ret(ctx);
     x64_alu_rr(ctx, X64_XOR, X64_SIZE_32, X64_RAX, X64_RAX);

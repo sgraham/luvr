@@ -1876,13 +1876,50 @@ static const char* const x64_cond_names[16] = {
     "o", "no", "b", "ae", "e", "ne", "be", "a", "s", "ns", "p", "np", "l", "ge", "le", "g",
 };
 
-// Prints the instruction that was just written to ctx->x64 as a line of its
+// Prints the instruction from start to end in ctx->x64.code as a line of its
 // bytes, a tab, and the text that llvm-mc should disassemble the bytes to.
-static void print_x64_form(Ctx* ctx, const char* text) {
-  for (u32 i = ctx->x64.pos; i < X64_CODE_SIZE; ++i) {
+static void print_x64_range(Ctx* ctx, u32 start, u32 end, const char* text) {
+  for (u32 i = start; i < end; ++i) {
     printf("0x%02x ", ctx->x64.code[i]);
   }
   printf("\t%s\n", text);
+}
+
+// Prints the only instruction that's been written since x64_func_begin().
+static void print_x64_form(Ctx* ctx, const char* text) {
+  print_x64_range(ctx, ctx->x64.pos, X64_CODE_SIZE, text);
+}
+
+// Prints jumps over dist bytes, forward and back. They're jmp if name is "jmp",
+// and otherwise jcc with cond. misc/check_x64.py can't check the length of a
+// jump, so that's checked here.
+static void print_x64_jumps(Ctx* ctx, const char* name, X64Cond cond, u32 dist) {
+  bool is_jmp = strcmp(name, "jmp") == 0;
+  u32 long_len = is_jmp ? 5 : 6;
+  char text[64];
+
+  // The skipped bytes aren't printed, so they don't need to be written.
+  x64_func_begin(ctx);
+  ctx->x64.pos -= dist;
+  u32 end = ctx->x64.pos;
+  if (is_jmp) {
+    x64_jmp(ctx, X64_CODE_SIZE);
+  } else {
+    x64_jcc(ctx, cond, X64_CODE_SIZE);
+  }
+  CHECK(end - ctx->x64.pos == (dist <= 127 ? 2 : long_len));
+  snprintf(text, sizeof(text), "%s %u", name, dist);
+  print_x64_range(ctx, ctx->x64.pos, end, text);
+
+  x64_func_begin(ctx);
+  X64PatchId patch = is_jmp ? x64_jmp_back(ctx) : x64_jcc_back(ctx, cond);
+  u32 start = ctx->x64.pos;
+  CHECK(X64_CODE_SIZE - start == long_len);
+  ctx->x64.pos -= dist;
+  x64_patch_back(ctx, patch);
+  // The offset is from the end of the jump, so the jump is skipped too.
+  snprintf(text, sizeof(text), "%s -%u", name, dist + long_len);
+  print_x64_range(ctx, start, X64_CODE_SIZE, text);
 }
 
 // Writes mem as llvm-mc prints it, such as "[rcx + 8]", to buf.
@@ -2127,6 +2164,22 @@ static void print_x64_forms(void) {
   x64_func_begin(&ctx);
   x64_ret(&ctx);
   print_x64_form(&ctx, "ret");
+  x64_func_begin(&ctx);
+  x64_ud2(&ctx);
+  print_x64_form(&ctx, "ud2");
+  // The offset is 0 until it's relocated.
+  x64_func_begin(&ctx);
+  x64_call(&ctx, (SymId){0});
+  CHECK(ctx.x64.relocs.num == 1 && ctx.x64.relocs.items[0].off == ctx.x64.pos + 1);
+  print_x64_form(&ctx, "call 0");
+  static const u32 dists[] = {0, 1, 127, 128, 1000000};
+  for (u32 i = 0; i < sizeof(dists) / sizeof(dists[0]); ++i) {
+    print_x64_jumps(&ctx, "jmp", X64_COND_O, dists[i]);
+    for (X64Cond cond = X64_COND_O; cond <= X64_COND_G; ++cond) {
+      snprintf(text, sizeof(text), "j%s", x64_cond_names[cond]);
+      print_x64_jumps(&ctx, text, cond, dists[i]);
+    }
+  }
   ctx_free(&ctx);
 }
 

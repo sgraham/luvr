@@ -2,7 +2,8 @@
 # Checks the x64 encoder against llvm-mc. The unittest prints each form that
 # the encoder has, as its bytes and the instruction that they should be.
 # llvm-mc disassembles the bytes, which must give the instruction, and
-# assembles the instruction, which must not give fewer bytes:
+# assembles the instruction, which must not give fewer bytes. Jumps and calls
+# aren't assembled, because llvm-mc doesn't accept a number as their target:
 #   misc/check_x64.py <command to run unittest...>
 # Exit status is 1 if any form is wrong.
 
@@ -57,6 +58,10 @@ def encoding_lengths(out):
     return lengths
 
 
+def is_jump_or_call(form):
+    return form.want.startswith(("j", "call"))
+
+
 def main():
     llvm_mc = find_llvm_mc()
     if not llvm_mc:
@@ -77,25 +82,27 @@ def main():
     got = disassembled_lines(r.stdout)
     if len(got) != len(forms):
         sys.exit(f"{len(forms)} forms disassembled to {len(got)} instructions")
+    failures = [
+        f"{form.hex}: want {form.want}, got {line}" for form, line in zip(forms, got)
+        if line != form.want
+    ]
+    assembled = [form for form in forms if not is_jump_or_call(form)]
     r = subprocess.run([llvm_mc, "-triple=x86_64", "-x86-asm-syntax=intel", "-show-encoding"],
-                       input="\n".join(form.want for form in forms) + "\n",
+                       input="\n".join(form.want for form in assembled) + "\n",
                        capture_output=True,
                        text=True)
     if r.returncode != 0 or r.stderr:
         sys.exit(f"llvm-mc failed\n{r.stderr}")
     lengths = encoding_lengths(r.stdout)
-    if len(lengths) != len(forms):
-        sys.exit(f"{len(forms)} forms assembled to {len(lengths)} instructions")
-    failures = []
-    for form, line, length in zip(forms, got, lengths):
-        if line != form.want:
-            failures.append(f"{form.hex}: want {form.want}, got {line}")
-        elif len(form.hex.split()) > length:
+    if len(lengths) != len(assembled):
+        sys.exit(f"{len(assembled)} forms assembled to {len(lengths)} instructions")
+    for form, length in zip(assembled, lengths):
+        if len(form.hex.split()) > length:
             failures.append(f"{form.hex}: {form.want} is {length} bytes from llvm-mc")
     for failure in failures[:20]:
         print(failure)
     if failures:
-        sys.exit(f"{len(failures)} of {len(forms)} x64 forms are wrong")
+        sys.exit(f"{len(failures)} failures in {len(forms)} x64 forms")
     print(f"{len(forms)} x64 forms match llvm-mc")
 
 

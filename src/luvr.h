@@ -1872,7 +1872,7 @@ typedef enum X64Shift {
   X64_SAR = 7,
 } X64Shift;
 
-// The conditions that setcc and cmovcc test, numbered as in their opcodes. After
+// The conditions that setcc, cmovcc, and jcc test, numbered as in their opcodes. After
 // a cmp, B, AE, BE, and A are for unsigned operands, and L, GE, LE, and G are for
 // signed ones. Flipping the low bit inverts the condition.
 typedef enum X64Cond {
@@ -1893,6 +1893,12 @@ typedef enum X64Cond {
   X64_COND_LE,
   X64_COND_G,
 } X64Cond;
+
+// The index in X64.code of a back jump's 4 byte offset, until it's patched. It's
+// a struct so that it can't be mixed up with a jump's target.
+typedef struct X64PatchId {
+  u32 u;
+} X64PatchId;
 
 // A memory operand at the address in base plus disp.
 typedef struct X64Mem {
@@ -1957,6 +1963,20 @@ void x64_movsxd(Ctx* ctx, X64Reg dst, X64Reg src);
 void x64_push(Ctx* ctx, X64Reg reg);
 void x64_pop(Ctx* ctx, X64Reg reg);
 void x64_ret(Ctx* ctx);
+// Traps. Used where execution must not continue.
+void x64_ud2(Ctx* ctx);
+// Calls sym, with a relocation.
+void x64_call(Ctx* ctx, SymId sym);
+// Jumps forward, to code that's already written. target is the index in
+// ctx->x64.code of the instruction to jump to, which was ctx->x64.pos just after
+// it was written. x64_jcc() only jumps if cond is true.
+void x64_jmp(Ctx* ctx, u32 target);
+void x64_jcc(Ctx* ctx, X64Cond cond, u32 target);
+// Jumps back, to code that isn't written yet. The result is passed to
+// x64_patch_back() just after the instruction to jump to is written.
+X64PatchId x64_jmp_back(Ctx* ctx);
+X64PatchId x64_jcc_back(Ctx* ctx, X64Cond cond);
+void x64_patch_back(Ctx* ctx, X64PatchId patch);
 
 // Writes the program compiled into ctx as a COFF object for x64 Windows. Only
 // ctx->coff is changed.
