@@ -1650,6 +1650,9 @@ typedef struct Obj {
 typedef struct Coff {
   VEC(u8) symbols;
   VEC(u8) strings;
+  // The index in symbols of each function's symbol, indexed by SymId. It's 0
+  // for a function that has no symbol, since index 0 is .text's symbol.
+  VEC(u32) sym_indexes;
 } Coff;
 
 // Compiler context, which owns all allocations. There's one per compilation,

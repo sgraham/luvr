@@ -42,6 +42,7 @@ void ctx_free(Ctx* ctx) {
   free(ctx->obj.funcs.items);
   free(ctx->coff.symbols.items);
   free(ctx->coff.strings.items);
+  free(ctx->coff.sym_indexes.items);
   for (u32 i = 0; i < ctx->modules.num; ++i) {
     Module* m = ctx->modules.items[i];
     namemap_free(&m->globals);

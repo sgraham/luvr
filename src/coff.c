@@ -39,6 +39,7 @@ typedef struct CoffSectionHeader {
 
 static_assert(sizeof(CoffSectionHeader) == 40, "unexpected CoffSectionHeader size");
 
+#define IMAGE_SYM_UNDEFINED 0
 #define IMAGE_SYM_DTYPE_FUNCTION 0x20
 #define IMAGE_SYM_CLASS_EXTERNAL 2
 #define IMAGE_SYM_CLASS_STATIC 3
@@ -90,11 +91,14 @@ static void coff_strings_append(void* user, const char* text, size_t len) {
   coff->strings.num += (u32)len;
 }
 
-static void coff_symbol_add(Ctx* ctx, const CoffSymbol* symbol) {
+// Returns the new symbol's index.
+static u32 coff_symbol_add(Ctx* ctx, const CoffSymbol* symbol) {
   Coff* coff = &ctx->coff;
+  u32 index = coff->symbols.num / sizeof(*symbol);
   vec_reserve(ctx, &coff->symbols, sizeof(*symbol));
   memcpy(coff->symbols.items + coff->symbols.num, symbol, sizeof(*symbol));
   coff->symbols.num += sizeof(*symbol);
+  return index;
 }
 
 // Sets symbol's name to sym's. The name is appended to the string table, and
@@ -127,6 +131,9 @@ static bool sym_is_main(const Ctx* ctx, SymId sym) {
 static void coff_symbols_build(Ctx* ctx) {
   const Obj* obj = &ctx->obj;
   Coff* coff = &ctx->coff;
+  vec_ensure_capacity(ctx, &coff->sym_indexes, ctx->syms.num);
+  coff->sym_indexes.num = ctx->syms.num;
+  memset(coff->sym_indexes.items, 0, sizeof(u32) * ctx->syms.num);
   // The string table starts with its size, which is filled in at the end.
   vec_reserve(ctx, &coff->strings, sizeof(u32));
   coff->strings.num = sizeof(u32);
@@ -157,7 +164,7 @@ static void coff_symbols_build(Ctx* ctx) {
         .storage_class = IMAGE_SYM_CLASS_STATIC,
     };
     coff_symbol_name_set(ctx, &symbol, func->sym);
-    coff_symbol_add(ctx, &symbol);
+    coff->sym_indexes.items[func->sym.u] = coff_symbol_add(ctx, &symbol);
     if (sym_is_main(ctx, func->sym)) {
       main_func = func;
     }
@@ -176,6 +183,22 @@ static void coff_symbols_build(Ctx* ctx) {
     // The name is exactly 8 bytes, so it has no NUL.
     memcpy(luv_main.short_name, "luv_main", 8);
     coff_symbol_add(ctx, &luv_main);
+  }
+
+  // A function that's called but wasn't emitted is undefined, and the linker
+  // finds it in another object.
+  for (u32 i = 0; i < obj->text_relocs.num; ++i) {
+    SymId sym = obj->text_relocs.items[i].sym;
+    if (coff->sym_indexes.items[sym.u] != 0) {
+      continue;
+    }
+    CoffSymbol symbol = {
+        .section_number = IMAGE_SYM_UNDEFINED,
+        .type = IMAGE_SYM_DTYPE_FUNCTION,
+        .storage_class = IMAGE_SYM_CLASS_EXTERNAL,
+    };
+    coff_symbol_name_set(ctx, &symbol, sym);
+    coff->sym_indexes.items[sym.u] = coff_symbol_add(ctx, &symbol);
   }
 
   u32 strings_size = coff->strings.num;
