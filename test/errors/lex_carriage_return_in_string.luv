@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:11:    s = "a
+# CERR: {ssss}                ^ error: Source contains a carriage return.
+def int main():
+    s = "ab"
+    return 0

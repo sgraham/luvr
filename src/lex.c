@@ -9,17 +9,18 @@ enum {
   C_UPPER = 8,    // [A-Z]
   C_LOWER = 16,   // [a-z]
   C_HEX = 32,     // [0-9A-Fa-f]
+  C_STOP = 64,    // ["\\\n\r\0], where the scan of a string's content stops
 };
 
 // Bytes >= 0x80 are 0 because identifiers are ASCII-only. UTF-8 is only
 // allowed in strings and comments.
 static const u8 cclass[256] = {
-    0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,   // 00-0f
+    64, 0,  0,  0,  0,  0,  0,  0,  0,  0,  64, 0,  0,  64, 0,  0,   // 00-0f
     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,   // 10-1f
-    0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,   // 20-2f
+    0,  0,  64, 0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,   // 20-2f
     38, 38, 38, 38, 38, 38, 38, 38, 38, 38, 0,  0,  0,  0,  0,  0,   // 30-3f
     0,  43, 43, 43, 43, 43, 43, 11, 11, 11, 11, 11, 11, 11, 11, 11,  // 40-4f
-    11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 0,  0,  0,  0,  3,   // 50-5f
+    11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 0,  64, 0,  0,  3,   // 50-5f
     0,  51, 51, 51, 51, 51, 51, 19, 19, 19, 19, 19, 19, 19, 19, 19,  // 60-6f
     19, 19, 19, 19, 19, 19, 19, 19, 19, 19, 19, 0,  0,  0,  0,  0,   // 70-7f
 };
@@ -583,6 +584,9 @@ static const u8* lex_string(LexState* ls, Token* t, const u8* delim, bool cont) 
   u32 bstart = 0;
   t->loc = lex_loc(ls, delim);
   for (;;) {
+    while (!IS(*q, C_STOP)) {
+      ++q;
+    }
     u8 c = *q;
     if (c == '"' || (c == '\\' && q[1] == '(')) {
       break;
@@ -596,6 +600,9 @@ static const u8* lex_string(LexState* ls, Token* t, const u8* delim, bool cont) 
       q = decode_escape(ls, q);
       run = q;
       continue;
+    }
+    if (c == '\r') {
+      lex_error(ls, q, "Source contains a carriage return.");
     }
     if (c == '\n' || (c == 0 && q >= ls->src.end)) {
       lex_error(ls, delim,
@@ -677,6 +684,9 @@ static const u8* lex_codepoint(LexState* ls, Token* t, const u8* q) {
   while (*q != '\'') {
     if (*q == '\n' || (*q == 0 && q >= ls->src.end)) {
       lex_error(ls, open, "Unterminated codepoint literal.");
+    }
+    if (*q == '\r') {
+      lex_error(ls, q, "Source contains a carriage return.");
     }
     if (*q == '\\') {
       q = decode_escape(ls, q);
