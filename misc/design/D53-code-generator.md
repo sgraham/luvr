@@ -202,8 +202,8 @@ its value is used when it's encoded:
   address is `[rsp + slot's offset]`.
 
 Both need to know that a value has only one use (or only address uses),
-which going backwards doesn't tell you at the first use seen. That's a
-forward scan before the pass (see "Questions").
+which going backwards doesn't tell you at the first use seen. `ssa_run`
+counts the uses (see "Decisions").
 
 ### Calls
 
@@ -337,14 +337,21 @@ block is at the end.
    The cost is that the encoder's calls in the pass read in the reverse of
    execution order, so the pieces' summaries show the generated code in
    execution order next to the walk.
-2. **The forward scan is in `x64.c` for now**, as its own function that's
-   clearly separate from the backward pass, with its results in `Ssa`
-   rather than in the code generator's state. Most of what it finds (use
-   counts, uses outside the defining block) isn't specific to x64, and
-   `Ssa` is already reused for every function. If it turns out to fit,
-   it's folded into `ssa_run`'s walk later, so that there's no extra walk
-   over the function. The outgoing area's size is the one result that
-   depends on the target's calling convention.
+2. **The facts that the pass needs first are found by `ssa_run`**, as it
+   writes the new instructions, so that there's no extra walk over the
+   function. This was going to be a forward scan in `x64.c`, but a separate
+   scan has to find the phis again and work out which predecessor each
+   operand is for, and `ssa_run` already knows that. The results are in
+   `Ssa`, and don't depend on the target:
+   - `num_uses`: how many operands are each instruction's value.
+   - `crosses_blocks`: whether the value is used outside the block that
+     defines it. A phi's operand is used at the end of the predecessor it's
+     for, and a phi always counts as crossing.
+   - `calls`: the index of each `CALL` and `CALLENV`. The size of the
+     outgoing area depends on the target, so each target finds it from this
+     list. On Win64, every argument takes one 8-byte position, so only the
+     number of arguments matters (`x64_outgoing_size`). On SysV and arm64 it
+     depends on the arguments' types.
 3. **`ud2` bodies** for functions with operations that aren't supported
    yet.
 4. **No frame pointer.** `rbp` is assigned like the other nonvolatile
@@ -382,7 +389,7 @@ including the user's, unless the user would rather.
 |---|---|---|
 | 1a | The encoder's core: register numbers, the downward buffer and its copy into `Obj.text` with relocations, REX, ModRM, SIB, and displacements, and `mov`, `add`/`sub`/`and`/`or`/`xor`/`cmp` (register, immediate, and memory forms), `lea`, `push`, `pop`, `ret`. With the `llvm-mc` check. | Claude |
 | 1b | The rest of the integer forms: `imul`, `cqo`, `idiv`/`div`, `neg`, shifts by `cl` and by an immediate, `setcc`, `movzx`/`movsx`/`movsxd`, `cmovcc`, `jcc`/`jmp` with `rel8` and `rel32`, `call rel32` with its relocation, and `ud2`. | Claude |
-| 1c | The forward scan (use counts, uses outside the block, the outgoing area, unsupported instructions) as a separate function with its results in `Ssa`, `ud2` bodies, and the VM test script. The generated bodies still return 0 until 2a. | Claude |
+| 1c | The facts found by `ssa_run` (use counts, uses outside the block, the calls), the outgoing area's size, the check for unsupported instructions, `ud2` bodies, and the VM test script. The generated bodies still return 0 until 2a. | Claude |
 | 2a | The backward pass in one block, with no calls and no spilling: `PARAM` in registers, constants, `ADD` to `XOR`, `RET`. Only the 7 volatile registers, with a `CHECK` on running out. | User |
 | 2b | Fixed registers and hints: parameters 1 to 4 arrive in `rcx`, `rdx`, `r8`, `r9`, the result goes in `rax`, and values are given the register that they'll be needed in where possible. | User |
 | 2c | `MUL`, `DIV`, `UDIV`, `REM`, `UREM` (`rax`/`rdx`), shifts (`cl`), `NEG`, `MIN`/`MAX` with `cmov`, extensions and `TRUNC`, and compares that make 0 or 1 (`setcc`). | User |
@@ -395,7 +402,7 @@ including the user's, unless the user would rather.
 | 4c | Stage 2, written up in this note first. | User |
 
 Claude's pieces 1a to 1c come first, so that 2a starts with the encoder,
-the scan, and the VM script in place. 2d can be written while the user
+the use counts, and the VM script in place. 2d can be written while the user
 writes 2b and 2c.
 
 ## Still open

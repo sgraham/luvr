@@ -1854,6 +1854,98 @@ static void test_runtime_dict(void) {
   luv_arena_release(arena);
 }
 
+// Checks the uses and calls found by the SSA pass in a function with a join, a
+// loop, and two calls, and the size of the calls' outgoing area on Win64.
+static void test_ssa_uses(void) {
+  Ctx ctx;
+  CHECK(ctx_init(&ctx));
+  IlFunc f;
+  il_init_test(&f, &ctx, IT_I64);
+  Ref callee = il_const_sym(&f, ctx_sym_add(&ctx, lex_intern_safe(&ctx, "g"), NULL));
+  SlotId sx = il_slot_add(&f, IT_I64, lex_intern_safe(&ctx, "x"));
+  BlockId b_else = il_block_declare(&f);
+  BlockId b_join = il_block_declare(&f);
+  BlockId b_head = il_block_declare(&f);
+  BlockId b_exit = il_block_declare(&f);
+  Ref p0 = il_emit(&f, OP_PARAM, IT_I64, 0, 0);
+  Ref p1 = il_emit(&f, OP_PARAM, IT_I64, 1, 0);
+  il_branch(&f, p0, b_else);
+  il_slot_store(&f, IT_I64, il_emit(&f, OP_ADD, IT_I64, p0, p0), sx);
+  il_jump(&f, b_join);
+  il_block_start(&f, b_else);
+  Ref args[] = {p0, p0, p0, p0, p0};
+  il_call_env(&f, IT_I64, callee, p0, args, 5);
+  il_call(&f, IT_I64, callee, args, 1);
+  il_slot_store(&f, IT_I64, p1, sx);
+  il_jump(&f, b_join);
+  il_block_start(&f, b_join);
+  il_loop_begin(&f, b_head);
+  il_branch(&f, il_emit(&f, OP_LOAD, IT_I64, il_slot_addr(&f, sx), 0), b_exit);
+  Ref x = il_emit(&f, OP_LOAD, IT_I64, il_slot_addr(&f, sx), 0);
+  il_slot_store(&f, IT_I64, il_emit(&f, OP_SUB, IT_I64, x, il_const_int(&f, IT_I64, 1)), sx);
+  il_jump(&f, b_head);
+  il_loop_end(&f);
+  il_block_start(&f, b_exit);
+  il_emit(&f, OP_RET, IT_I64, il_emit(&f, OP_LOAD, IT_I64, il_slot_addr(&f, sx), 0), 0);
+  il_func_end(&f);
+  ssa_run(&ctx, &f);
+  expect_il_dump(&f, "",
+                 "func i64 @f\n"
+                 "  ; promoted: slot $0 i64 x\n"
+                 ":0\n"
+                 "  %1 = PARAM i64 0\n"
+                 "  %2 = PARAM i64 1\n"
+                 "  BR %1 :1\n"
+                 ":5  ; preds :0\n"
+                 "  %5 = ADD i64 %1 %1\n"
+                 "  JMP :2\n"
+                 ":1  ; preds :0\n"
+                 "  %8 = CALLENV i64 @g %1 %1 %1 %1 %1 %1\n"
+                 "  %12 = CALL i64 @g %1\n"
+                 "  JMP :2\n"
+                 ":2  ; preds :5 :1\n"
+                 "  %17 = PHI i64 :5|%5 :1|%2\n"
+                 ":3  ; preds :2 :6, loop header storing $0\n"
+                 "  %19 = PHI i64 :2|%17 :6|%23\n"
+                 "  BR %19 :4\n"
+                 ":6  ; preds :3\n"
+                 "  %23 = SUB i64 %19 1\n"
+                 "  JMP :3\n"
+                 ":4  ; preds :3\n"
+                 "  RET i64 %19\n",
+                 "test_ssa_uses");
+
+  DumpText got = {0};
+  for (u32 i = 0; i < f.ins.num; ++i) {
+    if (ctx.ssa.num_uses.items[i] > 0) {
+      char line[64];
+      int len = snprintf(line, sizeof(line), "%%%u: %u%s\n", i, ctx.ssa.num_uses.items[i],
+                         ctx.ssa.crosses_blocks.items[i] ? ", crosses blocks" : "");
+      dump_text_write(&got, line, (size_t)len);
+    }
+  }
+  // %5 and %23 are only used by phis, at the ends of their own blocks.
+  const char* want =
+      "%1: 10, crosses blocks\n"
+      "%2: 1, crosses blocks\n"
+      "%5: 1\n"
+      "%17: 1, crosses blocks\n"
+      "%19: 3, crosses blocks\n"
+      "%23: 1\n";
+  if (strcmp(got.text, want) != 0) {
+    printf("test_ssa_uses gave\n%swant\n%s", got.text, want);
+    ++failures;
+  }
+  CHECK(ctx.ssa.calls.num == 2);
+  CHECK(ctx.ssa.calls.items[0] == 8);
+  CHECK(ctx.ssa.calls.items[1] == 12);
+  // 5 arguments of 8 bytes, where the first 4 are the home space. The
+  // environment is in a register.
+  CHECK(x64_outgoing_size(&ctx.ssa, &f) == 40);
+  il_free(&f);
+  ctx_free(&ctx);
+}
+
 static const char* const x64_reg_names[2][16] = {
     {"eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi", "r8d", "r9d", "r10d", "r11d", "r12d",
      "r13d", "r14d", "r15d"},
@@ -2231,5 +2323,6 @@ int main(int argc, char** argv) {
   test_il_agg_add();
   test_il_agg_slot();
   test_il_agg_result();
+  test_ssa_uses();
   return failures ? 1 : 0;
 }

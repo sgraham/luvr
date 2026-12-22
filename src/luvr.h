@@ -1588,6 +1588,22 @@ typedef struct Ssa {
   // Scratch spaces while looking in predecessors for values of slots.
   VEC(BlockAndState) lookup_worklist;
   VEC(Ref) scratch_phi_values;
+
+  // The rest is for the code generator. It's about the function that ssa_run was
+  // last called on, and the indexes are of the instructions in its output.
+
+  // The number of operands that are this instruction's value. This includes the
+  // operands of instructions whose own results are never used.
+  VEC(u32) num_uses;
+
+  // Whether the instruction's value is used in a block other than the one that
+  // defines it. A phi's operand is used at the end of the predecessor that it's
+  // for. This is always true for a phi, since its value is set in the
+  // predecessors.
+  VEC(bool) crosses_blocks;
+
+  // The index of each CALL and CALLENV, in order.
+  VEC(u32) calls;
 } Ssa;
 
 void ssa_run(Ctx* ctx, IlFunc* func);
@@ -1661,6 +1677,8 @@ typedef struct X64 {
   // The relocations in the code. Each one's off is the index in code of its 4
   // bytes.
   VEC(ObjReloc) relocs;
+  // The function's x64_outgoing_size().
+  u32 outgoing_size;
 } X64;
 
 // The object writer's temporary data. The relocations, symbol table, and
@@ -1905,6 +1923,11 @@ typedef struct X64Mem {
   X64Reg base;
   i32 disp;
 } X64Mem;
+
+// Returns the number of bytes that func's calls need at the lowest addresses of
+// its frame, for the home space and the arguments passed on the stack. It's 0 if
+// there are no calls. ssa is the SSA pass's results for func.
+u32 x64_outgoing_size(const Ssa* ssa, const IlFunc* func);
 
 // Gets ctx->x64 ready for a new function's code.
 void x64_func_begin(Ctx* ctx);

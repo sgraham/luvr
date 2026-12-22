@@ -1,5 +1,19 @@
 #include "luvr.h"
 
+u32 x64_outgoing_size(const Ssa* ssa, const IlFunc* func) {
+  u32 max_args = 0;
+  for (u32 i = 0; i < ssa->calls.num; ++i) {
+    Ins ins = func->ins.items[ssa->calls.items[i]];
+    // The environment isn't in an argument's position.
+    u32 num_args = ins_op(ins) == OP_CALLENV ? ins_b(ins) - 1 : ins_b(ins);
+    // The first 4 are in registers, but still have 8 bytes each of home space,
+    // even when there are fewer arguments than that.
+    num_args = num_args > 4 ? num_args : 4;
+    max_args = num_args > max_args ? num_args : max_args;
+  }
+  return 8 * max_args;
+}
+
 void x64_func_begin(Ctx* ctx) {
   X64* x64 = &ctx->x64;
   if (!x64->code) {
@@ -426,7 +440,9 @@ static bool x64_first_callee(const IlFunc* func, SymId* callee) {
 void x64_func(Ctx* ctx, const IlFunc* func) {
   Obj* obj = &ctx->obj;
   *vec_push(ctx, &obj->funcs) = (ObjFunc){.sym = func->sym, .off = obj->text.num};
+  ASSERT(func->is_ssa);
   x64_func_begin(ctx);
+  ctx->x64.outgoing_size = x64_outgoing_size(&ctx->ssa, func);
 
   // There's no code generator yet. A function that calls another by name
   // jumps to the first one, so that there's a relocation to it. Every other

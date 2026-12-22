@@ -41,17 +41,49 @@ static inline bool is_promoted_slot(Ssa* ssa, SlotId slot) {
   return ssa->slot_to_promoted_slot.items[slot.u] != UINT32_MAX;
 }
 
+// Appends ins to the new stream, with no uses yet.
+static Ref push_ins(Ctx* ctx, Ssa* ssa, Ins ins) {
+  Ref ret = REF_INS | ssa->out.num;
+  *vec_push(ctx, &ssa->out) = ins;
+  *vec_push(ctx, &ssa->num_uses) = 0;
+  *vec_push(ctx, &ssa->crosses_blocks) = false;
+  return ret;
+}
+
+// Records a use of operand by an instruction in the block that starts at
+// user_block_start. Operands that aren't an instruction's result are ignored.
+static inline void record_use(Ssa* ssa, Ref operand, u32 user_block_start) {
+  if (!(operand & REF_INS)) {
+    return;
+  }
+  u32 def = operand & ~REF_INS;
+  ++ssa->num_uses.items[def];
+  // A value is defined before it's used, so it's either defined in the user's
+  // block, or before the start of it. The exception is a join's phi, which can be
+  // in the instructions of any block, but create_phi sets crosses_blocks for all
+  // phis.
+  if (def < user_block_start) {
+    ssa->crosses_blocks.items[def] = true;
+  }
+}
+
+// Operands that aren't known yet are 0 in values, and are set by
+// set_phi_operand later. The caller records the uses of those.
 static Ref create_phi(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, IlType type, Ref* values) {
   IlBlock* blockp = &func->blocks.items[block.u];
 
   u32 nargs = blockp->num_preds;
   ASSERT(nargs > 1);
 
-  Ref ret = REF_INS | ssa->out.num;
-  *vec_push(ctx, &ssa->out) = ins_make(OP_PHI, type, 0, values[0]);
+  Ref ret = push_ins(ctx, ssa, ins_make(OP_PHI, type, 0, values[0]));
   for (u32 i = 1; i < nargs; i += 2) {
-    *vec_push(ctx, &ssa->out) =
-        ins_make(OP_EXT, IT_VOID, values[i], i + 1 < nargs ? values[i + 1] : 0);
+    push_ins(ctx, ssa, ins_make(OP_EXT, IT_VOID, values[i], i + 1 < nargs ? values[i + 1] : 0));
+  }
+  ssa->crosses_blocks.items[ret & ~REF_INS] = true;
+  // An operand is used at the end of the predecessor that it's for.
+  for (u32 i = 0; i < nargs; ++i) {
+    BlockId pred = func->preds.items[blockp->preds_first + i];
+    record_use(ssa, values[i], func->blocks.items[pred.u].start);
   }
 
   if (blockp->first_phi == 0) {
@@ -380,6 +412,12 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
   Ssa* ssa = &ctx->ssa;
   u32 in_num = func->ins.num;
   vec_reserve(ctx, &ssa->out, in_num);
+  // These are the results for the previous function until they're cleared here.
+  vec_clear(&ssa->num_uses);
+  vec_clear(&ssa->crosses_blocks);
+  vec_clear(&ssa->calls);
+  vec_reserve(ctx, &ssa->num_uses, in_num);
+  vec_reserve(ctx, &ssa->crosses_blocks, in_num);
   vec_reserve(ctx, &ssa->map, in_num);
   vec_reserve(ctx, &ssa->last_phi, func->blocks.num);
   vec_reserve(ctx, &ssa->lookup_worklist, 256);
@@ -426,7 +464,7 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
       // The BLOCK is copied before the header's phis, so that start is the
       // BLOCK's index, and so that phis made by lookups here are inside the
       // block rather than after the previous block's terminator.
-      *vec_push(ctx, &ssa->out) = in;
+      push_ins(ctx, ssa, in);
 
       if (block->loop) {
         // For each loop header block, make a phi for each promoted slot that's
@@ -487,6 +525,7 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
             IlType slot_type = func->slots.items[slot.u].type;
             Ref value = lookup_preds(ctx, ssa, func, cur_block, slot_row, slot_type);
             set_phi_operand(ssa, phi, phi_argi, value);
+            record_use(ssa, value, func->blocks.items[cur_block.u].start);
 
             // Step through the phis by following their 'a' chain.
             phi = ins_a(ssa->out.items[phi & ~REF_INS]);
@@ -519,10 +558,16 @@ void ssa_run(Ctx* ctx, IlFunc* func) {
     // we didn't skip due to promotion, and update the map.
     Ref a = remap_operand(map, ins_a(in));
     Ref b = remap_operand(map, ins_b(in));
-    if (il_op_has_result[op]) {
-      map[i] = REF_INS | ssa->out.num;
+    u32 block_start = func->blocks.items[cur_block.u].start;
+    record_use(ssa, a, block_start);
+    record_use(ssa, b, block_start);
+    if (op == OP_CALL || op == OP_CALLENV) {
+      *vec_push(ctx, &ssa->calls) = ssa->out.num;
     }
-    *vec_push(ctx, &ssa->out) = ins_make(op, ins_type(in), a, b);
+    Ref ref = push_ins(ctx, ssa, ins_make(op, ins_type(in), a, b));
+    if (il_op_has_result[op]) {
+      map[i] = ref;
+    }
   }
   ASSERT(pos == num_source_pos);
 
