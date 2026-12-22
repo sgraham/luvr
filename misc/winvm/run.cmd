@@ -17,7 +17,7 @@ for %%f in (%*) do (
     set file=%%f
     set file=!file:\=/!
     set run=%out%\run\%%~nf
-    %out%\luv.exe build !file! -o !run!.obj && link /nologo /subsystem:console /out:!run!.exe !run!.obj %out%\luvrt.lib && !run!.exe
+    %out%\luv.exe build !file! -o !run!.obj && link /INCLUDE:main /nologo /subsystem:console /out:!run!.exe !run!.obj %out%\luvrt.lib && !run!.exe
     set result=!file!: exit status !errorlevel!
     for /f "tokens=3" %%r in ('findstr /b /c:"# RET: " "%%~ff"') do (
         if not "!result!"=="!file!: exit status %%r" (
