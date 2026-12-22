@@ -799,7 +799,7 @@ u32 path_normalize(u8* path, u32 len);
 // occasionally slightly hacked) so that the parser never needs to see more
 // than a single token.
 
-// Maximum nesting of \( ) string interpolation.
+// Maximum nesting of ${ } and \( ) string interpolation.
 #define LEX_MAX_INTERP 16
 
 // Require input buffers to be padded with >= LEX_PADDING 0 bytes so that the
@@ -838,8 +838,8 @@ typedef struct Token {
 
   // Normally, this is the token's start. This is the only position
   // information saved, errors have to rederive line/col when necessary. For
-  // STRING*, loc is the delimiter (either a '"' or the ')' that closed the
-  // previous \() interpolation).
+  // STRING*, loc is the delimiter (either a '"', or the last character of the
+  // previous interpolation).
   SrcLoc loc;
 
   union {
@@ -907,23 +907,32 @@ typedef struct Module {
   NameMap imports;
 } Module;
 
+// Values of LexPos.pending that aren't a count of DEDENTs. There are never any
+// DEDENTs pending inside a string.
+enum {
+  // The current token ends at a '$' that's followed by a name.
+  LEX_PENDING_INTERP_NAME = 0x7fffffff,
+  // The current token is the name after a '$'.
+  LEX_PENDING_INTERP_STRING = 0x7ffffffe,
+};
+
 // The part of LexState that changes as the lexer advances, other than the
 // interpolation stack. A checkpoint is a copy of it.
 typedef struct LexPos {
   const u8* p;  // cursor
   Token t;
-  u32 indent;  // current block level, in units of 4 spaces
-  u32 pending_dedents;
+  u32 indent;         // current block level, in units of 4 spaces
+  u32 pending;        // number of DEDENTs still to be returned, or LEX_PENDING_*
   u32 bracket_depth;  // > 0: newlines are whitespace
-  u8 interp_sp;       // number of open \( in interp_stack
+  u8 interp_sp;       // number of open ${ and \( in interp_stack
 } LexPos;
 
 typedef struct LexState {
   Ctx* ctx;
   FileBuf src;
-  // bracket_depth at each open \(. Only the depth is in LexPos. Entries below
-  // a mark's top are still open when it's restored, and lex_rewind() restores
-  // the top one.
+  // bracket_depth at each open ${ or \(. Only the depth is in LexPos. Entries
+  // below a mark's top are still open when it's restored, and lex_rewind()
+  // restores the top one.
   u32 interp_stack[LEX_MAX_INTERP];
   LexPos pos;
 } LexState;

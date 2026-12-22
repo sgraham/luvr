@@ -1,0 +1,11 @@
+# CRET: 1
+# CERR: {self}:11:14:    print "US$"
+# CERR: {ssss}                    ^ error: Expected a name or '{' after '$'.
+struct Point:
+    int x
+
+def main():
+    n = 3
+    p = Point(n)
+    xs = [n]
+    print "US$"

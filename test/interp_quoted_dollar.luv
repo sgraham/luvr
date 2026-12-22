@@ -1,0 +1,9 @@
+# OUT: ["costs \$5", "\$n"]
+# OUT: ['$']
+# OUT: costs $5
+def main():
+    # A str in a container is shown as a literal, so its '$'s are escaped.
+    xs = ["costs \$5", "\$n"]
+    print xs
+    print ['$']
+    print xs[0]

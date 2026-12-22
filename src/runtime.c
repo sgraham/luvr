@@ -451,8 +451,9 @@ static int64_t rt_format_hex_escape(uint8_t* dst, uint8_t c) {
 
 // Writes the character at s, which has len bytes, as it's written in a literal
 // quoted by quote, and sets *used to its length in bytes. Control characters
-// and invalid UTF-8 are escaped. Returns the length of what's written, which
-// is at most 4 bytes for each byte of s that's used.
+// and invalid UTF-8 are escaped, and so is '$' in a str, where it would start
+// an interpolation. Returns the length of what's written, which is at most 4
+// bytes for each byte of s that's used.
 static int64_t rt_format_quoted_char(uint8_t* dst,
                                      const uint8_t* s,
                                      int64_t len,
@@ -477,7 +478,7 @@ static int64_t rt_format_quoted_char(uint8_t* dst,
     default:
       break;
   }
-  if (c == quote) {
+  if (c == quote || (c == '$' && quote == '"')) {
     dst[0] = '\\';
     dst[1] = c;
     return 2;

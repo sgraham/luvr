@@ -1,0 +1,41 @@
+# OUT: my name is bob.
+# OUT: bob's 3, (3) [3] {3} 3% 3-3 33
+# OUT: bob. bob: bob= bob$
+# OUT: 3
+# OUT: 3ms, 6ms, and bob.txt
+# OUT: 5 8 2 1
+# OUT: {x} } {
+# OUT: <3 bob> <4>
+# OUT: costs $5, $n, ${n}
+# OUT: 7 3
+# OUT: 3 bob
+struct Point:
+    int x
+
+LIMIT = 7
+
+on Point def int double(self):
+    return self.x * 2
+
+def main():
+    name = "bob"
+    n = 3
+    print "my name is $name."
+    print "$name's $n, ($n) [$n] {$n} $n% $n-$n $n$n"
+    print "$name. $name: $name= $name\$"
+    print "$n"
+    print "${n}ms, ${n * 2}ms, and ${name}.txt"
+
+    # Brackets inside ${ } are matched.
+    p = Point(4)
+    print "${p.x + 1} ${p.double()} ${len([1, 2])} ${len({1: true})}"
+    print "{x} } {"
+
+    # Strings can be nested.
+    print "${"<$n ${"$name"}>"} ${"<${"${n + 1}"}>"}"
+
+    print "costs \$5, \$n, \${n}"
+    _n2 = n
+    print "$LIMIT $_n2"
+    s = "$n $name"
+    print s

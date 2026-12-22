@@ -90,20 +90,24 @@ hi def link     luvProtocolError Error
 "syn region      luvDecorator start=+@+ end=+\w\++
 "hi def link     luvDecorator         Macro
 
-" Strings. Raw newlines aren't allowed in a string, including inside \( ),
+" Strings. Raw newlines aren't allowed in a string, including inside ${ },
 " so everything other than a raw string is oneline. Escapes are matched before
 " \( so that \\( is a backslash followed by a plain '('. Any other backslash is
 " an error.
-syn region      luvString            start=/"/ end=/"/ oneline contains=luvEscapeError,luvEscape,luvInterpolation
+syn region      luvString            start=/"/ end=/"/ oneline contains=luvEscapeError,luvEscape,luvInterpolation,luvInterpolationName,luvInterpolationError
 " Raw strings have no escapes, and can have newlines. This is after luvString,
 " so it's used when both match.
 syn region      luvRawString         start=/"""/ end=/"""/
 syn match       luvEscapeError       /\\./ contained
-syn match       luvEscape            /\\[ntr\\"'0]\|\\x\x\x\|\\u{\x\{1,6}}/ contained
+syn match       luvEscape            /\\[ntr\\"'$0]\|\\x\x\x\|\\u{\x\{1,6}}/ contained
 syn region      luvCodepoint         start=/'/ skip=/\\./ end=/'/ oneline contains=luvEscapeError,luvEscape
 syn region      luvInterpolation     matchgroup=luvInterpolationDelim start=/\\(/ end=/)/ oneline contained contains=@luvExpr
+syn match       luvInterpolationError /\$/ contained
+syn match       luvInterpolationName /\$\h\w*/ contained
+syn region      luvInterpolation     matchgroup=luvInterpolationDelim start=/${/ end=/}/ oneline contained contains=@luvExpr
 syn region      luvParens            start=/(/ end=/)/ oneline contained transparent contains=@luvExpr
-syn cluster     luvExpr              contains=luvKeyword,luvConst,luvDec,luvHex,luvOct,luvBin,luvFloat,luvConstVar,luvType,luvBuiltins,luvProtocolError,luvProtocol,luvString,luvRawString,luvCodepoint,luvParens
+syn region      luvBraces            start=/{/ end=/}/ oneline contained transparent contains=@luvExpr
+syn cluster     luvExpr              contains=luvKeyword,luvConst,luvDec,luvHex,luvOct,luvBin,luvFloat,luvConstVar,luvType,luvBuiltins,luvProtocolError,luvProtocol,luvString,luvRawString,luvCodepoint,luvParens,luvBraces
 
 hi def link     luvString            String
 hi def link     luvRawString         String
@@ -111,6 +115,8 @@ hi def link     luvCodepoint         Character
 hi def link     luvEscape            SpecialChar
 hi def link     luvEscapeError       Error
 hi def link     luvInterpolationDelim Delimiter
+hi def link     luvInterpolationName Identifier
+hi def link     luvInterpolationError Error
 
 " Comments
 syn keyword     luvTodo              contained TODO XXX BUG

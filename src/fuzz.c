@@ -157,8 +157,8 @@ static void fuzz_lex_rewinds(void) {
       if (kind == TK_EOS) {
         break;
       }
-      // Not at a \(, because lexing past its ')' closes the interpolation,
-      // and a mark can't be restored after that. Not deeper than the parser
+      // Not at a ${ or \(, because lexing past its end closes the
+      // interpolation, and a mark can't be restored after that. Not deeper than the parser
       // can nest either, since checking each bracket lexes to its close, which
       // takes seconds when thousands are nested.
       if ((kind == TK_LPAREN || kind == TK_LSQUARE || kind == TK_AT_LSQUARE ||

@@ -1,0 +1,11 @@
+# CRET: 1
+# CERR: {self}:11:13:    print "$ns"
+# CERR: {ssss}                   ^ error: Undefined reference to 'ns'.
+struct Point:
+    int x
+
+def main():
+    n = 3
+    p = Point(n)
+    xs = [n]
+    print "$ns"

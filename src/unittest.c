@@ -1756,6 +1756,7 @@ static void test_runtime_format_quoted(void) {
   expect_runtime_quoted("", "\"\"");
   expect_runtime_quoted("a\"b", "\"a\\\"b\"");
   expect_runtime_quoted("it's", "\"it's\"");
+  expect_runtime_quoted("$5", "\"\\$5\"");
   expect_runtime_quoted("\n\t\r\\", "\"\\n\\t\\r\\\\\"");
   expect_runtime_quoted("\x01\x7f", "\"\\x01\\x7f\"");
   expect_runtime_quoted("\xc3\xa9", "\"\xc3\xa9\"");
@@ -1771,6 +1772,7 @@ static void test_runtime_format_quoted(void) {
   expect_runtime_quoted_codepoint('a', "'a'");
   expect_runtime_quoted_codepoint('\'', "'\\''");
   expect_runtime_quoted_codepoint('"', "'\"'");
+  expect_runtime_quoted_codepoint('$', "'$'");
   expect_runtime_quoted_codepoint(0, "'\\x00'");
   expect_runtime_quoted_codepoint(0x85, "'\\u{85}'");
   expect_runtime_quoted_codepoint(0x10FFFF, "'\xf4\x8f\xbf\xbf'");

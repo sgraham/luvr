@@ -1,0 +1,11 @@
+# CRET: 1
+# CERR: {self}:11:21:    print "first $xs[0]"
+# CERR: {ssss}                           ^ error: Only a name can follow '$' without braces.
+struct Point:
+    int x
+
+def main():
+    n = 3
+    p = Point(n)
+    xs = [n]
+    print "first $xs[0]"

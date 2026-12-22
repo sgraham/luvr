@@ -9,7 +9,7 @@ enum {
   C_UPPER = 8,    // [A-Z]
   C_LOWER = 16,   // [a-z]
   C_HEX = 32,     // [0-9A-Fa-f]
-  C_STOP = 64,    // ["\\\n\r\0], where the scan of a string's content stops
+  C_STOP = 64,    // ["$\\\n\r\0], where the scan of a string's content stops
 };
 
 // Bytes >= 0x80 are 0 because identifiers are ASCII-only. UTF-8 is only
@@ -17,7 +17,7 @@ enum {
 static const u8 cclass[256] = {
     64, 0,  0,  0,  0,  0,  0,  0,  0,  0,  64, 0,  0,  64, 0,  0,   // 00-0f
     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,   // 10-1f
-    0,  0,  64, 0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,   // 20-2f
+    0,  0,  64, 0,  64, 0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,   // 20-2f
     38, 38, 38, 38, 38, 38, 38, 38, 38, 38, 0,  0,  0,  0,  0,  0,   // 30-3f
     0,  43, 43, 43, 43, 43, 43, 11, 11, 11, 11, 11, 11, 11, 11, 11,  // 40-4f
     11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 0,  64, 0,  0,  3,   // 50-5f
@@ -283,7 +283,7 @@ static void lex_eof(LexState* ls, Token* t) {
   t->loc = lex_loc(ls, ls->src.end);
   ls->pos.p = ls->src.end;
   if (ls->pos.indent) {
-    ls->pos.pending_dedents = ls->pos.indent - 1;
+    ls->pos.pending = ls->pos.indent - 1;
     ls->pos.indent = 0;
     t->kind = TK_DEDENT;
   } else {
@@ -321,7 +321,7 @@ static void lex_layout(LexState* ls, Token* t, const u8* nl) {
   } else if (level > ls->pos.indent) {
     lex_error(ls, q, "Unexpected indent of more than one level.");
   } else {
-    ls->pos.pending_dedents = ls->pos.indent - level - 1;
+    ls->pos.pending = ls->pos.indent - level - 1;
     ls->pos.indent = level;
     t->kind = TK_DEDENT;
     t->loc = lex_loc(ls, q);
@@ -480,7 +480,7 @@ static const u8* lex_number(LexState* ls, Token* t, const u8* p) {
   return p;
 }
 
-// Strings: "..." with escapes and \( ) interpolation
+// Strings: "..." with escapes, and $name, ${ }, and \( ) interpolation
 
 static void utf8_append(Ctx* ctx, u32 cp) {
   u8 b[4];
@@ -532,6 +532,9 @@ static FORCE_INLINE const u8* decode_escape(LexState* ls, const u8* q) {
     case '\'':
       out = '\'';
       break;
+    case '$':
+      out = '$';
+      break;
     case '0':
       out = 0;
       break;
@@ -572,9 +575,10 @@ static FORCE_INLINE const u8* decode_escape(LexState* ls, const u8* q) {
   return q + 2;
 }
 
-// delim is the opening '"' (cont is false) or the ')' that closed a \( (cont
-// is true). Reads up to the closing '"' or the next \(. Content without escapes
-// isn't copied, and is referenced as a slice of the source.
+// delim is the opening '"' (cont is false), or the last character of an
+// interpolation (cont is true). Reads up to the closing '"' or the next
+// interpolation. Content without escapes isn't copied, and is referenced as a
+// slice of the source.
 static const u8* lex_string(LexState* ls, Token* t, const u8* delim, bool cont) {
   Ctx* ctx = ls->ctx;
   const u8* s = delim + 1;
@@ -588,7 +592,7 @@ static const u8* lex_string(LexState* ls, Token* t, const u8* delim, bool cont) 
       ++q;
     }
     u8 c = *q;
-    if (c == '"' || (c == '\\' && q[1] == '(')) {
+    if (c == '"' || c == '$' || (c == '\\' && q[1] == '(')) {
       break;
     }
     if (c == '\\') {
@@ -622,14 +626,43 @@ static const u8* lex_string(LexState* ls, Token* t, const u8* delim, bool cont) 
     t->kind = cont ? TK_STRING_END : TK_STRING;
     return q + 1;
   }
-  // At a \(, so the string continues after the matching ')'.
+  t->kind = cont ? TK_STRING_MID : TK_STRING_BEGIN;
+  if (*q == '$' && q[1] != '{') {
+    if (!IS(q[1], C_IDSTART)) {
+      lex_error(ls, q, "Expected a name or '{' after '$'.");
+    }
+    ls->pos.pending = LEX_PENDING_INTERP_NAME;
+    return q + 1;
+  }
+  // At a ${ or \(, so the string continues after the matching '}' or ')'.
   if (ls->pos.interp_sp == LEX_MAX_INTERP) {
     lex_error(ls, q, "String interpolation is nested too deeply.");
   }
   ls->interp_stack[ls->pos.interp_sp++] = ls->pos.bracket_depth;
   ++ls->pos.bracket_depth;
-  t->kind = cont ? TK_STRING_MID : TK_STRING_BEGIN;
   return q + 2;
+}
+
+// p is the name after a '$' in a string. It's an error for the name to be
+// followed by what would be more of an expression elsewhere, since "$p.x" could
+// be misread as "${p.x}".
+static const u8* lex_interp_name(LexState* ls, Token* t, const u8* p) {
+  const u8* end = p + 1;
+  while (IS(*end, C_IDCHAR)) {
+    ++end;
+  }
+  u32 len = (u32)(end - p);
+  u32 idx = intern(ls->ctx, p, len, hash_ident(p, len), 0);
+  if (ls->ctx->names.items[idx].kind != TK_NAME) {
+    lex_error(ls, p, "Only a name can follow '$' without braces.");
+  }
+  if (*end == '[' || *end == '(' || (*end == '.' && IS(end[1], C_IDSTART))) {
+    lex_error(ls, end, "Only a name can follow '$' without braces.");
+  }
+  t->kind = TK_NAME;
+  t->loc = lex_loc(ls, p);
+  t->v.name = (NameId){idx};
+  return end;
 }
 
 // open is the opening """. Reads up to the closing """. There are no escapes
@@ -853,12 +886,41 @@ static const u8* lex_protocol(LexState* ls, Token* t, const u8* p) {
   return p + len;
 }
 
+// Returns whether a closing bracket ends the innermost interpolation, rather
+// than closing a bracket inside it. If so, the interpolation is popped.
+static FORCE_INLINE bool lex_interp_close(LexState* ls) {
+  if (!ls->pos.interp_sp || ls->pos.bracket_depth != ls->interp_stack[ls->pos.interp_sp - 1] + 1u) {
+    return false;
+  }
+  --ls->pos.bracket_depth;
+  --ls->pos.interp_sp;
+  return true;
+}
+
+// Lexes a token that's determined by LexPos.pending, rather than by the next
+// character.
+static NOINLINE void lex_pending(LexState* ls, Token* t) {
+  switch (ls->pos.pending) {
+    case LEX_PENDING_INTERP_NAME:
+      ls->pos.p = lex_interp_name(ls, t, ls->pos.p);
+      ls->pos.pending = LEX_PENDING_INTERP_STRING;
+      break;
+    case LEX_PENDING_INTERP_STRING:
+      ls->pos.pending = 0;
+      ls->pos.p = lex_string(ls, t, ls->pos.p - 1, /*cont=*/true);
+      break;
+    default:
+      --ls->pos.pending;
+      t->kind = TK_DEDENT;
+      break;
+  }
+}
+
 void lex_next(LexState* ls) {
   Token* t = &ls->pos.t;
   t->flags = 0;
-  if (ls->pos.pending_dedents) {
-    --ls->pos.pending_dedents;
-    t->kind = TK_DEDENT;
+  if (ls->pos.pending) {
+    lex_pending(ls, t);
     return;
   }
   const u8* p = ls->pos.p;
@@ -915,12 +977,13 @@ void lex_next(LexState* ls) {
         }
         lex_error(ls, p, "Unexpected character '@'.");
       case '}':
+        if (lex_interp_close(ls)) {
+          ls->pos.p = lex_string(ls, t, p, /*cont=*/true);
+          return;
+        }
         CLOSE(TK_RBRACE);
       case ')':
-        if (ls->pos.interp_sp &&
-            ls->pos.bracket_depth == ls->interp_stack[ls->pos.interp_sp - 1] + 1u) {
-          --ls->pos.bracket_depth;
-          --ls->pos.interp_sp;
+        if (lex_interp_close(ls)) {
           ls->pos.p = lex_string(ls, t, p, /*cont=*/true);
           return;
         }
@@ -1076,11 +1139,12 @@ void lex_mark(const LexState* ls, LexPos* mark) {
 }
 
 // The current token is lexed before the mark is taken, so if it started an
-// interpolation, the stack entry it pushed may have been popped since.
+// interpolation, the stack entry it pushed may have been popped since. Nothing
+// is pushed for a $name.
 void lex_rewind(LexState* ls, const LexPos* mark) {
   ls->pos = *mark;
   TokenKind k = (TokenKind)mark->t.kind;
-  if (k == TK_STRING_BEGIN || k == TK_STRING_MID) {
+  if ((k == TK_STRING_BEGIN || k == TK_STRING_MID) && mark->pending != LEX_PENDING_INTERP_NAME) {
     ls->interp_stack[mark->interp_sp - 1] = mark->bracket_depth - 1;
   }
 }
@@ -1089,7 +1153,7 @@ void lex_rewind(LexState* ls, const LexPos* mark) {
 static_assert(sizeof(LexPos) == 40, "unexpected LexPos size");
 
 bool lex_same_pos_for_testing(const LexState* ls, const LexPos* a, const LexPos* b) {
-  if (a->p != b->p || a->indent != b->indent || a->pending_dedents != b->pending_dedents ||
+  if (a->p != b->p || a->indent != b->indent || a->pending != b->pending ||
       a->bracket_depth != b->bracket_depth || a->interp_sp != b->interp_sp) {
     return false;
   }

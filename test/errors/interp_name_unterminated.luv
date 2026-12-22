@@ -1,0 +1,11 @@
+# CRET: 1
+# CERR: {self}:11:13:    print "$n
+# CERR: {ssss}                   ^ error: Unterminated string after interpolation.
+struct Point:
+    int x
+
+def main():
+    n = 3
+    p = Point(n)
+    xs = [n]
+    print "$n

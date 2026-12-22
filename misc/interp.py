@@ -803,11 +803,11 @@ def luv_format_ptr(mem, dst, v):
 
 # Returns the literal text for the character at b[i], and its length in bytes,
 # in a literal quoted by quote. Control characters and invalid UTF-8 are
-# escaped.
+# escaped, and so is '$' in a str.
 def quoted_char(b, i, quote='"'):
     c = b[i]
-    if c == ord(quote):
-        return "\\" + quote, 1
+    if c == ord(quote) or (c == ord("$") and quote == '"'):
+        return "\\" + chr(c), 1
     if c in NAMED_ESCAPES:
         return NAMED_ESCAPES[c], 1
     if c < 0x20 or c == 0x7f:

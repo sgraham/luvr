@@ -1,0 +1,11 @@
+# CRET: 1
+# CERR: {self}:11:15:    print "${n"
+# CERR: {ssss}                     ^ error: Unterminated string.
+struct Point:
+    int x
+
+def main():
+    n = 3
+    p = Point(n)
+    xs = [n]
+    print "${n"
