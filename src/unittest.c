@@ -1717,6 +1717,32 @@ static void expect_runtime_format(int64_t len,
   }
 }
 
+static void test_runtime_read_file(void) {
+  // The path isn't terminated at its length.
+  uint8_t path[] = "test/read_file_to_string.luvXYZ";
+  int64_t path_len = (int64_t)strlen("test/read_file_to_string.luv");
+  const char* start = "# OUT: true";
+  int64_t len = 0;
+  uint8_t* contents = luv_read_file(path, path_len, &len);
+  CHECK(contents && len > (int64_t)strlen(start));
+  CHECK(contents && memcmp(contents, start, strlen(start)) == 0);
+
+  // Neither a missing file nor a directory can be read.
+  CHECK(!luv_read_file(path, path_len + 3, &len));
+  CHECK(!luv_read_file(path, (int64_t)strlen("test"), &len));
+}
+
+static void test_runtime_args(void) {
+  char* args[] = {"one", ""};
+  luv_args_init(2, args);
+  CHECK(luv_num_args() == 2);
+  int64_t len = -1;
+  CHECK(memcmp(luv_arg(0, &len), "one", 3) == 0);
+  CHECK(len == 3);
+  luv_arg(1, &len);
+  CHECK(len == 0);
+}
+
 static void test_runtime_format(void) {
   uint8_t dst[64];
   expect_runtime_format(luv_format_i64(dst, 0), dst, "0", "i64 0");
@@ -2296,6 +2322,8 @@ int main(int argc, char** argv) {
   test_runtime_format();
   test_runtime_format_quoted();
   test_runtime_dict();
+  test_runtime_read_file();
+  test_runtime_args();
   test_ci_from_i64_u64();
   test_ci_lo_is_neg_is_zero();
   test_ci_cmp();

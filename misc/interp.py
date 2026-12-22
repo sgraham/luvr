@@ -4,9 +4,10 @@
 # end.
 #
 #   luv il file.luv | misc/interp.py
-#   misc/interp.py file.il
+#   misc/interp.py file.il [args...]
 #
 # The exit status is main's return value, as it would be for a native program.
+# args are the program's arguments.
 
 # Annotations aren't evaluated, so that `X | Y` works before Python 3.10.
 from __future__ import annotations
@@ -35,6 +36,14 @@ class Error(Exception):
 # A TRAP was run, which stops the program, as a failed bounds check does.
 class Trap(Exception):
     pass
+
+
+# The program called exit().
+class Exit(Exception):
+
+    def __init__(self, status):
+        super().__init__(f"exit status {status}")
+        self.status = status
 
 
 @dataclass
@@ -154,6 +163,8 @@ class Memory:
     # name, and the reverse, by address - FUNC_BASE.
     func_addrs: dict = field(default_factory=dict)
     func_names: list = field(default_factory=list)
+    # The program's arguments, without its name.
+    args: list = field(default_factory=list)
 
 
 @dataclass
@@ -1026,6 +1037,39 @@ def luv_dict_next(mem, t, cursor_addr, size):
     return dict_entry(mem, t, n, size)
 
 
+# Returns a copy of b in the current arena. The copy has at least one byte, so that
+# its address is never one that's also given to a later allocation.
+def arena_copy(mem, name, b):
+    start, _ = arena_alloc(mem, name, max(len(b), 1), 1, 1)
+    write(mem, start, b)
+    return start
+
+
+def luv_read_file(mem, path, path_len, len_addr):
+    try:
+        with open(read(mem, path, path_len).decode("utf-8", "surrogateescape"), "rb") as f:
+            contents = f.read()
+    except (OSError, ValueError):
+        return 0
+    store(mem, len_addr, "i64", len(contents))
+    return arena_copy(mem, "luv_read_file", contents)
+
+
+def luv_write_stderr(mem, data, n):
+    sys.stderr.buffer.write(read(mem, data, n))
+    sys.stderr.flush()
+
+
+def luv_arg(mem, i, len_addr):
+    arg = mem.args[i].encode("utf-8", "surrogateescape")
+    store(mem, len_addr, "i64", len(arg))
+    return arena_copy(mem, "luv_arg", arg)
+
+
+def luv_exit(mem, status):
+    raise Exit(status)
+
+
 # The runtime's functions, by symbol name. Each is passed the Memory first.
 RUNTIME = {
     "luv_write_stdout": luv_write_stdout,
@@ -1037,6 +1081,11 @@ RUNTIME = {
     "luv_dict_find": luv_dict_find,
     "luv_dict_insert": luv_dict_insert,
     "luv_dict_next": luv_dict_next,
+    "luv_read_file": luv_read_file,
+    "luv_write_stderr": luv_write_stderr,
+    "luv_num_args": lambda mem: len(mem.args),
+    "luv_arg": luv_arg,
+    "luv_exit": luv_exit,
     "luv_format_i64": lambda mem, dst, v: luv_format(mem, dst, str(v)),
     "luv_format_u64": lambda mem, dst, v: luv_format(mem, dst, str(v & ((1 << 64) - 1))),
     "luv_format_f64": lambda mem, dst, v: luv_format(mem, dst, repr(v)),
@@ -1301,7 +1350,10 @@ def main():
         prog = parse(text)
         if "main" not in prog.funcs:
             raise Error("no main")
+        prog.mem.args = sys.argv[2:]
         ret = run(prog, prog.funcs["main"], [], None)
+    except Exit as e:
+        ret = e.status
     except (Error, Trap) as e:
         sys.exit(f"interp: {e}")
     sys.exit((ret or 0) & 0xFF)

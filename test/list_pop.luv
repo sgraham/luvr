@@ -1,0 +1,21 @@
+# OUT: 3
+# OUT: [1, 2]
+# OUT: abc
+# OUT: 0
+# OUT: [7, 8]
+# OUT: [7, 8, 9]
+def int main():
+    xs = [1, 2, 3]
+    print xs.pop()
+    print xs
+    # The element's own storage is moved out of the list.
+    names = ["ab" + "c"]
+    print names.pop()
+    print len(names)
+    # The list is a copy, so it can grow and the original doesn't change.
+    ys = [6, 7, 8]
+    zs = ys[1:].to_list()
+    print zs
+    zs.append(9)
+    print zs
+    return 0

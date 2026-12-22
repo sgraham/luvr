@@ -1,0 +1,17 @@
+# OUT: true
+# OUT: # OUT: true
+# OUT: false
+# OUT: 0
+# OUT: no newline, then one
+def int main():
+    text = ""
+    # What's allocated in a print statement is released at its end, so the file
+    # isn't read in one.
+    is_read = read_file_to_string("test/read_file_to_string.luv", &text)
+    print is_read
+    print text[:11]
+    print read_file_to_string("test/there_is_no_file_with_this_name", &text)
+    print len(program_args())
+    write_stdout("no newline, ")
+    write_stdout("then one\n")
+    return 0

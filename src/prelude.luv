@@ -236,6 +236,13 @@ on List{T} def append(*self, T x):
     self._len += 1
 
 
+# Removes the last element, and returns it.
+on List{T} def T pop(*self):
+    check self._len > 0
+    self._len -= 1
+    return move(self._data@[self._len])
+
+
 on List{T} def List{T} $copy(self):
     List{T} out
     out._data = _alloc_uninit(T, self._len)
@@ -276,6 +283,14 @@ on MutSlice{T} def sort(self):
 
 on List{T} def sort(*self):
     self![:].sort()
+
+
+# Returns a List of copies of the elements.
+on Slice{T} def List{T} to_list(self):
+    List{T} out
+    for i in range(len(self)):
+        out.append(copy(self[i]))
+    return out
 
 
 #- The position of a loop over a Slice. The data pointer and length are
@@ -823,3 +838,57 @@ on DictIter{K, V} def bool $next(*self, *K key, *V value):
     *key = e._key
     *value = e._value
     return true
+
+
+#- Files, arguments, and exiting are only in the prelude until there's a
+#- standard library for them.
+
+
+#- Returns the contents of the file in the current arena, and sets *len to its
+#- length, or returns null if it can't be read. The result isn't null for an
+#- empty file.
+foreign *u8 luv_read_file(*u8 path, i64 path_len, *i64 len)
+foreign luv_write_stderr(*u8 data, i64 len)
+foreign i64 luv_num_args()
+#- Returns argument i, and sets *len to its length.
+foreign *u8 luv_arg(i64 i, *i64 len)
+foreign luv_exit(i64 status)
+
+
+# Sets *out to the contents of the file at path, and returns whether it could be
+# read.
+def bool read_file_to_string(str path, *str out):
+    i64 size = 0
+    data = luv_read_file(path._data, len(path), &size)
+    if data == null:
+        return false
+    out._data = data
+    out._len = size
+    return true
+
+
+# Writes s to stdout as it is, without a newline after it as print has.
+def write_stdout(str s):
+    luv_write_stdout(s._data, len(s))
+
+
+def write_stderr(str s):
+    luv_write_stderr(s._data, len(s))
+
+
+# Returns the arguments that the program was run with, without its own name.
+def List{str} program_args():
+    List{str} args
+    for i in range(luv_num_args()):
+        i64 size = 0
+        arg = ""
+        arg._data = luv_arg(i, &size)
+        arg._len = size
+        args.append(arg)
+    return args
+
+
+# Ends the program with an exit status. The compiler doesn't know that this never
+# returns.
+def exit(int status):
+    luv_exit(status)

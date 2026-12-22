@@ -71,6 +71,26 @@ uint8_t* luv_alloc_resize(uint8_t* old,
 // Writes the len bytes at data to stdout.
 void luv_write_stdout(uint8_t* data, int64_t len);
 
+// Writes the len bytes at data to stderr.
+void luv_write_stderr(uint8_t* data, int64_t len);
+
+// Returns the contents of the regular file at path in the current arena, and
+// sets *len to its length, or returns null if it can't be read. The result
+// isn't null for an empty file.
+uint8_t* luv_read_file(uint8_t* path, int64_t path_len, int64_t* len);
+
+// Sets the arguments that luv_num_args and luv_arg return, which don't include
+// the program's name. args isn't copied.
+void luv_args_init(int num_args, char** args);
+
+int64_t luv_num_args(void);
+
+// Returns argument i, and sets *len to its length.
+uint8_t* luv_arg(int64_t i, int64_t* len);
+
+// Ends the program with an exit status.
+void luv_exit(int64_t status);
+
 // The luv_format_* functions write a value's text to dst, and return its
 // length, which is at most 64 bytes.
 int64_t luv_format_i64(uint8_t* dst, int64_t v);

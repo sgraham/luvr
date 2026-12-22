@@ -10,6 +10,7 @@
 #include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdlib.h>
 #include <string.h>
 
 #if defined(_WIN32)
@@ -17,7 +18,9 @@
 #include <windows.h>
 #else
 #include <errno.h>
+#include <fcntl.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -348,6 +351,116 @@ uint8_t* luv_alloc_resize(uint8_t* old,
 
 void luv_write_stdout(uint8_t* data, int64_t len) {
   rt_write(RT_STDOUT, data, len);
+}
+
+void luv_write_stderr(uint8_t* data, int64_t len) {
+  rt_write(RT_STDERR, data, len);
+}
+
+#if defined(_WIN32)
+typedef HANDLE RtFile;
+#define RT_NO_FILE INVALID_HANDLE_VALUE
+#else
+typedef int RtFile;
+#define RT_NO_FILE (-1)
+#endif
+
+static RtFile rt_open(const char* path) {
+#if defined(_WIN32)
+  return CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
+                     FILE_ATTRIBUTE_NORMAL, NULL);
+#else
+  return open(path, O_RDONLY);
+#endif
+}
+
+static void rt_close(RtFile file) {
+#if defined(_WIN32)
+  CloseHandle(file);
+#else
+  close(file);
+#endif
+}
+
+// Returns the size of a regular file, or -1 if it isn't one.
+static int64_t rt_file_size(RtFile file) {
+#if defined(_WIN32)
+  LARGE_INTEGER size;
+  return GetFileType(file) == FILE_TYPE_DISK && GetFileSizeEx(file, &size) ? size.QuadPart : -1;
+#else
+  struct stat info;
+  return fstat(file, &info) == 0 && S_ISREG(info.st_mode) ? info.st_size : -1;
+#endif
+}
+
+// Reads up to len bytes to dst. Returns how many were read, which is 0 at the
+// end of the file, or -1 if it failed.
+static int64_t rt_read(RtFile file, uint8_t* dst, int64_t len) {
+#if defined(_WIN32)
+  // ReadFile takes a 32-bit count.
+  DWORD chunk = len > UINT32_MAX ? UINT32_MAX : (DWORD)len;
+  DWORD num_read;
+  return ReadFile(file, dst, chunk, &num_read, NULL) ? (int64_t)num_read : -1;
+#else
+  for (;;) {
+    ssize_t num_read = read(file, dst, (size_t)len);
+    if (num_read >= 0 || errno != EINTR) {
+      return num_read;
+    }
+  }
+#endif
+}
+
+uint8_t* luv_read_file(uint8_t* path, int64_t path_len, int64_t* len) {
+  int64_t num_bytes;
+  char* c_path = (char*)rt_arena_alloc("luv_read_file", path_len + 1, 1, 1, &num_bytes);
+  memcpy(c_path, path, (size_t)path_len);
+  c_path[path_len] = 0;
+
+  RtFile file = rt_open(c_path);
+  if (file == RT_NO_FILE) {
+    return NULL;
+  }
+  uint8_t* contents = NULL;
+  int64_t size = rt_file_size(file);
+  if (size >= 0) {
+    contents = rt_arena_alloc("luv_read_file", size, 1, 1, &num_bytes);
+    int64_t pos = 0;
+    while (pos < size) {
+      int64_t num_read = rt_read(file, contents + pos, size - pos);
+      if (num_read <= 0) {
+        break;
+      }
+      pos += num_read;
+    }
+    if (pos < size) {
+      contents = NULL;
+    }
+    *len = size;
+  }
+  rt_close(file);
+  return contents;
+}
+
+static int rt_num_args;
+static char** rt_args;
+
+void luv_args_init(int num_args, char** args) {
+  rt_num_args = num_args;
+  rt_args = args;
+}
+
+int64_t luv_num_args(void) {
+  return rt_num_args;
+}
+
+uint8_t* luv_arg(int64_t i, int64_t* len) {
+  *len = (int64_t)strlen(rt_args[i]);
+  return (uint8_t*)rt_args[i];
+}
+
+void luv_exit(int64_t status) {
+  exit((int)status);
 }
 
 // Writes v's digits in base 10 or 16, and returns how many there are.
