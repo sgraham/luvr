@@ -32,7 +32,8 @@ fi
 git -C repo.git fetch -q https://github.com/sgraham/luvr.git +main:main
 git -C repo.git show main:bench/history.py > history.py
 python3 history.py --repo repo.git --log history.json \
-    --input betterbench="$inputs/betterbench.luv" --input dumbbench="$inputs/dumbbench.luv"
+    --generate betterbench=150000 --cache "$inputs/generated" \
+    --input dumbbench="$inputs/dumbbench.luv"
 echo "$(date -Is) done"
 vm cont
 # history_sync.sh --now doesn't pass --fuzz, so that it doesn't wait for it.

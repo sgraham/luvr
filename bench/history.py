@@ -4,8 +4,8 @@
 Runs on the benchmark machine, in a git repository that has the commits:
 
   python3 bench/history.py --repo REPO --log history.json \
-      --input betterbench=inputs/betterbench.luv --input dumbbench=inputs/dumbbench.luv \
-      [REV_RANGE]
+      --generate betterbench=150000 --cache inputs/generated \
+      --input dumbbench=inputs/dumbbench.luv [REV_RANGE]
 
 REV_RANGE defaults to b06070e^..main, from when parsecheck became `luv parse`.
 Each commit is extracted with `git archive`, built with its own `m r`, and
@@ -17,11 +17,16 @@ cpu_fixed_clocks.sh, and back on at the end with cpu_normal_clocks.sh, unless
 unless --force is given. The log is rewritten after each commit, so an
 interrupted run loses at most one.
 
-The inputs are regenerated when the language changes and they stop being
-valid. Each result records the md5 of the input it measured, so that the page
-doesn't compare results from different inputs. A commit that fails to build,
-or a mode that fails on an input, is recorded with the error, so that it shows
-as a gap rather than being measured again.
+An --input is the same file for every commit. A --generate input is written by
+the commit's own bench/gen_NAME.py, so that it's valid for the commit's
+language. Few commits change what the generator writes, so its output is kept in
+the --cache directory, and only generated again when the generator or the
+keywords change. Files in the cache can be deleted at any time.
+
+Each result records the md5 of the input it measured, so that the page doesn't
+compare results from different inputs. A commit that fails to build, or a mode
+that fails on an input, is recorded with the error, so that it shows as a gap
+rather than being measured again.
 """
 
 import argparse
@@ -199,6 +204,30 @@ def describe_input(spec):
     return Input(name, path, md5.hexdigest(), os.path.getsize(path), lines)
 
 
+def generated_input(name, nfuncs, work, cache):
+    """Returns the input written by bench/gen_<name>.py of the commit extracted
+    in work, from cache if it's there."""
+    script = os.path.join(work, "bench", f"gen_{name}.py")
+    # Other than its arguments, the only thing that a generator reads is the
+    # keywords in luvr.h.
+    keywords = re.findall(r'(?:KW|TY)\([A-Z_0-9]+, "[a-z_0-9]+"\)',
+                          read_file(os.path.join(work, "src", "luvr.h")))
+    key = hashlib.md5("\n".join([read_file(script), str(nfuncs)] + keywords).encode()).hexdigest()
+    path = os.path.join(cache, f"{name}-{key[:12]}.luv")
+    if not os.path.exists(path):
+        print(f"  generating {path}", flush=True)
+        os.makedirs(cache, exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "wb") as f:
+            r = subprocess.run([sys.executable, script, str(nfuncs)],
+                               stdout=f,
+                               stderr=subprocess.PIPE)
+        if r.returncode != 0:
+            raise RuntimeError(f"gen_{name}.py failed:\n{r.stderr.decode().strip()}")
+        os.replace(tmp, path)
+    return describe_input(f"{name}={path}")
+
+
 def commits_in(repo, rev_range):
     out = run(["git", "log", "--reverse", "--format=%H%x00%h%x00%cI%x00%s", rev_range],
               cwd=repo).stdout
@@ -299,7 +328,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--repo", required=True)
     ap.add_argument("--log", required=True)
-    ap.add_argument("--input", action="append", required=True, help="name=path")
+    ap.add_argument("--input", action="append", default=[], help="name=path")
+    ap.add_argument("--generate",
+                    action="append",
+                    default=[],
+                    help="name=nfuncs, to measure the output of each commit's bench/gen_<name>.py")
+    ap.add_argument("--cache", help="directory for the output of --generate")
     ap.add_argument("--cpu", type=int, default=6)
     ap.add_argument("--perf-runs", type=int, default=10)
     ap.add_argument("--hyperfine-runs", type=int, default=20)
@@ -311,6 +345,10 @@ def main():
                     "of fixing the clocks for the run")
     ap.add_argument("range", nargs="?", default=DEFAULT_RANGE)
     args = ap.parse_args()
+    if not args.input and not args.generate:
+        ap.error("--input or --generate is required")
+    if args.generate and not args.cache:
+        ap.error("--generate needs --cache")
 
     # setarch -R turns off address space randomization, which reduces the
     # spread between runs of the same binary by a third to a half.
@@ -325,8 +363,6 @@ def main():
     for e in log["entries"]:
         for b in e["benches"]:
             b.setdefault("input_md5", log["inputs"].get(b["input"], {}).get("md5", ""))
-    for inp in inputs:
-        log["inputs"][inp.name] = asdict(inp)
     if args.keep_clocks:
         measure_commits(args, settings, inputs, log)
         return
@@ -339,7 +375,8 @@ def main():
         run(["sudo", "-n", NORMAL_CLOCKS])
 
 
-def measure_commits(args, settings, inputs, log):
+def measure_commits(args, settings, fixed_inputs, log):
+    generate = [spec.split("=", 1) for spec in args.generate]
     machine = machine_info(args.cpu)
     toolchain = toolchain_info()
     done = {e["commit"] for e in log["entries"]}
@@ -356,6 +393,7 @@ def measure_commits(args, settings, inputs, log):
                       toolchain,
                       settings,
                       build_ok=False)
+        inputs = list(fixed_inputs)
         work = tempfile.mkdtemp(prefix="luvr-history-")
         try:
             try:
@@ -365,6 +403,13 @@ def measure_commits(args, settings, inputs, log):
                 entry.build_error = str(e)[-2000:]
             if entry.build_ok:
                 luv = os.path.join(out, "luv")
+                for name, nfuncs in generate:
+                    try:
+                        inputs.append(generated_input(name, int(nfuncs), work, args.cache))
+                    except RuntimeError as e:
+                        for mode in settings.modes:
+                            entry.benches.append(
+                                BenchResult(name, "", mode, False, error=str(e)[-2000:]))
                 for inp in inputs:
                     for mode in settings.modes:
                         res = measure(settings, mode, luv, inp, work)
@@ -382,10 +427,13 @@ def measure_commits(args, settings, inputs, log):
         if old is None:
             entries.append(asdict(entry))
         else:
-            names = {inp.name for inp in inputs}
+            names = {inp.name for inp in fixed_inputs} | {name for name, _ in generate}
             kept = [b for b in entries[old]["benches"] if b["input"] not in names]
             entries[old] = asdict(entry)
             entries[old]["benches"] = kept + entries[old]["benches"]
+        # The page describes the inputs of the newest commit.
+        if entries[-1]["commit"] == sha:
+            log["inputs"].update({inp.name: asdict(inp) for inp in inputs})
         save_log(args.log, log)
 
 
