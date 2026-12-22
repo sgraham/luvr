@@ -103,19 +103,205 @@ could be a library function that takes a `Dict{str, str}` and uses the same
 ## Raw strings
 
 Proposed 2026-12-21, not scheduled. `"""..."""` is a raw string that can
-contain newlines. It has no escapes and no interpolation, so it can't contain
-`"""`, which has to be joined on with `+`.
+contain newlines. It has no escapes and no interpolation, and its type is
+`str`. It doesn't depend on `$name`, so it can be done before or after it.
 
-- `"""` is always a syntax error now (an empty string followed by the start
-  of another), so there's no conflict.
-- Kotlin interpolates in raw strings, so a literal `$` has to be written
-  `${'$'}`, and a prefix for changing the number of `$`s was added later.
-- `AB = "x" + "y"` is "Expected a constant expression." now, so `+` on
-  constant `str`s has to be folded first, for a joined string to be usable as
-  a constant.
+`"""` is always a syntax error now (an empty string followed by the start of
+another), so there's no conflict. There's no interpolation because in Kotlin,
+which has it in raw strings, a literal `$` has to be written `${'$'}`, and a
+prefix for changing the number of `$`s was added later.
 
-Open: whether a newline directly after the opening `"""` is dropped, and
-whether indentation is removed.
+### What's in the string
+
+- The string ends at the first `"""` after the opening one.
+- If there are only spaces between the opening `"""` and the end of its line,
+  those spaces and the newline aren't part of the string.
+- If there are only spaces between the start of a line and the closing `"""`,
+  those spaces and the newline before them aren't part of the string.
+- Everything else is kept as it's written, including spaces at the start and
+  end of lines.
+
+So these are all the same string, `"  stuff  "`:
+
+```
+x = """  stuff  """
+x = """
+  stuff  
+"""
+x = """
+  stuff  
+    """
+```
+
+The two delimiters are checked separately, so other combinations also have a
+meaning. `\n` is a newline in the source here:
+
+| Source | String |
+|---|---|
+| `""""""` | empty |
+| `"""   """` | three spaces, since neither delimiter has a line of its own |
+| `"""\n"""` and `"""\n\n"""` | empty |
+| `"""\n\n\n"""` | one newline |
+| `"""\na\n\n"""` | `a` and a newline. A blank line is needed for the string to end with a newline |
+| `"""a\n  b\n  """` | `a`, a newline, and `  b` |
+| `""""a" b"""` | `"a" b` |
+| `"""a""""` | an error, since the fourth `"` starts another string |
+
+- A string that ends with `"`, or contains `"""`, can't be written on its own
+  this way. A closing `"""` on its own line allows the first. The second
+  needs an ordinary string, or `+`. `+` on constants isn't folded (`AB = "x"
+  + "y"` is "Expected a constant expression."), so it can't be used in a
+  constant. That's left as it is for now.
+- Tabs are kept in the string, but only spaces count for whether a delimiter
+  is on its own line.
+- A carriage return is an error, as it is outside of strings. Otherwise the
+  string's value would depend on how the file was checked out.
+- A newline is an error if the raw string is inside an interpolation, as any
+  other newline there is.
+
+### Indentation is kept
+
+Decided 2026-12-21. The indentation of the closing `"""` doesn't affect the
+other lines. In an indented function, lines either start at the left margin or
+have their indentation in the string.
+
+Swift removes the closing delimiter's indentation from every line, and it's an
+error for a line to have less. C# does the same, and Java removes the smallest
+indentation (both from memory). The only reason to is so that the text can be
+indented with the code around it. It would mean that a string with more than
+one line has to be copied, rather than being a slice of the source. If it's
+wanted for some strings, a library function can do it at run time.
+
+### Lexing
+
+A raw string is a `TK_STRING`, so the parser and the grammar don't change.
+The content is contiguous in the source, so it's never copied.
+
+**Token.** The content of a string without escapes is found now from `loc +
+1` and `v.len`. That isn't true for a raw string, and `loc` should stay at the
+opening quote for errors. `Token.v` is already 8 bytes, because of `i` and
+`f`, and `len` only uses 4 of them. So `len` can be replaced with a slice, and
+`Token` doesn't get larger than its 16 bytes:
+
+```
+struct {
+  u32 start;  // offset in the source buffer
+  u32 len;
+} slice;      // kind=STRING* and flags !TF_ESCAPED
+```
+
+It's used for every string without escapes, so that `lex_str` doesn't need a
+case for raw strings. Only `lex_string` and `lex_str` use `v.len`.
+
+The alternative is to keep `len`, and add a `TF_RAW` flag. `lex_str` would then
+find the start of a raw string again, by skipping the opening `"""` and the
+rest of its line if that's blank. That has the same result, but the rule for
+the opening line is in two places.
+
+**Recognizing it.** `case '"'` in `lex_next` checks whether `p[1]` and `p[2]`
+are also `"`, which is safe because of `LEX_PADDING`. That's one more compare
+for an ordinary string that isn't empty, and nothing for other tokens.
+`lex_string` doesn't change otherwise. A `"` that ends a string after an
+interpolation isn't seen by `lex_next`, so it can't be mistaken for the start
+of a raw string.
+
+**Scanning.** `lex_raw_string` uses `memchr` to find each `"`, then trims the
+delimiter lines:
+
+```
+const u8* s = open + 3;
+const u8* end = s;
+for (;;) {
+  end = memchr(end, '"', src.end - end);
+  if (!end) {
+    lex_error(ls, open, "Unterminated string.");
+  }
+  if (end[1] == '"' && end[2] == '"') {
+    break;
+  }
+  ++end;
+}
+const u8* next = end + 3;  // where lexing continues
+
+const u8* q = s;
+while (*q == ' ') {
+  ++q;
+}
+if (*q == '\n') {
+  s = q + 1;
+}
+q = end;
+while (q > s && q[-1] == ' ') {
+  --q;
+}
+if (q[-1] == '\n') {
+  end = q > s ? q - 1 : s;
+}
+```
+
+`q[-1]` in the last test can be the newline that ended the opening line, when
+there's nothing between the delimiters. The content is empty then, which is
+why `end` can't be moved before `s`. The trimming was checked against the
+table above in a separate program.
+
+The checks for a carriage return, and for a newline when `interp_sp` isn't 0,
+are each a `memchr` from `open` to `next`.
+
+**Layout.** `lex_next` continues on the line with the closing `"""`, and
+`lex_layout` only looks at the indentation after the next newline that it's
+given. So the lines of the string and the indentation of the closing `"""`
+don't affect blocks, and the rest of the statement can follow the string.
+`lex_mark` and `lex_rewind` don't need changes, since there's no new state.
+Lines and columns in errors are worked out from `loc`, so they don't change
+either.
+
+### Tools
+
+Two tools read source by line. `misc/makedoc.py` would take a line of a raw
+string that starts with `#` or `def` for documentation or a definition, which
+only matters for `doc/*.luv` and the prelude. A formatter has to copy raw
+strings exactly, including spaces at the ends of lines.
+
+## Steps
+
+Proposed 2026-12-21, for `$name`, `${expr}`, and `"""`. `=` and specs aren't
+included. The tests pass after each step. `$` is accepted along with `\(`
+from step 4 until step 6, so that the change to the lexer can be reviewed
+separately from the converted tests.
+
+1. **Scan strings with a `cclass` bit.** `lex_string` stops at `"`, `\`, a
+   newline, a carriage return, and NUL by testing one bit. A carriage return
+   in a string becomes an error (decided 2026-12-21), and also in a codepoint
+   literal. Both are accepted now by mistake. Tests for both errors.
+2. **Give `Token` a slice.** `v.len` is replaced with `start` and `len`. No
+   change in behavior.
+3. **Raw strings.** `lex_raw_string`, with tests for the table, the errors, a
+   statement and a block after a multi-line string, and the line number of an
+   error after one. `"""` is added to `fuzz_dict` in `misc/gen_ninja.py`, and a
+   `luvRawString` region to `misc/vim/syntax/luv.vim`. The region isn't
+   `oneline`, and is defined after `luvString` so that it has priority. The
+   indent script already leaves a line alone if it starts in a group whose name
+   ends in `String`.
+4. **Accept `$name`, `${expr}`, and `\$`.** `$` gets the `cclass` bit,
+   `pending_dedents` becomes `pending`, and `lex_rewind` doesn't restore
+   `interp_stack` for a name. `rt_format_quoted_char` in `src/runtime.c` and
+   `quoted_char` in `misc/interp.py` escape `$` in a `str`, but not in a
+   codepoint. Tests cover each rule and error, and a comprehension whose
+   element starts with `"$name`, which is rewound. The fuzzer's dictionary and
+   the vim syntax get the new forms.
+5. **Convert the source.** A script changes the prelude, the tests, the code in
+   `doc/*.luv`, and `bench/gen_betterbench.py`. It writes `$name` where that's
+   allowed and `${expr}` elsewhere. Expected columns in errors change where a
+   string got shorter. A few nested strings are converted by hand. The
+   betterbench input on the benchmark machine is regenerated before step 6, or
+   the nightly history run would fail to parse it.
+6. **Remove `\(`.** It becomes an invalid escape, with a test. The end of an
+   interpolation is only checked for at `}`. The comments, the fuzzer's
+   dictionary, and the vim syntax lose the old form.
+
+The prose in `doc/` that describes `\(` is updated with the next batch of
+changes to the manual. Steps 1 to 3 don't depend on `$name`. Steps 1, 4, and 6
+are measured on the desktop.
 
 ## Format specs and `=`
 
@@ -166,9 +352,8 @@ The spec can't be lexed as ordinary tokens. `08x` is a malformed number,
 `.2f` is an error, and `>10` is an operator. When the current token is the
 `:`, the lexer hasn't read past it, so the parser can call a separate lexer
 function that reads the raw bytes up to the `}`. `lex_next` doesn't need to
-check for a spec. A spec can't contain `}`, `"`, or a newline.
-
-Spaces at the end of the spec are trimmed.
+check for a spec. A spec can't contain `}`, `"`, or a newline, and spaces at
+its end are trimmed (agreed 2026-12-21).
 
 Python's nested replacement fields in specs (`{x:{width}}`) aren't
 supported. A `$name` inside a spec could be added later.
