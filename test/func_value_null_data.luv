@@ -1,0 +1,48 @@
+# OUT: true true
+# OUT: true
+# OUT: 4
+# OUT: 1
+# OUT: true true false
+# OUT: 2 abc 9
+# OUT: true
+# OUT: 5
+# Null can be the constant initial value of a function value, including where it
+# replaces a default that isn't null.
+def show(int x):
+    print x
+
+
+struct Handler:
+    int n = 2
+    def(int) on_event = show
+    str name = "abc"
+
+
+NOTHING = null
+
+def(int) plain = null
+def(int) named = NOTHING
+[2]def(int) table = [show, null]
+Handler default_handler
+Handler replaced = Handler(.on_event=null)
+[2]Handler handlers = [Handler(.on_event=null), Handler(.n=9)]
+
+
+def int main():
+    global plain
+    print "${plain == null} ${named == null}"
+    print table[1] == null
+    table[0](4)
+    default_handler.on_event(1)
+    a = replaced.on_event == null
+    b = handlers[0].on_event == null
+    c = handlers[1].on_event == null
+    print "$a $b $c"
+    print "${replaced.n} ${replaced.name} ${handlers[1].n}"
+
+    Handler local = Handler(.on_event=null)
+    print local.on_event == null
+
+    plain = show
+    plain(5)
+    return 0

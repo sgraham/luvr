@@ -479,8 +479,8 @@ void image_add_const(Parser* p, TypeId t, const ExpDesc* defval, u32 offset) {
     double v = const_as_f64(defval);
     store_le(&p->image.items[offset], float_bits(v, /*is_f32=*/t.u == TY_F32), type_size(p, t));
   } else {
-    // A pointer constant is null, which is all zeros.
-    ASSERT(type_is_pointer(p, t));
+    // A pointer or function constant here is null, which is all zeros.
+    ASSERT(type_is_pointer(p, t) || type_is_function(p, t));
   }
 }
 
