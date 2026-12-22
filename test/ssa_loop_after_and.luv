@@ -1,0 +1,14 @@
+# RET: 6
+# i and step are first stored inside the loop, so they have no value when it's
+# entered. The code before the loop is a join that the function's first block
+# branches straight to.
+def int count(bool a, bool b):
+    total = 0
+    if a and b:
+        for i in range(3):
+            step = 2
+            total += step
+    return total
+
+def int main():
+    return count(true, true)

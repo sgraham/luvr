@@ -145,6 +145,7 @@ static Ref lookup_preds(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId initial, Ref* 
       // below, as they would be for any other value.
       if (!value && func->blocks.items[cur.u].num_preds == 0) {
         value = REF_UNDEF;
+        set_block_val(row, cur, value);
       }
 
       if (value) {
