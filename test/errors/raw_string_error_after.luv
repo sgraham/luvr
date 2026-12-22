@@ -1,0 +1,9 @@
+# CRET: 1
+# CERR: {self}:9:11:    print missing
+# CERR: {ssss}                ^ error: Undefined reference to 'missing'.
+def main():
+    s = """
+abc
+def
+"""
+    print missing

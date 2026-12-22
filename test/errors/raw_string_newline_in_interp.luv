@@ -1,0 +1,7 @@
+# CRET: 1
+# CERR: {self}:5:17:    print "\("""
+# CERR: {ssss}                      ^ error: Newlines aren't allowed inside string interpolation.
+def main():
+    print "\("""
+abc
+""")"

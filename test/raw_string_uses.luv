@@ -1,0 +1,30 @@
+# OUT: # not a comment
+# OUT:     def not_code():
+# OUT: ---
+# OUT: field "x" or y
+# OUT: 2 b
+# OUT: in the block
+# OUT: 5
+TEXT = """
+# not a comment
+    def not_code():
+"""
+
+struct Thing:
+    str name = """field "x" or y"""
+
+def main():
+    print TEXT
+    print "---"
+    Thing thing
+    print thing.name
+    items = ["""a""", """
+b
+"""]
+    print "\(len(items)) \(items[1])"
+    # The lines of a string don't affect the indentation of the code.
+    if TEXT != """
+unindented
+""":
+        print "in the block"
+    print "\(len("""a"b"c"""))"

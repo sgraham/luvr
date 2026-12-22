@@ -1,0 +1,64 @@
+# OUT: [  stuff  ]
+# OUT: [  stuff  ]
+# OUT: [  stuff  ]
+# OUT: [  stuff  ]
+# OUT: ["a" b]
+# OUT: [\n \(n) \]
+# OUT: true
+# OUT: true
+# OUT: true
+# OUT: true
+# OUT: true
+# OUT: true
+# OUT: true
+# OUT: true
+# OUT: true
+def show(str s):
+    print "[" + s + "]"
+
+def main():
+    show("""  stuff  """)
+    show("""
+  stuff  
+""")
+    # Spaces on the delimiters' lines aren't included.
+    show("""  
+  stuff  
+        """)
+    # A line can be indented less than the closing delimiter.
+    x = """
+  stuff  
+    """
+    show(x)
+
+    show(""""a" b""")
+    # There are no escapes and no interpolation.
+    show("""\n \(n) \""")
+
+    print """""" == ""
+    print """   """ == "   "
+    print """
+""" == ""
+    print """
+
+""" == ""
+    print """
+
+
+""" == "\n"
+    # A blank line is needed to end with a newline.
+    print """
+a
+
+""" == "a\n"
+    # Each delimiter is checked separately.
+    print """a
+  b
+  """ == "a\n  b"
+    print """
+a
+b  """ == "a\nb  "
+    # Only a delimiter that's alone on its line is left out.
+    print """
+"a"
+""" == "\"a\""

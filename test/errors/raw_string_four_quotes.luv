@@ -1,0 +1,6 @@
+# CRET: 1
+# CERR: {self}:5:18:    s = """abc""""
+# CERR: {ssss}                       ^ error: Unterminated string.
+def main():
+    s = """abc""""
+    print s

@@ -632,6 +632,66 @@ static const u8* lex_string(LexState* ls, Token* t, const u8* delim, bool cont) 
   return q + 2;
 }
 
+// open is the opening """. Reads up to the closing """. There are no escapes
+// and no interpolation, so the content is always a slice of the source.
+//
+// If a delimiter is the only thing on its line other than spaces, the rest of
+// that line isn't part of the content, and neither is the newline between it
+// and the content. For example, this is the same as """  a""":
+//
+//     x = """
+//       a
+//     """
+static const u8* lex_raw_string(LexState* ls, Token* t, const u8* open) {
+  const u8* start = open + 3;
+  const u8* end = start;
+  for (;;) {
+    end = (const u8*)memchr(end, '"', (size_t)(ls->src.end - end));
+    if (!end) {
+      lex_error(ls, open, "Unterminated string.");
+    }
+    if (end[1] == '"' && end[2] == '"') {
+      break;
+    }
+    ++end;
+  }
+  const u8* close = end;
+
+  const u8* cr = (const u8*)memchr(start, '\r', (size_t)(close - start));
+  if (cr) {
+    lex_error(ls, cr, "Source contains a carriage return.");
+  }
+  if (ls->pos.interp_sp) {
+    const u8* nl = (const u8*)memchr(start, '\n', (size_t)(close - start));
+    if (nl) {
+      lex_error(ls, nl, "Newlines aren't allowed inside string interpolation.");
+    }
+  }
+
+  const u8* q = start;
+  while (*q == ' ') {
+    ++q;
+  }
+  if (*q == '\n') {
+    start = q + 1;
+  }
+  q = close;
+  while (q > start && q[-1] == ' ') {
+    --q;
+  }
+  if (q[-1] == '\n') {
+    // If there's nothing between the delimiters' lines, this is the newline
+    // before start, which was already skipped.
+    end = q > start ? q - 1 : start;
+  }
+
+  t->kind = TK_STRING;
+  t->loc = lex_loc(ls, open);
+  t->v.slice.start = lex_loc(ls, start);
+  t->v.slice.len = (u32)(end - start);
+  return close + 3;
+}
+
 // Returns the length of the valid UTF-8 sequence of one code point at s, which
 // has len bytes, and sets *cp to it. Returns 0 if there isn't one, including
 // for overlong forms and surrogates.
@@ -956,6 +1016,10 @@ void lex_next(LexState* ls) {
         TOK(TK_GT, 1);
 
       case '"':
+        if (p[1] == '"' && p[2] == '"') {
+          ls->pos.p = lex_raw_string(ls, t, p);
+          return;
+        }
         ls->pos.p = lex_string(ls, t, p, /*cont=*/false);
         return;
 

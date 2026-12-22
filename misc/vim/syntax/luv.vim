@@ -91,17 +91,22 @@ hi def link     luvProtocolError Error
 "hi def link     luvDecorator         Macro
 
 " Strings. Raw newlines aren't allowed in a string, including inside \( ),
-" so everything is oneline. Escapes are matched before \( so that \\( is a
-" backslash followed by a plain '('. Any other backslash is an error.
+" so everything other than a raw string is oneline. Escapes are matched before
+" \( so that \\( is a backslash followed by a plain '('. Any other backslash is
+" an error.
 syn region      luvString            start=/"/ end=/"/ oneline contains=luvEscapeError,luvEscape,luvInterpolation
+" Raw strings have no escapes, and can have newlines. This is after luvString,
+" so it's used when both match.
+syn region      luvRawString         start=/"""/ end=/"""/
 syn match       luvEscapeError       /\\./ contained
 syn match       luvEscape            /\\[ntr\\"'0]\|\\x\x\x\|\\u{\x\{1,6}}/ contained
 syn region      luvCodepoint         start=/'/ skip=/\\./ end=/'/ oneline contains=luvEscapeError,luvEscape
 syn region      luvInterpolation     matchgroup=luvInterpolationDelim start=/\\(/ end=/)/ oneline contained contains=@luvExpr
 syn region      luvParens            start=/(/ end=/)/ oneline contained transparent contains=@luvExpr
-syn cluster     luvExpr              contains=luvKeyword,luvConst,luvDec,luvHex,luvOct,luvBin,luvFloat,luvConstVar,luvType,luvBuiltins,luvProtocolError,luvProtocol,luvString,luvCodepoint,luvParens
+syn cluster     luvExpr              contains=luvKeyword,luvConst,luvDec,luvHex,luvOct,luvBin,luvFloat,luvConstVar,luvType,luvBuiltins,luvProtocolError,luvProtocol,luvString,luvRawString,luvCodepoint,luvParens
 
 hi def link     luvString            String
+hi def link     luvRawString         String
 hi def link     luvCodepoint         Character
 hi def link     luvEscape            SpecialChar
 hi def link     luvEscapeError       Error
