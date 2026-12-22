@@ -1,26 +1,135 @@
 # D35 Interpolation formatting (open)
 
 Written 2026-11-26 to collect a discussion. Decided: "`print` and a scratch
-arena" (2026-12-04), and "`$str` and the debug view" (2026-12-05). The
-rest is open.
+arena" (2026-12-04), and "`$str` and the debug view" (2026-12-05). Under
+review: "`$name` and `${expr}`" (2026-12-21), which would replace `\(expr)`.
+The rest is open.
 
 [D13](D13-literals.md) decided `\(expr)` interpolation and deferred format
-specs, noting that a spec after a depth-0 `:` could be lexed without
-conflict. This note covers three extensions: a format spec, a debug view
-with `=`, and how floats are formatted generally.
+specs. This note covers a different syntax for interpolation, raw strings,
+a format spec, a debug view with `=`, and how floats are formatted
+generally.
 
-## Syntax
+## `$name` and `${expr}`
+
+Proposed 2026-12-21, under review. Nothing here is implemented, and `\(x)`
+is still the syntax in the compiler. The sections below that were decided
+earlier are written with `\(x)`, and mean the same with either syntax.
 
 ```
-"\(x)"              # as now: the default format
-"\(x, 08x)"         # x formatted with the spec 08x
-"\(x=)"             # x=4: a label, then the debug view
-"\(a + b = )"       # a + b = 7: the label's spacing is copied from the source
-"\(x=, 08x)"        # x=000000ff: the label, then the spec instead of the debug view
+"my name is $name."         # a name
+"${p.x} ${stuff()}"         # any other expression
+"${ms}ms"                   # a name followed by an identifier character
+"costs \$5"                 # a literal $
 ```
 
-The combined form follows Python's `f"{x=:08x}"`: with a spec, the value
-after the label is formatted with the spec, not the debug view.
+This is roughly what Dart and Kotlin do. The common case is shorter than
+`\(name)`, and there's no prefix to forget, as there is with Python's
+f-strings.
+
+### Rules
+
+- After `$` there has to be a name or a `{`. Anything else is an error, such
+  as `"$5"`, `"US$"`, and `"$(name)"`.
+- The name is as long as possible, and has to be an ordinary name. Keywords
+  (`"$str"`, `"$true"`) and type names are errors.
+- It's an error for the name to be followed directly by `[`, `(`, or a `.`
+  and the start of an identifier (agreed 2026-12-21). `"$p.name"` would
+  otherwise be `p` followed by `.name`, which for a pointer prints an
+  address. The cost is that `"$file.txt"` has to be `"${file}.txt"`.
+  `"$name."` at the end of a sentence is fine.
+- `\$` is a literal `$`, in codepoint literals too, since they have the same
+  escapes.
+- `{` and `}` aren't special in a string, other than in `${`.
+- As with `\( )`, a newline isn't allowed inside `${ }`, and strings can be
+  nested in it.
+
+`"$n_$name"` looks up `n_`, and `"$ns"` looks up `ns`. Both are errors unless
+that name happens to exist, in which case the wrong value is printed. An
+error for a name that ends in `_` would catch some of the first kind, but
+not `"$base_name"`, and none of the second. Leaning: no rule, since it's
+uncommon and is usually reported as an undefined name anyway.
+
+### Drawbacks
+
+- A string has two special characters, `\` and `$`, rather than only `\`.
+  That's worst for shell commands, regular expressions, and generated code.
+  Names are resolved when compiling, so an accidental expansion is nearly
+  always an error, unlike in a shell. No string in `test/`, `doc/`, or the
+  prelude has a literal `$` now.
+- The quoted form of a `str` ("`$str` and the debug view") has to escape `$`
+  to stay a valid literal, so `["costs $5"]` is shown as `["costs \$5"]`.
+
+### Lexing
+
+The tokens are the same as for `\( )`, so the parser doesn't change:
+`"a $x b"` is `STRING_BEGIN NAME STRING_END`.
+
+- For `$name`, two values of `LexPos.pending_dedents` (renamed to `pending`)
+  mark that the name is next, and then that the rest of the string is next.
+  Dedents are never pending inside a string. `lex_next` already tests the
+  field, so other tokens don't need another check.
+- For `${`, the bracket depth is pushed on `interp_stack` as it is now. The
+  test for the end of the expression moves from `)` to `}`, which is rarer.
+- `lex_rewind` restores the top of `interp_stack` when the mark's token is
+  `STRING_BEGIN` or `STRING_MID`. It mustn't do that for `$name`, since
+  nothing was pushed.
+- The scan of a string's content should use a stop-character bit in
+  `cclass`, rather than comparing each byte with each special character.
+
+A prototype passed all of the tests once their strings were converted. It
+didn't have specs, `=`, or `"""`. Measured with `luv parse` on the desktop,
+compared to 9aa082c:
+
+| Input | Instructions | Cycles |
+|---|---|---|
+| dumbbench | -1.0% | no clear change |
+| betterbench | -0.04% | +0.6% |
+| short strings with two interpolations each | -2.5% | -7% |
+| only long strings | -22% | +15% |
+| only long strings, with the `cclass` bit | -33% | -30% |
+
+Two identical builds differed by up to 2.9% in cycles on dumbbench. The
+`cclass` bit helps `\(` about as much.
+
+### Formats chosen at run time
+
+A `.format()` with a template that isn't known when compiling can't be an
+extension of interpolation, since names are resolved when compiling. It
+could be a library function that takes a `Dict{str, str}` and uses the same
+`$name` and `${name}`, without expressions, as Python's `string.Template`
+(PEP 292) does. A raw string is the natural way to write the template.
+
+## Raw strings
+
+Proposed 2026-12-21, not scheduled. `"""..."""` is a raw string that can
+contain newlines. It has no escapes and no interpolation, so it can't contain
+`"""`, which has to be joined on with `+`.
+
+- `"""` is always a syntax error now (an empty string followed by the start
+  of another), so there's no conflict.
+- Kotlin interpolates in raw strings, so a literal `$` has to be written
+  `${'$'}`, and a prefix for changing the number of `$`s was added later.
+- `AB = "x" + "y"` is "Expected a constant expression." now, so `+` on
+  constant `str`s has to be folded first, for a joined string to be usable as
+  a constant.
+
+Open: whether a newline directly after the opening `"""` is dropped, and
+whether indentation is removed.
+
+## Format specs and `=`
+
+```
+"${x}"              # the default format
+"${x:08x}"          # x formatted with the spec 08x
+"${x=}"             # x=4: a label, then the debug view
+"${a + b = }"       # a + b = 7: the label's spacing is copied from the source
+"${x=:08x}"         # x=000000ff: the label, then the spec instead of the debug view
+```
+
+The combined form is Python's `f"{x=:08x}"`: with a spec, the value after
+the label is formatted with the spec, not the debug view. `$name` can't have
+either, so `"$x:"` and `"$x="` are `x` followed by text.
 
 ### Parsing `=`
 
@@ -28,66 +137,63 @@ A single `=` can't occur inside an expression. Assignment isn't an
 expression ([D8](D08-expressions.md)), `==` is a separate token, and
 designators (`.a=`, [D9](D09-calls.md)) are only inside call parentheses.
 So `subexpr` stops at the `=`, and the interpolation accepts an optional
-`TK_ASSIGN` before `STRING_MID`/`STRING_END` or the spec. The
+`TK_EQ` before `STRING_MID`/`STRING_END` or the spec. The
 name-then-`=` rule that declares a local ([D6](D06-assignment-declares.md))
 is only checked at the start of a statement, so it doesn't apply.
 
 The label is the source bytes from the expression's first token up to and
 including the `=` and any spaces after it, as in Python, where `{x=}` gives
 `x=4` and `{x = }` gives `x = 4` (decided 2026-11-26). A formatter that
-changed spacing inside `\( )` would change the program's output, so it has
-to leave the inside of a `\(...=)` alone.
+changed spacing inside `${ }` would change the program's output, so it has
+to leave the inside of a `${...=}` alone.
 
 ### Parsing the spec
 
-A comma at the interpolation's own bracket depth can't be part of the
-expression. There are no tuples, and every other comma in an expression is
-inside a call, a literal, or a comprehension, all of which are bracketed.
-So the grammar is unambiguous:
+The spec starts with a `:`, as in Python (agreed 2026-12-21). A `:` at the
+interpolation's own bracket depth can't be part of the expression, since
+slices and dict literals are bracketed:
 
 ```
-interp -> expr ['='] [',' SPEC]
+interp -> expr ['='] [':' SPEC]
 ```
 
-The spec itself can't be lexed as ordinary tokens. `08x` is a malformed
-number, `.2f` lexes as the float `.2` followed by `f`, and `>10` is an
-operator. Options:
+A `c ? a : b` operator would conflict with this, but
+[D8](D08-expressions.md) already leans against it. `,` would parse as well,
+and was the leaning before, because `:` makes some specs busy
+(`{x:>10:...}`). `:` is preferred because it's familiar.
 
-| | Spec read by the string reader | Spec as a string literal |
-|---|---|---|
-| Looks like | `\(x, 08x)` | `\(x, "08x")` |
-| Lexer | On `,` at `interp_stack[interp_sp-1] + 1`, the string reader resumes in a spec mode and reads raw bytes up to the closing `)`, returning `TK_STRING_SPEC`. The `)` then resumes the string as usual | No change |
-| Cost | One more compare per `,` while `interp_sp` is non-zero, the same test that `)` already does. Nothing when not inside an interpolation | None |
-| Limits | A spec can't contain `)` | None, but nested quotes inside a string are hard to read |
+The spec can't be lexed as ordinary tokens. `08x` is a malformed number,
+`.2f` is an error, and `>10` is an operator. When the current token is the
+`:`, the lexer hasn't read past it, so the parser can call a separate lexer
+function that reads the raw bytes up to the `}`. `lex_next` doesn't need to
+check for a spec. A spec can't contain `}`, `"`, or a newline.
 
-Spaces at either end of the spec are trimmed, so `\(x,08d)` and
-`\(x, 08d )` are the same. That can't lose anything in Python's grammar: a
-space is only meaningful as a fill character, which comes before an align
-character, and space is already the default fill.
-
-The first option isn't really a new lexer mode. It's the existing string
-reader with a flag, entered at the same point as `)` re-enters it. The
-concern raised is whether it's confusing to have a few bytes after a comma
-that aren't tokens. Leaning: the first option, and measure the `,` compare
-on betterbench (strings with interpolations are rare there).
-
-`:` would parse as well as `,` would, since a depth-0 `:` can't occur in an
-expression either (slices and dict literals are bracketed). `,` was
-preferred because `:` makes Python-style specs busy (`{x:>10:...}`).
+Spaces at the end of the spec are trimmed.
 
 Python's nested replacement fields in specs (`{x:{width}}`) aren't
-supported. A `\(` inside a spec could be added later.
+supported. A `$name` inside a spec could be added later.
+
+## Formatting functions
+
+Leaning (2026-12-21): before specs, add prelude functions such as
+`${hex(n, 8)}`. They don't need new syntax, their widths can be computed at
+run time, and they can be used outside of a string. The `str` that one
+returns inside an interpolation is in the scratch arena, so it's freed at the
+end. A spec on a builtin type would then be a call to the same code, checked
+when compiling.
 
 ## `$format`
 
-The text after the comma is passed to a `$format` method, as `__format__` is in Python,
-so luv only defines spec rules for the builtin types.
+This can wait until a user type needs it.
+
+The text after the `:` is passed to a `$format` method, as `__format__` is
+in Python, so luv only defines spec rules for the builtin types.
 
 Unlike Python, the spec is always a literal in the source, so:
 
 - For builtin types, the compiler parses and checks the spec, and emits a
   call with the width, precision, fill and flags already decoded. The
-  runtime never parses a spec, and `\(n, 08q)` on an `int` is a compile
+  runtime never parses a spec, and `${n:08q}` on an `int` is a compile
   error.
 - For user types, `$format` receives the spec as a `str`. It's only
   checked when it runs.
@@ -302,7 +408,7 @@ Checked 2026-12-05, from memory rather than sources:
 
 ## The debug view
 
-`\(x=)` shows a debug view of the value. For scalars that's the obvious
+`${x=}` shows a debug view of the value. For scalars that's the obvious
 form (`x = 4`, `s = "a\n"` with quotes and escapes, `f = 0.1`). For
 structs, the compiler can generate it field by field, recursively, without
 any user code:
@@ -325,7 +431,7 @@ begin_list(len) ... end_list()
 ```
 
 This works like Rust's `Debug` with `Formatter::debug_struct`, or a serde
-`Serializer`. The text for `\(x=)` is produced by one built-in sink, and an
+`Serializer`. The text for `${x=}` is produced by one built-in sink, and an
 embedder supplies another, for example as a struct of function pointers
 with the C ABI. Nothing is allocated in between, and the generated code for
 a struct is the same whichever sink it's given.
