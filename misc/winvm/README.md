@@ -68,8 +68,11 @@ Then from the repo:
     misc/winvm/sync.sh d test     # copy, then `m d test` in the VM
     misc/winvm/run.sh d x.luv     # build x.luv to an .obj, link it with
                                   # luvrt.lib, run it, print the exit status
+    misc/winvm/run.sh d           # the same for all of the tests that only
+                                  # check main's return value
 
-`run.sh`'s file has to be in the working tree, since that's what's copied.
+`run.sh`'s files have to be in the working tree, since that's what's copied.
+`run.cmd` does the work, and can also be used directly on Windows.
 
 `vc.cmd` runs a command with the MSVC environment, which ssh sessions
 don't get. For anything else by hand:

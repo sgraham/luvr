@@ -32,7 +32,8 @@ whose it is.
   The COFF writer has `.text` only.
 - 45 tests check only a return value (D25 said 58, which has gone down as
   tests started printing). 6 of them use `ZERO`, `COPY`, or `ALLOC`, which
-  are steps 7 and 8, so step 5's milestone is the other 39.
+  are steps 7 and 8, and `float_constants.luv` uses floats, which are step
+  9, so step 5's milestone is the other 38.
 - Every program includes the prelude's 45 functions. They use aggregates,
   `CTX`, `ALLOC`, and `TRAP`, which come in later steps, so the generator
   has to do something with a function that it can't compile yet (see
@@ -353,7 +354,9 @@ block is at the end.
      number of arguments matters (`x64_outgoing_size`). On SysV and arm64 it
      depends on the arguments' types.
 3. **`ud2` bodies** for functions with operations that aren't supported
-   yet.
+   yet. There's no separate check for them. When the backward pass reaches
+   an operation that it doesn't handle, it discards what it's written for
+   the function and writes a `ud2` instead.
 4. **No frame pointer.** `rbp` is assigned like the other nonvolatile
    registers.
 5. **A `CHECK` on frames of 4 KB or more**, until a test needs one.
@@ -372,12 +375,11 @@ block is at the end.
   /unwindinfo` in the VM. It's only used for real by a debugger or an
   exception before step 6, so the pieces that write it also check a stack
   walk through a frame in the VM by hand, if `cdb` is available there.
-- **Running the return-value tests in the VM.** A script builds the 39
-  tests on the Mac, copies the objects to the VM, links and runs them all
-  in one ssh session, and compares the exit statuses with the tests' `RET`
-  headers. It's run in each piece, so the count of passing tests goes up
-  as the pieces land. Step 6 replaces it with native runs in
-  `check_test.py`.
+- **Running the return-value tests on Windows.** `misc/winvm/run.sh d` runs
+  all 45 in the VM, and compares their exit statuses with their `RET`
+  headers. `misc\winvm\run.cmd` does the same for the files it's given,
+  natively on Windows. The count of wrong ones goes down as the pieces
+  land. Step 6 replaces it with native runs in `check_test.py`.
 
 ## The pieces
 
@@ -389,8 +391,8 @@ including the user's, unless the user would rather.
 |---|---|---|
 | 1a | The encoder's core: register numbers, the downward buffer and its copy into `Obj.text` with relocations, REX, ModRM, SIB, and displacements, and `mov`, `add`/`sub`/`and`/`or`/`xor`/`cmp` (register, immediate, and memory forms), `lea`, `push`, `pop`, `ret`. With the `llvm-mc` check. | Claude |
 | 1b | The rest of the integer forms: `imul`, `cqo`, `idiv`/`div`, `neg`, shifts by `cl` and by an immediate, `setcc`, `movzx`/`movsx`/`movsxd`, `cmovcc`, `jcc`/`jmp` with `rel8` and `rel32`, `call rel32` with its relocation, and `ud2`. | Claude |
-| 1c | The facts found by `ssa_run` (use counts, uses outside the block, the calls), the outgoing area's size, the check for unsupported instructions, `ud2` bodies, and the VM test script. The generated bodies still return 0 until 2a. | Claude |
-| 2a | The backward pass in one block, with no calls and no spilling: `PARAM` in registers, constants, `ADD` to `XOR`, `RET`. Only the 7 volatile registers, with a `CHECK` on running out. | User |
+| 1c | The facts found by `ssa_run` (use counts, uses outside the block, the calls), the outgoing area's size, and the VM test script. The generated bodies still return 0 until 2a. | Claude |
+| 2a | The backward pass in one block, with no calls and no spilling: `PARAM` in registers, constants, `ADD` to `XOR`, `RET`. Only the 7 volatile registers, with a `CHECK` on running out. A `ud2` body for a function with any other operation. | User |
 | 2b | Fixed registers and hints: parameters 1 to 4 arrive in `rcx`, `rdx`, `r8`, `r9`, the result goes in `rax`, and values are given the register that they'll be needed in where possible. | User |
 | 2c | `MUL`, `DIV`, `UDIV`, `REM`, `UREM` (`rax`/`rdx`), shifts (`cl`), `NEG`, `MIN`/`MAX` with `cmov`, extensions and `TRUNC`, and compares that make 0 or 1 (`setcc`). | User |
 | 2d | The frame: prologue, epilogue, `.xdata`, `.pdata`, `ADDR32NB` in `Obj` and the COFF writer. The pass reports which nonvolatile registers it used and the frame's size, and the nonvolatile registers can then be assigned. | Claude |
@@ -398,7 +400,7 @@ including the user's, unless the user would rather.
 | 3b | Direct `CALL`s: arguments, the home space and stack arguments, the result, and values live across the call. | User |
 | 3c | Spilling within a block, when more values are live than there are registers. | User |
 | 4a | Several blocks, with stage 1's homes: `BLOCK`, `JMP`, `BR`, forward and back edge jumps, and fusing a compare with its `BR`. | User |
-| 4b | Phis, through their homes: the copies on each edge, their order, and stubs for critical edges. Milestone: the 39 tests pass in the VM. | User |
+| 4b | Phis, through their homes: the copies on each edge, their order, and stubs for critical edges. Milestone: the 38 tests pass in the VM. | User |
 | 4c | Stage 2, written up in this note first. | User |
 
 Claude's pieces 1a to 1c come first, so that 2a starts with the encoder,
