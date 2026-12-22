@@ -1,0 +1,19 @@
+def int main():
+    name  =  "a  #  b"   # not in the string
+    print "x${name   }y ${ len( {"a": [1,2]} ) } \"${"in${1+1}ner"}\"  \\"
+    c='"'
+    d  =  '\''
+    e='#'
+    print c==d or c==e
+    raw="""
+  kept   as is   
+	# not a comment
+    ${not_interpolated}
+"""
+    print raw
+    if raw=="""  x  """:
+        print   """ " "" """+"a"
+    print   "a very long string that doesn't fit on one line because it's longer than the limit, which can't be fixed"
+    long_name_for_a_string = "a very long string that doesn't fit on one line " + name + " and has something after it"
+    print long_name_for_a_string
+    return 0

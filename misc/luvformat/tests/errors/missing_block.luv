@@ -1,0 +1,3 @@
+# line 3: error: Expected an indented block.
+def int main():
+return 0

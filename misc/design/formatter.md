@@ -2,8 +2,12 @@
 
 The formatter is a separate, much later project: aggressive, re-wrapping,
 column-limited, opinionated, in the spirit of clang-format, ruff and yapf.
-Nothing here builds it. These are rules that keep decisions in this plan
-from making it harder:
+These are rules that keep decisions in this plan from making it harder.
+
+The first version is `misc/luvformat/luvformat.luv`. It differs from rules 8
+and 9: it has its own lexer, written in luv, and it doesn't have a parser. It
+lays out the tokens of each logical line using only bracket matching and
+operator precedences.
 
 1. **Parsing never depends on name resolution.** The formatter has to parse
    one file alone, without imports or types. [D4](D04-types-vs-values.md)'s lexical TYPENAME rule

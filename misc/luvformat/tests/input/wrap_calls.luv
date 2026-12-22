@@ -1,0 +1,30 @@
+struct Options:
+    int first_option
+    int second_option
+    int third_option
+    str name
+
+
+def int combine(int first_value, int second_value, int third_value, int fourth_value, int fifth_value, int sixth_value):
+    return first_value + second_value + third_value + fourth_value + fifth_value + sixth_value
+
+on Options def Options with_name(self, str new_name, int some_other_value):
+    return Options(.first_option=self.first_option, .second_option=some_other_value, .name=new_name)
+
+def int main():
+    a_rather_long_name = 1
+    another_rather_long_name = 2
+    print combine(a_rather_long_name, another_rather_long_name, a_rather_long_name, another_rather_long_name, 5, 6)
+    result = combine(a_rather_long_name, combine(1, 2, 3, 4, 5, 6), combine(another_rather_long_name, 1, 2, 3, 4, 5), 4, 5, 6)
+    result = combine(1, 2, 3, 4, 5, combine(a_rather_long_name, another_rather_long_name, a_rather_long_name, 1, another_rather_long_name, 2))
+    options = Options(.first_option=a_rather_long_name, .second_option=another_rather_long_name, .third_option=3, .name="x")
+    all_the_options = [Options(.first_option=a_rather_long_name, .second_option=another_rather_long_name, .third_option=3, .name="x")]
+    all_the_options.append(Options(.first_option=a_rather_long_name, .second_option=result, .third_option=3))
+    all_the_options.append(options.with_name("a new name", 100).with_name("another name", 200).with_name("yet another", 3))
+    options = options.with_name("the name", a_rather_long_name).with_name("the other name", another_rather_long_name)
+    print combine(
+        1,
+        2, 3, 4,
+            5, 6)
+    print all_the_options[combine(a_rather_long_name, another_rather_long_name, a_rather_long_name, 1, 2, 3) - 10].name
+    return result - result

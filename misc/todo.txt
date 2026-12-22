@@ -47,6 +47,7 @@ backend:
 general:
 - windows: luv.c should turn '\' into '/' in the root path, so `luv parse doc\tour.luv` works (path.c ASSERTs there's no '\'; makedoc passes '/')
 - how to deal with compilation units (D36)
-- luv-format in luv
+- luv-format: once the style is settled, format the prelude and the rest of the tree with it, and add it to `m d test` when it can be run natively (misc/luvformat/run_tests.py takes ~20s with interp.py)
+- move files, arguments, and exit from the prelude to a stdlib
 - demo game to exercise ffi, iteration time, etc.
 - .tmLanguage file and use to highlight in makedoc

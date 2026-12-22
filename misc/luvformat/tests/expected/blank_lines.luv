@@ -1,0 +1,66 @@
+# The first comment.
+
+
+# Attached to the struct.
+struct Point:
+    int x
+
+    int y
+
+
+FIRST = 1
+SECOND = 2
+
+
+THIRD = 3
+
+
+# Attached to the function.
+def int f():
+    x = FIRST
+
+    # Attached to g.
+    def int g():
+        return 1
+
+    def int h():
+        return 2
+
+    y = g() + h()
+    if x == y:
+        return 1
+    elif x > y:
+        return 2
+    else:
+        return 3
+
+
+# Not attached to anything.
+
+
+def int one_line(): return 1
+
+
+def int another(): return 2
+
+
+[2]int xs = [1, 2]
+foreign i32 abs(i32 x)
+foreign i32 labs(i32 x)
+
+foreign i32 llabs(i32 x)
+
+
+on Point def int sum(self):
+    return self.x + self.y
+
+
+on Point def int diff(self):
+    return self.x - self.y
+
+
+def int main():
+    p = Point(1, 2)
+    print f() + p.sum() + p.diff() + one_line() + another() + THIRD + SECOND
+
+    return 0

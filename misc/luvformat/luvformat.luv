@@ -1,0 +1,1558 @@
+# Prints a luv source file reformatted.
+#
+#   luvformat file.luv
+#
+# The file is split into tokens, which keep their text as it was written, and
+# the tokens into logical lines. A logical line is a statement, the header of a
+# block, or a comment on its own line. Each one is printed on a single line if
+# it fits, and otherwise broken inside its brackets, in the way that costs the
+# least. Where the lines were broken in the input mostly doesn't matter.
+#
+# Only the layout changes, with two exceptions. Parentheses around a whole
+# expression are added or removed when they're only there so that it can be on
+# more than one line, and a comma after a comment is moved before it.
+
+COLUMN_LIMIT = 100
+INDENT_WIDTH = 4
+
+# The number of blank lines around top-level definitions.
+TOPLEVEL_BLANK_LINES = 2
+
+# The costs that are compared to choose how to break a line. They're only
+# meaningful relative to each other.
+COST_EXCESS_COLUMN = 7000
+COST_BREAK = 30
+COST_HANGING = 150
+COST_NESTED_GROUP = 160
+COST_INDEX = 200
+COST_TYPE_ARGS = 400
+COST_ADDED_PARENS = 60
+# Breaking inside an operand's brackets, rather than at the operator.
+COST_IN_OPERAND = 160
+
+# Laying out a line stops comparing alternatives after this many groups, so that
+# the time it takes isn't exponential in how deeply its brackets are nested.
+MAX_GROUPS_TRIED = 400
+
+# Token kinds
+T_NAME = 1
+T_TYPE = 2
+T_LITERAL = 3
+T_KEYWORD = 4  # Keywords that don't need to be told apart.
+T_SIZEOF = 5
+T_OP = 6
+T_ASSIGN = 7
+T_COMMA = 8
+T_COLON = 9
+T_DOT = 10
+T_OPEN = 11
+T_CLOSE = 12
+T_COMMENT = 13
+T_AND = 14
+T_AS = 15
+T_CHECK = 16
+T_DEF = 17
+T_ELIF = 18
+T_ELSE = 19
+T_FOR = 20
+T_FOREIGN = 21
+T_IF = 22
+T_IMPORT = 23
+T_IN = 24
+T_NOT = 25
+T_ON = 26
+T_OR = 27
+T_PRINT = 28
+T_RETURN = 29
+T_STRUCT = 30
+T_WITH = 31
+
+# Precedences of the binary operators, and of the other things that separate the
+# parts of an expression, from the loosest to the tightest.
+PREC_NONE = 0
+PREC_SLICE = 1
+PREC_COMPREHENSION = 2
+PREC_OR = 3
+PREC_AND = 4
+PREC_COMPARE = 5
+PREC_BIT_OR = 6
+PREC_BIT_XOR = 7
+PREC_BIT_AND = 8
+PREC_SHIFT = 9
+PREC_ADD = 10
+PREC_MULTIPLY = 11
+
+NEWLINE = cast u8('\n')
+SPACE = cast u8(' ')
+TAB = cast u8('\t')
+BACKSLASH = cast u8('\\')
+SINGLE_QUOTE = cast u8('\'')
+DOUBLE_QUOTE = cast u8('"')
+DOLLAR = cast u8('$')
+OPEN_BRACE = cast u8('{')
+CLOSE_BRACE = cast u8('}')
+
+# Bits of char_class
+CLASS_IDENT_START = 1u8
+CLASS_IDENT = 2u8
+CLASS_DIGIT = 4u8
+CLASS_UPPER = 8u8
+CLASS_LOWER = 16u8
+
+[256]u8 char_class
+Dict{str, int} word_kinds
+Dict{str, int} operator_precs
+
+
+struct Tok:
+    str text
+    int kind
+    # The number of columns that the text takes, up to its first newline.
+    int width
+    # Where the token starts in the input. The column is in bytes, from 0.
+    int line
+    int column
+    # Whether a comment is the first thing on its line.
+    bool own_line
+
+    # The index of the other bracket of a pair. The lexer only sets it for open
+    # brackets, and annotate() changes it to be relative to the line.
+    int match
+
+    # The rest is filled in by annotate().
+
+    # The precedence of a binary operator, or PREC_NONE.
+    int prec
+    # How many brackets the token is inside of. A bracket isn't inside itself.
+    int depth
+    # Whether there's a space before the token when it's not first on a line.
+    bool space
+    # Whether an open bracket is the start of a list or dict.
+    bool is_literal
+    # Whether an open bracket is an array type's, as in [4]int.
+    bool is_array_type
+
+
+# The tokens of a logical line are toks[first:end] of the Lexer.
+struct Line:
+    int first
+    int end
+    int level
+    # The number of blank lines before it. For the first line, it isn't used.
+    int blanks
+    # Whether it's a comment that's aligned with the comment at the end of the
+    # line before it.
+    bool continues_comment
+
+
+struct Lexer:
+    str src
+    int pos
+    int line
+    # The position of the start of the current line.
+    int line_start
+    List{Tok} toks
+    List{Line} lines
+    # The column that each level of the input is indented to.
+    List{int} indents
+    # The indices of the brackets that are open.
+    List{int} open_brackets
+
+
+def fail(int line, str msg):
+    write_stderr("line $line: error: $msg\n")
+    exit(1)
+
+
+def add_char_class(codepoint first, codepoint last, u8 bits):
+    global char_class
+    for i in range(cast int(first), cast int(last) + 1):
+        char_class[i] |= bits
+
+
+def init_tables():
+    global word_kinds, operator_precs
+    add_char_class('a', 'z', CLASS_IDENT_START | CLASS_IDENT | CLASS_LOWER)
+    add_char_class('A', 'Z', CLASS_IDENT_START | CLASS_IDENT | CLASS_UPPER)
+    add_char_class('0', '9', CLASS_IDENT | CLASS_DIGIT)
+    add_char_class('_', '_', CLASS_IDENT_START | CLASS_IDENT)
+    word_kinds = {
+        "alignof": T_SIZEOF,
+        "and": T_AND,
+        "as": T_AS,
+        "bool": T_TYPE,
+        "cast": T_KEYWORD,
+        "check": T_CHECK,
+        "codepoint": T_TYPE,
+        "def": T_DEF,
+        "elif": T_ELIF,
+        "else": T_ELSE,
+        "f32": T_TYPE,
+        "f64": T_TYPE,
+        "false": T_LITERAL,
+        "for": T_FOR,
+        "foreign": T_FOREIGN,
+        "global": T_KEYWORD,
+        "i16": T_TYPE,
+        "i32": T_TYPE,
+        "i64": T_TYPE,
+        "i8": T_TYPE,
+        "if": T_IF,
+        "import": T_IMPORT,
+        "in": T_IN,
+        "int": T_TYPE,
+        "not": T_NOT,
+        "null": T_LITERAL,
+        "offsetof": T_SIZEOF,
+        "on": T_ON,
+        "or": T_OR,
+        "own": T_KEYWORD,
+        "print": T_PRINT,
+        "return": T_RETURN,
+        "sizeof": T_SIZEOF,
+        "str": T_TYPE,
+        "struct": T_STRUCT,
+        "true": T_LITERAL,
+        "u16": T_TYPE,
+        "u32": T_TYPE,
+        "u64": T_TYPE,
+        "u8": T_TYPE,
+        "uses": T_KEYWORD,
+        "with": T_WITH,
+    }
+    operator_precs = {
+        "==": PREC_COMPARE,
+        "!=": PREC_COMPARE,
+        "<": PREC_COMPARE,
+        "<=": PREC_COMPARE,
+        ">": PREC_COMPARE,
+        ">=": PREC_COMPARE,
+        "|": PREC_BIT_OR,
+        "^": PREC_BIT_XOR,
+        "&": PREC_BIT_AND,
+        "<<": PREC_SHIFT,
+        ">>": PREC_SHIFT,
+        "+": PREC_ADD,
+        "-": PREC_ADD,
+        "*": PREC_MULTIPLY,
+        "/": PREC_MULTIPLY,
+        "%": PREC_MULTIPLY,
+        "~": PREC_NONE,
+    }
+
+
+def bool is_class(u8 c, u8 bits):
+    return char_class[c] & bits != 0
+
+
+# Returns the number of columns that s takes, up to its first newline.
+def int text_width(str s):
+    width = 0
+    for i in range(len(s)):
+        c = s[i]
+        if c == NEWLINE:
+            break
+        # The bytes of a code point after its first one don't take a column.
+        if c & 0xC0 != 0x80:
+            width += 1
+    return width
+
+
+def append_spaces(*StrBuilder b, int n):
+    for _ in range(n):
+        b.append(" ")
+
+
+def str without_trailing_spaces(str s):
+    n = len(s)
+    for n > 0 and (s[n - 1] == SPACE or s[n - 1] == TAB):
+        n -= 1
+    return s[:n]
+
+
+# Returns s with its line endings changed to a single newline.
+def str normalize_newlines(str s):
+    if "\r" not in s:
+        return s
+    StrBuilder b
+    start = 0
+    for i in range(len(s)):
+        if s[i] == cast u8('\r'):
+            b.append(s[start:i])
+            start = i + 1
+    b.append(s[start:])
+    return b.finish()
+
+
+# Lexer
+
+
+# Returns the byte at offset from the current position, or 0 past the end.
+on Lexer def u8 peek(self, int offset):
+    i = self.pos + offset
+    if i >= len(self.src):
+        return 0
+    return self.src[i]
+
+
+on Lexer def newline(*self):
+    self.pos += 1
+    self.line += 1
+    self.line_start = self.pos
+
+
+on Lexer def bool at(self, str text):
+    return self.src[self.pos:min(self.pos + len(text), len(self.src))] == text
+
+
+# Adds a token for the text from start to the current position. line and column
+# are where it starts.
+on Lexer def add(*self, int kind, int start, int line, int column):
+    text = self.src[start:self.pos]
+    width = text_width(text)
+    self.toks.append(Tok(.text=text, .kind=kind, .width=width, .line=line, .column=column))
+
+
+# Adds a token that's all on the current line.
+on Lexer def add_on_line(*self, int kind, int start):
+    self.add(kind, start, self.line, start - self.line_start)
+
+
+# Types are recognized by their spelling. Either there's only a capital letter,
+# or a capital letter is first and there's also a lowercase one. Underscores at
+# the start don't count.
+on Lexer def bool is_type_name(self, int start):
+    i = start
+    for i < self.pos and self.src[i] == cast u8('_'):
+        i += 1
+    if i == self.pos or not is_class(self.src[i], CLASS_UPPER):
+        return false
+    if i + 1 == self.pos:
+        return true
+    for k in range(i + 1, self.pos):
+        if is_class(self.src[k], CLASS_LOWER):
+            return true
+    return false
+
+
+on Lexer def lex_word(*self):
+    start = self.pos
+    for is_class(self.peek(0), CLASS_IDENT):
+        self.pos += 1
+    kind = word_kinds.get(self.src[start:self.pos], T_NAME)
+    if kind == T_NAME and self.is_type_name(start):
+        kind = T_TYPE
+    self.add_on_line(kind, start)
+
+
+on Lexer def lex_number(*self):
+    start = self.pos
+    for:
+        c = self.peek(0)
+        if c == cast u8('.'):
+            # `1.foo()` is a method call on an int.
+            if not is_class(self.peek(1), CLASS_DIGIT):
+                break
+        elif c == cast u8('+') or c == cast u8('-'):
+            # A sign is only part of a number in its exponent, and an 'e' is a
+            # digit in hex.
+            before = self.src[self.pos - 1] | 0x20
+            is_hex = self.src[start] == cast u8('0') and self.src[start + 1] == cast u8('x')
+            if before != cast u8('e') or is_hex or not is_class(self.peek(1), CLASS_DIGIT):
+                break
+        elif not is_class(c, CLASS_IDENT):
+            break
+        self.pos += 1
+    self.add_on_line(T_LITERAL, start)
+
+
+# Moves past a string or codepoint, which starts at the current position. An
+# interpolation can contain other strings.
+on Lexer def skip_quoted(*self):
+    quote = self.peek(0)
+    line = self.line
+    self.pos += 1
+    # The number of open braces, when inside a ${ }.
+    braces = 0
+    for:
+        c = self.peek(0)
+        if c == 0 or c == NEWLINE:
+            fail(line, "Unterminated string.")
+        if braces > 0:
+            if c == DOUBLE_QUOTE or c == SINGLE_QUOTE:
+                self.skip_quoted()
+                continue
+            if c == OPEN_BRACE:
+                braces += 1
+            elif c == CLOSE_BRACE:
+                braces -= 1
+        elif c == BACKSLASH:
+            self.pos += 1
+        elif c == quote:
+            break
+        elif c == DOLLAR and quote == DOUBLE_QUOTE and self.peek(1) == OPEN_BRACE:
+            braces = 1
+            self.pos += 1
+        self.pos += 1
+    self.pos += 1
+
+
+on Lexer def lex_raw_string(*self):
+    start = self.pos
+    line = self.line
+    column = start - self.line_start
+    self.pos += 3
+    for not self.at("\"\"\""):
+        if self.pos >= len(self.src):
+            fail(line, "Unterminated string.")
+        if self.peek(0) == NEWLINE:
+            self.newline()
+        else:
+            self.pos += 1
+    self.pos += 3
+    self.add(T_LITERAL, start, line, column)
+
+
+# The name of a protocol method, which is a $ and then a word or an operator.
+on Lexer def lex_protocol(*self):
+    start = self.pos
+    self.pos += 1
+    if is_class(self.peek(0), CLASS_IDENT_START):
+        for is_class(self.peek(0), CLASS_IDENT):
+            self.pos += 1
+    elif self.peek(0) == cast u8('=') or self.peek(0) == cast u8('['):
+        self.pos += 2
+    else:
+        self.pos += 1
+    self.add_on_line(T_NAME, start)
+
+
+on Lexer def lex_comment(*self):
+    start = self.pos
+    before = without_trailing_spaces(self.src[self.line_start:start])
+    for self.pos < len(self.src) and self.peek(0) != NEWLINE:
+        self.pos += 1
+    self.add_on_line(T_COMMENT, start)
+    tok = &self.toks[len(self.toks) - 1]
+    tok.text = without_trailing_spaces(tok.text)
+    tok.width = text_width(tok.text)
+    tok.own_line = before == ""
+
+
+# Returns the length of the operator or punctuation at the current position,
+# or 0 if there isn't one.
+on Lexer def int operator_len(self):
+    if self.at("<<=") or self.at(">>="):
+        return 3
+    if self.at("<<") or self.at(">>") or self.at("@[") or self.at("!["):
+        return 2
+    if self.pos == len(self.src):
+        return 0
+    symbol = self.src[self.pos:self.pos + 1]
+    if self.peek(1) == cast u8('=') and symbol in "=!<>+-*/%&|^":
+        return 2
+    if symbol in "=<>+-*/%&|^~.,:()[]{}":
+        return 1
+    return 0
+
+
+on Lexer def lex_operator(*self):
+    start = self.pos
+    n = self.operator_len()
+    if n == 0:
+        fail(self.line, "Unexpected character '${self.src[start:start + 1]}'.")
+    self.pos += n
+    text = self.src[start:self.pos]
+    kind = T_ASSIGN
+    if text in operator_precs:
+        kind = T_OP
+    elif text == ",":
+        kind = T_COMMA
+    elif text == ":":
+        kind = T_COLON
+    elif text == ".":
+        kind = T_DOT
+    elif text in "([{@[![":
+        kind = T_OPEN
+        self.open_brackets.append(len(self.toks))
+    elif text in ")]}":
+        kind = T_CLOSE
+        if len(self.open_brackets) == 0:
+            fail(self.line, "Unmatched '$text'.")
+        open = &self.toks[self.open_brackets.pop()]
+        open.match = len(self.toks)
+        if "${open.text}$text" not in "() [] @[] ![] {}":
+            fail(self.line, "'$text' doesn't match the '${open.text}' on line ${open.line}.")
+    self.add_on_line(kind, start)
+
+
+# Adds the tokens of the logical line that starts at the current position. It
+# ends at the first newline that isn't inside brackets.
+on Lexer def lex_logical_line(*self):
+    for self.pos < len(self.src):
+        c = self.peek(0)
+        if c == NEWLINE:
+            if len(self.open_brackets) == 0:
+                return
+            self.newline()
+        elif c == SPACE or c == TAB:
+            self.pos += 1
+        elif c == cast u8('#'):
+            self.lex_comment()
+        elif is_class(c, CLASS_IDENT_START):
+            self.lex_word()
+        elif is_class(c, CLASS_DIGIT):
+            self.lex_number()
+        elif self.at("\"\"\""):
+            self.lex_raw_string()
+        elif c == DOUBLE_QUOTE or c == SINGLE_QUOTE:
+            start = self.pos
+            self.skip_quoted()
+            self.add_on_line(T_LITERAL, start)
+        elif c == DOLLAR:
+            self.lex_protocol()
+        else:
+            self.lex_operator()
+    if len(self.open_brackets) > 0:
+        open = self.toks[self.open_brackets[0]]
+        fail(open.line, "'${open.text}' is never closed.")
+
+
+# Moves past the spaces at the start of a line, and returns the column after
+# them. The compiler only accepts spaces, in multiples of 4, but any consistent
+# indentation can be formatted.
+on Lexer def int skip_indentation(*self):
+    column = 0
+    for:
+        if self.peek(0) == SPACE:
+            column += 1
+        elif self.peek(0) == TAB:
+            column += INDENT_WIDTH - column % INDENT_WIDTH
+        else:
+            return column
+        self.pos += 1
+
+
+# Returns the last token before end that isn't a comment, or null if there isn't
+# one.
+def *Tok last_code_tok(*List{Tok} toks, int end):
+    i = end - 1
+    for i >= 0 and toks[i].kind == T_COMMENT:
+        i -= 1
+    if i < 0:
+        return null
+    return &toks[i]
+
+
+# Sets the level of the comments on their own lines, from first_comment to the
+# end of lines, which are between a statement at the current level and one at
+# next_level. When a block has just ended, a comment is in the innermost block
+# that it's indented at least as much as.
+on Lexer def set_comment_levels(*self, int first_comment, int next_level):
+    level = max(next_level, len(self.indents) - 1)
+    for i in range(first_comment, len(self.lines)):
+        column = self.toks[self.lines[i].first].column
+        for level > next_level and column < self.indents[level]:
+            level -= 1
+        self.lines[i].level = level
+
+
+# Updates indents for a statement that's indented to column. first_comment is the
+# index of the first of the comments that are on their own lines before it.
+on Lexer def enter_level(*self, int column, int first_comment):
+    after_colon = false
+    if first_comment > 0:
+        end = self.lines[first_comment - 1].end
+        after_colon = last_code_tok(&self.toks, end).kind == T_COLON
+    level = len(self.indents) - 1
+    if column > self.indents[level]:
+        if not after_colon:
+            fail(self.line, "Unexpected indent.")
+        self.set_comment_levels(first_comment, level + 1)
+        self.indents.append(column)
+        return
+    if after_colon:
+        fail(self.line, "Expected an indented block.")
+    for level > 0 and column < self.indents[level]:
+        level -= 1
+    if column != self.indents[level]:
+        fail(self.line, "The indentation doesn't match any outer block.")
+    self.set_comment_levels(first_comment, level)
+    for len(self.indents) > level + 1:
+        self.indents.pop()
+
+
+# Returns whether the comment that's just been added, which is on its own line,
+# continues the one at the end of the line before it.
+on Lexer def bool continues_comment(self):
+    if len(self.lines) == 0:
+        return false
+    before = self.lines[len(self.lines) - 1]
+    comment = self.toks[before.end - 1]
+    if comment.kind != T_COMMENT or comment.column != self.toks[before.end].column:
+        return false
+    return not comment.own_line or before.continues_comment
+
+
+on Lexer def lex_file(*self):
+    self.line = 1
+    self.indents.append(0)
+    blanks = 0
+    # The comments since the last statement start at this index in lines.
+    first_comment = 0
+    for:
+        column = self.skip_indentation()
+        if self.pos == len(self.src):
+            break
+        if self.peek(0) == NEWLINE:
+            blanks += 1
+            self.newline()
+            continue
+        first = len(self.toks)
+        line = Line(.first=first, .blanks=blanks)
+        if self.peek(0) == cast u8('#'):
+            self.lex_comment()
+            line.continues_comment = blanks == 0 and self.continues_comment()
+        else:
+            self.enter_level(column, first_comment)
+            line.level = len(self.indents) - 1
+            self.lex_logical_line()
+            first_comment = len(self.lines) + 1
+        line.end = len(self.toks)
+        self.lines.append(line)
+        blanks = 0
+        if self.pos < len(self.src):
+            self.newline()
+    self.set_comment_levels(first_comment, 0)
+
+
+# Layout
+
+
+# Where to place part of a line.
+struct Place:
+    # The column of the first token.
+    int column
+    # The column that lines are broken to.
+    int break_column
+    # The indentation that a nested bracket's is relative to, if its contents
+    # start on a new line.
+    int base
+    # The number of columns that are needed after the last token, on the same
+    # line.
+    int tail
+
+
+# The best of the ways that have been tried to lay out a range of tokens.
+struct Choice:
+    bool is_set
+    int cost
+    int num_breaks
+    int end_column
+    List{int} breaks
+    List{int} group_columns
+
+
+# Chooses where to break one line. A break is stored as the column that a token
+# is at when it's first on its line, or as -1 when it's not.
+struct Layout:
+    *List{Tok} toks
+    # The number of columns before each token, including the space before it, if
+    # they were all on one line. There's an extra one at the end.
+    List{int} columns
+    # The number of tokens before each token that force a break.
+    List{int} num_forced
+    List{int} breaks
+    # The total for the breaks so far.
+    int cost
+    int num_breaks
+    int num_groups_tried
+    # The column that a block's body is at, which the lines of its header
+    # shouldn't be broken to. It's -1 if the line isn't a block's header.
+    int body_column
+    # The column that lines are broken to inside each open bracket.
+    List{int} group_columns
+    # place_expr(). It and the functions that it calls are recursive, and a
+    # function can't be called before it's defined.
+    def int(*Layout, int, int, Place) place_expr_func
+
+
+def bool is_operand_end(*List{Tok} toks, int i):
+    if i < 0:
+        return false
+    kind = toks[i].kind
+    if kind == T_CLOSE:
+        return not toks[toks[i].match].is_array_type
+    return kind == T_NAME or kind == T_TYPE or kind == T_LITERAL
+
+
+# Returns whether the tokens from i are a type, for telling the [4] of [4]int
+# from a list.
+def bool is_type_at(*List{Tok} toks, int i):
+    for i_type in range(i, len(toks)):
+        tok = &toks[i_type]
+        if tok.text == "*":
+            continue
+        if tok.kind == T_NAME:
+            return (i_type + 2 < len(toks) and toks[i_type + 1].kind == T_DOT
+                    and toks[i_type + 2].kind == T_TYPE)
+        if tok.text == "[":
+            return is_type_at(toks, tok.match + 1)
+        return tok.kind == T_TYPE or tok.kind == T_DEF
+    return false
+
+
+# Returns whether the innermost bracket that token i is in is a square one.
+def bool is_in_square_brackets(*List{Tok} toks, int i):
+    k = i - 1
+    for toks[k].depth >= toks[i].depth:
+        k -= 1
+    return toks[k].text != "{"
+
+
+def set_matches(*List{Tok} toks):
+    List{int} open_brackets
+    for i in range(len(toks)):
+        tok = &toks[i]
+        if tok.kind == T_CLOSE:
+            tok.match = open_brackets.pop()
+            toks[tok.match].match = i
+        tok.depth = len(open_brackets)
+        if tok.kind == T_OPEN:
+            open_brackets.append(i)
+
+
+# Returns whether there's a space between token i and the one before it, when
+# they're on the same line.
+def bool has_space_before(*List{Tok} toks, int i):
+    if i == 0:
+        return false
+    before = &toks[i - 1]
+    tok = &toks[i]
+    if tok.kind == T_COMMENT:
+        return true
+    if before.kind == T_OPEN or tok.kind == T_CLOSE or tok.kind == T_COMMA or tok.kind == T_COLON:
+        return false
+    if before.kind == T_COMMA:
+        return true
+    if before.kind == T_COLON:
+        return before.prec != PREC_SLICE
+    if before.kind == T_DOT or tok.kind == T_DOT:
+        return before.kind == T_COMMENT
+    if before.kind == T_ASSIGN or tok.kind == T_ASSIGN:
+        # Not for the = of a named argument.
+        return tok.depth == 0
+    if before.kind == T_OP and before.prec == PREC_NONE:
+        return false
+    if before.kind == T_CLOSE and toks[before.match].is_array_type:
+        return false
+    if tok.kind != T_OPEN:
+        return true
+    if tok.text == "{":
+        return before.kind != T_TYPE
+    if tok.text == "(" and before.kind == T_PRINT:
+        # print (a + b) * c, but print(a + b).
+        after = tok.match + 1
+        return after < len(toks) and toks[after].kind != T_COMMENT
+    if tok.text == "(" and (before.kind == T_DEF or before.kind == T_SIZEOF):
+        return false
+    return not is_operand_end(toks, i - 1)
+
+
+# Fills in the parts of the tokens that depend on the others in their line.
+def annotate(*List{Tok} toks):
+    set_matches(toks)
+    # Whether the next 'in' is a loop's, rather than an operator.
+    in_is_for = false
+    for i in range(len(toks)):
+        tok = &toks[i]
+        after_operand = is_operand_end(toks, i - 1)
+        tok.prec = PREC_NONE
+        if tok.kind == T_OP and after_operand:
+            tok.prec = operator_precs[tok.text]
+        elif tok.kind == T_OR:
+            tok.prec = PREC_OR
+        elif tok.kind == T_AND:
+            tok.prec = PREC_AND
+        elif tok.kind == T_NOT and after_operand:
+            # It's a 'not in', and the 'in' stays with it.
+            tok.prec = PREC_COMPARE
+        elif tok.kind == T_IN:
+            is_not_in = i > 0 and toks[i - 1].kind == T_NOT
+            if not in_is_for and not is_not_in:
+                tok.prec = PREC_COMPARE
+            in_is_for = false
+        elif tok.kind == T_FOR or (tok.kind == T_IF and tok.depth > 0):
+            in_is_for = in_is_for or tok.kind == T_FOR
+            if tok.depth > 0:
+                tok.prec = PREC_COMPREHENSION
+        elif tok.kind == T_COLON and tok.depth > 0 and is_in_square_brackets(toks, i):
+            tok.prec = PREC_SLICE
+        elif tok.kind == T_OPEN:
+            tok.is_array_type = (tok.text == "[" and not after_operand
+                                 and is_type_at(toks, tok.match + 1))
+            after_type = i > 0 and toks[i - 1].kind == T_TYPE
+            tok.is_literal = ((tok.text == "[" and not after_operand and not tok.is_array_type)
+                              or (tok.text == "{" and not after_type))
+        tok.space = has_space_before(toks, i)
+
+
+on Layout def init(*self, *List{Tok} toks, int body_column,
+                   def int(*Layout, int, int, Place) place_expr_func):
+    self.toks = toks
+    self.body_column = body_column
+    self.place_expr_func = place_expr_func
+    column = 0
+    forced = 0
+    for i in range(len(toks)):
+        tok = &toks[i]
+        self.columns.append(column)
+        self.num_forced.append(forced)
+        self.breaks.append(-1)
+        self.group_columns.append(body_column)
+        if tok.space:
+            column += 1
+        column += tok.width
+        if tok.kind == T_COMMENT:
+            forced += 1
+        # A trailing comma keeps each element on its own line.
+        if tok.kind == T_COMMA and toks[i + 1].kind == T_CLOSE:
+            forced += 1
+    self.columns.append(column)
+    self.num_forced.append(forced)
+
+
+# Returns the width of toks[first:end] on one line, without the space before
+# them.
+on Layout def int width(self, int first, int end):
+    if first >= end:
+        return 0
+    width = self.columns[end] - self.columns[first]
+    if self.toks[first].space:
+        width -= 1
+    return width
+
+
+# Returns the same as width(), with the space before them.
+on Layout def int width_with_space(self, int first, int end):
+    return self.columns[end] - self.columns[first]
+
+
+# Returns whether toks[first:end] can all be on one line, starting at column and
+# with tail columns after them.
+on Layout def bool fits(self, int first, int end, int column, int tail):
+    if self.num_forced[end] != self.num_forced[first]:
+        return false
+    return column + self.width(first, end) + tail <= COLUMN_LIMIT
+
+
+def int excess_cost(int column):
+    return max(column - COLUMN_LIMIT, 0) * COST_EXCESS_COLUMN
+
+
+# Starts a new line before token i. old_column is where the previous line ends.
+# Returns the column that token i is at.
+on Layout def int break_before(*self, int i, int old_column, int new_column):
+    self.breaks[i] = new_column
+    self.cost += COST_BREAK + excess_cost(old_column)
+    self.num_breaks += 1
+    return new_column
+
+
+# Records the current breaks in toks[first:end] in best if they cost less than
+# what's there. at is where they were placed, and end_column is where they ended.
+on Layout def keep_if_best(*self, *Choice best, int first, int end, Place at, int end_column):
+    cost = self.cost + excess_cost(end_column + at.tail)
+    if best.is_set and cost >= best.cost:
+        return
+    best.is_set = true
+    best.cost = cost
+    best.num_breaks = self.num_breaks
+    best.end_column = end_column
+    best.breaks = self.breaks[first:end].to_list()
+    best.group_columns = self.group_columns[first:end].to_list()
+
+
+# Undoes the breaks from first, to try something else.
+on Layout def undo(*self, int first, int end, int cost, int num_breaks):
+    for i in range(first, end):
+        self.breaks[i] = -1
+    self.cost = cost
+    self.num_breaks = num_breaks
+
+
+# Puts back the breaks in best, and returns the column after them.
+on Layout def int use(*self, *Choice best, int first, Place at):
+    for i in range(len(best.breaks)):
+        self.breaks[first + i] = best.breaks[i]
+        self.group_columns[first + i] = best.group_columns[i]
+    self.cost = best.cost - excess_cost(best.end_column + at.tail)
+    self.num_breaks = best.num_breaks
+    return best.end_column
+
+
+# Returns the index of the first token in toks[first:end] that's kind and isn't
+# inside brackets that are also in the range, or -1.
+def int find_kind(*List{Tok} toks, int first, int end, int kind):
+    i = first
+    for i < end:
+        if toks[i].kind == kind:
+            return i
+        if toks[i].kind == T_OPEN:
+            i = toks[i].match
+        i += 1
+    return -1
+
+
+# Returns whether the elements in a bracket each have their own line, if they
+# aren't all on one line.
+on Layout def bool has_line_for_each(self, int open):
+    toks = self.toks
+    close = toks[open].match
+    is_call = toks[open].text == "("
+    is_list = toks[open].is_literal and toks[open].text == "["
+    if toks[open].is_literal and toks[open].text == "{":
+        return true
+    has_comma = false
+    i = open + 1
+    for i < close:
+        tok = &toks[i]
+        if tok.kind == T_COMMENT:
+            return true
+        if tok.kind == T_COMMA:
+            has_comma = true
+            if toks[i + 1].kind == T_CLOSE:
+                return true
+        # A named argument.
+        if is_call and tok.kind == T_ASSIGN:
+            return true
+        if tok.kind == T_OPEN:
+            # A list of calls or other lists is easier to read as a column.
+            if is_list and tok.match > i + 1 and (has_comma or toks[tok.match + 1].kind == T_COMMA):
+                return true
+            i = tok.match
+        i += 1
+    return false
+
+
+# Places an element of a bracket's contents, which can be .name=value,
+# key: value, or an expression.
+on Layout def int place_element(*self, int first, int end, Place at):
+    value = first
+    if self.toks[first].kind == T_DOT:
+        value = first + 3
+    else:
+        colon = find_kind(self.toks, first, end, T_COLON)
+        if colon >= 0 and self.toks[colon].prec == PREC_NONE:
+            value = colon + 1
+    if value == first or value >= end:
+        return self.place_expr_func(self, first, end, at)
+    column = at.column + self.width_with_space(first, value)
+    if self.toks[first].space:
+        column -= 1
+    if self.toks[value].space:
+        column += 1
+    # A value that can't be broken is moved to a new line if that's enough for
+    # it to fit.
+    value_column = at.break_column + INDENT_WIDTH
+    can_break = find_kind(self.toks, value, end, T_OPEN) >= 0
+    if (not can_break and not self.fits(value, end, column, at.tail)
+            and self.fits(value, end, value_column, at.tail)):
+        column = self.break_before(value, column, value_column)
+    return self.place_expr_func(self, value, end, Place(column, at.break_column, at.base, at.tail))
+
+
+on Layout def bool only_comments(self, int first, int end):
+    for i in range(first, end):
+        if self.toks[i].kind != T_COMMENT:
+            return false
+    return true
+
+
+# Places the contents of a bracket, and its close bracket if close_column is
+# -1. Otherwise, the close bracket is on its own line at close_column. If
+# at.column is -1, the contents start on a new line, after old_column.
+on Layout def int place_contents(*self, int open, Place at, int old_column, int close_column,
+                                 bool line_for_each):
+    toks = self.toks
+    close = toks[open].match
+    column = at.column
+    needs_break = column < 0
+    if needs_break:
+        column = old_column
+    self.group_columns[open] = at.break_column
+    i = open + 1
+    for i < close:
+        tok = &toks[i]
+        if tok.kind == T_COMMENT:
+            if tok.own_line:
+                column = self.break_before(i, column, at.break_column)
+            # The width of a comment doesn't matter.
+            needs_break = true
+            i += 1
+            continue
+        end = i
+        for end < close and toks[end].kind != T_COMMA and not self.only_comments(end, close):
+            if toks[end].kind == T_OPEN:
+                end = toks[end].match
+            end += 1
+        has_comma = toks[end].kind == T_COMMA
+        is_last = self.only_comments(end + 1, close) or not has_comma
+        tail = 0
+        if has_comma:
+            tail = 1
+        elif close_column < 0 and end == close:
+            tail = toks[close].width + at.tail
+        is_first = i == open + 1
+        if not is_first and not needs_break:
+            needs_break = line_for_each or not self.fits(i, end, column + 1, tail)
+        if needs_break:
+            column = self.break_before(i, column, at.break_column)
+        elif not is_first:
+            column += 1
+        # If there's only one element, then what's in its brackets is indented
+        # relative to the line that this bracket is on.
+        base = at.break_column
+        if is_first and is_last and at.column >= 0:
+            base = at.base
+        num_breaks = self.num_breaks
+        column = self.place_element(i, end, Place(column, at.break_column, base, tail))
+        # Another element isn't put after one that's on more than one line.
+        needs_break = self.num_breaks != num_breaks
+        i = end
+        if has_comma:
+            column += 1
+            i += 1
+    if close_column >= 0:
+        column = self.break_before(close, column, close_column)
+    elif toks[close - 1].kind == T_COMMENT:
+        column = self.break_before(close, column, at.break_column)
+    return column + toks[close].width
+
+
+# Returns the column to break lines to in a bracket's contents that would
+# otherwise be at column. In a block's header, it's different from the body's,
+# so that the two are easy to tell apart.
+on Layout def int avoid_body_column(self, int column):
+    if column == self.body_column:
+        return column + INDENT_WIDTH
+    return column
+
+
+# Places a bracket whose contents don't fit on one line. at.column is after the
+# open bracket, and at.tail is what's needed after the close bracket.
+on Layout def int place_group(*self, int open, Place at):
+    toks = self.toks
+    close = toks[open].match
+    cost = self.cost
+    num_breaks = self.num_breaks
+    self.num_groups_tried += 1
+    end = close + 1
+    line_for_each = self.has_line_for_each(open)
+    hanging_column = self.avoid_body_column(at.base + INDENT_WIDTH)
+
+    if toks[open].is_literal:
+        # The brackets of a list or dict are at the ends of lines.
+        place = Place(-1, hanging_column, at.base, at.tail)
+        column = self.place_contents(open, place, at.column, at.base, line_for_each)
+        self.cost += COST_NESTED_GROUP * toks[open].depth
+        return column
+
+    Choice best
+    can_align = toks[open + 1].kind != T_COMMENT
+    can_hang = not can_align or hanging_column < at.column
+    if can_align and (not can_hang or self.num_groups_tried < MAX_GROUPS_TRIED):
+        # The lines are aligned with the first element, which stays on the same
+        # line as the bracket.
+        place = Place(at.column, self.avoid_body_column(at.column), at.base, at.tail)
+        column = self.place_contents(open, place, at.column, -1, line_for_each)
+        self.keep_if_best(&best, open, end, at, column)
+        self.undo(open, end, cost, num_breaks)
+    if can_hang:
+        # The first element is on a new line.
+        self.cost += COST_HANGING
+        place = Place(-1, hanging_column, hanging_column, at.tail)
+        column = self.place_contents(open, place, at.column, -1, line_for_each)
+        self.keep_if_best(&best, open, end, at, column)
+        self.undo(open, end, cost, num_breaks)
+    column = self.use(&best, open, at)
+    if self.num_breaks != num_breaks:
+        self.cost += COST_NESTED_GROUP * toks[open].depth
+        if toks[open].text == "{":
+            self.cost += COST_TYPE_ARGS
+        elif toks[open].text != "(":
+            self.cost += COST_INDEX
+    return column
+
+
+# Places toks[first:end], which can only be broken inside of its brackets.
+# If only_group isn't -1, it's the only bracket that's broken. Otherwise,
+# each bracket is broken if the one after it can't be reached.
+on Layout def int place_groups(*self, int first, int end, Place at, int only_group):
+    toks = self.toks
+    column = at.column
+    i = first
+    for i < end:
+        if i > first and toks[i].space:
+            column += 1
+        if toks[i].kind != T_OPEN or toks[i].match == i + 1:
+            column += toks[i].width
+            i += 1
+            continue
+        after = toks[i].match + 1
+        # What has to be on the same line as the close bracket.
+        rest_end = end
+        rest = at.tail
+        if only_group < 0:
+            for k in range(after, end):
+                if toks[k].kind == T_OPEN and toks[k].match > k + 1:
+                    rest_end = k + 1
+                    rest = 0
+                    break
+        rest += self.width_with_space(after, rest_end)
+        if i != only_group and (only_group >= 0 or self.fits(i, after, column, rest)):
+            column += self.width(i, after)
+        else:
+            column += toks[i].width
+            column = self.place_group(i, Place(column, at.break_column, at.base, rest))
+        i = after
+    return column
+
+
+# Places toks[first:end], which can only be broken inside of its brackets, in
+# the way that costs the least.
+on Layout def int place_chain(*self, int first, int end, Place at):
+    toks = self.toks
+    List{int} groups
+    i = first
+    for i < end:
+        if toks[i].kind == T_OPEN:
+            if toks[i].match > i + 1:
+                groups.append(i)
+            i = toks[i].match
+        i += 1
+    if len(groups) <= 1 or self.num_groups_tried >= MAX_GROUPS_TRIED:
+        return self.place_groups(first, end, at, -1)
+
+    cost = self.cost
+    num_breaks = self.num_breaks
+    Choice best
+    column = self.place_groups(first, end, at, -1)
+    self.keep_if_best(&best, first, end, at, column)
+    self.undo(first, end, cost, num_breaks)
+    num_forced = self.num_forced[end] - self.num_forced[first]
+    for group in groups:
+        after = toks[group].match + 1
+        if self.num_forced[after] - self.num_forced[group] != num_forced:
+            continue
+        column = self.place_groups(first, end, at, group)
+        self.keep_if_best(&best, first, end, at, column)
+        self.undo(first, end, cost, num_breaks)
+    return self.use(&best, first, at)
+
+
+def bool breaks_before(int prec):
+    return prec <= PREC_AND and prec != PREC_SLICE or prec >= PREC_BIT_OR and prec <= PREC_BIT_AND
+
+
+def int break_cost(int prec):
+    if prec == PREC_SLICE:
+        return 150
+    if prec <= PREC_AND:
+        return 0
+    if prec == PREC_COMPARE:
+        return 100
+    if breaks_before(prec):
+        return 30
+    return 60
+
+
+# Returns the number of tokens in the operator at i, which is 2 for 'not in'.
+def int operator_num_toks(*List{Tok} toks, int i):
+    if toks[i].kind == T_NOT:
+        return 2
+    return 1
+
+
+# Returns the loosest precedence in toks[first:end] outside of its brackets, or
+# PREC_NONE if there are no operators.
+def int loosest_prec(*List{Tok} toks, int first, int end):
+    loosest = PREC_NONE
+    i = first
+    for i < end:
+        prec = toks[i].prec
+        if prec != PREC_NONE and (loosest == PREC_NONE or prec < loosest):
+            loosest = prec
+        if toks[i].kind == T_OPEN:
+            i = toks[i].match
+        i += 1
+    return loosest
+
+
+# Places an expression that's inside brackets, so it can be broken at its
+# operators.
+def int place_expr(*Layout f, int range_first, int range_end, Place at):
+    toks = f.toks
+    # The lines that comments are on are decided by finish_comments().
+    first = range_first
+    end = range_end
+    for toks[first].kind == T_COMMENT:
+        first += 1
+    for toks[end - 1].kind == T_COMMENT:
+        end -= 1
+    if f.fits(first, end, at.column, at.tail):
+        return at.column + f.width(first, end)
+    prec = loosest_prec(toks, first, end)
+    if prec == PREC_NONE:
+        return f.place_chain(first, end, at)
+
+    # Each piece is an operand along with the operator that stays on its line,
+    # which is either before or after it.
+    is_before = breaks_before(prec)
+    column = at.column
+    piece = first
+    needs_break = false
+    for piece < end:
+        operand = piece
+        if toks[piece].prec == prec:
+            operand += operator_num_toks(toks, piece)
+        operand_end = operand
+        for operand_end < end and toks[operand_end].prec != prec:
+            if toks[operand_end].kind == T_OPEN:
+                operand_end = toks[operand_end].match
+            operand_end += 1
+        piece_end = operand_end
+        if not is_before and operand_end < end:
+            piece_end += operator_num_toks(toks, operand_end)
+            if toks[piece_end].kind == T_COMMENT and not toks[piece_end].own_line:
+                piece_end += 1
+        tail = 0
+        if piece_end == end:
+            tail = at.tail
+        if piece > first:
+            space = f.width_with_space(piece, piece_end) - f.width(piece, piece_end)
+            if not needs_break and not f.fits(piece, piece_end, column + space, tail):
+                # If it won't fit on its own line either, it might as well start
+                # on this one, unless that would hide an 'and' or 'or'.
+                needs_break = (prec <= PREC_AND or f.fits(piece, piece_end, at.break_column, tail)
+                               or find_kind(toks, piece, piece_end, T_OPEN) < 0)
+            if needs_break:
+                column = f.break_before(piece, column, at.break_column)
+                f.cost += break_cost(prec)
+            else:
+                column += space
+        if operand > piece:
+            column += f.width(piece, operand) + 1
+        after = f.width_with_space(operand_end, piece_end)
+        num_breaks = f.num_breaks
+        column = place_expr(f, operand, operand_end,
+                            Place(column, at.break_column, at.base, after + tail))
+        column += after
+        if f.num_breaks != num_breaks:
+            f.cost += COST_IN_OPERAND
+        needs_break = (toks[piece_end - 1].kind == T_COMMENT
+                       or ((prec == PREC_AND or prec == PREC_OR) and f.num_breaks != num_breaks))
+        piece = piece_end
+    return column
+
+
+# Adds the breaks that are needed around comments that are in places where
+# breaks weren't expected.
+on Layout def finish_comments(*self):
+    for i in range(1, len(self.toks)):
+        is_after = self.toks[i - 1].kind == T_COMMENT
+        is_own_line = self.toks[i].kind == T_COMMENT and self.toks[i].own_line
+        if self.breaks[i] < 0 and (is_after or is_own_line):
+            open = i - 1
+            for open > 0 and self.toks[open].depth >= self.toks[i].depth:
+                open -= 1
+            self.breaks[i] = self.group_columns[open]
+
+
+# Lays out a whole line, starting at column. Returns the cost.
+on Layout def int place_line(*self, int column):
+    num_toks = len(self.toks)
+    if self.fits(0, num_toks, column, 0):
+        return 0
+    end_column = self.place_chain(0, num_toks, Place(column, column, column, 0))
+    self.finish_comments()
+    return self.cost + excess_cost(end_column)
+
+
+on Layout def str text(self):
+    StrBuilder b
+    for i in range(len(self.toks)):
+        tok = self.toks[i]
+        if self.breaks[i] >= 0:
+            b.append("\n")
+            append_spaces(&b, self.breaks[i])
+        elif tok.kind == T_COMMENT:
+            b.append("  ")
+        elif tok.space:
+            b.append(" ")
+        b.append(tok.text)
+    return b.finish()
+
+
+# Lines
+
+
+# Moves each comma that's after a comment to before it.
+def move_commas(*List{Tok} toks):
+    for i in range(1, len(toks)):
+        if toks[i].kind != T_COMMA:
+            continue
+        comma = toks[i]
+        k = i
+        for k > 0 and toks[k - 1].kind == T_COMMENT:
+            toks[k] = toks[k - 1]
+            k -= 1
+        toks[k] = comma
+
+
+# Returns whether a 'for' has a condition instead of loop variables. After loop
+# variables, the 'in' isn't an operator.
+def bool has_loop_condition(*List{Tok} toks):
+    in_tok = find_kind(toks, 0, len(toks), T_IN)
+    return in_tok < 0 or toks[in_tok].prec != PREC_NONE
+
+
+# The part of a statement that parentheses can be put around.
+struct ExprRange:
+    int first
+    int end
+
+
+def ExprRange find_expr(*List{Tok} toks):
+    num_toks = len(toks)
+    kind = toks[0].kind
+    first = -1
+    end = num_toks
+    if kind == T_RETURN or kind == T_PRINT or kind == T_CHECK:
+        first = 1
+    elif kind == T_IF or kind == T_ELIF or kind == T_WITH or kind == T_FOR:
+        first = 1
+        if (kind == T_FOR and find_kind(toks, 0, num_toks, T_IN) >= 0
+                and not has_loop_condition(toks)):
+            first = find_kind(toks, 0, num_toks, T_IN) + 1
+        end = find_kind(toks, 0, num_toks, T_COLON)
+        if kind == T_WITH and find_kind(toks, 0, num_toks, T_AS) >= 0:
+            end = find_kind(toks, 0, num_toks, T_AS)
+    else:
+        assign = find_kind(toks, 0, num_toks, T_ASSIGN)
+        if assign >= 0:
+            first = assign + 1
+    if first < 0 or first >= end:
+        return ExprRange(0, 0)
+    return ExprRange(first, end)
+
+
+# Returns whether expr is all inside one pair of parentheses that could be
+# removed.
+def bool is_parenthesized(*List{Tok} toks, ExprRange expr):
+    open = &toks[expr.first]
+    if open.text != "(" or open.match != expr.end - 1 or open.match == expr.first + 1:
+        return false
+    # A comment can only be inside brackets if it's not at the end of the line.
+    return find_kind(toks, expr.first + 1, expr.end - 1, T_COMMENT) < 0
+
+
+def List{Tok} without_parens(*List{Tok} toks, ExprRange expr):
+    List{Tok} out
+    for i in range(len(toks)):
+        if i != expr.first and i != expr.end - 1:
+            out.append(toks[i])
+    annotate(&out)
+    return out
+
+
+def List{Tok} with_parens(*List{Tok} toks, ExprRange expr):
+    List{Tok} out
+    for i in range(len(toks)):
+        if i == expr.first:
+            out.append(Tok(.text="(", .kind=T_OPEN, .width=1))
+        if i == expr.end:
+            out.append(Tok(.text=")", .kind=T_CLOSE, .width=1))
+        out.append(toks[i])
+    if expr.end == len(toks):
+        out.append(Tok(.text=")", .kind=T_CLOSE, .width=1))
+    annotate(&out)
+    return out
+
+
+# Returns the formatted text of a statement or a block's header, without its
+# indentation. toks doesn't include a comment at the end.
+def str format_statement(Slice{Tok} line_toks, int column, bool is_header):
+    toks = line_toks.to_list()
+    move_commas(&toks)
+    annotate(&toks)
+    body_column = -1
+    if is_header:
+        body_column = column + INDENT_WIDTH
+    expr = find_expr(&toks)
+
+    # Parentheses that are there for line breaks are removed first, so that
+    # they're only added back if they're still needed.
+    for expr.end > 0 and toks[0].kind != T_PRINT and is_parenthesized(&toks, expr):
+        as_is = Layout()
+        as_is.init(&toks, body_column, place_expr)
+        close = expr.end - 1
+        if toks[expr.first].line == toks[close].line and as_is.fits(0, len(toks), column, 0):
+            break
+        toks = without_parens(&toks, expr)
+        expr.end -= 2
+
+    Layout plain
+    plain.init(&toks, body_column, place_expr)
+    plain_cost = plain.place_line(column)
+    if plain_cost == 0 or expr.end == 0 or loosest_prec(&toks, expr.first, expr.end) == PREC_NONE:
+        return plain.text()
+    parens_toks = with_parens(&toks, expr)
+    Layout parens
+    parens.init(&parens_toks, body_column, place_expr)
+    if parens.place_line(column) + COST_ADDED_PARENS < plain_cost + COST_IN_OPERAND:
+        return parens.text()
+    return plain.text()
+
+
+# Returns the index of the : that ends a block's header, or -1 if toks isn't one.
+def int find_header_colon(*List{Tok} toks):
+    kind = toks[0].kind
+    is_block = (kind == T_IF or kind == T_ELIF or kind == T_ELSE or kind == T_FOR or kind == T_WITH
+                or kind == T_DEF or kind == T_ON or kind == T_STRUCT)
+    if not is_block:
+        return -1
+    return find_kind(toks, 0, len(toks), T_COLON)
+
+
+# Returns the formatted text of a line, with its indentation. If a block's body
+# is on the same line as its header, and they don't both fit, then the body is
+# moved to its own line.
+def str format_line(*Lexer lexer, Line line):
+    toks = lexer.toks[line.first:line.end].to_list()
+    column = line.level * INDENT_WIDTH
+    comment = ""
+    if toks[len(toks) - 1].kind == T_COMMENT:
+        comment = "  ${toks.pop().text}"
+    annotate(&toks)
+    StrBuilder b
+    append_spaces(&b, column)
+    colon = find_header_colon(&toks)
+    has_body = colon >= 0 and colon < len(toks) - 1
+    # Parentheses might have to be removed from a statement that's on more than
+    # one line in the input, even if it fits.
+    Layout one_line
+    one_line.init(&toks, -1, place_expr)
+    is_one_line = has_body or toks[0].line == toks[len(toks) - 1].line
+    if is_one_line and one_line.fits(0, len(toks), column, 0):
+        b.append(one_line.text())
+    elif has_body:
+        b.append(format_statement(toks[:colon + 1], column, true))
+        b.append("\n")
+        column += INDENT_WIDTH
+        append_spaces(&b, column)
+        b.append(format_statement(toks[colon + 1:], column, false))
+    else:
+        b.append(format_statement(toks[:], column, colon >= 0))
+    b.append(comment)
+    return b.finish()
+
+
+# Returns whether a line starts a definition that has blank lines around it.
+def bool is_definition(*Lexer lexer, *Line line):
+    kind = lexer.toks[line.first].kind
+    if kind == T_ON or kind == T_STRUCT:
+        return true
+    if kind != T_DEF:
+        return false
+    # A declaration with a function type, such as `def int(int) f`, isn't one.
+    return (lexer.toks[line.end - 1].kind == T_COLON
+            or find_kind(&lexer.toks, line.first, line.end, T_COLON) >= 0)
+
+
+def bool is_comment(*Lexer lexer, *Line line):
+    return lexer.toks[line.first].kind == T_COMMENT
+
+
+# Changes the number of blank lines before each line to what it should be.
+def set_blank_lines(*Lexer lexer):
+    lines = &lexer.lines
+    for i in range(1, len(lines)):
+        line = &lines[i]
+        before = &lines[i - 1]
+        kind = lexer.toks[line.first].kind
+        if line.level > 0:
+            line.blanks = min(line.blanks, 1)
+        else:
+            line.blanks = min(line.blanks, TOPLEVEL_BLANK_LINES)
+        if line.level > before.level or kind == T_ELIF or kind == T_ELSE:
+            line.blanks = 0
+        ends_definition = before.level > 0 or is_definition(lexer, before)
+        if line.level == 0 and ends_definition:
+            line.blanks = TOPLEVEL_BLANK_LINES
+        if lexer.toks[before.first].kind == T_IMPORT and kind != T_IMPORT:
+            line.blanks = max(line.blanks, 1)
+        if is_definition(lexer, line):
+            # The comments right before a definition are part of it.
+            first = i
+            for (first > 0 and lines[first].blanks == 0 and is_comment(lexer, &lines[first - 1])
+                 and lines[first - 1].level == line.level):
+                first -= 1
+            if line.level == 0:
+                lines[first].blanks = TOPLEVEL_BLANK_LINES
+            elif first > 0 and lines[first - 1].level >= line.level:
+                lines[first].blanks = 1
+
+
+def int last_line_width(str s):
+    i = len(s)
+    for i > 0 and s[i - 1] != NEWLINE:
+        i -= 1
+    return text_width(s[i:])
+
+
+def str format_source(str src):
+    Lexer lexer
+    lexer.src = normalize_newlines(src)
+    lexer.lex_file()
+    set_blank_lines(&lexer)
+    StrBuilder out
+    # The column of the last comment at the end of a line.
+    comment_column = 0
+    for i in range(len(lexer.lines)):
+        line = lexer.lines[i]
+        if i > 0:
+            for _ in range(line.blanks):
+                out.append("\n")
+        if is_comment(&lexer, &line):
+            comment = lexer.toks[line.first]
+            column = line.level * INDENT_WIDTH
+            if line.continues_comment:
+                column = comment_column
+            append_spaces(&out, column)
+            out.append(comment.text)
+        else:
+            text = ""
+            keep = Arena.current()
+            with Arena.scratch():
+                text = format_line(&lexer, line).clone_to(keep)
+            out.append(text)
+            last = lexer.toks[line.end - 1]
+            if last.kind == T_COMMENT:
+                comment_column = last_line_width(text) - last.width
+        out.append("\n")
+    return out.finish()
+
+
+def int main():
+    args = program_args()
+    if len(args) != 1:
+        write_stderr("usage: luvformat file.luv\n")
+        return 2
+    str src
+    if not read_file_to_string(args[0], &src):
+        write_stderr("Couldn't read ${args[0]}.\n")
+        return 1
+    init_tables()
+    write_stdout(format_source(src))
+    return 0

@@ -1,0 +1,29 @@
+[8]int POWERS = [1,2,4,8,
+  16,32,64,128]
+[3]str NAMES = ["a", "b", "c",]
+
+
+struct Point:
+    int x
+    int y
+
+
+def int main():
+    numbers = [1000000, 2000000, 3000000, 4000000, 5000000, 6000000, 7000000, 8000000, 9000000, 10000000, 11000000, 12000000]
+    points = [Point(.x=1, .y=2), Point(.x=3, .y=4), Point(.x=5, .y=6), Point(.x=7, .y=8), Point(.x=9, .y=10)]
+    grid = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12], [13, 14, 15], [16, 17, 18], [19, 20, 21], [22, 23, 24]]
+    short = {"a": 1, "b": 2}
+    kept = {
+        "a": 1, "b": 2,
+    }
+    long = {"the first key": 1000000, "the second key": 2000000, "the third key": 3000000, "the fourth key": 4}
+    nested = {"first": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "second": [100000, 200000, 300000, 400000, 500000, 600000, 700000, 800000, 900000]}
+    squares = [number * number for number in numbers if number % 2000000 == 0 and number > 3000000 or number == 1]
+    some = [point.x + point.y * 2 for point in points if point.x > 1]
+    if "some name" in ["the first of the names", "the second of the names", "the third of the names", "the last"]:
+        print "found"
+    print len(["the first of the names", "the second of the names", "the third of the names", "the last of them"])
+    print len(points) + len(grid) + len(short) + len(kept) + len(long) + len(nested) + len(squares) + len(some)
+    long_strings = {"a key": "a value that's much too long to fit on the same line as its key, but not on its own line"}
+    print len(long_strings)
+    return 0

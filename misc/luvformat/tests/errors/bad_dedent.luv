@@ -1,0 +1,7 @@
+# line 6: error: The indentation doesn't match any outer block.
+def int main():
+    if true:
+            print 1
+
+      print 2
+    return 0

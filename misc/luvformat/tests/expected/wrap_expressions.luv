@@ -1,0 +1,41 @@
+def bool is_something(int value, int other_value):
+    return value == other_value
+
+
+def int main():
+    first_operand = 1
+    second_operand = 2
+    third_operand = 3
+    total = (first_operand + second_operand * third_operand + first_operand * second_operand +
+             third_operand)
+    total = (first_operand + second_operand * third_operand + first_operand * second_operand +
+             third_operand - 100)
+    total += (first_operand * 1000 + second_operand * 1000 + third_operand * 1000 +
+              total * 100000000 + 1000)
+    is_ok = (first_operand == second_operand and second_operand == third_operand
+             or third_operand == total and total != 5)
+    if (first_operand == second_operand and second_operand == third_operand
+            or third_operand == total and is_ok):
+        print "yes"
+    elif (not is_something(first_operand, second_operand)
+          and not is_something(second_operand, third_operand)):
+        print "no"
+    for (first_operand < 100 and second_operand < 200 and third_operand < 300
+         and total > first_operand + third_operand):
+        first_operand += 1000
+    bits = (first_operand << 16 | second_operand << 8 | third_operand & 0xFFFFFFFF ^ total
+            | first_operand & 0xFF00FF)
+    print is_something(first_operand + second_operand * third_operand + 100000,
+                       third_operand + total * 1000000)
+    print is_something(first_operand + second_operand * third_operand +
+                       first_operand * second_operand,
+                       third_operand + bits)
+    print("a string that's fairly long, " + str(first_operand) + ", and another string, " +
+          str(second_operand) + ".")
+    check (first_operand > 0 and second_operand > 0 and third_operand > 0
+           and is_something(first_operand, first_operand))
+    xs = [first_operand, second_operand]
+    for x in xs[first_operand - first_operand:
+                second_operand - second_operand + first_operand - first_operand + 1]:
+        print x
+    return total - total + first_operand * second_operand * third_operand * 0 + total * 0

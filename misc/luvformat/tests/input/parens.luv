@@ -1,0 +1,29 @@
+def int main():
+    x = (
+        1 + 2
+    )
+    y = (x + 1)
+    if (x == 3 and
+        y == 4): print "both"
+    if (x == 3): print "x"
+    z = ((x + 1)
+         * 2)
+    w = (x +
+         1) * 2
+    for (x <
+         5):
+        x += 1
+    for i in (
+        range(2)):
+        print i
+    print (x
+        + y)
+    print (x + y) * z
+    check (x
+        == 5)
+    ok = (x == 5 and y == 4 and
+        z == 8)
+    print ok
+    print w
+    return (
+        0)

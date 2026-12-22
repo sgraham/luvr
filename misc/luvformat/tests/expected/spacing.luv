@@ -1,0 +1,32 @@
+import "mod" as m
+
+MAX = 10
+MASK = 0xFF & ~0x0F
+
+
+struct Item{T}:
+    int a = 5
+    **T p
+    [4][2]int grid
+    own *u8 data
+    def int(int, *T) callback
+
+
+on Item{T} def *T get(*self, int i):
+    return self.p[i]
+
+
+on str def bool $==(self, str other):
+    return len(self) == len(other)
+
+
+def *int first(*int p, [3]int xs, Dict{str, List{int}} d):
+    return p
+
+
+def int main():
+    x = 1 + 2 * 3 - -4
+    y = -x + ~x * (-x)
+    z = x << 2 | y >> 1 & 3 ^ 4
+    x += 1
+    return 0

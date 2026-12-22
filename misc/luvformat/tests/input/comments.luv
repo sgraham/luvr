@@ -1,0 +1,29 @@
+#No space after the hash is kept as it is.
+#- So are   the other   kinds.   
+def int f(int x):   # at the end of a header
+        # too far in
+    y = x# no space before
+  # not far enough in
+    z = y        # the start of a comment that's
+                 # continued on the next line,
+                 # and the next
+    # not a continuation
+    if z == 3:
+        z += 1
+        # at the end of the inner block
+      # partly out
+    # after the inner block
+        # in again, but it's after a comment that isn't
+    return z
+    # at the end of f
+
+
+# at the top level
+def int main():
+    if f(1) == 1:
+        print "one"
+    # about the else
+    else:
+        print "other"
+    return 0
+        # after everything

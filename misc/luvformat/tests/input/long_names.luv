@@ -1,0 +1,11 @@
+def int a_function_with_an_unreasonably_long_name_that_is_more_than_one_hundred_columns_wide_all_by_itself_really(int x):
+    return x
+
+
+def int main():
+    a_variable_with_an_unreasonably_long_name_that_is_more_than_one_hundred_columns_wide_all_by_itself_really = 1
+    b = a_variable_with_an_unreasonably_long_name_that_is_more_than_one_hundred_columns_wide_all_by_itself_really
+    b += a_function_with_an_unreasonably_long_name_that_is_more_than_one_hundred_columns_wide_all_by_itself_really(b + 1)
+    if a_variable_with_an_unreasonably_long_name_that_is_more_than_one_hundred_columns_wide_all_by_itself_really == b and b > 0:
+        print b
+    return 0

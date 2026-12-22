@@ -1,0 +1,7 @@
+def int main():
+    x = 1
+    if x == 1:
+        print "tabs"
+    else:
+        print "no"
+    return 0

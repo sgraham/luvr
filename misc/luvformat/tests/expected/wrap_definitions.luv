@@ -1,0 +1,32 @@
+struct Table{K, V}:
+    int count
+
+
+on Table{K, V} def Table{K, V} updated_with_all_of_these(self, K the_key_to_update, V the_new_value,
+                                                         int how_many):
+    return self
+
+
+def Dict{str, List{int}} make_a_dictionary(str name_of_the_first_key,
+                                           List{int} value_of_the_first_key, int size):
+    return {name_of_the_first_key: copy(value_of_the_first_key)}
+
+
+foreign *u8 a_foreign_function_with_a_long_name(*u8 destination, *u8 source, i64 number_of_bytes,
+                                                i64 alignment, i32 flags)
+
+
+def takes_function(def int(int, int, int) the_first_function,
+                   def int(int, int, int) the_second_function, int value):
+    pass
+
+
+def int main():
+    a_variable_to_capture = 1
+    another_variable_to_capture = 2
+
+    def int nested_function(
+            int the_first_parameter,
+            int the_second_parameter) uses a_variable_to_capture, another_variable_to_capture:
+        return the_first_parameter
+    return nested_function(0, 1)

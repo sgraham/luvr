@@ -1,0 +1,47 @@
+def int add(int a,  # the first
+            int b  # the second
+            ):
+    return a + b
+
+
+def int main():
+    xs = [  # the numbers
+        1,
+        2,  # two on this line
+        # before three
+        3,
+        4  # no comma
+        # at the end
+    ]
+    ys = [
+        1,  # one
+        2,  # two
+        3
+    ]
+    zs = [
+        1,  # one
+        # still about one
+        2
+    ]
+    print len(zs)
+    total = add(1,  # one
+                # two is next
+                2)
+    ok = (total == 3
+          and  # an operator before the comment
+          total != 4  # an operator after it
+          and
+          # on its own line
+          total != 5)
+    d = {
+        "a": 1,  # one
+        "b": 2
+    }
+    print total
+    print ok
+    print len(xs) + len(ys) + d["a"]
+    print add(
+        # only a comment before
+        1,
+        2)
+    return 0

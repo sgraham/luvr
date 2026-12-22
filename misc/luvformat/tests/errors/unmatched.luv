@@ -1,0 +1,4 @@
+# line 3: error: Unmatched ')'.
+def int main():
+    print 1)
+    return 0

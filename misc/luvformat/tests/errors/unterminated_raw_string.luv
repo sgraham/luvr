@@ -1,0 +1,4 @@
+# line 3: error: Unterminated string.
+def int main():
+    x = """abc
+    return 0
