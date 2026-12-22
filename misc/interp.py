@@ -136,6 +136,9 @@ class Memory:
     # The parts of the data in bytes that are read-only. Nothing in an arena
     # is read-only.
     readonly: list
+    # The end of the last of them. They're all before anything that's written
+    # often, so most writes only have to be compared with this.
+    readonly_end: int = 0
     # The committed part of each arena, by arena number. They're separate
     # from bytes because allocations outlive the frame that made them.
     arenas: list = field(default_factory=list)
@@ -280,9 +283,10 @@ def read(mem, addr, n):
 
 # Every write to memory goes through here.
 def write(mem, addr, b):
-    for r in mem.readonly:
-        if addr < r.end and r.start < addr + len(b):
-            raise Error(f"write to read-only data @{r.name}")
+    if addr < mem.readonly_end:
+        for r in mem.readonly:
+            if addr < r.end and r.start < addr + len(b):
+                raise Error(f"write to read-only data @{r.name}")
     buf, offset = region(mem, addr, len(b))
     buf[offset:offset + len(b)] = b
 
@@ -353,6 +357,7 @@ def parse(text):
                 data[name[1:]] = addr
                 if access == "ro":
                     mem.readonly.append(ReadOnly(addr, addr + len(b), name[1:]))
+                    mem.readonly_end = addr + len(b)
             elif line.startswith("agg "):
                 # agg #0 size 16 align 8 sse0, where the ABI bits are only
                 # needed by a back end.
@@ -1106,6 +1111,83 @@ def run(prog, f, args, result_dst):
     while pc < len(f.ins):
         ins = f.ins[pc]
         pc += 1
+        # The most common operations are first.
+        if ins.ty in FLOAT_FORMATS and ins.op in FLOAT_ARITH:
+            a, b = (float_value(ins.ty, value_of(values, prog, o)) for o in ins.operands)
+            values[ins.result] = float_value(ins.ty, FLOAT_ARITH[ins.op](a, b))
+            continue
+        if ins.op in ARITH:
+            a, b = (value_of(values, prog, o) for o in ins.operands)
+            values[ins.result] = wrap(ins.ty, ARITH[ins.op](BITS[ins.ty], a, b))
+            continue
+        if ins.op == "LOAD":
+            values[ins.result] = load(mem, value_of(values, prog, ins.operands[0]), ins.ty)
+            continue
+        if ins.op == "STORE":
+            addr = value_of(values, prog, ins.operands[1])
+            store(mem, addr, ins.ty, value_of(values, prog, ins.operands[0]))
+            continue
+        if ins.op == "BLOCK":
+            prev_block = cur_block
+            cur_block = ins.operands[0]
+            phis = []
+            into = []
+            while f.ins[pc].op == "PHI":
+                ops = f.ins[pc].operands
+                for args in ops:
+                    assert args.block.kind == "block"
+                    if args.block.val == prev_block:
+                        phis.append(args.value)
+                        break
+                else:
+                    raise Error(f"no matching arm for phi node {ops=} {prev_block=} {cur_block=}")
+                into.append(f.ins[pc].result)
+                pc += 1
+            vals = [value_of(values, prog, x) for x in phis]
+            for i, p in zip(into, vals):
+                values[i] = p
+            continue
+        if ins.op == "JMP":
+            pc = f.blocks[ins.operands[0].val]
+            continue
+        if ins.op == "BR":
+            if value_of(values, prog, ins.operands[0]) == 0:
+                pc = f.blocks[ins.operands[1].val]
+            continue
+        if ins.op in COMPARE and ins.ty in FLOAT_FORMATS:
+            # Python's float compares already treat NaN as IEEE 754 does.
+            a, b = (float_value(ins.ty, value_of(values, prog, o)) for o in ins.operands)
+            values[ins.result] = int(COMPARE[ins.op](a, b))
+            continue
+        if ins.op in COMPARE:
+            a, b = (value_of(values, prog, o) for o in ins.operands)
+            values[ins.result] = int(COMPARE[ins.op](a, b))
+            continue
+        if ins.op == "SLOT":
+            values[ins.result] = slot_addrs[ins.operands[0].val]
+            continue
+        if ins.op in ("CALL", "CALLENV"):
+            callee = ins.operands[0]
+            args = [value_of(values, prog, o) for o in ins.operands[1:]]
+            name = callee.val
+            if ins.op == "CALLENV":
+                # Nothing reads the environment yet.
+                args.pop(0)
+                name = func_at(mem, value_of(values, prog, callee))
+            dst = None
+            if args and isinstance(args[0], ResultDst):
+                dst = args.pop(0).addr
+            if name in prog.funcs:
+                r = run(prog, prog.funcs[name], args, dst)
+            elif name in RUNTIME:
+                r = RUNTIME[name](mem, *args)
+            elif name in FOREIGN:
+                r = FOREIGN[name](mem, *args)
+            else:
+                raise Error(f"{f.name}: can't call {name}")
+            if ins.result is not None:
+                values[ins.result] = r
+            continue
         if ins.op in ("PARAM", "PARAMAGG"):
             values[ins.result] = args[ins.operands[0].val]
             continue
@@ -1121,9 +1203,6 @@ def run(prog, f, args, result_dst):
             write(mem, addr, read(mem, src, agg.size))
             values[ins.result] = addr
             continue
-        if ins.op == "SLOT":
-            values[ins.result] = slot_addrs[ins.operands[0].val]
-            continue
         if ins.op == "CTX":
             values[ins.result] = mem.context
             continue
@@ -1134,13 +1213,6 @@ def run(prog, f, args, result_dst):
                 write(mem, start, bytes(n))
             values[ins.result] = start
             continue
-        if ins.op == "LOAD":
-            values[ins.result] = load(mem, value_of(values, prog, ins.operands[0]), ins.ty)
-            continue
-        if ins.op == "STORE":
-            addr = value_of(values, prog, ins.operands[1])
-            store(mem, addr, ins.ty, value_of(values, prog, ins.operands[0]))
-            continue
         if ins.op == "ZERO":
             addr = value_of(values, prog, ins.operands[0])
             size = prog.aggs[ins.operands[1].val].size
@@ -1150,23 +1222,6 @@ def run(prog, f, args, result_dst):
             dst, src = (value_of(values, prog, o) for o in ins.operands[:2])
             size = prog.aggs[ins.operands[2].val].size
             write(mem, dst, read(mem, src, size))
-            continue
-        if ins.ty in FLOAT_FORMATS and ins.op in FLOAT_ARITH:
-            a, b = (float_value(ins.ty, value_of(values, prog, o)) for o in ins.operands)
-            values[ins.result] = float_value(ins.ty, FLOAT_ARITH[ins.op](a, b))
-            continue
-        if ins.op in ARITH:
-            a, b = (value_of(values, prog, o) for o in ins.operands)
-            values[ins.result] = wrap(ins.ty, ARITH[ins.op](BITS[ins.ty], a, b))
-            continue
-        if ins.op in COMPARE and ins.ty in FLOAT_FORMATS:
-            # Python's float compares already treat NaN as IEEE 754 does.
-            a, b = (float_value(ins.ty, value_of(values, prog, o)) for o in ins.operands)
-            values[ins.result] = int(COMPARE[ins.op](a, b))
-            continue
-        if ins.op in COMPARE:
-            a, b = (value_of(values, prog, o) for o in ins.operands)
-            values[ins.result] = int(COMPARE[ins.op](a, b))
             continue
         if ins.op in UNSIGNED_COMPARE:
             a, b = (unsigned(BITS[ins.ty], value_of(values, prog, o)) for o in ins.operands)
@@ -1215,35 +1270,6 @@ def run(prog, f, args, result_dst):
         if ins.op == "ZEXT32":
             values[ins.result] = value_of(values, prog, ins.operands[0]) & 0xFFFFFFFF
             continue
-        if ins.op in ("CALL", "CALLENV"):
-            callee = ins.operands[0]
-            args = [value_of(values, prog, o) for o in ins.operands[1:]]
-            name = callee.val
-            if ins.op == "CALLENV":
-                # Nothing reads the environment yet.
-                args.pop(0)
-                name = func_at(mem, value_of(values, prog, callee))
-            dst = None
-            if args and isinstance(args[0], ResultDst):
-                dst = args.pop(0).addr
-            if name in prog.funcs:
-                r = run(prog, prog.funcs[name], args, dst)
-            elif name in RUNTIME:
-                r = RUNTIME[name](mem, *args)
-            elif name in FOREIGN:
-                r = FOREIGN[name](mem, *args)
-            else:
-                raise Error(f"{f.name}: can't call {name}")
-            if ins.result is not None:
-                values[ins.result] = r
-            continue
-        if ins.op == "JMP":
-            pc = f.blocks[ins.operands[0].val]
-            continue
-        if ins.op == "BR":
-            if value_of(values, prog, ins.operands[0]) == 0:
-                pc = f.blocks[ins.operands[1].val]
-            continue
         if ins.op == "RET" and f.ret is not None and f.ret.startswith("#"):
             # The callee doesn't know where the caller wants the result,
             # because RESULTAGG isn't one of its parameters. So the RET is of
@@ -1260,26 +1286,6 @@ def run(prog, f, args, result_dst):
             return value_of(values, prog, ins.operands[0]) if ins.operands else None
         if ins.op == "TRAP":
             raise Trap(f"{f.name}: trapped")
-        if ins.op == "BLOCK":
-            prev_block = cur_block
-            cur_block = ins.operands[0]
-            phis = []
-            into = []
-            while f.ins[pc].op == "PHI":
-                ops = f.ins[pc].operands
-                for args in ops:
-                    assert args.block.kind == "block"
-                    if args.block.val == prev_block:
-                        phis.append(args.value)
-                        break
-                else:
-                    raise Error(f"no matching arm for phi node {ops=} {prev_block=} {cur_block=}")
-                into.append(f.ins[pc].result)
-                pc += 1
-            vals = [value_of(values, prog, x) for x in phis]
-            for i, p in zip(into, vals):
-                values[i] = p
-            continue
         if ins.op == "PHI":
             # Evaluated in BLOCK.
             continue
