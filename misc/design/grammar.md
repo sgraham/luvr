@@ -68,7 +68,7 @@ primary       -> NUMBER | string | TRUE | FALSE | NULL
                | OFFSETOF '(' typespec ',' NAME ')'
                | CAST typespec '(' expr ')'       # D7
 string        -> STRING
-               | STRING_BEGIN expr { STRING_MID expr } STRING_END   # D13 \( )
+               | STRING_BEGIN expr { STRING_MID expr } STRING_END   # D35 $name, ${ }
 postfix       -> { '.' NAME | '.' PROTOCOL | '.' TYPENAME | '[' slice_or_index ']'
                  | '(' args ')' | typeargs }    # typeargs only after a type (D21)
 args          -> [ arg { ',' arg } ]

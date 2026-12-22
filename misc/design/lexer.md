@@ -32,8 +32,8 @@ typedef struct LexState {
   u16  indent;             /* current level (in units of 4 spaces) */
   u16  pending_dedents;
   u16  bracket_depth;      /* > 0 → newlines are whitespace */
-  u8   interp_sp;          /* D13 \( ) nesting: depth of interp_stack */
-  u16  interp_stack[16];   /* bracket_depth at each open \( */
+  u8   interp_sp;          /* D35 ${ } nesting: depth of interp_stack */
+  u16  interp_stack[16];   /* bracket_depth at each open ${ */
   Token t;                 /* current token */
   /* no lookahead slot unless D9/D10 force it */
   struct FuncState* fs;
@@ -108,10 +108,11 @@ side-table-large split, done at the bytecode level instead of in the token.
   `== != <= >= << >> += -= *= /= %= |= &= ^= <<= >>=`. Padding means no
   bounds check.
 - `[0-9]`: number ([D13](D13-literals.md)).
-- `"`: string ([D13](D13-literals.md)). On `\(`, return `STRING_BEGIN` and push
-  `bracket_depth`. On a `)` that brings `bracket_depth` back to
+- `"`: string ([D13](D13-literals.md)). On `${`, return `STRING_BEGIN` and push
+  `bracket_depth`. On a `}` that brings `bracket_depth` back to
   `interp_stack[interp_sp-1]`, pop it and resume the string reader, returning
-  `STRING_MID`/`STRING_END` instead of `)`.
+  `STRING_MID`/`STRING_END` instead of `}`. `$name` and `"""` are described in
+  [D35](D35-interpolation-formatting.md).
 - Identifier start (class table): scan while `class[*p] & IDENT`, folding the
   hash and the `has_upper`/`has_lower` bits as it goes. Intern. If the interned
   `Name` is reserved, return its keyword kind. Otherwise return `TK_TYPENAME`

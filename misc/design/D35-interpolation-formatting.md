@@ -1,20 +1,18 @@
 # D35 Interpolation formatting (open)
 
 Written 2026-11-26 to collect a discussion. Decided: "`print` and a scratch
-arena" (2026-12-04), and "`$str` and the debug view" (2026-12-05). Under
-review: "`$name` and `${expr}`" (2026-12-21), which would replace `\(expr)`.
-The rest is open.
+arena" (2026-12-04), "`$str` and the debug view" (2026-12-05), and "`$name`
+and `${expr}`" and "Raw strings" (2026-12-21), which are done. The rest is
+open.
 
-[D13](D13-literals.md) decided `\(expr)` interpolation and deferred format
-specs. This note covers a different syntax for interpolation, raw strings,
-a format spec, a debug view with `=`, and how floats are formatted
-generally.
+[D13](D13-literals.md) first decided `\(expr)` interpolation, and deferred
+format specs. This note covers the syntax that replaced it, raw strings, a
+format spec, a debug view with `=`, and how floats are formatted generally.
 
 ## `$name` and `${expr}`
 
-Proposed 2026-12-21, under review. Nothing here is implemented, and `\(x)`
-is still the syntax in the compiler. The sections below that were decided
-earlier are written with `\(x)`, and mean the same with either syntax.
+Done 2026-12-21, replacing `\(expr)`. The sections below that were decided
+earlier are written with `\(x)`, and mean the same with `$x` or `${x}`.
 
 ```
 "my name is $name."         # a name
@@ -102,11 +100,11 @@ could be a library function that takes a `Dict{str, str}` and uses the same
 
 ## Raw strings
 
-Proposed 2026-12-21, not scheduled. `"""..."""` is a raw string that can
+Done 2026-12-21. `"""..."""` is a raw string that can
 contain newlines. It has no escapes and no interpolation, and its type is
-`str`. It doesn't depend on `$name`, so it can be done before or after it.
+`str`.
 
-`"""` is always a syntax error now (an empty string followed by the start of
+`"""` was always a syntax error before (an empty string followed by the start of
 another), so there's no conflict. There's no interpolation because in Kotlin,
 which has it in raw strings, a literal `$` has to be written `${'$'}`, and a
 prefix for changing the number of `$`s was added later.
@@ -177,26 +175,26 @@ wanted for some strings, a library function can do it at run time.
 A raw string is a `TK_STRING`, so the parser and the grammar don't change.
 The content is contiguous in the source, so it's never copied.
 
-**Token.** The content of a string without escapes is found now from `loc +
-1` and `v.len`. That isn't true for a raw string, and `loc` should stay at the
+**Token.** The content of a string without escapes was found from `loc + 1`
+and `v.len`. That isn't true for a raw string, and `loc` should stay at the
 opening quote for errors. `Token.v` is already 8 bytes, because of `i` and
-`f`, and `len` only uses 4 of them. So `len` can be replaced with a slice, and
-`Token` doesn't get larger than its 16 bytes:
+`f`, and `len` only uses 4 of them. So `len` was replaced with a slice, and
+`Token` is still 16 bytes:
 
 ```
 struct {
-  u32 start;  // offset in the source buffer
+  SrcLoc start;
   u32 len;
 } slice;      // kind=STRING* and flags !TF_ESCAPED
 ```
 
 It's used for every string without escapes, so that `lex_str` doesn't need a
-case for raw strings. Only `lex_string` and `lex_str` use `v.len`.
+case for raw strings. Only the lexer uses it directly.
 
-The alternative is to keep `len`, and add a `TF_RAW` flag. `lex_str` would then
+The alternative was to keep `len`, and add a `TF_RAW` flag. `lex_str` would then
 find the start of a raw string again, by skipping the opening `"""` and the
 rest of its line if that's blank. That has the same result, but the rule for
-the opening line is in two places.
+the opening line would be in two places.
 
 **Recognizing it.** `case '"'` in `lex_next` checks whether `p[1]` and `p[2]`
 are also `"`, which is safe because of `LEX_PADDING`. That's one more compare
@@ -245,7 +243,7 @@ why `end` can't be moved before `s`. The trimming was checked against the
 table above in a separate program.
 
 The checks for a carriage return, and for a newline when `interp_sp` isn't 0,
-are each a `memchr` from `open` to `next`.
+are each a `memchr` of the content.
 
 **Layout.** `lex_next` continues on the line with the closing `"""`, and
 `lex_layout` only looks at the indentation after the next newline that it's
@@ -261,47 +259,6 @@ Two tools read source by line. `misc/makedoc.py` would take a line of a raw
 string that starts with `#` or `def` for documentation or a definition, which
 only matters for `doc/*.luv` and the prelude. A formatter has to copy raw
 strings exactly, including spaces at the ends of lines.
-
-## Steps
-
-Proposed 2026-12-21, for `$name`, `${expr}`, and `"""`. `=` and specs aren't
-included. The tests pass after each step. `$` is accepted along with `\(`
-from step 4 until step 6, so that the change to the lexer can be reviewed
-separately from the converted tests.
-
-1. **Scan strings with a `cclass` bit.** `lex_string` stops at `"`, `\`, a
-   newline, a carriage return, and NUL by testing one bit. A carriage return
-   in a string becomes an error (decided 2026-12-21), and also in a codepoint
-   literal. Both are accepted now by mistake. Tests for both errors.
-2. **Give `Token` a slice.** `v.len` is replaced with `start` and `len`. No
-   change in behavior.
-3. **Raw strings.** `lex_raw_string`, with tests for the table, the errors, a
-   statement and a block after a multi-line string, and the line number of an
-   error after one. `"""` is added to `fuzz_dict` in `misc/gen_ninja.py`, and a
-   `luvRawString` region to `misc/vim/syntax/luv.vim`. The region isn't
-   `oneline`, and is defined after `luvString` so that it has priority. The
-   indent script already leaves a line alone if it starts in a group whose name
-   ends in `String`.
-4. **Accept `$name`, `${expr}`, and `\$`.** `$` gets the `cclass` bit,
-   `pending_dedents` becomes `pending`, and `lex_rewind` doesn't restore
-   `interp_stack` for a name. `rt_format_quoted_char` in `src/runtime.c` and
-   `quoted_char` in `misc/interp.py` escape `$` in a `str`, but not in a
-   codepoint. Tests cover each rule and error, and a comprehension whose
-   element starts with `"$name`, which is rewound. The fuzzer's dictionary and
-   the vim syntax get the new forms.
-5. **Convert the source.** A script changes the prelude, the tests, the code in
-   `doc/*.luv`, and `bench/gen_betterbench.py`. It writes `$name` where that's
-   allowed and `${expr}` elsewhere. Expected columns in errors change where a
-   string got shorter. A few nested strings are converted by hand. The
-   betterbench input on the benchmark machine is regenerated before step 6, or
-   the nightly history run would fail to parse it.
-6. **Remove `\(`.** It becomes an invalid escape, with a test. The end of an
-   interpolation is only checked for at `}`. The comments, the fuzzer's
-   dictionary, and the vim syntax lose the old form.
-
-The prose in `doc/` that describes `\(` is updated with the next batch of
-changes to the manual. Steps 1 to 3 don't depend on `$name`. Steps 1, 4, and 6
-are measured on the desktop.
 
 ## Format specs and `=`
 
