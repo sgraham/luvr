@@ -36,6 +36,7 @@ import json
 import os
 import platform
 import re
+import resource
 import shutil
 import signal
 import subprocess
@@ -49,6 +50,11 @@ DEFAULT_RANGE = "b06070e^..main"
 # which sudoers allows without a password. See cpu_fixed_clocks.sh.
 FIXED_CLOCKS = "/usr/local/sbin/cpu_fixed_clocks.sh"
 NORMAL_CLOCKS = "/usr/local/sbin/cpu_normal_clocks.sh"
+# Limits for a benchmarked command, so that a commit that hangs or prints
+# without end is recorded as failing, rather than stopping the whole run. A
+# command normally takes a few seconds.
+MAX_SECONDS = 120
+MAX_STDERR_BYTES = 1 << 20
 PERF_EVENTS = ["instructions", "cycles", "branches", "branch-misses", "task-clock", "page-faults"]
 
 
@@ -281,11 +287,36 @@ def max_rss_kb(cmd):
     return int(r.stderr.strip().split("\n")[-1])
 
 
+def check_command(cmd, scratch):
+    """Returns why cmd can't be measured, or an empty string if it can be."""
+    path = os.path.join(scratch, "stderr.txt")
+
+    # A process that writes more than this to a file is killed by a signal.
+    def limit_output():
+        resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_STDERR_BYTES, MAX_STDERR_BYTES))
+
+    with open(path, "wb") as f:
+        try:
+            r = subprocess.run(cmd,
+                               stdout=subprocess.DEVNULL,
+                               stderr=f,
+                               timeout=MAX_SECONDS,
+                               preexec_fn=limit_output)
+        except subprocess.TimeoutExpired:
+            return f"took more than {MAX_SECONDS} seconds"
+    if r.returncode == 0:
+        return ""
+    if r.returncode == -signal.SIGXFSZ:
+        return f"wrote more than {MAX_STDERR_BYTES} bytes to stderr"
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read().strip()[-2000:] or f"exit status {r.returncode}"
+
+
 def measure(settings, mode, luv, inp, scratch):
     cmd = settings.modes[mode].format(luv=luv, input=inp.path).split()
-    r = run(cmd, check=False, quiet=True)
-    if r.returncode != 0:
-        return BenchResult(inp.name, inp.md5, mode, False, error=r.stderr.strip()[-2000:])
+    error = check_command(cmd, scratch)
+    if error:
+        return BenchResult(inp.name, inp.md5, mode, False, error=error)
     res = BenchResult(inp.name, inp.md5, mode, True)
     res.max_rss_kb = max_rss_kb(cmd)
     res.temp_c_before = cpu_temp_c()
