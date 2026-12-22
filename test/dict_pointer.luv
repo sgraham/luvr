@@ -7,5 +7,5 @@ def int main():
     count(&d, "a")
     count(&d, "a")
     p = &d
-    print "\(p["a"]) \("a" in p) \("b" in p)"
+    print "${p["a"]} ${"a" in p} ${"b" in p}"
     return 0

@@ -9,7 +9,7 @@ struct Point:
 
 
 on Point def str $str(self):
-    return "(\(self.x), \(self.y))"
+    return "(${self.x}, ${self.y})"
 
 
 def int main():

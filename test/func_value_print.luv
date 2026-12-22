@@ -11,5 +11,5 @@ def main():
     def int(int) none
     print(none)
     f = double
-    print("\(f)" == "\(double)")
-    print("\(f)" == "\(negate)")
+    print("$f" == "$double")
+    print("$f" == "$negate")

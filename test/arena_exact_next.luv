@@ -19,7 +19,7 @@ def int main():
     *u8 three = _alloc_uninit(u8, 3)
     *int big = new(3)
     *Pair pair = _alloc_uninit(Pair, 1)
-    print "\(cast u64(word) % 4 == 0) \(cast u64(big) % 8 == 0) \(cast u64(pair) % 4 == 0)"
+    print "${cast u64(word) % 4 == 0} ${cast u64(big) % 8 == 0} ${cast u64(pair) % 4 == 0}"
 
     # A prefix of the block at the top ends at the same address rounded up to
     # 8, but isn't at the top, so growing it moves it.

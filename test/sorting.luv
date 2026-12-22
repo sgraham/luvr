@@ -17,7 +17,7 @@ on Stable def bool $<(self, Stable other):
 
 
 on Stable def str $str(self):
-    return "Stable(.x=\(self.x), .y=\(self.y))"
+    return "Stable(.x=${self.x}, .y=${self.y})"
 
 
 def int main():

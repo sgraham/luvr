@@ -8,7 +8,7 @@ struct Point:
     int y
 
 def str greet(str name):
-    return "hi \(name)"
+    return "hi $name"
 
 def Point moved(Point p, int by):
     return Point(p.x + by, p.y + by)
@@ -18,7 +18,7 @@ def main():
     print(f("bob"))
     g = moved
     q = g(Point(1, 2), 2)
-    print("\(q.x), \(q.y)")
+    print("${q.x}, ${q.y}")
     m = memcmp
     [2]u8 a = [1, 2]
     [2]u8 b = [1, 3]

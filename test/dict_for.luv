@@ -12,7 +12,7 @@ def int main():
         count += 1
         key_lengths += len(k)
         values += v
-    print "\(count) \(key_lengths) \(values)"
+    print "$count $key_lengths $values"
 
     Dict{int, int} empty
     n = 0

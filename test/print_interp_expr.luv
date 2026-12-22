@@ -4,7 +4,7 @@
 # OUT: 2
 def int main():
     x = 1
-    print "a\(x)" + "b"
-    print "\(x)" == "1"
-    print len("\(x)\(x)")
+    print "a$x" + "b"
+    print "$x" == "1"
+    print len("$x$x")
     return 0

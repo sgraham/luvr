@@ -263,8 +263,8 @@ def example_numbers():
 
 def example_interpolation():
     n = 3
-    print "\(n) squared is \(n * n), and \\( isn't interpolated"
-#> 3 squared is 9, and \( isn't interpolated
+    print "$n squared is ${n * n}, and \${ isn't interpolated"
+#> 3 squared is 9, and ${ isn't interpolated
 
 # Interpolation is only emitted in `print`, where each piece is printed in
 # turn. Elsewhere, and nested inside another interpolation, it's checked, but
@@ -1608,7 +1608,7 @@ on WordsIter def bool $next(*self, *int index, *str word):
 
 def example_iteration():
     for i, w in Words(2):
-        print "\(i): \(w)"
+        print "$i: $w"
     it = WordsIter(0, 3)
     for i, w in it:
         if i == 1:
@@ -1650,10 +1650,10 @@ struct Tracer:
     str name
 
 on Tracer def $enter(self):
-    print "enter \(self.name)"
+    print "enter ${self.name}"
 
 on Tracer def $exit(self):
-    print "exit \(self.name)"
+    print "exit ${self.name}"
 
 def int traced(int x):
     with Tracer("outer"):

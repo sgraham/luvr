@@ -24,7 +24,7 @@ def int main():
     List{str} words
     words.append("hi")
     words.append("there")
-    print "\(words._data@[0]) \(words._data@[1])"
+    print "${words._data@[0]} ${words._data@[1]}"
 
     [4]int quad = [1, 2, 3, 4]
     List{[4]int} quads

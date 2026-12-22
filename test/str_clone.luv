@@ -8,13 +8,13 @@ def *u8 data(str s):
 def int main():
     s = "a" + "bc"
     c = s.clone()
-    print "\(s) \(c) \(s == c) \(data(s) == data(c))"
+    print "$s $c ${s == c} ${data(s) == data(c)}"
     print len("".clone())
 
     # Without a copy, the str's bytes are in the scratch arena, which is freed.
     # interp.py fills it, so the bytes that are read show that it was freed.
     str stale
     with Arena.scratch():
-        stale = "item \(4)"
+        stale = "item ${4}"
     print stale == "item 4"
     return 0

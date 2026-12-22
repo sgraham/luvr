@@ -8,5 +8,5 @@ def int main():
     total = 0
     for x in xs:
         total += x
-    print "\(len(xs)) \(total)"
+    print "${len(xs)} $total"
     return 0

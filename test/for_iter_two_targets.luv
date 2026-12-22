@@ -30,5 +30,5 @@ on WordsIter def bool $next(*self, *int index, *str word):
 
 def int main():
     for i, w in Words(3):
-        print "\(i) \(w)"
+        print "$i $w"
     return 0

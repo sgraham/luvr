@@ -9,5 +9,5 @@ def int main():
     d["c"].append(4)
     print e
     print d
-    print "\(len(e)) \(e["a"]) \("b" in e)"
+    print "${len(e)} ${e["a"]} ${"b" in e}"
     return 0

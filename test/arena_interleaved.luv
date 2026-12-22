@@ -30,8 +30,8 @@ def int main():
             print_is_current(b)
         print_is_current(a)
     print_is_current(main_arena)
-    print "\(*x) \(*y) \(*z)"
+    print "${*x} ${*y} ${*z}"
     b.release()
-    print "\(*x) \(*z)"
+    print "${*x} ${*z}"
     a.release()
     return 0

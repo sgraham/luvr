@@ -9,7 +9,7 @@ def int main():
     # used as it is.
     xs = [1, 2]
     p = new(move(xs))
-    print "\(*p) \(xs)"
+    print "${*p} $xs"
     h = new(Holder(.items=[3]))
     print h.items
     return 0

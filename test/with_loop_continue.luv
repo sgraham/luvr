@@ -28,10 +28,10 @@ struct Mgr:
     int a
 
 on Mgr def $enter(self):
-    print "enter \(self.a)"
+    print "enter ${self.a}"
 
 on Mgr def $exit(self):
-    print "exit \(self.a)"
+    print "exit ${self.a}"
 
 def Mgr make_it(int val):
     return Mgr(.a=val)
@@ -41,5 +41,5 @@ def int main():
         with make_it(i):
             if i % 2 == 1:
                 continue
-            print "body \(i)"
+            print "body $i"
     return 0

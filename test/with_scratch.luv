@@ -12,7 +12,7 @@ def int main():
     with Arena.scratch():
         *int a = new(2)
         first = cast u64(a)
-        print "\(*before) \(*a)"
+        print "${*before} ${*a}"
     # What the last scratch arena body allocated was freed, so the next one
     # starts at the same address.
     with Arena.scratch():
@@ -27,8 +27,8 @@ def int main():
             *int y = new(4)
             with Arena.scratch():
                 *int z = new(5)
-                print "\(*x) \(*y) \(*z)"
-            print "\(*x) \(*y)"
+                print "${*x} ${*y} ${*z}"
+            print "${*x} ${*y}"
         print cast u64(x) == first
 
     # A result made in an arena that's entered from inside a scratch arena's
@@ -43,12 +43,12 @@ def int main():
                 kept_inner = new(7)
             with keep:
                 kept = new(6)
-        print "\(*kept) \(*kept_inner)"
+        print "${*kept} ${*kept_inner}"
 
     # Reading through a pointer into what a scratch arena freed isn't valid.
     # interp.py fills it, so the value that's read shows that it was freed.
     *u8 stale = null
     with Arena.scratch():
         stale = new(cast u8(1))
-    print "\(*stale)"
+    print "${*stale}"
     return 0

@@ -11,7 +11,7 @@ struct Point:
 
 
 on Point def str $str(self):
-    return "(\(self.x), \(self.y))"
+    return "(${self.x}, ${self.y})"
 
 
 struct Line:
@@ -21,7 +21,7 @@ struct Line:
 
 # The interpolation in here is in the other scratch arena when print calls it.
 on Line def str $str(self):
-    return "line from \(self.a) to \(self.b)"
+    return "line from ${self.a} to ${self.b}"
 
 
 struct Box{T}:
@@ -29,7 +29,7 @@ struct Box{T}:
 
 
 on Box{T} def str $str(self):
-    return "box of \(self.v)"
+    return "box of ${self.v}"
 
 
 def Point make(int x, int y):
@@ -40,7 +40,7 @@ def int main():
     p = Point(1, 2)
     q = Point(3, 4)
     print p
-    print "p is \(p), q is \(q)"
+    print "p is $p, q is $q"
     print Line(p, q)
     print make(5, 6)
 
@@ -54,6 +54,6 @@ def int main():
     # Called directly, $str returns a str in the current arena.
     s = p.$str()
     pp = &p
-    ps = "\(pp)"
-    print "\(s) at \(ps[0:2])"
+    ps = "$pp"
+    print "$s at ${ps[0:2]}"
     return 0

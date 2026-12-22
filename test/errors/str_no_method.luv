@@ -1,9 +1,9 @@
 # CRET: 1
-# CERR: {self}:9:17:    print "at \(p)"
-# CERR: {ssss}                      ^ error: Point has no $str.
+# CERR: {self}:9:16:    print "at $p"
+# CERR: {ssss}                     ^ error: Point has no $str.
 struct Point:
     int x
 
 def main():
     p = Point(1)
-    print "at \(p)"
+    print "at $p"

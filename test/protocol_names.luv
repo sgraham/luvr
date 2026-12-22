@@ -43,7 +43,7 @@ on Counter def bool $next(*self, *int out):
     return true
 
 on Counter def str $str(self):
-    return "c\(self.n)"
+    return "c${self.n}"
 
 on Counter def Counter $copy(self):
     return Counter(self.n)

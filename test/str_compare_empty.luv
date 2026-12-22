@@ -6,7 +6,7 @@
 def int main():
     str s
     str t
-    print "\(s == "") \("" == s)"
+    print "${s == ""} ${"" == s}"
     print s == t
-    print "\(s != "") \("" != s)"
+    print "${s != ""} ${"" != s}"
     return 0

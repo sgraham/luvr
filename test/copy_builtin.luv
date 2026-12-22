@@ -19,9 +19,9 @@ on Stuff def Stuff $copy(self):
 def int main():
     pt = Point(4, 5)
     q = copy(pt)
-    print "\(q.x) \(q.y)"
+    print "${q.x} ${q.y}"
     s = Stuff(.xs=[1])
     t = copy(s)
     t.xs.append(2)
-    print "\(s.xs) \(t.xs)"
+    print "${s.xs} ${t.xs}"
     return 0

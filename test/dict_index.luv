@@ -5,14 +5,14 @@ def int main():
     Dict{str, int} counts
     for w in ["a", "b", "a", "a"]:
         counts[w] += 1
-    print "\(counts["a"]) \(counts["b"]) \(counts["c"])"
+    print "${counts["a"]} ${counts["b"]} ${counts["c"]}"
 
     # A missing key's value starts as an empty List, so it can be appended to.
     Dict{str, List{int}} groups
     groups["odd"].append(1)
     groups["even"].append(2)
     groups["odd"].append(3)
-    print "\(groups["odd"]) \(groups["even"])"
+    print "${groups["odd"]} ${groups["even"]}"
 
     # A pointer to a value stays valid as other keys are added.
     Dict{int, str} names
@@ -20,5 +20,5 @@ def int main():
     seven = &names[7]
     names[8] = "eight"
     names[9] = "nine"
-    print "\(*seven) \(names[8])"
+    print "${*seven} ${names[8]}"
     return 0

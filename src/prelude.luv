@@ -665,8 +665,8 @@ on str def str clone_to(self, Arena keep):
 # The same text as Python's range, which leaves out a step of 1.
 on Range def str $str(self):
     if self.step == 1:
-        return "range(\(self.start), \(self.stop))"
-    return "range(\(self.start), \(self.stop), \(self.step))"
+        return "range(${self.start}, ${self.stop})"
+    return "range(${self.start}, ${self.stop}, ${self.step})"
 
 
 # Elements are shown as they would be in source, so a str element is quoted,

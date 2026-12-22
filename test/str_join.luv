@@ -33,7 +33,7 @@ def int main():
     blanks.append("")
     blanks.append("")
     blanks.append("")
-    print "[\(",".join(blanks[:]))]"
+    print "[${",".join(blanks[:])}]"
 
     # The result is the only allocation, and finish() gives back the unused
     # capacity, so it's at the top and grows in place. The next allocation is

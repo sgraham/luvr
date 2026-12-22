@@ -16,7 +16,7 @@ def int main():
     names[Point(0, 1)] = "up"
     # A key equal to an existing one finds its entry, rather than adding one.
     names[Point(0, 0)] = "origin"
-    print "\(len(names)) \(names[Point(0, 0)]) \(names[Point(1, 0)])"
-    print "\(Point(0, 1) in names) \(Point(2, 2) in names)"
-    print "\(names.get(Point(0, 1), "none")) \(names.get(Point(5, 5), "none"))"
+    print "${len(names)} ${names[Point(0, 0)]} ${names[Point(1, 0)]}"
+    print "${Point(0, 1) in names} ${Point(2, 2) in names}"
+    print "${names.get(Point(0, 1), "none")} ${names.get(Point(5, 5), "none")}"
     return 0

@@ -5,7 +5,7 @@ def int main():
     Dict{str, str} mymap = {"zip": "zap", "flim": "flam", "oink": "zoink"}
     List{str} res
     for a, b in mymap:
-        res.append("key: \(a) -> value: \(b)")
+        res.append("key: $a -> value: $b")
     res.sort()
     print "\n".join(res[:])
     return 0

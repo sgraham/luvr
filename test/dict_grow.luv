@@ -12,13 +12,13 @@ def int main():
     total = 0
     for i in range(300):
         total += squares[i]
-    print "\(len(squares)) \(total)"
+    print "${len(squares)} $total"
 
     Dict{str, int} named
     for i in range(300):
-        named["k\(i)"] = i
+        named["k$i"] = i
     total = 0
     for i in range(300):
-        total += named["k\(i)"]
-    print "\(len(named)) \(total)"
+        total += named["k$i"]
+    print "${len(named)} $total"
     return 0

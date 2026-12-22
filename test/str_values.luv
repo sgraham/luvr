@@ -14,7 +14,7 @@ struct Person:
     int age
 
 def bracket(str s):
-    print "[\(s)]"
+    print "[$s]"
 
 def str pick(bool first, str a, str b):
     if first:
@@ -40,7 +40,7 @@ def int main():
     bob = Person("Bob", 7)
     print bob.name
     print bob.age
-    print "\(bob.name) is \(bob.age), \(bob.age > 5)"
+    print "${bob.name} is ${bob.age}, ${bob.age > 5}"
     alice = rename(bob, "Alice")
     print alice.name
 

@@ -9,7 +9,7 @@ def int main():
     with Arena.new_scoped() as results:
         for i in range(3):
             with Arena.scratch():
-                item = "item \(i)"
+                item = "item $i"
                 with results:
                     kept.append(item.clone())
         for s in kept:

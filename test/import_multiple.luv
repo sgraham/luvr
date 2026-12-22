@@ -8,7 +8,7 @@ def int main():
     ta = impsub.Thing(1, 2)
     tb = other_imp.Thing(true)
 
-    print "ta.x: \(ta.x), ta.y: \(ta.y)"
-    print "tb.b: \(tb.b)"
-    print "both helpers: '\(impsub.helper_func(44))' and '\(other_imp.helper_func())'"
+    print "ta.x: ${ta.x}, ta.y: ${ta.y}"
+    print "tb.b: ${tb.b}"
+    print "both helpers: '${impsub.helper_func(44)}' and '${other_imp.helper_func()}'"
     return 0

@@ -11,7 +11,7 @@ on Mgr def int $enter(self):
     return self.a
 
 on Mgr def $exit(self, int r):
-    print "exit \(self.how) \(r)"
+    print "exit ${self.how} $r"
 
 def int left_by_return():
     with Mgr("return", 10):

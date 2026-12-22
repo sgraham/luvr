@@ -22,15 +22,15 @@ def int sum(Buf{int} b):
 
 def main():
     Pair{int, int} p = Pair{int, int}(3, 4)
-    print "\(p.first) \(p.second)"
+    print "${p.first} ${p.second}"
     q = swap(p)
-    print "\(q.first) \(q.second)"
+    print "${q.first} ${q.second}"
     Buf{int} b = Buf{int}(.len=2)
     b.items[0] = 10
     b.items[1] = 20
     b.items[2] = 30
     b.items[3] = 40
-    print "\(b.items[0]) \(b.items[1]) \(b.items[2]) \(b.items[3]) \(b.len)"
-    print "\(offsetof(Pair{u8, int}, second)) \(sizeof(Pair{u8, int}))"
+    print "${b.items[0]} ${b.items[1]} ${b.items[2]} ${b.items[3]} ${b.len}"
+    print "${offsetof(Pair{u8, int}, second)} ${sizeof(Pair{u8, int})}"
     print origin.first
     print sum(b)

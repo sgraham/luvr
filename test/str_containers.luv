@@ -11,7 +11,7 @@ struct Point:
 
 
 on Point def str $str(self):
-    return "(\(self.x), \(self.y))"
+    return "(${self.x}, ${self.y})"
 
 
 def [3]int three():
@@ -28,17 +28,17 @@ def int main():
 
     List{f64} f = [1.5, 0.1]
     List{bool} flags = [true]
-    print "\(f) \(flags)"
+    print "$f $flags"
 
     # Arrays can't have methods, so they're shown through their Slice.
     a = three()
     [2][2]int grid = [[1, 2], [3, 4]]
-    print "\(a) \(grid)"
+    print "$a $grid"
 
-    print "\(a[1:]) \(a![:2])"
+    print "${a[1:]} ${a![:2]}"
 
     List{Point} points = [Point(1, 2)]
-    print "list: \(points) and \(str([true, false]))"
+    print "list: $points and ${str([true, false])}"
 
     print _debug_str(["x", "y"])
     return 0

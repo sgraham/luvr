@@ -36,7 +36,7 @@ def int main():
     *u8 between = new(cast u8(1))
     shrunk = resize(d, 16, 4)
     *u8 after_d = new(cast u8(1))
-    print "\(shrunk == d) \(addr(after_d) == addr(between) + 8)"
+    print "${shrunk == d} ${addr(after_d) == addr(between) + 8}"
 
     # A prefix of the block at the top isn't at the top, so its block keeps
     # its bytes too.

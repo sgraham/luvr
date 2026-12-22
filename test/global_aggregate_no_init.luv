@@ -6,7 +6,7 @@ struct Stuff:
 Stuff x
 
 on Stuff def str $str(self):
-    return "Stuff(\(self.x), \(self.y))"
+    return "Stuff(${self.x}, ${self.y})"
 
 def int main():
     print x

@@ -480,7 +480,7 @@ def str_expr(sc, depth):
             parts.append(rnd.choice(WORDS))
             vs = [n for n, vt in sc.vars if is_num(vt) or vt in ("str", "bool", "codepoint")]
             if vs:
-                parts.append(f"\\({rnd.choice(vs)})")
+                parts.append(f"${rnd.choice(vs)}")
         return E('"' + " ".join(parts) + '"', "str")
     a = str_expr(sc, depth + 1)
     b = str_expr(sc, depth + 1)

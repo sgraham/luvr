@@ -15,7 +15,7 @@ on Counter def int $enter(self):
     return self.n
 
 on Counter def $exit(self, int r):
-    print "exit \(r)"
+    print "exit $r"
 
 struct Pair:
     int x
@@ -31,7 +31,7 @@ on Mgr def *Mgr $enter(*self):
 on Mgr def $exit(*self):
     self.b = 99
     self.pr.x = 99
-    print "exit \(self.b)"
+    print "exit ${self.b}"
 
 def int return_name():
     with Counter(7) as r:

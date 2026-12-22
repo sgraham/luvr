@@ -20,7 +20,7 @@ on Names def close(*self):
 def int main():
     names = Names.new()
     for i in range(3):
-        names.add("name \(i)")
+        names.add("name $i")
     for s in names.items:
         print s
     names.close()

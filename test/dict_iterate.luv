@@ -20,5 +20,5 @@ def int main():
             keys[i - 1] = tmp_key
             i -= 1
     for i in range(len(keys)):
-        print "KEY \(keys[i]) -> VALUE \(values[i])"
+        print "KEY ${keys[i]} -> VALUE ${values[i]}"
     return 0

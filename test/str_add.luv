@@ -17,7 +17,7 @@ def int main():
     b = "cd"
     c = a + b
     print c
-    print "\(a) \(b)"
+    print "$a $b"
 
     # Adding an empty str gives the other one.
     empty = ""
@@ -32,7 +32,7 @@ def int main():
     first = data(digits)
     for i in range(1, 10):
         digits += all[i:i + 1]
-    print "\(digits) \(data(digits) == first)"
+    print "$digits ${data(digits) == first}"
 
     # Growing in place only writes above the top, so an alias still sees its
     # own bytes. s is copied when it isn't at the top anymore.
@@ -40,16 +40,16 @@ def int main():
     t = s
     t += "d"
     grew = data(t) == data(s)
-    print "\(t) \(s) \(grew)"
+    print "$t $s $grew"
     s += "e"
-    print "\(s) \(t) \(data(s) == data(t))"
+    print "$s $t ${data(s) == data(t)}"
 
     # A slice ends where its str ends rounded up, but isn't at the top, so
     # growing it doesn't change the str it was sliced from.
     u = "a" + "bc"
     v = u[0:2]
     w = v + "z"
-    print "\(v) \(w) \(u)"
+    print "$v $w $u"
 
     # A str added to itself reads its bytes before they could be grown over.
     h = "h" + "i"

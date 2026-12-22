@@ -24,6 +24,6 @@ def int main():
             print_is_current(a)
         print_is_current(a)
     print_is_current(a)
-    print "\(*x) \(*y)"
+    print "${*x} ${*y}"
     a.release()
     return 0

@@ -14,4 +14,4 @@ def u8 unused():
     return big_local[0]
 
 def main():
-    print "\(sizeof([4294967295]u8)) \(sizeof(Big)) \(sizeof(Wide{u8}))"
+    print "${sizeof([4294967295]u8)} ${sizeof(Big)} ${sizeof(Wide{u8})}"

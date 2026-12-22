@@ -21,10 +21,10 @@ def main():
     items = ["""a""", """
 b
 """]
-    print "\(len(items)) \(items[1])"
+    print "${len(items)} ${items[1]}"
     # The lines of a string don't affect the indentation of the code.
     if TEXT != """
 unindented
 """:
         print "in the block"
-    print "\(len("""a"b"c"""))"
+    print "${len("""a"b"c""")}"

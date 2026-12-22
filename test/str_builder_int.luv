@@ -35,9 +35,9 @@ def int main():
 
     # A number reserves 64 bytes, so it grows a builder with 1 byte left.
     b.append("123456789012345")
-    print "\(b._len) \(b._cap)"
+    print "${b._len} ${b._cap}"
     b._append_i64(-9223372036854775807 - 1)
-    print "\(b._len) \(b._cap)"
+    print "${b._len} ${b._cap}"
     print b.finish()
 
     # Appending after a number continues from its end.

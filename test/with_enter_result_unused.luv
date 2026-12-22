@@ -5,11 +5,11 @@ struct Mgr:
     int a
 
 on Mgr def int $enter(self):
-    print "enter \(self.a)"
+    print "enter ${self.a}"
     return self.a * 10
 
 on Mgr def $exit(self):
-    print "exit \(self.a)"
+    print "exit ${self.a}"
 
 def int main():
     with Mgr(.a=4):

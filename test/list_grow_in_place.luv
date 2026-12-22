@@ -10,12 +10,12 @@ def int main():
         xs.append(i)
     *int first = &xs[0]
     xs.append(16)
-    print "\(*first) \(len(xs))"
+    print "${*first} ${len(xs)}"
     List{u8} bs
     for i in range(16):
         bs.append(cast u8(i))
     *u8 old = &bs[0]
     *int between = new(1)
     bs.append(16)
-    print "\(*old) \(len(bs))"
+    print "${*old} ${len(bs)}"
     return 0

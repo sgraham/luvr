@@ -50,7 +50,7 @@ def int main():
     # Every byte is reserved as a 4 byte escape, plus the quotes, so "abc"
     # grows the builder although its 5 bytes would fit.
     b._append_quoted("a")
-    print "\(b._len) \(b._cap)"
+    print "${b._len} ${b._cap}"
     b._append_quoted("abc")
-    print "\(b._len) \(b._cap)"
+    print "${b._len} ${b._cap}"
     return 0

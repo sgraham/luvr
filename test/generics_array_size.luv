@@ -12,4 +12,4 @@ on Box{T} def int bytes(self):
 def main():
     Box{int} a = Box{int}()
     Box{u16} b = Box{u16}()
-    print "\(a.bytes()) \(b.bytes())"
+    print "${a.bytes()} ${b.bytes()}"

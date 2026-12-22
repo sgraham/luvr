@@ -15,11 +15,11 @@ struct Holder:
 def fill(*Holder h, List{int} items):
     # A parameter is the callee's own copy, so it can be moved out of.
     h.items = move(items)
-    print "\(h.items) \(items)"
+    print "${h.items} $items"
 
 
 def show(List{int} moved, *List{int} source):
-    print "\(*source) \(moved)"
+    print "${*source} $moved"
 
 
 def int main():
@@ -32,14 +32,14 @@ def int main():
     # The whole value is zeroed, not only its storage pointer.
     h = Holder(.tag=7, .items=[4, 5])
     h2 = move(h)
-    print "\(h.tag) \(h.items)"
-    print "\(h2.tag) \(h2.items)"
+    print "${h.tag} ${h.items}"
+    print "${h2.tag} ${h2.items}"
 
     # Fields and elements can be moved out of.
     grid = [[6], [7]]
     List{List{int}} out
     out.append(move(grid[0]))
-    print "\(out) \(grid)"
+    print "$out $grid"
 
     # Moving a value into itself leaves it unchanged.
     zs = [8]
@@ -54,7 +54,7 @@ def int main():
     # A type that isn't owning is copied, and nothing is zeroed.
     n = 10
     m = move(n)
-    print "\(n) \(m)"
+    print "$n $m"
 
     Holder h3
     fill(&h3, [11])

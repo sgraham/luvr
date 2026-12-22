@@ -23,7 +23,7 @@ def int main():
     StrBuilder empty
     str nothing
     none = empty.finish()
-    print "\(none == "") \(none._data == nothing._data)"
+    print "${none == ""} ${none._data == nothing._data}"
     empty.append(nothing)
     empty.append("")
     print empty.finish()._data == nothing._data
@@ -35,7 +35,7 @@ def int main():
     first = reused.finish()
     reused.append("xyz")
     second = reused.finish()
-    print "\(first) \(second)"
+    print "$first $second"
 
     # The capacity past the str is given back, so the next allocation is right
     # after it, rounded up to 8.

@@ -6,6 +6,6 @@ NOTHING = null
 
 def int main():
     print null
-    print "\(null)"
-    print "a \(NOTHING) b"
+    print "${null}"
+    print "a $NOTHING b"
     return 0

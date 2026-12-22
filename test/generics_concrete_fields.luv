@@ -13,7 +13,7 @@ struct Tagged{T}:
 
 def main():
     Flag{int} f = Flag{int}(true)
-    print "\(sizeof(Flag{int})) \(alignof(Flag{str}))"
-    print "\(sizeof(Tagged{bool})) \(alignof(Tagged{bool}))"
+    print "${sizeof(Flag{int})} ${alignof(Flag{str})}"
+    print "${sizeof(Tagged{bool})} ${alignof(Tagged{bool})}"
     Tagged{u8} t = Tagged{u8}(.tag=1, .value=5)
-    print "\(f.set) \(t.value)"
+    print "${f.set} ${t.value}"

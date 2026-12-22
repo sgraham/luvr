@@ -15,5 +15,5 @@ def int main():
         if i % 4 == 2:
             c += 3
             continue
-    print "\(a) \(b) \(c)"
+    print "$a $b $c"
     return 0

@@ -8,15 +8,15 @@ struct Mgr:
     int a
 
 on Mgr def int $enter(self):
-    print "enter \(self.a)"
+    print "enter ${self.a}"
     return self.a * 10
 
 on Mgr def $exit(self, int r):
-    print "exit \(self.a) \(r)"
+    print "exit ${self.a} $r"
 
 def int main():
     with Mgr(.a=4) as r:
-        print "body \(r)"
+        print "body $r"
     with Mgr(.a=5):
         print "body"
     return 0

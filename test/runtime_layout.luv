@@ -16,17 +16,17 @@ def u64 offset(*u8 field, *u8 base):
 def int main():
     _ArenaState a
     at = cast *u8(&a)
-    print "_ArenaState \(sizeof(_ArenaState))"
-    print "_aligned_next \(offset(cast *u8(&a._aligned_next), at))"
-    print "_end \(offset(cast *u8(&a._end), at))"
-    print "_exact_next \(offset(cast *u8(&a._exact_next), at))"
-    print "_base \(offset(cast *u8(&a._base), at))"
-    print "_limit \(offset(cast *u8(&a._limit), at))"
+    print "_ArenaState ${sizeof(_ArenaState)}"
+    print "_aligned_next ${offset(cast *u8(&a._aligned_next), at)}"
+    print "_end ${offset(cast *u8(&a._end), at)}"
+    print "_exact_next ${offset(cast *u8(&a._exact_next), at)}"
+    print "_base ${offset(cast *u8(&a._base), at)}"
+    print "_limit ${offset(cast *u8(&a._limit), at)}"
     _DictTable t
-    print "_DictTable \(sizeof(_DictTable))"
-    print "_count \(offset(cast *u8(&t._count), cast *u8(&t)))"
+    print "_DictTable ${sizeof(_DictTable)}"
+    print "_count ${offset(cast *u8(&t._count), cast *u8(&t))}"
     # The runtime compares hashes at the start of each entry, whatever the key
     # and value are.
     _DictEntry{u8, u8} e
-    print "_hash \(offset(cast *u8(&e._hash), cast *u8(&e)))"
+    print "_hash ${offset(cast *u8(&e._hash), cast *u8(&e))}"
     return 0

@@ -4,11 +4,11 @@
 def int main():
     Dict{int, int} d
     d[5] = 3
-    print "\(d.get(5, -1)) \(d.get(6, -1))"
+    print "${d.get(5, -1)} ${d.get(6, -1)}"
     # get doesn't add the key.
     print len(d)
 
     Dict{str, str} names
     names["1"] = "one"
-    print "\(names.get("1", "none")) \(names.get("2", "none"))"
+    print "${names.get("1", "none")} ${names.get("2", "none")}"
     return 0

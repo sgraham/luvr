@@ -25,5 +25,5 @@ def int main():
     print make()
     print keep([3])
     h = Holder(.items=[4, 5])
-    print "\(h.drain()) \(h.items)"
+    print "${h.drain()} ${h.items}"
     return 0
