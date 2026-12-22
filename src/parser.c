@@ -2769,7 +2769,7 @@ static void interp_pieces(Parser* p, const Interp* in, SrcLoc at) {
     check_not_void(p, &piece, piece_at);
     interp_value(p, in, &piece, /*quote_str=*/false, piece_at);
     if (T(p) != TK_STRING_MID && T(p) != TK_STRING_END) {
-      error_expected(p, "')' to end the string interpolation");
+      error_expected(p, "'}' to end the string interpolation");
     }
     emit_interp_str_piece(p, in, at);
     bool is_end = T(p) == TK_STRING_END;
@@ -2780,7 +2780,7 @@ static void interp_pieces(Parser* p, const Interp* in, SrcLoc at) {
   }
 }
 
-// "...\(e)...\(e)..."
+// "...$name...${e}..."
 static void interpolated_string(Parser* p, ExpDesc* e) {
   SrcLoc at = p->ls.pos.t.loc;
   Interp in;
@@ -2793,7 +2793,7 @@ static void interpolated_string(Parser* p, ExpDesc* e) {
 
 // str_call -> ('str' | '_debug_str') '(' expr ')'
 //
-// str(x) is the same as "\(x)", so x is evaluated in the scratch arena too.
+// str(x) is the same as "${x}", so x is evaluated in the scratch arena too.
 // _debug_str(x) is the same, except that a str is quoted. It's the text of an
 // element of a container, until there's a debug view.
 static void str_call(Parser* p, ExpDesc* e, bool quote_str) {

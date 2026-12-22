@@ -1,0 +1,5 @@
+# CRET: 1
+# CERR: {self}:5:16:    print "${1 2}"
+# CERR: {ssss}                     ^ error: Expected '}' to end the string interpolation, found number.
+def main():
+    print "${1 2}"

@@ -799,7 +799,7 @@ u32 path_normalize(u8* path, u32 len);
 // occasionally slightly hacked) so that the parser never needs to see more
 // than a single token.
 
-// Maximum nesting of ${ } and \( ) string interpolation.
+// Maximum nesting of ${ } string interpolation.
 #define LEX_MAX_INTERP 16
 
 // Require input buffers to be padded with >= LEX_PADDING 0 bytes so that the
@@ -924,15 +924,15 @@ typedef struct LexPos {
   u32 indent;         // current block level, in units of 4 spaces
   u32 pending;        // number of DEDENTs still to be returned, or LEX_PENDING_*
   u32 bracket_depth;  // > 0: newlines are whitespace
-  u8 interp_sp;       // number of open ${ and \( in interp_stack
+  u8 interp_sp;       // number of open ${ in interp_stack
 } LexPos;
 
 typedef struct LexState {
   Ctx* ctx;
   FileBuf src;
-  // bracket_depth at each open ${ or \(. Only the depth is in LexPos. Entries
-  // below a mark's top are still open when it's restored, and lex_rewind()
-  // restores the top one.
+  // bracket_depth at each open ${. Only the depth is in LexPos. Entries below
+  // a mark's top are still open when it's restored, and lex_rewind() restores
+  // the top one.
   u32 interp_stack[LEX_MAX_INTERP];
   LexPos pos;
 } LexState;

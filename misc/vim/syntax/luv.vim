@@ -91,9 +91,9 @@ hi def link     luvProtocolError Error
 "hi def link     luvDecorator         Macro
 
 " Strings. Raw newlines aren't allowed in a string, including inside ${ },
-" so everything other than a raw string is oneline. Escapes are matched before
-" \( so that \\( is a backslash followed by a plain '('. Any other backslash is
-" an error.
+" so everything other than a raw string is oneline. Any backslash that isn't
+" part of an escape is an error, and so is a '$' that isn't part of an
+" interpolation.
 syn region      luvString            start=/"/ end=/"/ oneline contains=luvEscapeError,luvEscape,luvInterpolation,luvInterpolationName,luvInterpolationError
 " Raw strings have no escapes, and can have newlines. This is after luvString,
 " so it's used when both match.
@@ -101,7 +101,6 @@ syn region      luvRawString         start=/"""/ end=/"""/
 syn match       luvEscapeError       /\\./ contained
 syn match       luvEscape            /\\[ntr\\"'$0]\|\\x\x\x\|\\u{\x\{1,6}}/ contained
 syn region      luvCodepoint         start=/'/ skip=/\\./ end=/'/ oneline contains=luvEscapeError,luvEscape
-syn region      luvInterpolation     matchgroup=luvInterpolationDelim start=/\\(/ end=/)/ oneline contained contains=@luvExpr
 syn match       luvInterpolationError /\$/ contained
 syn match       luvInterpolationName /\$\h\w*/ contained
 syn region      luvInterpolation     matchgroup=luvInterpolationDelim start=/${/ end=/}/ oneline contained contains=@luvExpr

@@ -480,7 +480,7 @@ static const u8* lex_number(LexState* ls, Token* t, const u8* p) {
   return p;
 }
 
-// Strings: "..." with escapes, and $name, ${ }, and \( ) interpolation
+// Strings: "..." with escapes, and $name and ${ } interpolation
 
 static void utf8_append(Ctx* ctx, u32 cp) {
   u8 b[4];
@@ -507,8 +507,8 @@ static void utf8_append(Ctx* ctx, u32 cp) {
   strbytes_append(ctx, b, n);
 }
 
-// q points at a backslash that is not `\(`. Appends the decoded escape and
-// returns the position after it.
+// q points at a backslash. Appends the decoded escape and returns the position
+// after it.
 static FORCE_INLINE const u8* decode_escape(LexState* ls, const u8* q) {
   Ctx* ctx = ls->ctx;
   u8 c = q[1];
@@ -592,7 +592,7 @@ static const u8* lex_string(LexState* ls, Token* t, const u8* delim, bool cont) 
       ++q;
     }
     u8 c = *q;
-    if (c == '"' || c == '$' || (c == '\\' && q[1] == '(')) {
+    if (c == '"' || c == '$') {
       break;
     }
     if (c == '\\') {
@@ -627,14 +627,14 @@ static const u8* lex_string(LexState* ls, Token* t, const u8* delim, bool cont) 
     return q + 1;
   }
   t->kind = cont ? TK_STRING_MID : TK_STRING_BEGIN;
-  if (*q == '$' && q[1] != '{') {
+  if (q[1] != '{') {
     if (!IS(q[1], C_IDSTART)) {
       lex_error(ls, q, "Expected a name or '{' after '$'.");
     }
     ls->pos.pending = LEX_PENDING_INTERP_NAME;
     return q + 1;
   }
-  // At a ${ or \(, so the string continues after the matching '}' or ')'.
+  // At a ${, so the string continues after the matching '}'.
   if (ls->pos.interp_sp == LEX_MAX_INTERP) {
     lex_error(ls, q, "String interpolation is nested too deeply.");
   }
@@ -886,8 +886,8 @@ static const u8* lex_protocol(LexState* ls, Token* t, const u8* p) {
   return p + len;
 }
 
-// Returns whether a closing bracket ends the innermost interpolation, rather
-// than closing a bracket inside it. If so, the interpolation is popped.
+// Returns whether a '}' ends the innermost interpolation, rather than closing a
+// bracket inside it. If so, the interpolation is popped.
 static FORCE_INLINE bool lex_interp_close(LexState* ls) {
   if (!ls->pos.interp_sp || ls->pos.bracket_depth != ls->interp_stack[ls->pos.interp_sp - 1] + 1u) {
     return false;
@@ -983,10 +983,6 @@ void lex_next(LexState* ls) {
         }
         CLOSE(TK_RBRACE);
       case ')':
-        if (lex_interp_close(ls)) {
-          ls->pos.p = lex_string(ls, t, p, /*cont=*/true);
-          return;
-        }
         CLOSE(TK_RPAREN);
 
       case ',':
