@@ -154,6 +154,9 @@ build FORCE: phony
     # The encoder's output doesn't depend on the host, so the other hosts are
     # enough.
     checks = f"{out}/results/unittest"
+    text += (f"build {out}/results/generator: run | {luv} FORCE\n"
+             f"  cmd = {py} misc/check_test.py generator{wine_flag} {out}\n")
+    checks += f" {out}/results/generator"
     if PLATFORM != "win":
         text += (f"build {out}/results/x64_forms: run | {unittest}\n"
                  f"  cmd = {py} misc/check_x64.py {run}{unittest}\n")

@@ -5,6 +5,10 @@
 #
 # Usage: gen_betterbench.py NFUNCS [SEED] > out.luv
 #
+# The code has to be valid for the compiler in the same commit, which `m d test`
+# checks with a small NFUNCS. A larger one with the same seed starts with the
+# same functions.
+#
 # The inputs used so far are:
 #
 #   betterbench.luv  150000 (195 MB, about 2.5 minutes to generate)
@@ -841,4 +845,6 @@ for i in range(nfuncs):
         consts.pop(0)
     if len(globals_) > 8:
         globals_.pop(0)
+# The output has to be the same on every platform.
+sys.stdout.reconfigure(encoding="utf-8", newline="\n")
 sys.stdout.write("".join(out))

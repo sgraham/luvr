@@ -2,7 +2,8 @@
 
 # Runs one test for ninja, or prints the summary of a run. build.ninja has an
 # edge per file in test/ that runs `check_test.py one`, and the summary edge
-# runs `check_test.py summary` once every test has passed.
+# runs `check_test.py summary` once every test has passed. Another edge runs
+# `check_test.py generator` to check bench/gen_betterbench.py.
 #
 # A test prints nothing if it passes, unless it's run with -v, and the reason
 # and exits with 1 if it fails. It writes its result file only when it passes,
@@ -37,6 +38,12 @@ def expected_result(path, text):
         return None
     lines = [l.replace("{self}", path).replace("{ssss}", " " * len(path)).rstrip() for l in lines]
     return int(ret.group(1)), "\n".join(lines)
+
+
+def luv_command(wine, out):
+    if wine:
+        return ["wine", os.path.join(out, "luv.exe")]
+    return [os.path.join(out, "luv.exe" if sys.platform == "win32" else "luv")]
 
 
 def is_error_test(path):
@@ -267,10 +274,7 @@ def run_one(verbose, wine, out, result, path):
     # mistake in the arguments can't overwrite a test.
     if not os.path.abspath(result).startswith(os.path.abspath(out) + os.sep):
         sys.exit(f"check_test.py: result {result} isn't under {out}")
-    if wine:
-        luv = ["wine", os.path.join(out, "luv.exe")]
-    else:
-        luv = [os.path.join(out, "luv.exe" if sys.platform == "win32" else "luv")]
+    luv = luv_command(wine, out)
     text = open(path, encoding="utf-8").read()
     failure = None
     status = ""
@@ -301,6 +305,27 @@ def run_one(verbose, wine, out, result, path):
     return True
 
 
+# The output of bench/gen_betterbench.py has to be accepted by luv parse and luv
+# il, which are what bench/history.py measures with it. This is the start of the
+# file that it measures, so a construct that's rare enough to first be used
+# later in that file isn't checked.
+def check_generator(wine, out):
+    path = f"{out}/results/betterbench.luv"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        subprocess.run([sys.executable, "bench/gen_betterbench.py", "200"], stdout=f, check=True)
+    for cmd in ("parse", "il"):
+        r = subprocess.run(luv_command(wine, out) + [cmd, "-q", path],
+                           capture_output=True,
+                           text=True,
+                           encoding="utf-8")
+        if r.returncode != 0:
+            print(f"bench/gen_betterbench.py: luv {cmd} failed on its output\n"
+                  f"{indent(r.stderr.strip(), '  got: ')}")
+            return False
+    return True
+
+
 def summary(rsp):
     with open(rsp, encoding="utf-8") as f:
         results = f.read().split()
@@ -312,6 +337,7 @@ def summary(rsp):
 
 
 # check_test.py one [-v] [--wine] <out> <result> <path>
+# check_test.py generator [--wine] <out>
 # check_test.py summary <file of results>
 def main():
     args = sys.argv[2:]
@@ -323,10 +349,13 @@ def main():
         args = args[1:]
     if sys.argv[1:2] == ["one"] and len(args) == 3:
         sys.exit(0 if run_one(verbose, wine, *args) else 1)
+    if sys.argv[1:2] == ["generator"] and len(args) == 1:
+        sys.exit(0 if check_generator(wine, *args) else 1)
     if sys.argv[1:2] == ["summary"] and len(sys.argv) == 3:
         summary(sys.argv[2])
         return
     sys.exit("usage: check_test.py one [-v] [--wine] <out> <result> <path>\n"
+             "       check_test.py generator [--wine] <out>\n"
              "       check_test.py summary <file of results>")
 
 
