@@ -242,8 +242,8 @@ const u8* lex_str(const LexState* ls, const Token* t, u32* len) {
     *len = r->len;
     return ls->ctx->strbytes.items + r->off;
   }
-  *len = t->v.len;
-  return ls->src.buf + t->loc.u + 1;
+  *len = t->v.slice.len;
+  return ls->src.buf + t->v.slice.start.u;
 }
 
 // Layout. Each logical line boundary is a NEWLINE if the indent is unchanged,
@@ -615,7 +615,8 @@ static const u8* lex_string(LexState* ls, Token* t, const u8* delim, bool cont) 
     t->flags = TF_ESCAPED;
     t->v.str = strs_add(ctx, bstart, ctx->strbytes.num - bstart);
   } else {
-    t->v.len = (u32)(q - s);
+    t->v.slice.start = lex_loc(ls, s);
+    t->v.slice.len = (u32)(q - s);
   }
   if (*q == '"') {
     t->kind = cont ? TK_STRING_END : TK_STRING;

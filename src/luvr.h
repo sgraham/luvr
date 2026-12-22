@@ -826,8 +826,8 @@ enum {
   TF_SUFFIX_MASK = 0x0f,
 
   // Set on STRING* tokens that contained escapes. The de-escaped data is in
-  // Ctx.strs at Token.v.str. Otherwise, the content is a view of Token.v.len
-  // bytes of the source buffer, starting at loc+1.
+  // Ctx.strs at Token.v.str. Otherwise, the content is a view of the source
+  // buffer at Token.v.slice.
   TF_ESCAPED = 0x10,
 };
 
@@ -839,16 +839,18 @@ typedef struct Token {
   // Normally, this is the token's start. This is the only position
   // information saved, errors have to rederive line/col when necessary. For
   // STRING*, loc is the delimiter (either a '"' or the ')' that closed the
-  // previous \() interpolation). So, the content of the string always starts
-  // at loc+1.
+  // previous \() interpolation).
   SrcLoc loc;
 
   union {
     u64 i;        // kind=INTLIT (always unsigned, sign comes from unary minus), CODEPOINTLIT
     double f;     // kind=FLOATLIT
     NameId name;  // kind=NAME/TYPENAME/TYPEPARAM/keywords
-    u32 len;      // kind=STRING* and flags !TF_ESCAPED: byte length of content slice
     u32 str;      // kind=STRING* and flags TF_ESCAPED: index into Ctx.strs
+    struct {      // kind=STRING* and flags !TF_ESCAPED: content in the source buffer
+      SrcLoc start;
+      u32 len;
+    } slice;
   } v;
 } Token;
 
