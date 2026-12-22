@@ -195,6 +195,8 @@ void lex_intern_init(Ctx* ctx) {
   ctx->name__append_quoted = lex_intern_safe(ctx, "_append_quoted");
   ctx->name__dup_out_of = lex_intern_safe(ctx, "_dup_out_of");
   ctx->name__write_line = lex_intern_safe(ctx, "_write_line");
+  ctx->name__pause = lex_intern_safe(ctx, "_pause");
+  ctx->name__resume = lex_intern_safe(ctx, "_resume");
 }
 
 NameId lex_intern_padded(Ctx* ctx, const u8* s, u32 len) {

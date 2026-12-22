@@ -2765,8 +2765,10 @@ static void interp_pieces(Parser* p, const Interp* in, SrcLoc at) {
   for (;;) {
     SrcLoc piece_at = p->ls.pos.t.loc;
     ExpDesc piece;
+    emit_interp_pause(p, in, piece_at);
     subexpr(p, -1, &piece);
     check_not_void(p, &piece, piece_at);
+    emit_interp_resume(p, in, piece_at);
     interp_value(p, in, &piece, /*quote_str=*/false, piece_at);
     if (T(p) != TK_STRING_MID && T(p) != TK_STRING_END) {
       error_expected(p, "'}' to end the string interpolation");
@@ -2793,18 +2795,18 @@ static void interpolated_string(Parser* p, ExpDesc* e) {
 
 // str_call -> ('str' | '_debug_str') '(' expr ')'
 //
-// str(x) is the same as "${x}", so x is evaluated in the scratch arena too.
-// _debug_str(x) is the same, except that a str is quoted. It's the text of an
-// element of a container, until there's a debug view.
+// str(x) is the same as "${x}". _debug_str(x) is the same, except that a str is
+// quoted. It's the text of an element of a container, until there's a debug
+// view.
 static void str_call(Parser* p, ExpDesc* e, bool quote_str) {
   SrcLoc at = p->ls.pos.t.loc;
   check(p, TK_LPAREN);
-  Interp in;
-  emit_interp_begin(p, &in, at);
   SrcLoc arg_at = p->ls.pos.t.loc;
   ExpDesc arg;
   subexpr(p, -1, &arg);
   check_not_void(p, &arg, arg_at);
+  Interp in;
+  emit_interp_begin(p, &in, at);
   interp_value(p, &in, &arg, quote_str, arg_at);
   check_match(p, TK_RPAREN, TK_LPAREN, at);
   emit_interp_end(p, &in, e, at);
@@ -2814,15 +2816,16 @@ static void str_call(Parser* p, ExpDesc* e, bool quote_str) {
 
 // print_stat -> 'print' expr
 //
-// print's text is built in the same way as an interpolated string's.
+// print's text is built in the same way as an interpolated string's. The
+// operand is evaluated first, so it's in the arena that's already current.
 static void print_stat(Parser* p) {
   next(p);  // 'print'
   SrcLoc at = p->ls.pos.t.loc;
-  Interp in;
-  emit_interp_begin(p, &in, at);
   ExpDesc e;
   subexpr(p, -1, &e);
   check_not_void(p, &e, at);
+  Interp in;
+  emit_interp_begin(p, &in, at);
   interp_value(p, &in, &e, /*quote_str=*/false, at);
   emit_print_end(p, &in, at);
 }

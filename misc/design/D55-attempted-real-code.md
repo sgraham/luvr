@@ -13,7 +13,7 @@ the `formatter` branch's prelude additions.
 
 | # | Finding | Already covered by | Status |
 |---|---|---|---|
-| 1 | [Changing a collection inside `print` or `${}` corrupts it](#1-changing-a-collection-inside-print-or--corrupts-it) | [D23](D23-arrays-lists.md) step 8's misuse list, [D35](D35-interpolation-formatting.md) | **open**, may need a redesign |
+| 1 | [Changing a collection inside `print` or `${}` corrupts it](#1-changing-a-collection-inside-print-or--corrupts-it) | [D23](D23-arrays-lists.md) step 8's misuse list, [D35](D35-interpolation-formatting.md) | **fixed** for `print` and `${}`, **open** for an explicit `with` |
 | 2 | [No forward references](#2-no-forward-references) | [D11](D11-forward-refs.md), decided | **not built** |
 | 3 | [No enums](#3-no-enums) | only the syntax, in [D18](D18-future-syntax.md) | **open** |
 | 4 | [No `switch`](#4-no-switch) | nothing | **open** |
@@ -26,7 +26,7 @@ the `formatter` branch's prelude additions.
 | 11 | [No ternary](#11-no-ternary) | [D8](D08-expressions.md), decided | works as decided |
 | 12 | [Missing library functions](#12-missing-library-functions) | "useful stdlib" in `misc/todo.txt` | **open** |
 
-1 is the most important, because it's the only one that gives wrong results
+1 was the most important, because it's the only one that gave wrong results
 without an error. 2 and 3 had the most effect on how the program is
 structured. The rest are inconveniences.
 
@@ -62,21 +62,20 @@ code looks:
 The other entries on the misuse list need a `with` that the author wrote. Here,
 nothing in the source shows that an arena changed.
 
-Options, none of them tried:
+These are the options. A is done (2026-12-22, see
+[D35](D35-interpolation-formatting.md)):
 
 - **A. Evaluate the expressions in the current arena**, and make the scratch
   arena current only for building the text, which includes the calls to `$str`.
-  All of the examples above would work. What the expressions allocate, such as
-  the result of `a + b`, would stay in the current arena, as it does in any
-  other statement. An interpolation with several expressions would have to
-  change arenas for each one, or evaluate them all first.
+  All of the examples above work with this. What the expressions allocate, such
+  as the result of `a + b`, stays in the current arena, as it does in any other
+  statement.
 - **B. Keep a collection in the arena it first allocated in**, as planned in
   D23 step 8. This fixes growing a list, in `with Arena.scratch():` as well.
   It doesn't fix the first allocation, so an empty list or `Dict` would still
   be wrong, and so would a `str` assigned through a pointer.
 - **C. Detect it in a debug runtime.** The debug fill already makes the values
   look wrong, but nothing traps when they're read.
-
 - **D. Go back to `malloc` and `free`**, or some other redesign, if it stays
   too hard to see what's happening. No arena is ever current, so this can't
   happen. The cost is that every temporary `str` needs an owner that frees it,
@@ -90,18 +89,45 @@ How much has to change depends on whether the problem is arenas, or only that
 (2026-12-22):
 
 - If each expression is assigned to a local first, and the local is printed,
-  all of the examples above work. That's the order that A would evaluate them
-  in.
-- With A, the arena would only be changed by a `with` in the source, other than
+  all of the examples above work. That's the order that A evaluates them in.
+- With A, the arena is only changed by a `with` in the source, other than
   while `$str` runs. `$str` can only take `self` by value, so it can't change
   the collection that's being printed, except through a pointer.
 - The formatter has one `with Arena.scratch():`, and it didn't cause any bugs.
   That's too little to show that the explicit form is safe. The rest of D23's
   misuse list still applies to it, and none of those mistakes trap.
 
-So A is worth trying before D. The next real program should use more explicit
-arenas, and if the mistakes on the misuse list happen there too, that's the
-evidence for a redesign.
+Results of A, which evaluates the operand of `print` and `str()` before the
+scratch arena is entered, and makes the outer arena current again around each
+piece of an interpolation:
+
+- Temporaries are no longer freed at the end of a `print`. Bytes left in the
+  current arena by each one:
+
+  | Statement | Before | With A |
+  |---|---|---|
+  | `print i` | 0 | 0 |
+  | `print str(i)` | 0 | 8 |
+  | `print "item ${i} of ten"` | 0 | 16 |
+  | `print [i]` | 0 | 8 |
+  | `print "a" + str(i)` | 0 | 16 |
+
+- These are still silently wrong with A, since they come from a `with` in the
+  source. In each one the body is `with Arena.scratch():`, and the variable is
+  from outside it:
+  - `xs.append(1)`, when it has to allocate. It works if there's already
+    room, so it can pass small tests.
+  - `s += "b"`.
+  - `return "a" + "b"`.
+  - `log.add(name)`, where `add` appends to a list in `log`.
+  - `with keep: xs.append(name)`, where `name` was built in the body. The list
+    is in the right arena, but the text isn't.
+- A `Slice` or pointer into a list is still left behind when the list grows,
+  with or without an arena. That's a separate problem, and is in
+  [D23](D23-arrays-lists.md).
+
+The next real program should use more explicit arenas. If the mistakes on the
+misuse list happen there too, that's the evidence for a redesign.
 
 ## 2. No forward references
 

@@ -1,7 +1,7 @@
 # D35 Interpolation formatting (open)
 
 Written 2026-11-26 to collect a discussion. Decided: "`print` and a scratch
-arena" (2026-12-04), "`$str` and the debug view" (2026-12-05), and "`$name`
+arena" (2026-12-04, revised 2026-12-22), "`$str` and the debug view" (2026-12-05), and "`$name`
 and `${expr}`" and "Raw strings" (2026-12-21), which are done. The rest is
 open.
 
@@ -411,25 +411,30 @@ Interpolation and `print` are lowered the same way. Each enters an
 `Arena.scratch()` manager, builds its text in a `StrBuilder` there, and
 calls any `$str` there. At the end, interpolation copies the text
 into the outer arena with `_str_dup`, and `print` writes it with one
-call to `luv_write_stdout`:
+call to `luv_write_stdout`. The expressions are evaluated in the outer
+arena:
 
 ```
-label = "item: \(thing) \(n)"
+label = "item: ${f()} ${n}"
 =>
 tmp = Arena.scratch()                   # a hidden slot
 with tmp:
     StrBuilder b
     b.append("item: ")
+    tmp._pause()                        # the outer arena is current
+    thing = f()
+    tmp._resume()                       # the scratch arena is current
     b.append(thing.$str())
     b.append(" ")
-    b._append_i64(n)
+    ...                                 # the same for n
     label = b._dup_out_of(&tmp)         # _str_dup in tmp's saved arena
 
-print "item: \(thing) \(n)"
+print label_for(x)
 =>
-with Arena.scratch():
+s = label_for(x)
+with Arena.scratch() as tmp:
     StrBuilder b
-    ...                                 # the same appends
+    b.append(s)
     b.append("\n")
     luv_write_stdout(b._data, b._len)
 ```
@@ -447,13 +452,21 @@ with Arena.scratch():
   which is in the other scratch arena, and copies its result into the
   first one.
 - `print` writes once per line, and the `luv_print_*` functions are
-  removed. It allocates only in memory that it gives back.
-- The pieces' expressions are evaluated in the scratch arena too, so
-  anything they allocate is freed at the end, not only the text. `print
-  resize(b, 5, 30) == b` resizes in the scratch arena, where `b` isn't at
-  the top, and `_arena_get_current()` in a piece is the scratch arena.
-  It's the same kind of mistake as the ones in
-  [D23](D23-arrays-lists.md) step 8's misuse list.
+  removed.
+- The expressions are evaluated in the outer arena (revised 2026-12-22).
+  They were first evaluated in the scratch arena, so that anything they
+  allocated was freed at the end. That also freed what they had stored
+  somewhere else, so `print xs_add(1)` left the list that it appended to
+  pointing at freed memory, with no `with` in the source
+  ([D55](D55-attempted-real-code.md) 1).
+- What an expression allocates now stays in the outer arena, as in any
+  other statement. That includes the text of an interpolation or `str()`
+  that's the whole operand of a `print`, so `print "item ${i}"` leaves the
+  text behind, rounded up to 8 bytes. A loop that prints a lot can have a
+  `with Arena.scratch():` around its temporary work.
+- Freeing that text after the `print` was tried (2026-12-22), since nothing
+  else can refer to it. It was dropped, because it needed a new expression
+  shape and several conditions in the parser, only to save memory.
 - An interpolation of only builtin types (`"\(n) items"`) has nothing to
   contain, and could build in the outer arena with no copy. That's left
   until a measurement shows it's worth a second lowering.

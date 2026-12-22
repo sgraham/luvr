@@ -1,0 +1,54 @@
+# OUT: 1
+# OUT: [1]
+# OUT: true
+# OUT: abcdefghijk
+# OUT: []
+# OUT: {"a": [5]}
+# OUT: 1 [1] 2 [1, 2]
+# OUT: [1, 2]
+# OUT: 3
+# OUT: [1, 2, 3]
+# OUT: true
+struct Counter:
+    List{int} counts
+
+
+on Counter def int add(*self, int x):
+    self.counts.append(x)
+    return len(self.counts)
+
+
+def bool read(*str out):
+    *out = "ab" + "cdefghijk"
+    return true
+
+
+def int main():
+    # What an expression in a print, an interpolation, or a str() stores
+    # somewhere else can be used afterwards.
+    Counter a
+    print a.add(1)
+    print a.counts
+
+    text = ""
+    print read(&text)
+    print text
+
+    # Indexing adds the missing key.
+    Dict{str, List{int}} groups
+    print groups["a"]
+    groups["a"].append(5)
+    print groups
+
+    # Each piece is converted before the next one is evaluated.
+    Counter b
+    s = "${b.add(1)} ${b.counts} ${b.add(2)} ${b.counts}"
+    print s
+    print b.counts
+    print str(b.add(3))
+    print b.counts
+
+    # An expression is evaluated in the arena that the print is in.
+    with Arena.new_scoped() as scoped:
+        print _arena_get_current() == scoped._state
+    return 0

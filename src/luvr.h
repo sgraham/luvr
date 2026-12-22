@@ -1750,6 +1750,8 @@ struct Ctx {
   NameId name__append_quoted;
   NameId name__dup_out_of;
   NameId name__write_line;
+  NameId name__pause;
+  NameId name__resume;
 
   // Intern table. A slot's tag is from the hash of the name, and its val is
   // the index in names.

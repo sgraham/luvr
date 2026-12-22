@@ -88,9 +88,7 @@ Everything that reached an unknown type came from one of these.
 12. **`print "a\(x)" + "b"`.** `print` built an interpolated string
     directly into its output, and anything after the string was "This
     expression isn't supported yet." The special case is removed, so print
-    always parses a normal expression. An interpolated string is built in a
-    nested scratch scope and copied into print's, which is still freed at
-    the end of the statement. Done.
+    always parses a normal expression. Done.
 13. **Dict comprehensions.** "Dict comprehensions aren't supported yet." was
     only reached when the key didn't use a loop variable, since the key is
     parsed before the `for` is seen. The check is removed, so a `for` after

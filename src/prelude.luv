@@ -188,6 +188,16 @@ on _ScratchScope def Arena $enter(*self):
     return self._arena
 
 
+#- _pause makes the arena that was current before the body current again, for
+#- part of the body, and _resume ends that part.
+on _ScratchScope def _pause(self):
+    _arena_set_current(self._restore)
+
+
+on _ScratchScope def _resume(self):
+    _arena_set_current(self._arena._state)
+
+
 on _ScratchScope def $exit(*self):
     luv_arena_reset_top(self._arena._state, self._aligned_next, self._exact_next)
     _arena_set_current(self._restore)

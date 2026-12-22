@@ -690,7 +690,9 @@ typedef struct CallEmit {
 #define FUNC_ENV_FOREIGN 1
 
 // An interpolated string's text is built in a StrBuilder in a scratch arena,
-// so that anything the pieces allocate is freed at the end.
+// so that what the builder and any $str allocate is freed at the end. The
+// pieces are evaluated in the arena that was current before it, because a piece
+// can call a function that changes a list or dict that's used later.
 typedef struct Interp {
   Ref scratch;
   Ref builder;

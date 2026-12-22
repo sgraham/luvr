@@ -1491,6 +1491,19 @@ void emit_interp_begin(Parser* p, Interp* in, SrcLoc at) {
   il_emit(&p->il, OP_ZERO, IT_VOID, in->builder, agg.u);
 }
 
+// Makes the arena that was current before the scratch arena current again, to
+// evaluate a piece in.
+void emit_interp_pause(Parser* p, const Interp* in, SrcLoc at) {
+  ExpDesc unused;
+  emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name__pause, in->scratch, NULL, at);
+}
+
+// Makes the scratch arena current, after a piece has been evaluated.
+void emit_interp_resume(Parser* p, const Interp* in, SrcLoc at) {
+  ExpDesc unused;
+  emit_prelude_method_call(p, &unused, p->scratch, p->ls.ctx->name__resume, in->scratch, NULL, at);
+}
+
 // Appends the literal part of the current STRING_BEGIN, STRING_MID or
 // STRING_END token, if it isn't empty.
 void emit_interp_str_piece(Parser* p, const Interp* in, SrcLoc at) {

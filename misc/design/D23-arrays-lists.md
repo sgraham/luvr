@@ -2444,12 +2444,9 @@ Arenas and strings, which don't depend on phase 2:
          arena. The header is in the right arena, but the bytes aren't, and
          `x.clone()` was needed. This is the hardest one to see.
        - Allocating inside a `print` or an interpolation for something
-         other than the text, such as `print resize(b, 5, 30) == b`, or
-         `"\(count_after_adding(xs, 1))"`, which appends to an outer
-         list. The expression runs in a scratch arena, so the allocation
-         is freed at the end (D35). For the same reason,
-         `print _arena_get_current() == a._state` inside `with a:` is
-         false, since the scratch arena is current when it's evaluated.
+         other than the text, such as `"${count_after_adding(xs, 1)}"`,
+         which appends to an outer list. Fixed 2026-12-22, by evaluating
+         the expressions in the arena that's already current (D35).
        - Using an arena after its release. Releasing it again, or
          allocating from it, traps until another arena reuses its range.
          After that, a stale handle allocates from the other arena.

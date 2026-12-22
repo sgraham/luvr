@@ -64,6 +64,8 @@ EMITTER(void, emit_self_arg, (Parser* p, CallEmit* call, ExpDesc* e, const Metho
 EMITTER(void, emit_list_append, (Parser* p, Ref list, const Method* append, const ExpDesc* v, SrcLoc at), )
 EMITTER(void, emit_dict_store, (Parser* p, Ref dict, const Method* index, const DictPair* pair), )
 EMITTER(void, emit_interp_begin, (Parser* p, Interp* in, SrcLoc at), )
+EMITTER(void, emit_interp_pause, (Parser* p, const Interp* in, SrcLoc at), )
+EMITTER(void, emit_interp_resume, (Parser* p, const Interp* in, SrcLoc at), )
 EMITTER(void, emit_interp_str_piece, (Parser* p, const Interp* in, SrcLoc at), )
 EMITTER(void, emit_interp_value, (Parser* p, const Interp* in, const ExpDesc* e, bool quote_str, SrcLoc at), )
 EMITTER(void, emit_interp_end, (Parser* p, const Interp* in, ExpDesc* e, SrcLoc at), )
