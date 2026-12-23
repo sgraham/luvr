@@ -1719,9 +1719,6 @@ typedef struct X64 {
   // indexed by [Ref & ~REF_INS], maps to an X64Reg or X64_REG_NONE if none.
   VEC(u8) value_to_reg;
 
-  // indexed by X64Reg, maps to which ins value is in each reg or 0 if none.
-  u32 reg_to_value[X64_REG_COUNT];
-
   // 1 << X64Reg is set when the register is in use.
   u64 free_regs;
 } X64;

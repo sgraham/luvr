@@ -447,116 +447,94 @@ static void x64_func_end(Ctx* ctx) {
   vec_clear(&x64->relocs);
 }
 
+// An instruction's result which is the index in IlFunc.ins.
+typedef struct Value {
+  u32 u;
+} Value;
+
+static X64Reg has_reg(X64* x64, Value val) {
+  ASSERT(val.u < x64->value_to_reg.num);
+  return x64->value_to_reg.items[val.u] != X64_REG_NONE;
+}
+
+static X64Reg value_reg(X64* x64, Value val) {
+  ASSERT(has_reg(x64, val));
+  return x64->value_to_reg.items[val.u];
+}
+
+
 static X64Reg find_unused_register(X64* x64) {
 #if ARCH_X64
   X64Reg reg = _tzcnt_u64(x64->free_regs);
 #else
 #error todo
 #endif
-  ASSERT(reg < X64_REG_COUNT);
+  CHECK(reg < X64_REG_COUNT);
   return reg;
 }
 
-static X64Reg claim_unused_register(X64* x64) {
-  X64Reg reg = find_unused_register(x64);
-  x64->free_regs &= ~(1ull << reg);
-  return reg;
-}
-
-#if 0
-  if (il_ref_is_const(value)) {
-    u32 index = value - 1;
-    IlType type = func->const_types.items[index];
-    if (type >= IT_I8 && type <= IT_I64) {
-      x64_mov_ri(ctx, type == IT_I64 ? X64_SIZE_64 : X64_SIZE_32, reg, func->consts.items[index]);
-    } else {
-      ASSERT(false && "todo; unhandled const type");
-    }
-  } else {
-#endif
-
-static void assign_value_to_register(Ctx* ctx, Ref value, X64Reg reg) {
-  ASSERT((value & REF_INS) == REF_INS);
-  X64* x64 = &ctx->x64;
-  u32 num = value & ~REF_INS;
-  x64->value_to_reg.items[num] = reg;
-  x64->reg_to_value[reg] = num;
+static void assign_reg(X64* x64, Value val, X64Reg reg) {
+  ASSERT(x64->value_to_reg.items[val.u] == X64_REG_NONE);
+  x64->value_to_reg.items[val.u] = reg;
   x64->free_regs &= ~(1ull << reg);
 }
 
-static X64Reg release_value_from_register(X64* x64, Ref value) {
-  ASSERT((value & REF_INS) == REF_INS);
-  u32 num = value & ~REF_INS;
-  X64Reg reg = x64->value_to_reg.items[num];
-  x64->value_to_reg.items[num] = X64_REG_NONE;
-  x64->reg_to_value[reg] = 0;
+static void release_reg(X64* x64, Value val) {
+  X64Reg reg = x64->value_to_reg.items[val.u];
+  ASSERT(reg != X64_REG_NONE);
+  x64->value_to_reg.items[val.u] = X64_REG_NONE;
   x64->free_regs |= 1ull << reg;
-  return reg;
 }
 
-// Returns the register for the value. Because we're walking backwards, if it
-// does not currently have a register then this is its last use (in source
-// order), so it's assigned a free one, which is then returned.
-static X64Reg use_value(Ctx* ctx, Ref value) {
-  ASSERT((value & REF_INS) == REF_INS);
-  X64* x64 = &ctx->x64;
-  u32 num = value & ~REF_INS;
-  X64Reg reg = x64->value_to_reg.items[num];
+static X64Reg use_value(X64* x64, Value val) {
+  ASSERT(val.u < x64->value_to_reg.num);
+  X64Reg reg = x64->value_to_reg.items[val.u];
   if (reg == X64_REG_NONE) {
-    reg = claim_unused_register(x64);
-    assign_value_to_register(ctx, value, reg);
+    reg = find_unused_register(x64);
+    assign_reg(x64, val, reg);
   }
   return reg;
 }
 
-// This doesn't manage registers, it just moves things around.
-static void load_val_or_const(Ctx* ctx, const IlFunc* func, Ref val, X64Reg reg) {
-  if (il_ref_is_const(val)) {
-    u32 index = val - 1;
-    IlType type = func->const_types.items[index];
-    if (type >= IT_I8 && type <= IT_I64) {
-      x64_mov_ri(ctx, type == IT_I64 ? X64_SIZE_64 : X64_SIZE_32, X64_RAX,
-                 func->consts.items[index]);
-    } else {
-      ASSERT(false && "todo; unhandled const type");
-    }
-  } else {
-    X64* x64 = &ctx->x64;
-    u32 index = val & ~REF_INS;
-    if (x64->value_to_reg.items[index] != reg) {
-      x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, reg, x64->value_to_reg.items[index]);
-    }
+typedef struct Operand {
+  i64 imm;      // is_const
+  IlType type;  // is_const
+  Value val;    // !is_const
+  bool is_const;
+  bool is_small;
+} Operand;
+
+static_assert(sizeof(Operand) == 24, "size");
+
+static Operand decode_operand(const IlFunc* func, Ref ref) {
+  ASSERT(ref != 0 && ref != REF_UNDEF);
+  if (ref & REF_INS) {
+    return (Operand){.is_const = false, .val = {ref & ~REF_INS}};
   }
+  u32 index = ref - 1;
+  i64 const_val = (i64)func->consts.items[index];
+  return (Operand){.is_const = true,
+                   .type = func->const_types.items[index],
+                   .imm = (i64)const_val,
+                   .is_small = const_val >= INT32_MIN && const_val <= INT32_MAX};
 }
 
-typedef struct ConstImmData {
-  bool is_small;
-  X64Size size;
-  i64 imm;
-} ConstImmData;
-
-static bool is_const(const IlFunc* func, Ref op, ConstImmData* out_data) {
-  if (!il_ref_is_const(op)) {
-    return false;
-  }
-
-  u32 index = op - 1;
-  i64 imm = (i64)func->consts.items[index];
-  IlType type = func->const_types.items[index];
-  out_data->size = type == IT_I64 ? X64_SIZE_64 : X64_SIZE_32;
-  out_data->is_small = imm >= INT32_MIN && imm <= INT32_MAX;
-  out_data->imm = imm;
-  return true;
+static X64Size x64_size(IlType type) {
+  ASSERT(type >= IT_I8 && type <= IT_I64);
+  return type == IT_I64 ? X64_SIZE_64 : X64_SIZE_32;
 }
 
 static X64Alu il_op_to_x64_alu_op(IlOp il_op) {
+  // clang-format off
   switch (il_op) {
     case OP_ADD: return X64_ADD;
     case OP_SUB: return X64_SUB;
     case OP_XOR: return X64_XOR;
     case OP_AND: return X64_AND;
+    case OP_OR: return X64_OR;
     default: CHECK(false && "todo");
   }
+  // clang-format on
   return -1;
 }
 
@@ -579,18 +557,17 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
   for (u32 i = func->ins.num; i-- > 0;) {
     Ins ins = func->ins.items[i];
     IlOp op = ins_op(ins);
+    Value d = {i};
 
     switch (op) {
       case OP_RET: {
+        Operand a = decode_operand(func, ins_a(ins));
         x64_ret(ctx);
-        Ref a = ins_a(ins);
-        if (il_ref_is_const(a)) {
-          u32 index = a - 1;
-          IlType type = func->const_types.items[index];
-          x64_mov_ri(ctx, type == IT_I64 ? X64_SIZE_64 : X64_SIZE_32, X64_RAX,
-                     func->consts.items[index]);
+        if (a.is_const) {
+          x64_mov_ri(ctx, x64_size(a.type), X64_RAX, a.imm);
+        } else {
+          assign_reg(x64, a.val, X64_RAX);
         }
-        assign_value_to_register(ctx, a | REF_INS, X64_RAX);
         break;
       }
 
@@ -602,53 +579,53 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         // These are all of the form "%D = OP %A %B". It's a bit tricky because
         // x64 does e.g. "add rax, rcx" where %A == %D in our IL.
 
-        X64Reg dst = x64->value_to_reg.items[i];
-        if (dst == X64_REG_NONE) {
+        if (!has_reg(x64, d)) {
           // 1. If there's no register assigned for this value (%D) already in
           // reverse order, then it's never used, so we don't need it at all.
           break;
         }
 
-        Ref d = i | REF_INS;
+        X64Reg dst = value_reg(x64, d);
+        Operand a = decode_operand(func, ins_a(ins));
+        Operand b = decode_operand(func, ins_b(ins));
 
         // 2. If %A has no register, use %D's.
-        Ref a = ins_a(ins);
-        if (!il_ref_is_const(a) && x64->value_to_reg.items[a & ~REF_INS] == X64_REG_NONE) {
-          release_value_from_register(x64, d);
-          assign_value_to_register(ctx, a, dst);
+        if (!a.is_const && !has_reg(x64, a.val)) {
+          release_reg(x64, d);
+          assign_reg(x64, a.val, dst);
         }
 
         // 3. Get %B.
-        Ref b = ins_b(ins);
-        ConstImmData b_imm = {0};
-        X64Reg b_reg = X64_REG_NONE;
-        if (is_const(func, b, &b_imm)) {
-          if (!b_imm.is_small) {
-            X64Reg tmp_reg = find_unused_register(x64);
-            x64_mov_ri(ctx, b_imm.size, tmp_reg, b_imm.imm);
-          }
+        X64Reg b_reg;
+        if (b.is_const && !b.is_small) {
+          b_reg = find_unused_register(x64);
         } else {
-          b_reg = use_value(ctx, b);
+          b_reg = use_value(x64, b.val);
         }
 
         // 4. Release dst.
-        release_value_from_register(x64, d);
+        if (has_reg(x64, d)) {
+          release_reg(x64, d);
+        }
 
         // 5. Write `OP dst, b`.
         X64Alu aluop = il_op_to_x64_alu_op(op);
-        if (b_imm.is_small) {
-          x64_alu_ri(ctx, aluop, b_imm.size, dst, (i32)b_imm.imm);
+        if (b.is_small) {
+          x64_alu_ri(ctx, aluop, x64_size(b.type), dst, (i32)b.imm);
         } else {
           ASSERT(b_reg != X64_REG_NONE);
           x64_alu_rr(ctx, aluop, /*TODO*/ X64_SIZE_64, dst, b_reg);
         }
 
-        ConstImmData a_imm = {0};
-        if (is_const(func, a, &a_imm)) {
-          x64_mov_ri(ctx, a_imm.size, dst, a_imm.imm);
+        if (b.is_const && !b.is_small) {
+          x64_mov_ri(ctx, x64_size(b.type), b_reg, b.imm);
+        }
+
+        if (a.is_const) {
+          x64_mov_ri(ctx, x64_size(a.type), dst, a.imm);
         } else {
-          if (x64->value_to_reg.items[a & ~REF_INS] != dst) {
-            x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, dst, x64->value_to_reg.items[a & ~REF_INS]);
+          if (value_reg(x64, a.val) != dst) {
+            x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, dst, value_reg(x64, a.val));
           }
         }
 
@@ -656,9 +633,14 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       }
 
       case OP_PARAM: {
-        X64Reg in = release_value_from_register(x64, i | REF_INS);
-        ASSERT(ins_a(in) == 0);
-        x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, in, X64_RCX);
+        u32 param_num = ins_a(ins);
+        if (!has_reg(x64, d)) {
+          break;
+        }
+        CHECK(param_num < 4);
+        X64Reg dst = value_reg(x64, d);
+        release_reg(x64, d);
+        x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, dst, X64_RCX + param_num);
         break;
       }
 
@@ -671,7 +653,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         goto fail;
     }
 
-#if 1 && BUILD_DEBUG
+#if 0 && BUILD_DEBUG
     fprintf(stderr, "%u: %s  ; now reg:", i, il_op_names[op]);
     for (u32 j = 0; j < x64->value_to_reg.num; ++j) {
       if (x64->value_to_reg.items[j] != X64_REG_NONE) {
