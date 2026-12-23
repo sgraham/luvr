@@ -635,14 +635,16 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       }
 
       case OP_PARAM: {
-        u32 param_num = ins_a(ins);
+        i32 param_num = ins_a(ins);
         if (!has_reg(x64, d)) {
           break;
         }
         CHECK(param_num < 4);
         X64Reg dst = value_reg(x64, d);
         release_reg(x64, d);
-        x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, dst, X64_RCX + param_num);
+        if (dst != X64_RCX + param_num) {
+          x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, dst, X64_RCX + param_num);
+        }
         break;
       }
 
