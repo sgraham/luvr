@@ -1,17 +1,19 @@
 #= Overview
 
 # luvr is a front end for luv. It reads luv source and produces either
-# nothing (when only checking) or a low level IL for a backend. The language
-# has blocks written with indentation, and C-style types and declarations,
-# and the front end is designed to be very fast: one pass over the source,
-# with lexing, parsing, name resolution, type checking, constant folding, and
-# IL emission all done together.
+# nothing (when only checking) or a low level IL in SSA form for a backend. The
+# language has blocks written with indentation, and C-style types and
+# declarations, and the front end is designed to be very fast: one pass over
+# the source, with lexing, parsing, name resolution, type checking, constant
+# folding, and IL emission all done together, and then one pass over each
+# function's IL to put it in SSA form.
 #
 # This document is a reference for the language that luvr accepts, and for
 # how each part of it is implemented. Each chapter describes the language
 # first, and then its implementation, under a heading of its own. Features
-# that are parsed but not checked or emitted yet are noted where they occur,
-# and collected in {What isn't implemented yet}.
+# that aren't complete are noted where they occur, and collected in {What isn't
+# implemented yet}. The code generator, the object file writer, and the runtime
+# aren't covered.
 #
 #- The examples in this file are run by makedoc.py, as the manual's are.
 #- Everything at top level is one module, so example names are unique across
@@ -20,52 +22,73 @@
 #== Goals
 
 # - **Speed.** The front end is built to approach the speed of a lexer. There
-#   is no AST, and nothing is revisited, apart from the bounded cases where
+#   is no AST, and nothing is parsed twice, apart from the bounded cases where
 #   the lexer is rewound ({Comprehensions} and {Generics/Instantiating
 #   methods}).
 # - **Nearly LL(1).** Every decision is made from the current token, or
 #   after parsing an operand, from the shape of what was parsed. The lexer
 #   has no lookahead slot.
-# - **Single header, no globals.** The library is plain C, with all state in
-#   a `Ctx` that the caller owns, so several compilations can run at once on
-#   separate `Ctx`s. Files are read through a callback, so the library has no
-#   stdio of its own.
+# - **A library with no globals.** All state is in a `Ctx`, so several
+#   compilations can run at once on separate `Ctx`s. Files are read, and output
+#   is written, through callbacks, so compiling does no file I/O of its own.
 # - **The first error stops compilation.** Errors `longjmp` out to the
 #   caller, with a message and a location. There's no recovery and no error
 #   list.
 
 #== Source files
 
-# The front end is a small number of files:
+# The public interface is `src/libluvc.h`, which declares `luvc_compile()` and
+# its options, and nothing else. `src/libluvc.c` implements it, and `src/luv.c`
+# is the command line driver, which only uses that interface.
 #
-# - `src/luvr.h` declares everything shared: `Ctx`, tokens, names, modules,
-#   the IL, and the entry points.
+# The front end is these files:
+#
+# - `src/luvr.h` declares what's shared by the whole compiler: `Ctx`, tokens,
+#   names, modules, constant integers, and the IL.
+# - `src/front_end.h` declares what's shared by the files that parse, check, and
+#   emit: `Parser`, types, locals, and `ExpDesc`.
 # - `src/lex.c` is the lexer, and owns name interning.
-# - `src/parser.c` is the parser, the type checker, and the IL emitter.
+# - `src/parser.c` is the parser and the type checker.
+# - `src/types.c` creates pointer, array, and function types, and finds sizes
+#   and fields.
+# - `src/fold.c` evaluates constant expressions.
+# - `src/emit.c` emits IL for the parser.
+# - `src/emitters.h` lists the functions in `emit.c` that parsing calls, see
+#   {Two builds of the parser}.
+# - `src/error.c` formats types, names, and constants for error messages.
 # - `src/il.c` builds IL functions, data, and aggregates, and prints them.
-# - `src/ctx.c` has errors, hash tables, vectors, and float printing.
+# - `src/ssa.c` puts a function's IL in SSA form.
+# - `src/ctx.c` has memory allocation, errors, and hash tables.
+# - `src/const_int.c` has 128-bit arithmetic, for compilers without `__int128`.
+# - `src/float_str.c` formats floats, and is shared with the runtime.
 # - `src/path.c` checks and normalizes import paths.
 # - `src/prelude.luv` is luv code that every module can use without importing
-#   it. It defines `str`, `Range`, `Arena`, `List`, `Slice`, and `MutSlice`.
-# - `src/luv.c` is the command line driver.
+#   it. It defines `str`, `Range`, `Arena`, `List`, `Slice`, `MutSlice`, `Dict`,
+#   and `StrBuilder`.
 
 #== Two builds of the parser
 
-# `parser.c` is compiled twice. With `EMIT` defined to 0 it's the checking
-# build, `parse_file()`, which reports every error and produces nothing.
-# With `EMIT` defined to 1 it's the emitting build, `parse_file_emit()`,
-# which also produces IL. Both builds accept and reject the same programs,
-# apart from constructs the emitting build doesn't support yet, which it
-# rejects with an error that ends in "isn't supported yet".
+# `parser.c` is compiled twice. `parser_check.c` includes it with `EMIT` defined
+# to 0, which makes the checking build, `parse_file()`. It reports every error
+# and produces nothing. `parser_emit.c` includes it with `EMIT` defined to 1,
+# which makes the emitting build, `parse_file_emit()`, and that also produces
+# IL. Both builds accept and reject the same programs, apart from calls to
+# foreign methods, and constants and capture lists that are too large, which
+# only the emitting build rejects. The other files are compiled once, and the
+# structs are the same in both builds.
 #
-# Emission is written as `emit_*` helpers whose bodies are inside `#if EMIT`,
-# and the fields that only emission needs are also inside `#if EMIT`. In the
-# checking build the helpers are empty, and the C compiler removes them, so
-# emission adds nothing to the checking build.
+# The parser emits by calling functions with names that start with `emit_`.
+# `emitters.h` lists each one with `EMITTER`, along with the small amount of
+# work that checking needs from it, such as marking a result as not constant.
+# `front_end.h` expands the list to declarations for the emitting build, whose
+# definitions are in `emit.c`. For the checking build, it expands to inline
+# functions that only do that work, so emission adds nothing to checking.
 #
 # `luv parse` uses the checking build, and `luv il` uses the emitting build
-# and prints the IL as text. `misc/interp.py` runs printed IL, which is how
-# the tests and the examples in this document are run.
+# and prints the IL as text. `luv il --no-ssa` prints the IL as it was emitted,
+# before the SSA pass. `misc/interp.py` runs printed IL of either form, which is
+# how the tests and the examples in this document are run. `luv build` is for
+# writing an object file, and needs the code generator, which isn't done yet.
 
 #== Parsing a program
 
@@ -74,13 +97,16 @@
 #
 # - The `Parser` is allocated, and an error handler is installed that undoes
 #   the parse's bindings before passing an error on.
-# - The fixed types, and the tables of arrays, instances, and methods, are
-#   created.
+# - The fixed types, and the tables of arrays, function types, instances, and
+#   methods, are created.
 # - The prelude is parsed as module 0.
 # - The root file is read as module 1, and parsed by `parse_module()`. Each
 #   import is parsed completely when it's reached, and generic method bodies
 #   are instantiated after each top-level statement.
 # - The bindings are undone, and the `Parser` is freed.
+#
+# In the emitting build, each function is passed to `ssa_run()` and then to a
+# callback when its body ends, see {Emission}.
 #
 # The modules, names, symbols, and data stay in the `Ctx` afterwards. A
 # `Ctx` is used for one parse.
@@ -90,29 +116,30 @@
 # `Ctx` owns everything apart from the parser's own state:
 #
 # - The error state: a `jmp_buf`, and the message, file, and location of the
-#   error.
+#   error, and of a note that can follow it.
 # - The intern table and the `Name` records for every identifier and keyword,
-#   with the interned names of builtins the parser compares against
-#   (`name_len`, `name_range`, `name_Diter`, and so on).
+#   with the interned names of builtins, protocol methods, and prelude fields
+#   that the compiler refers to (`name_len`, `name_Diter`, `name__data`, and so
+#   on).
 # - Decoded string literals, the `Ctx.strs` and `Ctx.strbytes` arrays.
 # - Modules, keyed by canonical name, and the file loading callback.
 # - Symbols, data, and aggregates of the output, and the `on_func` and
 #   `on_agg` callbacks that receive IL as it's finished.
+# - The temporary data of the SSA pass, the code generator, and the object
+#   writer.
 #
-# The first symbols in `Ctx.syms` are the runtime functions that emitted code
-# can call, from `RUNTIME_SYMS`: the printers `luv_print_i64`,
-# `luv_print_u64`, `luv_print_f32`, `luv_print_f64`, `luv_print_bool`,
-# `luv_print_str`, and `luv_print_end`, and `luv_alloc_resize`. The runtime's
-# other functions, `luv_arena_acquire` and `luv_arena_release`, are declared as
-# `foreign` in the prelude.
+# Every growable array is a `VEC`, a pointer with a count and a capacity.
+# Running out of memory is an error like any other, so allocating never returns
+# null.
 
 #= Lexical structure
 
 # Source files are bytes. Identifiers, keywords, and operators are ASCII.
-# Any UTF-8 is allowed in string literals and comments, and isn't checked.
+# Any bytes from 0x80 up are allowed in string literals and comments, and aren't
+# checked to be UTF-8. A codepoint literal has to be valid UTF-8.
 #
-# A carriage return or a NUL byte anywhere in a file is an error, as is a tab
-# outside of a string or comment. A file has to be smaller than 4 GB, since
+# A carriage return or a NUL byte is an error, including in a string, as is a
+# tab outside of a string or comment. A file has to be smaller than 4 GB, since
 # token locations are 32-bit byte offsets.
 
 #! Tab characters are only allowed in strings and comments.
@@ -178,32 +205,40 @@
 # `Stuff(1)` start with the same token, which is known to be a type, and
 # `x * y` can't be a declaration of `y` as a pointer, since `x` isn't a
 # type.
+#
+# `$` followed by a word or an operator is a **protocol name**, like `$next` or
+# `$==`. These are the names of the methods that the language calls, and only
+# the ones listed in {Protocol methods} are allowed. A protocol name is one
+# token, and can only be the name of a method.
 
 #== Keywords
 
 # These identifiers are reserved:
 #
-#     alignof  and       as       break    cast     check    continue
-#     def      elif      else     false    for      foreign  global
-#     if       import    in       new      not      null     offsetof
-#     on       or        pass     print    return   sizeof   struct
-#     true     typeof    uses     with
+#     alignof  and      as       break    cast     check    continue
+#     def      elif     else     false    for      foreign  global
+#     if       import   in       not      null     offsetof on
+#     or       own      pass     print    return   sizeof   struct
+#     true     uses     with
 #
 # The builtin type names are reserved too:
 #
-#     bool  codept  f32  f64  i8  i16  i32  i64  int  str  u8  u16  u32  u64
+#     bool  codepoint  f32  f64  i8  i16  i32  i64  int  str
+#     u8    u16        u32  u64
 #
 # There's no `while`. Conditional loops are written with `for`, see {Loops}.
+# `len`, `new`, `range`, and the other functions in {Builtins} aren't reserved.
 
 #== Operators and punctuation
 
 #     +   -   *   /   %   &   |   ^   ~   <<  >>
 #     ==  !=  <   <=  >   >=  =
 #     +=  -=  *=  /=  %=  &=  |=  ^=  <<= >>=
-#     (   )   [   ]   {   }   ,   .   :   @[
+#     (   )   [   ]   {   }   ,   .   :   @[  ![
 #
-# `!` is only part of `!=`. Logical negation is `not`. `@` is only part of
-# `@[`, the unchecked index.
+# `!` is only part of `!=`, and of `![`, which makes a slice that can be written
+# through. Logical negation is `not`. `@` is only part of `@[`, the unchecked
+# index.
 
 #! Unexpected '!'. Use 'not' for logical negation.
 #     x = !true
@@ -239,36 +274,85 @@ def example_numbers():
 #> 0.0025
 #> 1.5
 
+#== Codepoint literals
+
+# A single Unicode code point in single quotes, like `'a'` or `'é'`, is a
+# constant of type `codepoint`. It can have the escapes that a string can, with
+# `\'` in place of `\"`. A `codepoint` isn't an integer, so `'a'` can't be used
+# as a `u8` without a cast.
+
+def example_codepoints():
+    c = 'é'
+    print c
+    print cast u32(c)
+    print cast u8('a')
+#> é
+#> 233
+#> 97
+
+#! Codepoint literal has more than one code point.
+#     c = 'ab'
+
 #== String literals
 
 # Strings are written in double quotes, and can't contain a raw line break.
-# The escapes are `\n`, `\t`, `\r`, `\\`, `\"`, `\0`, `\xHH` with exactly two
-# hex digits, and `\u{H...}` with one to six hex digits giving a code point,
+# The escapes are `\n`, `\t`, `\r`, `\\`, `\"`, `\0`, `\$`, `\xHH` with exactly
+# two hex digits, and `\u{H...}` with one to six hex digits giving a code point,
 # which is encoded as UTF-8. Surrogates and values above `0x10ffff` aren't
 # code points. Adjacent string literals aren't joined.
 
 #! Invalid escape sequence '\q'.
 #     x = "\q"
 
+#=== Raw strings
+
+# A string between `"""` and `"""` has no escapes and no interpolation, and can
+# contain line breaks. If there are only spaces after the opening `"""` on its
+# line, they aren't part of the string, and neither is that line's break. In the
+# same way, if there are only spaces before the closing `"""` on its line, they
+# and the line break before them aren't part of the string. Everything else is
+# kept as it's written, including indentation.
+
+def example_raw_string():
+    print """
+  A backslash: \n
+  A dollar sign: $x
+    """
+    print len("""\n""")
+#>   A backslash: \n
+#>   A dollar sign: $x
+#> 2
+
 #=== Interpolation
 
-# `\(` in a string starts an expression, and the matching `)` returns to the
-# string. A string with interpolation is lexed as a STRING_BEGIN token, then
-# the tokens of the first expression, then a STRING_MID token for each piece
-# of string between expressions, and a STRING_END token for the last piece,
-# so whether a string has interpolation is known from its first token.
-# Strings can be nested inside interpolations, to a depth of 16. A line break
-# inside an interpolation is an error, even though it's inside a bracket, so
-# that a string is always on one line. A literal `\(` is written `\\(`.
+# `$name` in a string is replaced by the text of a variable or constant, and
+# `${expr}` by the text of any expression. A `$` that doesn't start either one
+# is an error, and a literal `$` is written `\$`. The value is converted to text
+# as `print` does, see {Text}.
+#
+# Only a name can follow `$` without braces. It's an error for the name to be
+# followed by a `.` and another name, or by anything else that would continue
+# the expression outside of a string, since `"$p.x"` could be misread as
+# `"${p.x}"`.
+#
+# Strings can be nested inside `${}`, to a depth of 16. A line break inside
+# `${}` is an error, even though it's inside a bracket, so that a string that
+# isn't raw is always on one line.
 
 def example_interpolation():
     n = 3
     print "$n squared is ${n * n}, and \${ isn't interpolated"
+    s = "[${"nested $n"}]"
+    print s
 #> 3 squared is 9, and ${ isn't interpolated
+#> [nested 3]
 
-# Interpolation is only emitted in `print`, where each piece is printed in
-# turn. Elsewhere, and nested inside another interpolation, it's checked, but
-# building the string isn't supported yet.
+#! Only a name can follow '$' without braces.
+#     def f(str s):
+#         print "$s.x"
+
+#! Expected a name or '{' after '$'.
+#     x = "costs $5"
 
 #== Implementation
 
@@ -277,17 +361,18 @@ def example_interpolation():
 # The lexer is pull style: `lex_next()` replaces the current token in
 # `LexState.pos.t`. There is only one token, with no lookahead, and a `Token`
 # is 16 bytes: its kind, flags, a byte offset, and a value. The value is a
-# `u64` for integers, a `double` for floats, a `NameId` for identifiers, or
-# an offset and length for strings. Integer suffixes are in the flags.
+# `u64` for integers and codepoints, a `double` for floats, a `NameId` for
+# identifiers, or an offset and length for strings. Number suffixes are in the
+# flags.
 #
 # Input buffers are followed by `LEX_PADDING` (16) zero bytes, so the lexer
 # can read a few bytes past any position without checking the end. A zero
 # byte is either the end of the file or an error.
 #
-# `LexPos` is all of the lexer's mutable state, in 40 bytes: the read
-# position, the current token, the indentation level, the number of DEDENTs
-# still to emit, the bracket depth, and the interpolation stack pointer. The
-# interpolation stack itself, which holds the bracket depth at each `\(`, is
+# `LexPos` is the lexer's mutable state other than the interpolation stack, in
+# 40 bytes: the read position, the current token, the indentation level, what's
+# pending, the bracket depth, and the interpolation stack pointer. The
+# interpolation stack itself, which holds the bracket depth at each `${`, is
 # in `LexState`. `lex_mark()` copies a `LexPos`, and `lex_rewind()` restores
 # one, which is all that's needed to lex part of a file again. The tables in
 # `Ctx` aren't restored, so names interned while lexing ahead stay interned,
@@ -298,7 +383,7 @@ def example_interpolation():
 # Line breaks outside of brackets go to `lex_layout()`, which skips blank and
 # comment lines, measures the indentation of the next line, and chooses
 # NEWLINE, INDENT, or DEDENT. Several DEDENTs are returned by counting
-# `pending_dedents` down on the following calls. A NEWLINE token's location
+# `LexPos.pending` down on the following calls. A NEWLINE token's location
 # is its line break, and an INDENT or DEDENT's is the first character of the
 # line that caused it.
 #
@@ -309,15 +394,26 @@ def example_interpolation():
 #=== Strings
 
 # A string without escapes is a view of the source: its token value is an
-# offset and length into the file, and nothing is copied. A string with
-# escapes is decoded into `Ctx.strbytes`, recorded in `Ctx.strs`, and marked
-# `TF_ESCAPED`, so that its value is an index instead.
+# offset and length into the file, and nothing is copied. That's always true of
+# a raw string. A string with escapes is decoded into `Ctx.strbytes`, recorded
+# in `Ctx.strs`, and marked `TF_ESCAPED`, so that its value is an index instead.
 #
-# Interpolation is a stack of bracket depths. At `\(`, the current depth is
-# pushed and incremented. When a `)` brings the depth back to the top of the
-# stack, the stack is popped and the lexer continues reading the string,
-# returning STRING_MID or STRING_END. That's one extra compare on each `)`,
-# and only while the stack isn't empty.
+# A string with interpolation is lexed as a STRING_BEGIN token, then the tokens
+# of the first expression, then a STRING_MID token for each piece of string
+# between expressions, and a STRING_END token for the last piece, so whether a
+# string has interpolation is known from its first token. The parser gets the
+# same tokens for `$name` as for `${name}`.
+#
+# Interpolation with `${` is a stack of bracket depths. At `${`, the current
+# depth is pushed and incremented. When a `}` brings the depth back to the top
+# of the stack, the stack is popped and the lexer continues reading the string,
+# returning STRING_MID or STRING_END. That's one extra compare on each `}`, and
+# only while the stack isn't empty.
+#
+# `$name` doesn't use the stack, since nothing can be nested in it.
+# `LexPos.pending` is set to one of two values that can't be a count of DEDENTs.
+# The first means that the next token is the name, and the second means that the
+# token after that is the next piece of the string.
 
 #=== Interning
 
@@ -334,8 +430,10 @@ def example_interpolation():
 #
 # Keywords and builtin types are interned first, with their token kinds, so
 # one lookup gives both whether an identifier is reserved and its `NameId`.
-# The names of builtins that the parser compares against are interned next,
-# so those comparisons are `NameId` compares.
+# The names of builtins and protocol methods that the parser compares against
+# are interned next, so those comparisons are `NameId` compares. Interning is
+# also how a word after `$` is checked, since only the protocol names were
+# interned with the kind PROTOCOL.
 #
 # A `Name` has a pointer to its bytes, its length, its token kind, whether
 # it's a constant name, and a `binding`, which is how locals are found (see
@@ -353,7 +451,7 @@ def example_interpolation():
 #
 #     module        -> {import} {toplevel_stat} EOS
 #     import        -> 'import' STRING ['as' name] end
-#     toplevel_stat -> 'def' funcdef
+#     toplevel_stat -> def_stat
 #                    | 'on' receiver ('def' funcdef | 'foreign' funcsig end)
 #                    | 'struct' TypeName [type_params] ':' struct_body
 #                    | 'foreign' funcsig end
@@ -411,13 +509,13 @@ def example_interpolation():
 # is used. The prelude can't be imported, and no module can be named
 # `prelude`.
 #
-# The prelude also declares the builtins: `len`, `range`, and `max`, the
-# allocation builtins `_alloc_uninit`, `_alloc_zeroed`, and `_alloc_resize`,
-# and the arena builtins `_arena_acquire`, `_arena_release`,
-# `_arena_get_current`, and `_arena_set_current`. These are names, so they
-# can be shadowed like any other global, but calls to them are parsed and
-# emitted by the compiler rather than being calls to luv functions. See
-# {Builtins}.
+# The functions in {Builtins} are globals of the prelude too, so they can be
+# shadowed like any other global, but calls to them are parsed and emitted by
+# the compiler rather than being calls to luv functions. A builtin isn't a
+# value, so it always has to be called.
+#
+# Names in the prelude that start with `_` are for the compiler and for the
+# prelude itself. That's only a convention, and isn't checked.
 
 #== Top-level statements
 
@@ -430,15 +528,17 @@ def example_interpolation():
 #   (`x = 1`).
 # - Constants, by assigning to a constant name (`MAX = 100`).
 #
-# A name can only be defined once at top level, whether it's a function,
-# struct, global variable, constant, or imported module. Every top-level
-# assignment declares, so a global variable or constant can't be assigned at
-# top level after its declaration. Augmented assignment, assignment to
-# anything other than a name, and calls aren't allowed at top level.
+# A name can only be defined once at top level, whether it's a function, struct,
+# global variable, constant, or imported module. Every top-level assignment
+# declares, so a global variable or constant can't be assigned at top level
+# after its declaration. Augmented assignment, assignment to anything other than
+# a name, and calls aren't allowed at top level. A program starts at the `main`
+# function of its root module, which returns the exit status as an `int`.
 #
-# The initializer of a global variable has to be a constant expression, so
-# that no code runs before `main`, and globals don't need an order of
-# initialization. Global variables are zero initialized, or initialized
+# The initializer of a global variable has to be a constant expression, so that
+# no code runs before `main`, and globals don't need an order of initialization.
+# Lists and dicts can't be constants yet, so a global one is declared without a
+# value, and starts empty. Global variables are zero initialized, or initialized
 # with their type's defaults, when they're declared without a value.
 
 #! Expected a constant expression.
@@ -484,18 +584,19 @@ def example_interpolation():
 # a smaller `NameId` than any name that's first seen elsewhere. After it's
 # parsed, its globals are copied into `Parser.prelude_globals`, an array
 # indexed by `NameId`, and a lookup that misses the module's own globals
-# falls back to indexing that array, without a second hash probe. A few of
-# the prelude's definitions that the compiler uses directly are kept by
-# index: `_range`, `List`, `_UntypedList`, `Slice`, and `MutSlice`. The
-# prelude is embedded in the compiler, and is parsed once for each parse.
+# falls back to indexing that array, without a second hash probe. The
+# prelude's definitions that the compiler uses directly are recorded when
+# they're declared: `_range`, `_hash_int`, `List`, `_UntypedList`, `Slice`,
+# `MutSlice`, `Dict`, `StrBuilder`, and `_ScratchScope`. The prelude is embedded
+# in the compiler, and is parsed at the start of every parse.
 
 #= Names and scope
 
 # A name is resolved in this order:
 #
 # - A local of the current function, which includes its parameters,
-#   captures, nested functions, local constants, and names it declares
-#   `global`.
+#   captures, nested functions, local constants, `with` names, and names it
+#   declares `global`.
 # - A global of the current module.
 # - A global of the prelude.
 
@@ -513,13 +614,15 @@ def example_interpolation():
 #   has the type of the value, with untyped integer constants as `int` and
 #   untyped float constants as `f64`. `null` alone has no type, so it can't
 #   declare a local.
-# - A `for` loop variable, or the name in `with NAME = EXPR`, which declare
-#   the name in the same way as an assignment.
+# - A `for` loop variable, which declares the name in the same way as an
+#   assignment.
+# - The name in `with EXPR as NAME`, which can't already be a local.
 # - Parameters, captures, nested `def`, and `global`.
 #
-# A local declared without a value is zero, or has its type's defaults.
-# Using a name that isn't declared is an error, except as the target of an
-# assignment, which declares it.
+# A local declared without a value is zero, or has its type's defaults. That
+# isn't allowed inside a loop, where it would be unclear whether the local is
+# reset on each iteration. Using a name that isn't declared is an error, except
+# as the target of an assignment, which declares it.
 
 def example_function_scope():
     last = 0
@@ -534,6 +637,55 @@ def example_function_scope():
 #! Undefined reference to 'y'.
 #     def f():
 #         x = y
+
+#! A declaration in a loop needs a value.
+#     def f():
+#         for i in range(3):
+#             int x
+
+#== Definite assignment
+
+# Since scope is the whole function, a local can be visible where nothing has
+# set it, such as after an `if` that only declares it in one branch. Every use
+# of a local has to come after it's been set on every path that reaches the use:
+#
+# - After an `if`, a local is set if it was set before the `if`, or by every
+#   branch that can fall through. Without an `else`, that's never the case for
+#   something that's only set in the branches.
+# - After a loop, anything first set by its header or body isn't considered set,
+#   because the body might not have run. That includes the loop variables. It's
+#   also the case for `for:`, whose body always runs.
+#
+# Assigning to a local, or using it as a loop variable, sets it, and is always
+# allowed. The same rule applies to capturing a variable with `uses`, and to
+# calling a nested function whose `def` is inside an `if`.
+
+def str describe(int n):
+    if n < 0:
+        s = "negative"
+    elif n > 0:
+        s = "positive"
+    else:
+        return "zero"
+    return s
+
+def example_definite_assignment():
+    print describe(-3)
+    print describe(0)
+#> negative
+#> zero
+
+#! 'x' isn't set on every path.
+#     def f(bool c):
+#         if c:
+#             x = 1
+#         print x
+
+#! 'i' isn't set on every path.
+#     def f():
+#         for i in range(3):
+#             pass
+#         print i
 
 #== Globals in functions
 
@@ -596,18 +748,34 @@ def example_globals():
 # against `&locals[func_base]`, which is the test for whether an assignment
 # declares.
 #
-# A `Local` has its name, type, and kind, and where it's stored. The kinds
-# are `LK_VAR`, `LK_PARAM`, `LK_GLOBAL` (a name declared `global`),
-# `LK_CAPTURE_VALUE`, `LK_CAPTURE_REF`, `LK_FUNC` (a nested function), and
-# `LK_CONST`, and the `LK_HIDDEN` flag. Values of local constants are kept
-# in `Parser.local_consts`, in parallel with the locals, so that the
-# `Local`s of variables stay small.
+# A `Local` has its name, type, and kind, and where it's stored. The kinds are
+# `LK_VAR`, `LK_PARAM`, `LK_GLOBAL` (a name declared `global`),
+# `LK_CAPTURE_VALUE`, `LK_CAPTURE_REF`, `LK_FUNC` (a nested function),
+# `LK_WITH_AS` (the name in a `with`), and `LK_CONST`, and the `LK_HIDDEN` flag.
+# Values of local constants are kept in `Parser.local_consts`, in parallel with
+# the locals, so that the `Local`s of variables stay small.
 #
 # When a nested function starts, the locals of the functions around it are
 # marked `LK_HIDDEN`, except for constants and names declared `global`. A
 # hidden local is an error to use unless it's captured. Constants and hidden
 # locals have the highest kinds, so a use of an ordinary local only needs one
 # compare of its kind to rule both out.
+
+#=== Tracking assignment
+
+# `Local.assigned` is whether the local is set on every path to the point being
+# parsed. A use only has to test it. Declaring or assigning a local sets it, and
+# it's only cleared where paths join.
+#
+# While an `if` or a loop is being parsed, each local whose `assigned` becomes
+# true is appended to `Parser.assigned_log`. At the end of a branch, the locals
+# in the branch's part of the log are cleared again, so that the next branch
+# doesn't see them. If the branch falls through, its entries stay in the log. At
+# the end of the `if`, the locals that are in the entries of every branch that
+# fell through are set, by counting how many times each one is in the log. At
+# the end of a loop, every local that was logged since its start is cleared.
+# Outside of every `if` and loop nothing is logged, since there's nothing that
+# could clear it.
 
 #=== Globals
 
@@ -625,42 +793,51 @@ def example_globals():
 #     u8  u16  u32  u64       unsigned integers
 #     int                     the same type as i64
 #     f32  f64                IEEE 754 floats
+#     codepoint               a Unicode code point, 4 bytes
 #     str                     an immutable string, a pointer and a length
 #
 # `int` is another name for `i64`, not a distinct type, and error messages
 # call the type `int` however it was written. Each type has only the one name
 # apart from that, so there's no `uint`, `byte`, `float`, or `double`. There's
 # no `void`. A function without a return type returns nothing, and an untyped
-# pointer is a `*u8`. `codept` is reserved for a code point type, and is
-# parsed as a type, but isn't checked yet.
+# pointer is a `*u8`.
 #
 # `bool` isn't a number. Conditions have to be `bool`, and numbers and
-# pointers don't convert to it.
+# pointers don't convert to it. `codepoint` isn't a number either. It can be
+# compared and ordered, and cast to and from integers, but there's no arithmetic
+# on it.
+
+#! Can't add codepoint and an integer constant.
+#     x = 'a' + 1
 
 #== Compound types
 
 #     type -> '*' type
 #           | '[' expr ']' type
+#           | 'def' [type] '(' [type {',' type}] ')'
 #           | builtin
 #           | TypeName [type_args]
 #           | name '.' TypeName [type_args]
-#           | 'typeof' '(' expr ')'
+#           | TypeParam
 #
 # - `*T` is a pointer to a `T`, and is 8 bytes. `null` converts to every
 #   pointer type.
 # - `[N]T` is a fixed size array of `N` elements. `N` is a constant integer
 #   expression, greater than zero, and the array's size has to fit in 32 bits.
 #   Arrays are values, so assigning or passing one copies it.
+# - `def int(str, int)` is a function that takes a `str` and an `int` and
+#   returns an `int`. As in a definition, the return type is first, and is left
+#   out if there isn't one. See {Function values}.
 # - A `TypeName` is a struct, defined with `struct`, or a generic struct with
 #   its type arguments, like `Pair{int, str}`. See {Structs and methods} and
 #   {Generics}.
 # - `mod.TypeName` is a type that an imported module defines.
-# - `typeof(expr)` is parsed, and the expression is checked, but the type
-#   isn't checked yet.
 #
 # `*` and `[N]` read left to right, so `*[4]int` is a pointer to an array, and
-# `[4]*int` is an array of pointers. Functions aren't values, and there's no
-# syntax for a function's type.
+# `[4]*int` is an array of pointers.
+#
+# Types, expressions, and blocks can be nested at most 200 deep, counted
+# together, so that the parser can't overflow the stack.
 
 def example_arrays():
     [4]int a
@@ -681,7 +858,7 @@ def example_arrays():
 # type only if:
 #
 # - The types are the same.
-# - The value is `null`, and the other type is a pointer.
+# - The value is `null`, and the other type is a pointer or a function type.
 # - The value is an untyped integer constant, and the other type is an
 #   integer or float type that can hold it exactly. See {Untyped constants}.
 # - The value is an untyped float constant, and the other type is a float
@@ -690,6 +867,9 @@ def example_arrays():
 # This applies to integers of different widths or signedness, to `f32` and
 # `f64`, and to integers and floats. Two places accept any integer type,
 # because neither gives its type to a result: an index, and a shift count.
+#
+# A value that owns storage, such as a `List`, also can't be copied by assigning
+# or passing it, even to its own type. See {Owning types}.
 
 #! Can't add i32 and int.
 #     i32 a = 1
@@ -699,8 +879,9 @@ def example_arrays():
 #=== Casts
 
 # `cast T(x)` converts `x` to `T`, where both are numeric types, or both are
-# pointers, or one is a pointer and the other is `u64`. A cast to the same
-# type is allowed, and does nothing.
+# pointers, or one is a pointer and the other is `u64`, or one is a `codepoint`
+# and the other is an integer type. A cast to the same type is allowed, and does
+# nothing.
 #
 # - Between integers, a value is truncated, or extended according to the
 #   signedness of its type.
@@ -710,9 +891,12 @@ def example_arrays():
 #   and NaN gives 0, so the result is the same on every target.
 # - Between pointers, and between a pointer and `u64`, the address is
 #   unchanged.
+# - A `codepoint` is converted as a `u32` would be. The result of a cast to one
+#   isn't checked to be a valid code point.
 #
-# `bool`, structs, arrays, and `str` can't be cast. A cast of a constant is a
-# constant, and has to be in range for the type, see {Constant folding}.
+# `bool`, structs, arrays, functions, and `str` can't be cast to another type. A
+# cast of a constant is a constant, and has to be in range for the type, see
+# {Constant folding}.
 
 def example_casts():
     i32 small = 1000
@@ -733,15 +917,16 @@ def example_casts():
 #== Layout
 
 # Scalars are aligned to their size: `bool`, `i8`, and `u8` are 1 byte,
-# `i16` and `u16` 2, `i32`, `u32`, and `f32` 4, and the rest, including
-# pointers, 8. An array is its element repeated, with the element's
+# `i16` and `u16` 2, `i32`, `u32`, `f32`, and `codepoint` 4, and the rest,
+# including pointers, 8. An array is its element repeated, with the element's
 # alignment. A struct has C's layout: its fields are in the order they're
 # written, each at the next offset aligned for its type, and the struct's
 # size is rounded up to its largest alignment. So a struct can be passed to C
 # as long as its fields match.
 #
 # `str` is a struct in the prelude, `*u8 _data` and `int _len`, so it's 16
-# bytes with an alignment of 8.
+# bytes with an alignment of 8. A function value is also two words, see
+# {Function values}.
 
 struct LayoutExample:
     i32 x
@@ -769,15 +954,15 @@ def example_layout():
 # type, including each pointer, array, and generic instance, is created once
 # and shared.
 #
-# The first entries are fixed, and are created with the parser:
-# `TY_UNKNOWN`, `TY_UNTYPED_INT`, `TY_UNTYPED_FLOAT`, `TY_VOID`, `TY_BOOL`,
-# `TY_STR`, `TY_NULL`, the eight integer types, `TY_F32`, `TY_F64`, and 26
+# The first entries are fixed, and are created with the parser: `TY_INVALID`,
+# `TY_UNTYPED_INT`, `TY_UNTYPED_FLOAT`, `TY_VOID`, `TY_BOOL`, `TY_STR`,
+# `TY_NULL`, the eight integer types, `TY_F32`, `TY_F64`, `TY_CODEPOINT`, and 26
 # type parameters, one for each position in a list of type parameters.
-# `TY_UNKNOWN` is the type of anything that isn't checked yet (`typeof`,
-# `codept`, and dict literals), and every check passes for it. The untyped
-# constant types and `TY_NULL` are only the types of constants, and never of
-# a variable. `TY_VOID` is only the return type of a function that doesn't
-# return anything.
+# `TY_INVALID` is only for something whose type isn't known yet, such as a
+# function in its own signature, and never the type of a finished expression.
+# The untyped constant types and `TY_NULL` are only the types of constants, and
+# never of a variable. `TY_VOID` is only the return type of a function that
+# doesn't return anything.
 #
 # The top bit of a `TypeId`, `TY_DEPENDENT`, marks a type that's made from
 # type parameters: a type parameter itself, or a pointer, array, or instance
@@ -787,9 +972,9 @@ def example_layout():
 
 #=== TypeInfo
 
-# A `TypeInfo` is 32 bytes: its kind, the `TypeId` of a pointer to it once
-# that's been created, its aggregate and image for emission, and a union for
-# the kind:
+# A `TypeInfo` is 32 bytes: its kind, whether it owns storage, the `TypeId` of a
+# pointer to it once that's been created, its aggregate and image for emission,
+# and a union for the kind:
 #
 # - `TYPE_PTR` has its pointee.
 # - `TYPE_ARRAY` has its element type and count.
@@ -809,8 +994,11 @@ def example_layout():
 #
 # Pointers are interned through `TypeInfo.ptr`, so `*T` is a load once it
 # exists. Arrays are interned in `Parser.array_types`, a `HashTable` keyed by
-# element and count, and instances in `Parser.instances`. Function types
-# aren't interned, since nothing compares them.
+# element and count, instances in `Parser.instances`, and function types in
+# `Parser.func_types`, keyed by their return and parameter types. While a
+# signature is parsed, its parameter types are on a stack,
+# `Parser.pending_params`, since a parameter's type can be a function type with
+# parameters of its own.
 
 #=== Layout and images
 
@@ -852,7 +1040,8 @@ def example_layout():
 # Untyped float arithmetic is done in `f64`.
 #
 # `sizeof`, `alignof`, and `offsetof` are untyped constants too, so they can
-# be used as any integer type without a cast.
+# be used as any integer type without a cast. A codepoint literal isn't an
+# untyped constant, and is always a `codepoint`.
 
 #! 300 doesn't fit in u8.
 #     u8 x = 300
@@ -874,9 +1063,10 @@ def example_layout():
 # differ: `xx = 3` is a variable, which needs storage and so has to be an
 # `int`, while `XX = 3` is a value without storage.
 #
-# Struct literals, array literals, and strings can be constants too, and are
-# stored as read-only data. Other constants have no storage, and their values
-# are used directly.
+# Struct literals, array literals, strings without interpolation, and functions
+# can be constants too, and are stored as read-only data. Other constants have
+# no storage, and their values are used directly. Lists and dicts can't be
+# constants yet.
 
 struct ConstPoint:
     int x
@@ -933,7 +1123,9 @@ def example_named_constants():
 # - A float result that overflows to an infinity is an error. There are no
 #   literals for infinities or NaN.
 # - `and` and `or` are only constant when both operands are.
-# - Comparisons of constants are constants.
+# - Comparisons of constants are constants, for numbers, `bool`s, and
+#   `codepoint`s. `max` and `min` of constants are constants too.
+# - `+` on two constant strings isn't a constant, since it allocates.
 
 #! 1 added to 127 overflows.
 #     v = 127i8 + 1i8
@@ -948,21 +1140,22 @@ def example_named_constants():
 #== Implementation
 
 # An `ExpDesc` whose kind is `EK_CONST` has its value in `ExpDesc.cv`, a
-# `ConstValue`: a `ConstInt`, a `double`, or a `bool`. `ConstInt` is
-# `__int128`, so every value of every integer type fits, along with
-# intermediate results past 64 bits. Arithmetic on it is in helpers that use
-# the `__builtin_*_overflow` functions, so each operator's overflow check is
-# in one place.
+# `ConstValue`: a `ConstInt`, a `double`, or a `bool`. `ConstInt` is 128 bits,
+# so every value of every integer type fits, along with intermediate results
+# past 64 bits. It's `__int128` on Linux and macOS, and a struct of two `u64`s
+# on Windows, where MSVC doesn't have that type. All arithmetic on it is in
+# functions that start with `ci_`, which have a version for each, and report
+# overflow.
 #
 # `fold_arith()`, `fold_compare()`, and `fold_cast()` do the evaluation.
 # `check_const_conversion()` checks an untyped constant against the type
 # it's given, with a fast path for untyped integers from 0 to 127, which fit
-# every integer type. Integer constants converted to floats go through
+# every numeric type. Integer constants converted to floats go through
 # `const_exact_in_float()`.
 #
-# Constant aggregates (struct and array literals, and strings) have kind
-# `EK_CONST_DATA`. Their value is an image, built as they're parsed, see
-# {Emission/Data}. Named constants are a `NamedConst`, which is either a
+# Constant aggregates (struct and array literals, strings, and function values)
+# have kind `EK_CONST_DATA`. Their value is an image, built as they're parsed,
+# see {Emission/Data}. Named constants are a `NamedConst`, which is either a
 # `ConstValue` or the `DataId` of an image. Global constants are in
 # `Parser.global_consts`, and local constants in `Parser.local_consts`.
 
@@ -1022,7 +1215,8 @@ def example_precedence():
 #
 # Integer arithmetic wraps at the width of the type. Division truncates
 # toward zero, and `%` has the sign of the dividend. Dividing by zero at run
-# time, and the minimum signed value divided by `-1`, aren't checked yet.
+# time, and dividing the minimum signed value by `-1`, aren't checked, and their
+# results aren't defined.
 #
 # Floats follow IEEE 754. Division by zero gives an infinity or NaN.
 # Comparisons with NaN are false, except `!=`, which is true. Nothing is
@@ -1030,25 +1224,8 @@ def example_precedence():
 #
 # Unary `-` takes a signed integer or a float, and `~` takes an integer.
 #
-# `+` on two `str`s is concatenation. It's checked, but isn't emitted yet.
-
-def example_arithmetic():
-    print 7 / -2
-    print -7 % 2
-    u8 a = 250
-    print a + 10
-    i8 b = -128
-    print b >> 1
-    print cast u8(b) >> 1
-#> -3
-#> -1
-#> 4
-#> -64
-#> 64
-
-#! '-' expects a signed integer or a float, not u8.
-#     def f(u8 b):
-#         c = -b
+# `+` on two `str`s joins them, see {Memory/Strings}. Other structs don't have
+# arithmetic operators.
 
 #=== Comparisons and logic
 
@@ -1056,27 +1233,77 @@ def example_arithmetic():
 # `null` are converted, and give a `bool`. `and` and `or` take `bool`s, and
 # only evaluate their right operand when it's needed. `not` takes a `bool`.
 #
-# The emitting build compares `bool`s, numbers, and pointers. Comparisons of
-# other types, such as `str` or structs, are checked for matching types, and
-# aren't emitted yet. `in` and `not in` are parsed, and give a `bool`, but
-# their operands aren't checked or emitted yet.
+# Numbers, `bool`s, `codepoint`s, and pointers are compared by the compiler.
+# Function values can be compared with `==` and `!=`, but not ordered. A struct
+# is compared by its methods:
+#
+# - `a == b` is `a.$==(b)`, and `a != b` is `not a.$==(b)`.
+# - `a < b` is `a.$<(b)`. The other three are made from it, on the assumption
+#   that the order is total: `a > b` is `b.$<(a)`, `a <= b` is `not b.$<(a)`,
+#   and `a >= b` is `not a.$<(b)`. The operands are still evaluated left to
+#   right.
+#
+# A struct without the method can't be compared, and there's no default that
+# compares its fields. Fixed arrays, lists, slices, and dicts can't be compared.
+# `str` has both methods, which compare its bytes.
+#
+# `x in c` is `c.$contains(x)`, and gives a `bool`. `x not in c` is its
+# opposite. `x` is still evaluated first. Lists, slices, and fixed arrays
+# contain their elements, a `Dict` contains its keys, a `Range` contains the
+# `int`s that iterating over it would give, and a `str` contains any `str`
+# that's a part of it.
+
+struct Version:
+    int major
+    int minor
+
+on Version def bool $==(self, Version other):
+    return self.major == other.major and self.minor == other.minor
+
+on Version def bool $<(self, Version other):
+    if self.major != other.major:
+        return self.major < other.major
+    return self.minor < other.minor
+
+def example_comparisons():
+    print Version(1, 2) == Version(1, 2)
+    print Version(1, 10) >= Version(1, 9)
+    print "apple" < "banana"
+    print 3 in [1, 2, 3]
+    print 5 not in range(0, 10, 2)
+    print "ell" in "hello"
+#> true
+#> true
+#> true
+#> true
+#> true
+#> true
 
 #! 'and' expects bool, not an integer constant.
 #     def f():
 #         a = 1 and true
 
+#! Plain has no $==.
+#     struct Plain:
+#         int x
+#
+#     def bool f(Plain a, Plain b):
+#         return a == b
+
 #== Operands
 
-#     primary -> number | string | 'true' | 'false' | 'null'
+#     primary -> number | codepoint | string | 'true' | 'false' | 'null'
 #              | name | mod '.' (name | TypeName) | TypeName [type_args]
 #              | '(' expr ')'
 #              | '[' list_literal_or_comprehension ']'
 #              | '{' dict_literal '}'
-#              | 'new' '(' type_or_expr ')'
-#              | ('sizeof' | 'alignof') '(' type_or_expr ')'
+#              | ('sizeof' | 'alignof') '(' (type | place) ')'
 #              | 'offsetof' '(' type ',' name ')'
 #              | 'cast' type '(' expr ')'
-#     postfix -> primary {'.' name | '[' index_or_slice ']' | '@[' expr ']'
+#              | 'str' '(' expr ')'
+#              | builtin_call
+#     postfix -> primary {'.' (name | protocol) | '[' index_or_slice ']'
+#                         | '![' [expr] ':' [expr] ']' | '@[' expr ']'
 #                         | '(' args ')' | type_args}
 #
 # A type name is only an operand when it's followed by `(`, as a struct
@@ -1084,10 +1311,12 @@ def example_arithmetic():
 
 #=== Fields and methods
 
-# `.name` is a field, or a method when it's followed by `(`. `.` looks
-# through any number of pointers, so a field of a pointer to a struct is
-# written the same as a field of the struct. `Type.name(...)` calls a static
-# method, see {Structs and methods}.
+# `.name` is a field, or a method when it's followed by `(`. `.` looks through
+# any number of pointers, so a field of a pointer to a struct is written the
+# same as a field of the struct. `Type.name(...)` calls a static method, see
+# {Structs and methods}. A field that holds a function is called in the same way
+# as a method, which isn't ambiguous, because a method can't have the name of a
+# field. A method isn't a value, so it can't be stored or passed.
 
 #=== Indexing and slicing
 
@@ -1107,6 +1336,11 @@ def example_arithmetic():
 # pointer itself can't be indexed with `[`. `p@[i]` is the unchecked index,
 # which is the element `i` places after the one that the pointer `p` points
 # at. It's mostly for the prelude's containers.
+#
+# A struct with a `$[]` method can be indexed with `[` too, but not sliced. The
+# method returns a pointer, and `a[k]` is what it points to, so it can be read,
+# assigned, or have its address taken. That's how a `Dict` is indexed, see
+# {Dicts}.
 
 def example_indexing():
     xs = [10, 20, 30, 40]
@@ -1140,9 +1374,10 @@ def example_indexing():
 
 # `&x` is the address of `x`, which has to be a variable, a field or element
 # of one, or something reached through a pointer. A parameter, a captured
-# copy, a constant, and a temporary value have no address. An element of a
-# `Slice` or `str` has no address either, since `&` always gives a pointer
-# that can be written through.
+# copy, a `with` name, a constant, a function, and a temporary value have no
+# address. An element of a `Slice` or `str` has no address either, since `&`
+# always gives a pointer that can be written through. Nothing checks that a
+# pointer to a local isn't used after its function returns.
 #
 # `*p` is what `p` points to, and can be read or assigned. A single value is
 # read and written with `*p`, not `p[0]`. A statement that starts with `*` is
@@ -1211,12 +1446,15 @@ def example_struct_literals():
 # of the first element, with untyped constants as `int` or `f64`. A trailing
 # comma is allowed. An empty `[]` needs an expected type.
 #
-# A list literal can't be a constant yet, so lists can't be global variables.
-# A fixed array literal can be.
+# A list literal can't be a constant yet, so a global list has to start empty.
+# A fixed array literal can be a constant.
 
 #! Can't infer a type from an empty list.
 #     def f():
 #         x = []
+
+#! A list can't be a constant yet.
+#     xs = [1, 2]
 
 #=== Comprehensions
 
@@ -1225,7 +1463,8 @@ def example_struct_literals():
 # any number of `if` clauses, and only one `for`. The loop variables are
 # always new locals, which aren't visible outside the comprehension. A
 # comprehension always makes a list, so it can't be used where a fixed array
-# is expected.
+# is expected. `for *x in xs` makes the loop variable a pointer to each element,
+# as in a `for` statement.
 
 def example_comprehension():
     squares = [x * x for x in range(6) if x % 2 == 1]
@@ -1241,14 +1480,30 @@ def example_comprehension():
 
 #=== Dict literals
 
-# `{key: value, ...}` is parsed, with a trailing comma allowed, and its keys
-# and values are checked as expressions, but it has no type yet, and isn't
-# emitted.
+# `{key: value, ...}` makes a `Dict{K, V}`. The types are the expected ones if a
+# `Dict` is expected, and otherwise the types of the first pair, with untyped
+# constants as `int` or `f64`. A trailing comma is allowed. An empty `{}` needs
+# an expected type. If a key is given more than once, the last value is kept.
+# There are no dict comprehensions, and a dict literal can't be a constant yet.
+# See {Dicts}.
+
+def example_dict_literals():
+    ages = {"ann": 30, "bob": 25}
+    print ages["bob"]
+    Dict{str, f64} prices = {"tea": 2}
+    print prices["tea"]
+#> 25
+#> 2.0
+
+#! Can't infer a type from an empty dict.
+#     def f():
+#         d = {}
 
 #=== Strings
 
-# A string literal is a `str` constant. An interpolated string is a `str`
-# too, and is described in {Interpolation}.
+# A string literal is a `str` constant. A string with interpolation is a `str`
+# too, but it's built when it's evaluated, with its bytes in the current arena.
+# See {Interpolation} and {Text}.
 
 #== Builtins
 
@@ -1257,38 +1512,52 @@ def example_comprehension():
 #
 # - `len(x)` is the length of a fixed array, which is a constant, or of a
 #   `List`, `Slice`, `MutSlice`, or `str` (its `_len`), or of a struct with a
-#   `$len` method. It looks through pointers. It's an `int`.
+#   `$len` method, such as a `Dict`. It looks through pointers. It's an `int`.
 # - `range(stop)`, `range(start, stop)`, and `range(start, stop, step)` make a
 #   `Range` from `int`s, by calling the prelude's `_range`. A zero step gives
 #   an empty range.
-# - `sizeof(x)` and `alignof(x)` are the size and alignment of a type, or of
-#   an expression's type, as untyped constants. An expression operand is
-#   still emitted, so a call in it runs, even though only its type is
-#   used.
+# - `max(a, b, ...)` and `min(a, b, ...)` take two or more numbers of the same
+#   type, after untyped constants are converted.
+# - `str(x)` is the text of `x`, as in `"${x}"`. See {Text}.
+# - `hash(x)` is a `u64` hash of an integer or a `codepoint`, or the result of
+#   `x`'s `$hash` method. Integers with the same value have the same hash,
+#   whatever their types are.
+# - `move(x)` and `copy(x)` are for values that own storage, see {Owning types}.
+# - `sizeof(x)` and `alignof(x)` are the size and alignment of a type, or of the
+#   type of a place, as untyped constants.
 # - `offsetof(Type, field)` is a field's offset, as an untyped constant.
-# - `cast T(x)` converts between numbers and between pointers, see {Casts}.
+# - `cast T(x)` converts between numbers, between pointers, and between integers
+#   and `codepoint`s, see {Casts}.
 # - `new(T)` allocates a `T` in the current arena, initialized as a
 #   declaration of a `T` would be, and gives a `*T`. `new(value)` allocates a
 #   copy of `value`. A struct literal operand is built directly in the
 #   allocation.
+#
+# These are only meant for the prelude:
+#
 # - `_alloc_uninit(T, n)` and `_alloc_zeroed(T, n)` allocate `n` `T`s in the
-#   current arena. `_alloc_resize(p, old_n, new_n)` resizes an allocation,
-#   in place if it's at the top of its arena. These are for the prelude's
-#   containers.
-# - `_arena_acquire(a)`, `_arena_release(a)`, `_arena_get_current()`, and
-#   `_arena_set_current(a)` are the operations that `Arena`'s methods are
-#   built from, see {Memory/Arenas}.
+#   current arena.
+# - `_arena_get_current()` and `_arena_set_current(a)` read and set the current
+#   arena, see {Memory/Arenas}.
+# - `_debug_str(x)` is the same as `str(x)`, except that a `str` or `codepoint`
+#   is quoted, as it would be in source.
 #
-# `max` is declared as a builtin, but isn't implemented yet. `print` and
-# `check` are statements, see {Statements}.
+# `sizeof`, `alignof`, `offsetof`, `cast`, and `str` are keywords, and the
+# others are names, which can be shadowed. `print` and `check` are statements,
+# see {Statements}.
 #
-# The operand of `sizeof`, `alignof`, and `new` is a type or an expression,
-# decided by its first token: a builtin type, `[`, or `typeof` starts a type.
-# A name or type name is parsed as an operand first, and is a type if that's
-# what it turned out to be. Otherwise it's an expression. A `*` is decided
-# after its operand, as for statements, so `sizeof(*p)` is the size of what
-# `p` points to, while `sizeof(*int)` is the size of a pointer. A list
-# literal operand needs another pair of parentheses, as in `sizeof(([1, 2]))`.
+# The operand of `new` is a type or an expression, decided by its first token: a
+# builtin type or `[` starts a type, and a function type on its own isn't
+# accepted. A name or type name is parsed as an operand first, and is a type if
+# that's what it turned out to be. Otherwise it's an expression. A `*` is
+# decided after its operand, as for statements, so `new(*p)` is a copy of what
+# `p` points to, while `new(*int)` is a pointer. A list literal operand needs
+# another pair of parentheses, as in `new(([1, 2]))`.
+#
+# The operand of `sizeof` and `alignof` is a type or a **place**, which is a
+# variable or constant followed by any number of fields and indexes, with any
+# number of `*`s before it. It isn't evaluated, so an index isn't checked. Other
+# expressions, such as calls, aren't allowed.
 
 def example_builtins():
     [5]u8 arr
@@ -1298,17 +1567,25 @@ def example_builtins():
     for i in range(10, 0, -3):
         total += i
     print total
+    print max(3, total, 5)
     pp = new(LitVec(.x=3))
     print pp.y
     *[4]int zs = new([4]int)
     print zs[3]
     print sizeof(*pp)
+    print hash(7) == hash(7u8)
 #> 5
 #> 6
+#> 22
 #> 22
 #> 5
 #> 0
 #> 24
+#> true
+
+#! 'len' can't be used in sizeof.
+#     def f(str s):
+#         x = sizeof(len(s))
 
 #== Implementation
 
@@ -1320,7 +1597,7 @@ def example_builtins():
 # table of rules beyond the priorities. The loop over binary operators is
 # `binop_rest()`, which is separate so that an expression can be continued
 # after its first operand has already been parsed, as `for` headers and
-# `sizeof` operands do.
+# `new` operands do.
 #
 # After a comparison, a second comparison operator is an error, which is how
 # chaining is rejected. `not` in a binary operator position is the start of
@@ -1338,28 +1615,30 @@ def example_builtins():
 # - `SH_NAME` is a plain name. It can be assigned, which declares it if it's
 #   new.
 # - `SH_LVALUE` is a field, element, or dereference that can be assigned.
-# - `SH_PARAM` is a parameter or captured copy of the current function,
-#   which can't be assigned or have its address taken. Fields and elements
-#   of one have the same shape.
+# - `SH_PARAM` is a parameter, captured copy, or `with` name of the current
+#   function, which can't be assigned or have its address taken. Fields and
+#   elements of one have the same shape.
 # - `SH_READ_ONLY_ELEMENT` is an element of a `Slice` or `str`, or a part of
 #   one.
 # - `SH_CALL` is a call, the only expression that can be a statement.
 # - `SH_TYPE` is a type, which can only be followed by `(`, `.`, or type
 #   arguments, or start a declaration.
 # - `SH_STRUCT_LITERAL` is a struct literal.
+# - `SH_FUNC` is a function's name that isn't being called, which is its value.
 # - `SH_VALUE` is anything else.
 #
 # The **kind** is where the value is:
 #
 # - `EK_CONST` is a constant in `ExpDesc.cv`.
-# - `EK_CONST_DATA` is constant data, such as a string or a constant struct.
+# - `EK_CONST_DATA` is constant data, such as a string, a constant struct, or
+#   the value of a function.
 # - `EK_LOCAL` is a local's slot.
 # - `EK_ADDR` is memory at an address plus an offset, which is how fields,
 #   elements, dereferences, and aggregate parameters are represented, so that
 #   a chain of fields is one offset.
 # - `EK_REF` is an IL value.
-# - `EK_FUNC` is a function, with its symbol and capture block, which can
-#   only be called.
+# - `EK_FUNC` is a function that's being called by its name, with its symbol and
+#   its capture block if it has one.
 #
 # A value isn't loaded until it's needed (`emit_to_ref()`), so assignments
 # can store into an `EK_LOCAL` or `EK_ADDR` without loading it first. The
@@ -1374,14 +1653,18 @@ def example_builtins():
 #=== Expected types
 
 # `expr_expect()` parses an expression with the type it's expected to have,
-# which is how list literals get their element types from a declaration, a
-# parameter, or a field. It only matters for list literals, so it's only
-# passed down when the expression starts with `[`.
+# which is how list and dict literals get their types from a declaration, a
+# parameter, or a field. It only matters for those literals, so it's only
+# passed down, in `Parser.literal_expected`, when the expression starts with `[`
+# or `{`.
 #
-# `type_or_expr()` decides the operand of `sizeof`, `alignof`, and `new`, and
-# `star_operand()` counts leading `*`s, parses the operand, and then makes
-# either a pointer type or that many dereferences. Statements use
-# `star_operand()` too.
+# `typespec_or_expr()` decides the operand of `new`, and `star_operand()` counts
+# leading `*`s, parses the operand, and then makes either a pointer type or that
+# many dereferences. Statements use `star_operand()` too.
+#
+# `sizeof_operand()` parses a place without using the expression parser, and
+# only finds its type. Parsing an expression emits it, and there'd be no way to
+# take the instructions back out.
 
 #=== List literals and comprehensions
 
@@ -1401,6 +1684,10 @@ def example_builtins():
 # names, so the lexer's position is the only state to be saved. Debug builds
 # check that lexing the element the second time ends in exactly the state
 # that the skim did.
+#
+# A dict literal's pairs are added to a zeroed `Dict` with its `$[]`. The first
+# pair is parsed completely before anything is added, since it can decide the
+# literal's type.
 
 #= Statements
 
@@ -1408,7 +1695,7 @@ def example_builtins():
 #                        ['else' ':' suite]
 #                  | 'for' [for_header] ':' suite
 #                  | 'with' with_header ':' suite
-#                  | 'def' funcdef
+#                  | def_stat
 #                  | simple_stat end
 #     simple_stat -> 'return' [expr] | 'break' | 'continue' | 'pass'
 #                  | 'print' expr | 'check' expr
@@ -1427,8 +1714,9 @@ def example_builtins():
 # same line as the `:`. A compound statement can't follow the `:` on the same
 # line, which also means that `else` always lines up with its `if`.
 #
-# `return`, `break`, and `continue` have to be the last statement of their
-# block, since nothing after them could run.
+# A statement that never continues to the next one, such as `return`, has to be
+# the last statement of its block, since nothing after it could run. See {Flow}
+# for which statements those are.
 
 def int sign(int x):
     if x < 0: return -1
@@ -1458,9 +1746,11 @@ def example_one_line_suites():
 #     augop             -> '+=' | '-=' | '*=' | '/=' | '%='
 #                        | '&=' | '|=' | '^=' | '<<=' | '>>='
 #
-# A statement that starts with a builtin type, `[`, or `typeof` is a
-# declaration. One that starts with a name, type name, or type parameter is
-# parsed as an operand, with its postfix chain, and then:
+# A statement that starts with a builtin type or `[` is a declaration. One that
+# starts with `def` is either a function definition or a declaration of a
+# variable with a function type, see {Function values}. One that starts with a
+# name, type name, or type parameter is parsed as an operand, with its postfix
+# chain, and then:
 #
 # - If the operand is a type (`Point`, `mod.Point`, `Pair{int, str}`), it's a
 #   declaration, and a name follows.
@@ -1478,6 +1768,9 @@ def example_one_line_suites():
 # An assignment to a name that isn't a local of the current function
 # declares it, see {Function scope}. An augmented assignment `x op= v` is
 # `x = x op v`, with `x` evaluated once.
+#
+# A value that owns storage can't be copied by an assignment, see {Owning
+# types}.
 
 #! Expression can't be used as a statement.
 #     def f():
@@ -1501,21 +1794,24 @@ def example_one_line_suites():
 
 #== Loops
 
-#     for_header -> targets 'in' expr | expr
+#     for_header -> ['*'] targets 'in' expr | expr
 #     targets    -> name {',' name}
 #
-# There's no `while`, so `for` has three forms:
+# There's no `while`, so `for` has four forms:
 #
 # - `for:` loops until a `break` or `return`.
 # - `for cond:` loops while `cond` is true.
 # - `for x in xs:` iterates, see {Iteration}.
+# - `for *x in xs:` iterates with `x` as a pointer to each element, see
+#   {Iterating by pointer}.
 #
-# The header after `for` is decided by its first token: `:` is the first
-# form, and anything other than a name is a condition. A name is parsed as an
-# operand first, and if it's a plain name followed by `in` or `,`, it's the
-# first loop variable. Otherwise it's the start of a condition. So
-# `for x in xs:` is always iteration, and a condition that's a membership
-# test needs parentheses: `for (x in xs):`.
+# The header after `for` is decided by its first token: `:` is the first form,
+# `*` is the last, and anything else other than a name is a condition. So a
+# condition that starts with a dereference needs parentheses. A name is parsed
+# as an operand first, and if it's a plain name followed by `in` or `,`, it's
+# the first loop variable. Otherwise it's the start of a condition. So `for x in
+# xs:` is always iteration, and a condition that's a membership test needs
+# parentheses: `for (x in xs):`.
 #
 # `break` and `continue` apply to the innermost loop, and are errors outside
 # of a loop. A nested function starts outside of any loop. There are no
@@ -1552,10 +1848,12 @@ def example_loops():
 
 # A loop variable that isn't a local yet is declared by the loop, with the
 # element type. One that's already a local of the function is assigned, and
-# its type has to match. Either way it's visible after the loop, holding the
-# last element it was given, or its earlier value if the loop didn't run. A
-# parameter or a constant can't be a loop variable. A loop can have at most 8
-# variables.
+# its type has to match. After the loop, a variable that had a value before the
+# loop holds the last element it was given, or its earlier value if the loop
+# didn't run. One that didn't can't be used after the loop, because the loop
+# might not have run, see {Definite assignment}. It can be assigned, or be the
+# variable of another loop. A parameter, a captured copy, a `with` name, or a
+# constant can't be a loop variable. A loop can have at most 8 variables.
 
 #! A constant can't be a loop variable.
 #     MAX = 3
@@ -1580,10 +1878,14 @@ def example_loops():
 # pointer parameters, one for each loop variable. A type can't have both `$iter`
 # and `$next`, since it's either something to iterate over or the iterator.
 #
-# Fixed arrays are iterated as a slice of the whole array, and the prelude's
-# `List`, `Slice`, `MutSlice`, and `Range` define `$iter`. Iterating over a
-# `str` isn't supported yet. The loop variable is a copy of each element. `for`
-# looks through pointers to the value it iterates over.
+# Fixed arrays are iterated as a slice of the whole array. The prelude's `List`,
+# `Slice`, `MutSlice`, `Range`, `str`, and `Dict` define `$iter`. A `str` gives
+# its code points, with U+FFFD for each byte that isn't part of valid UTF-8, and
+# a `Dict` gives its keys and values. `for` looks through pointers to the value
+# it iterates over.
+#
+# The loop variable is a copy of each element, so elements that own storage, as
+# in a `List{List{int}}`, can only be iterated by pointer.
 #
 # Changing the size of a collection while iterating over it isn't allowed,
 # but isn't checked yet.
@@ -1630,21 +1932,56 @@ def example_iteration():
 #         for a, b in range(3):
 #             pass
 
+#=== Iterating by pointer
+
+# `for *x in xs:` gives a pointer to each element, so that elements can be
+# changed in place, or read without being copied. It uses `$iterptr` instead of
+# `$iter`. `$iterptr` returns an iterator whose `$next` gives pointers. `List`
+# and `MutSlice` have it. A fixed array is iterated through a `MutSlice` of
+# itself, so it has to be something that can be assigned.
+
+def example_iterate_by_pointer():
+    xs = [1, 2, 3]
+    for *x in xs:
+        *x *= 10
+    print xs
+    rows = [[1], [2, 3]]
+    for *row in rows:
+        row.append(0)
+    print rows
+#> [10, 20, 30]
+#> [[1, 0], [2, 3, 0]]
+
+#! Slice{int} can't be iterated by pointer.
+#     def f(Slice{int} xs):
+#         for *x in xs:
+#             pass
+
 #== With
 
-#     with_header -> name '=' expr | expr
+#     with_header -> expr ['as' name]
 #
 # `with EXPR:` runs the suite with a **manager**, the value of `EXPR`, whose
-# type has `$enter` and `$exit` methods. `with NAME = EXPR:` also declares or
-# assigns `NAME` as an assignment would, and `NAME` is the manager. Both methods
-# take only `self` or `*self`, and return nothing, and both run on the manager
-# in place: the variable, the temporary, or whatever lvalue `EXPR` is.
+# type has `$enter` and `$exit` methods. Both run on the manager in place, which
+# is a temporary if `EXPR` is a call or a struct literal.
 #
 # `$enter` runs before the suite. `$exit` runs once on every way out of the
 # suite: falling off its end, a `return` (after the returned value is
 # evaluated), and a `break` or `continue` to a loop outside it. Nested `with`
 # statements exit innermost first. A trap stops the program without running
 # `$exit`.
+#
+# `$enter` takes `self` or `*self`, and can return a value:
+#
+# - `with EXPR as NAME:` declares `NAME` with that value. `NAME` is immutable,
+#   and can't already be a local of the function.
+# - `$exit` takes `self` or `*self`, and can have one more parameter, of the
+#   type that `$enter` returns. It's passed the same value, whether or not
+#   there's an `as`. So a manager that's entered more than once at a time can
+#   keep a separate value for each `with`.
+#
+# `$enter` can't return a copy of the manager, since changes made to the manager
+# in the body wouldn't be seen in the copy. It can return a pointer to it.
 
 struct Tracer:
     str name
@@ -1678,6 +2015,30 @@ def example_with():
 #> exit outer
 #> 0
 
+struct Depth:
+    int n
+
+on Depth def int $enter(*self):
+    self.n += 1
+    return self.n
+
+on Depth def $exit(self, int entered):
+    print "leaving $entered"
+
+def example_with_as():
+    Depth depth
+    with depth as outer:
+        with depth as inner:
+            print outer + inner
+#> 3
+#> leaving 2
+#> leaving 1
+
+#! 'with' names are immutable.
+#     def f():
+#         with Arena.scratch() as tmp:
+#             tmp = Arena.current()
+
 #! an integer constant can't be used in 'with', because it has no $enter.
 #     def f():
 #         with 5:
@@ -1687,25 +2048,74 @@ def example_with():
 
 # - `return` with a value is required in a function with a return type, and
 #   not allowed in one without. The value is checked as an assignment to the
-#   return type.
+#   return type, except that returning a local moves it, see {Owning types}.
 # - `pass` does nothing.
-# - `print expr` prints a `bool`, number, or `str`, followed by a newline. An
-#   interpolated string is printed piece by piece. Floats print in the
-#   shortest form that reads back as the same value.
+# - `print expr` prints the text of a value, followed by a newline, see {Text}.
 # - `check expr` takes a `bool`, and stops the program with a trap if it's
-#   false. A check of a constant true is removed. A failed check has no
-#   message yet.
+#   false. A failed check has no message yet.
 # - `global a, b` makes the names refer to the module's global variables in
 #   the rest of the function, see {Globals in functions}.
+
+#== Text
+
+# `print x`, `str(x)`, and `"${x}"` all convert a value to the same text:
+#
+# - Integers are in decimal, and `bool`s are `true` or `false`.
+# - Floats are in the shortest form that reads back as the same value.
+# - A `codepoint` is its UTF-8 encoding. A value that isn't a valid code point
+#   is U+FFFD.
+# - A pointer is `null`, or its address in hexadecimal. A function value is its
+#   code's address.
+# - A `str` is itself.
+# - A struct is the result of its `$str` method, and can't be converted if it
+#   doesn't have one.
+#
+# Lists, slices, fixed arrays, and dicts are converted as they'd be written in
+# source, so a `str` or `codepoint` inside one is quoted and escaped. That way
+# `["a, b"]` can't be mistaken for `["a", "b"]`. The order of a dict's entries
+# isn't specified. There are no format specifiers yet, such as for a field
+# width.
+#
+# The text is built in a scratch arena, and `str(x)` and `"${x}"` copy the
+# finished `str` to the current arena. The values are evaluated in the current
+# arena, before the scratch arena is entered, so an expression can change a list
+# or dict that's used later. See {Memory/Arenas}.
+
+struct Money:
+    int cents
+
+on Money def str $str(self):
+    return "\$${self.cents / 100}.${self.cents % 100}"
+
+def example_text():
+    print Money(1234)
+    print [Money(150), Money(275)]
+    print ["a, b", "c"]
+    print {"point": [1.5, 2.0]}
+    s = str(42) + "!"
+    print "s is $s, and its length is ${len(s)}"
+#> $12.34
+#> [$1.50, $2.75]
+#> ["a, b", "c"]
+#> {"point": [1.5, 2.0]}
+#> s is 42!, and its length is 3
+
+#! Plain has no $str.
+#     struct Plain:
+#         int x
+#
+#     def f(Plain p):
+#         print p
 
 #== Flow
 
 # The parser tracks whether each statement can fall through to the next. A
-# function with a return type whose body can fall off the end is an error.
-# A statement ends its flow if it's `return`, `break`, or `continue`, an `if`
-# with an `else` where every branch ends, or `for:` with no `break` that
-# applies to it. Every other loop might not run, or might `break`, so it can
-# fall through, including `for true:`. A `with` ends if its suite ends.
+# function with a return type whose body can fall off the end is an error, and
+# so is a statement after one that ends its flow. A statement ends its flow if
+# it's `return`, `break`, or `continue`, an `if` with an `else` where every
+# branch ends, or `for:` with no `break` that applies to it. Every other loop
+# might not run, or might `break`, so it can fall through, including `for
+# true:`. A `with` ends if its suite ends.
 
 def int count_to_five():
     i = 0
@@ -1728,32 +2138,44 @@ def example_flow():
 # `stat()` and `toplevel_stat()` are separate functions with their own
 # `switch`, so that statements that are only allowed at top level, and the
 # rule that imports come first, are part of the grammar rather than checks.
-# `decl_or_expr_stat()` is shared by both, with a flag for the top level.
+# `decl_or_expr_stat()` and `def_stat()` are shared by both, with a flag for the
+# top level.
 #
 # Statement functions return a `Flow`, `FLOW_FALLS_THROUGH` or `FLOW_ENDS`,
 # which `block()` uses to require that nothing follows an ending statement,
 # and `funcdef()` uses for the missing return check.
 #
-# Each loop has a `Loop` on the C stack, linked to the enclosing one through
-# `Parser.loop`, with its head and exit blocks, whether a `break` targeted it,
-# and the innermost `with` when it started. Each `with` has a `With`, linked
-# through `Parser.with`, with the manager's address and its `$exit` method.
-# `return`, `break`, and `continue` emit the `$exit` calls of every `With` from
-# the innermost one out to the target, which is the function's first `with` for
-# `return`, or the loop's saved one for `break` and `continue`. A nested
-# function saves and clears both links, so its exits don't run its parent's
-# cleanups.
+# `Parser.loop` points at the `Loop` of the innermost loop, which is on the C
+# stack, and has its head and exit blocks, whether a `break` targeted it, and
+# the innermost `with` when it started. Each `with` has a `With`, linked through
+# `Parser.with`, with the manager's address, its `$exit` method, and the slot
+# that holds `$enter`'s result if it's needed. `return`, `break`, and `continue`
+# emit the `$exit` calls of every `With` from the innermost one out to the
+# target, which is the function's first `with` for `return`, or the loop's saved
+# one for `break` and `continue`. A nested function saves and clears both links,
+# so its exits don't run its parent's cleanups.
 #
-# `for` headers use `Parser.loop_var_at` to let an undefined name through
-# `primary()` when it's followed by `in` or `,`, since a loop variable is
-# declared after the expression that's iterated. `for_iter_find()` finds the
-# `$iter` and `$next` methods once per loop, and the loop variables' types are
-# the pointees of `$next`'s out parameters. The emitted loop calls `$next` at
-# the head with hidden out slots, and copies them into the loop variables at the
-# start of the body, so that loop variables don't have their addresses taken.
+# `primary()` is told where it's called from, with a `NameUse`. At the start of
+# a statement it allows an undefined name that's followed by `=`, and in a `for`
+# header, one that's followed by `in` or `,`, since a loop variable is declared
+# after the expression that's iterated. `for_iter_find()` finds the `$iter` or
+# `$iterptr`, and `$next`, methods once per loop, and the loop variables' types
+# are the pointees of `$next`'s out parameters. The emitted loop calls `$next`
+# at the head with hidden out slots, and copies them into the loop variables at
+# the start of the body, so that loop variables don't have their addresses
+# taken.
+#
+# `print` and interpolation emit calls to the prelude. The text is built by
+# appending each piece to a `StrBuilder`, inside a `_ScratchScope`, which is
+# what `Arena.scratch()` returns. Between the pieces of an interpolated string,
+# `_pause` and `_resume` make the outer arena current while the next expression
+# is evaluated. At the end, `print` calls `_write_line`, and interpolation calls
+# `_dup_out_of` to copy the text out of the scratch arena.
 
 #= Functions
 
+#     def_stat -> 'def' funcdef
+#               | 'def' [type] '(' [type {',' type}] ')' name ['=' expr] end
 #     funcdef  -> funcsig ':' suite
 #     funcsig  -> [type] name '(' [param {',' param}] ')' [captures]
 #     param    -> type name
@@ -1766,9 +2188,9 @@ def example_flow():
 # as in `def mod.Point f(...)`. A function's name can't be a constant name,
 # and functions can't have type parameters, only structs can.
 #
-# Functions are values only in the sense that they can be called. A function
-# name that isn't followed by `(` is an error, so a function can't be
-# assigned, passed, or stored.
+# The second form of `def_stat` declares a variable that holds a function. The
+# two are told apart by what follows the optional return type: a name for a
+# definition, and `(` for a function type.
 
 #== Parameters
 
@@ -1779,8 +2201,9 @@ def example_flow():
 # the storage of a `List` or `MutSlice` parameter.
 #
 # Calls give arguments in order, and are checked against the parameters as
-# assignments are. Trailing commas aren't allowed in calls. A call can have at
-# most 64 arguments.
+# assignments are, so an argument that owns storage has to be moved or copied,
+# see {Owning types}. Trailing commas aren't allowed in calls. A call can have
+# at most 64 arguments.
 
 #! Function parameters are immutable.
 #     def f(int x):
@@ -1797,9 +2220,11 @@ def example_flow():
 
 # Everything at top level has to be defined before it's used: functions,
 # structs, globals, and constants. A function's name is declared when its
-# parameters have been parsed, before its body, so a function can call
-# itself. Mutual recursion isn't possible yet, since a function can't be
-# used before its definition, and there are no forward declarations.
+# parameters have been parsed, before its body, so a function can call itself.
+# Functions can't be mutually recursive yet by calling each other directly,
+# since a function can't be used before its definition, and there are no forward
+# declarations. The bodies of a generic struct's methods are an exception, see
+# {Generics/Instantiating methods}.
 
 def int fact(int n):
     if n <= 1:
@@ -1817,6 +2242,56 @@ def example_recursion():
 #     def g():
 #         pass
 
+#== Function values
+
+# A function's name that isn't followed by `(` is its value, with no `&`. Its
+# type is written like the start of its definition, without names, so `def int
+# f(int a, str b)` has the type `def int(int, str)`. Two function types are the
+# same if their return and parameter types are.
+#
+# A function value can be stored, passed, compared with `==` and `!=`, and
+# called like a function. It can be `null`, which is also its zero value, and
+# calling a null one faults, as dereferencing a null pointer does. Any top-level
+# function, imported function, or foreign function can be a value, and so can a
+# nested function that doesn't capture anything. One that captures can't be,
+# since its value could be used after the function around it has returned.
+# Methods and builtins can't be values.
+
+struct Operation:
+    str name
+    def int(int, int) apply
+
+def int plus(int a, int b):
+    return a + b
+
+def int times(int a, int b):
+    return a * b
+
+def int fold(Slice{int} xs, int start, def int(int, int) f):
+    acc = start
+    for x in xs:
+        acc = f(acc, x)
+    return acc
+
+def example_function_values():
+    xs = [1, 2, 3, 4]
+    for op in [Operation("sum", plus), Operation("product", times)]:
+        print "${op.name}: ${op.apply(3, 4)}"
+    print fold(xs[:], 1, times)
+    def int(int, int) g = plus
+    print g == plus and g != null
+#> sum: 7
+#> product: 12
+#> 24
+#> true
+
+#! A function with captures can't be a value.
+#     def f():
+#         n = 1
+#         def int g() uses n:
+#             return n
+#         h = g
+
 #== Foreign functions
 
 # `foreign [type] name(params)` declares a function that's defined outside of
@@ -1824,8 +2299,9 @@ def example_recursion():
 # function's ABI, not its C types: `char*`, `const char*`, and `void*` are
 # all `*u8`, and `size_t` is `u64`. `int` is 64 bits in luv and usually 32
 # in C, so it's an error anywhere in a foreign declaration, and a C `int` is
-# written `i32`. Foreign functions are declared but not emitted, and calls to
-# them aren't emitted yet.
+# written `i32`. Pointers, numbers, `bool`s, and structs can be passed and
+# returned. Function types can't be used in a foreign declaration yet, so luv
+# functions can't be callbacks for C.
 
 #! Can't use int in a foreign declaration, use i32 or i64.
 #     foreign int abs(int x)
@@ -1848,9 +2324,13 @@ def example_recursion():
 # function directly around it, so a variable is passed down through several
 # levels by listing it at each level.
 #
-# Nested functions are listed in `uses` too, to call one from another,
-# without `&`. A nested function can't escape the function that defines it,
-# since functions aren't values, so it can only run while the enclosing
+# Everything that's listed has to be set on every path to the `def`, see
+# {Definite assignment}. A value that owns storage can't be captured as a copy,
+# but can be captured with `&`.
+#
+# Nested functions are listed in `uses` too, to call one from another, without
+# `&`. A nested function that captures anything can't escape the function that
+# defines it, since it can't be a value, so it can only run while the enclosing
 # function is running.
 
 def int sum_scaled(int scale):
@@ -1914,12 +2394,14 @@ def example_nested():
 
 #=== Signatures
 
-# `funcsig()` parses the return type, the name, and the parameters, creates
-# the function's `TYPE_FUNC`, and declares the function: as a global
-# function at top level, as a method after `on`, or as an `LK_FUNC` local
-# when it's nested. A method's first parameter is its receiver when it's a
-# bare name, with an optional `*`. The `*` is parsed first and applied to the
-# receiver's type afterwards, so `*self` and `*Point other` share a path.
+# `func_head()` parses the return type and the name, which is as far as
+# `def_stat()` needs to go to know whether it's a definition. `funcsig()` parses
+# the parameters and captures, finds or creates the function's `TYPE_FUNC`, and
+# declares the function: as a global function at top level, as a method after
+# `on`, or as an `LK_FUNC` local when it's nested. A method's first parameter is
+# its receiver when it's a bare name, with an optional `*`. The `*` is parsed
+# first and applied to the receiver's type afterwards, so `*self` and `*Point
+# other` share a path.
 #
 # `funcdef()` saves the return type, the current loop, and the current
 # `with`, parses the body, checks the flow at the end, and restores them, so
@@ -1949,8 +2431,23 @@ def example_nested():
 # `&` capture. A call to a nested function passes the address of its capture
 # block. A recursive call passes the block it was given.
 #
-# A nested function's symbol is its parent's, then `$`, then its name, such
-# as `@sum_scaled$add`.
+# A nested function's symbol is its parent's, then a backquote, then its name:
+#
+#     @sum_scaled`add
+
+#=== Function values in the IL
+
+# A function value is two words, the address of its code and an **environment**.
+# A call through one is a `CALLENV`, which passes the environment in a register
+# that isn't used for C's arguments. A luv function that doesn't use it can be
+# called either way, so an ordinary call to a function by name doesn't have to
+# set it. The environment is null for a luv function, and 1 for a foreign one.
+# It's there so that functions with captures, and methods bound to a receiver,
+# can be values of the same types later.
+#
+# The value of a function is constant data, so it can be in a global variable's
+# initial value or a field's default. Two values are equal if both words are,
+# and a value is null if its code is.
 
 #= Structs and methods
 
@@ -1958,7 +2455,7 @@ def example_nested():
 
 #     'struct' TypeName [type_params] ':' struct_body
 #     struct_body -> INDENT field {field} DEDENT
-#     field       -> type name ['=' expr] end
+#     field       -> ['own'] type name ['=' expr] end
 #
 # A struct has at least one field. A field's default has to be a constant
 # expression, and a field without one is zero. Field names have to be
@@ -1966,8 +2463,9 @@ def example_nested():
 # directly or through an array or another struct, since its size would be
 # infinite.
 #
-# Struct values are copied on assignment and when passed or returned. The
-# layout is C's, see {Types/Layout}.
+# Struct values are copied on assignment and when passed or returned, unless
+# they own storage. A pointer field that's marked `own` is what makes a struct
+# own storage, see {Owning types}. The layout is C's, see {Types/Layout}.
 
 #! 'Node' can't contain itself.
 #     struct Node:
@@ -1977,18 +2475,18 @@ def example_nested():
 #== Methods
 
 #     method_def -> 'on' receiver ('def' funcdef | 'foreign' funcsig end)
-#     receiver   -> TypeName [type_params] | builtin
+#     receiver   -> TypeName [type_params] | 'str'
 #
 # `on Type def name(...)` defines a method of `Type`. Methods are found by the
 # static type of the value they're called on and their name, so there's no
 # overloading beyond the receiver's type.
 #
-# The receiver is a struct defined in the same module, or a generic struct
-# with a list of type parameters, see {Generics}. Methods can't be defined on
-# a struct from another module, on pointers, on arrays, or for specific type
-# arguments of a generic. A builtin type is accepted as a receiver, which is
-# for the prelude's methods on `str`. Methods on other builtin types are
-# parsed, but aren't recorded, and the emitting build rejects them.
+# The receiver is a struct defined in the same module, or a generic struct with
+# a list of type parameters, see {Generics}. Methods can't be defined on a
+# struct from another module, on pointers, on arrays, or for specific type
+# arguments of a generic. `str` is the only builtin type that can be a receiver.
+# That's for the prelude's methods, but other modules aren't stopped from
+# defining one yet.
 #
 # A method's name can't be the name of one of its receiver's fields, and a
 # receiver can't have two methods with the same name. Method names don't
@@ -2009,14 +2507,14 @@ def example_nested():
 #   only be called on something assignable, or through a pointer, as `&` is
 #   only allowed on those.
 #
-# A method without a receiver is a static method, and is called on the type,
-# as `Type.name(...)`. Static methods are how constructors are written, and
-# are by convention called `make`, since `new` is a keyword.
+# A method without a receiver is a static method, and is called on the type, as
+# `Type.name(...)`. Static methods are how constructors are written. One can be
+# called `new`, as `Arena.new()` is, since the builtin `new` is only a name.
 
 struct Counter:
     int n
 
-on Counter def Counter make(int start):
+on Counter def Counter new(int start):
     return Counter(start)
 
 on Counter def int get(self):
@@ -2029,7 +2527,7 @@ def int peek(Counter c):
     return c.get()
 
 def example_methods():
-    c = Counter.make(5)
+    c = Counter.new(5)
     c.bump(2)
     print c.get()
     print peek(c)
@@ -2061,24 +2559,66 @@ def example_methods():
 #         a = Acc(1)
 #         b = a.make()
 
-#=== Special methods
+#=== Protocol methods
 
-# Methods whose names start and end with `__` are called by the language,
-# and their signatures are checked where they're defined:
+# Methods whose names start with `$` are called by the language. There's a fixed
+# list of them, and all but `$+` have their signatures checked where they're
+# defined, with `T` here as the receiver's type:
 #
-#     int $len(self)                          len(x)
-#     Iterator $iter(self)                    for ... in x
-#     bool $next(*self, *A a, *B b, ...)      for a, b in x
-#     $enter(self) or $enter(*self)           with x:
-#     $exit(self) or $exit(*self)             with x:
+#     int $len(self)                      len(x)
+#     Iterator $iter(self)                for a in x
+#     Iterator $iterptr(self)             for *a in x
+#     bool $next(*self, *A a, *B b, ...)  for a, b in x
+#     bool $contains(self, A a)           a in x
+#     bool $==(self, T other)             x == y, x != y
+#     bool $<(self, T other)              x < y, x > y, x <= y, x >= y
+#     *V $[](*self, K key)                x[key]
+#     str $+(self, str other)             x + y, for str only
+#     str $str(self)                      print x, str(x), "${x}"
+#     u64 $hash(self)                     hash(x), and the keys of a Dict
+#     T $copy(self)                       copy(x)
+#     R $enter(self)                      with x as r:
+#     $exit(self, R r)                    with x as r:
 #
-# A type can't have both `$iter` and `$next`.
+# `$iterptr`, `$enter`, and `$exit` can take either `self` or `*self`. `$enter`
+# can return nothing, and `$exit`'s second parameter can be left out, see
+# {With}. A type can't have both `$iter` and `$next`.
+#
+# A protocol method can also be called by its name, as in `it.$next(&x)`. A
+# function that isn't a method can't have a protocol name, and neither can a
+# foreign method.
+
+struct Span:
+    int from
+    int to
+
+on Span def int $len(self):
+    return self.to - self.from
+
+on Span def bool $contains(self, int x):
+    return self.from <= x and x < self.to
+
+def example_protocol_methods():
+    s = Span(3, 10)
+    print len(s)
+    print 4 in s
+    print s.$contains(10)
+#> 7
+#> true
+#> false
 
 #! $len must take only self, and return int.
 #     struct Acc:
 #         int n
 #
 #     on Acc def int $len(self, int x):
+#         return 1
+
+#! '$size' isn't a protocol method.
+#     struct Acc:
+#         int n
+#
+#     on Acc def int $size(self):
 #         return 1
 
 #== Implementation
@@ -2101,22 +2641,24 @@ def example_methods():
 # while the method runs, such as a global or another pointer, whether the
 # change is visible through `self` is unspecified.
 #
-# `method_lookup()` is the one lookup used by `.` calls, static calls, `len`,
-# `for`, and `with`. It returns the `Method` by value, since for an instance
-# of a generic it returns a copy with the instance's types substituted, and
-# since a pointer into a table could be left dangling if the table grows
-# while the caller holds it, as a loop does across its body.
+# `method_materialize()` is the one lookup used by `.` calls, static calls, and
+# everything that calls a protocol method. It returns the `Method` by value,
+# since for an instance of a generic it returns a copy with the instance's types
+# substituted, and since a pointer into a table could be left dangling if the
+# table grows while the caller holds it, as a loop does across its body.
 #
-# A method's symbol is its module, receiver, and name, as
-# `@mod.Counter.bump`.
+# A method's symbol is its module, receiver, and name, as `@mod.Counter.bump`. A
+# foreign method doesn't have a symbol yet, so calls to one can't be emitted.
 
 #= Generics
 
 # Structs can take type parameters, and their methods use the struct's
 # parameters. There are no generic functions. A function that would be one is
 # written as a static method of a generic struct. There are no constraints on
-# type parameters, and no specialization. Each distinct use of a generic with
-# concrete types is an **instance**, which is a type of its own.
+# type parameters, and no specialization. Whether a type can be used with a
+# method is only found by checking the method's body with that type. Each
+# distinct use of a generic with concrete types is an **instance**, which is a
+# type of its own.
 
 #== Generic structs
 
@@ -2128,11 +2670,12 @@ def example_methods():
 # field of a generic struct can't have a default, and an array size in one
 # can't depend on a type parameter.
 #
-# A generic is always used with type arguments, the right number of them,
-# and a struct that isn't generic never is. `{` after a type name always
-# starts type arguments, and it can't follow anything else, which keeps it
-# apart from dict literals. Type arguments can't be given twice, and there's
-# no trailing comma or empty list.
+# A generic is always used with type arguments, the right number of them, and a
+# struct that isn't generic never is. `{` after a type name always starts type
+# arguments, and it can't follow anything else, which keeps it apart from dict
+# literals. A function type that uses a type parameter, such as `def T(T)`,
+# isn't supported yet. Type arguments can't be given twice, and there's no
+# trailing comma or empty list.
 #
 # Each instance is created once, on its first use, by substituting its
 # arguments into the generic's fields, and then laid out as an ordinary
@@ -2175,7 +2718,8 @@ struct Node{T}:
 # type parameters replaced by that instance's type arguments, so it's
 # ordinary code with concrete types. A method that's never used isn't
 # checked at all, and an error in a body is only reported when an instance
-# needs it, at the line in the body.
+# needs it. The error is at the use that needed the instance, and a note has the
+# line in the body, see {Errors}.
 
 on Pair{A, B} def Pair{A, B} make(A a, B b):
     return Pair{A, B}(a, b)
@@ -2248,12 +2792,12 @@ def example_generics():
 # `struct List{T}` and `on List{E}` agree.
 #
 # A dependent type is a type parameter, or a pointer, array, or instance made
-# from one, and has `TY_DEPENDENT` set in its `TypeId`. Dependent instances
-# are interned, but have no fields substituted and no layout. Dependent types
-# only occur in generic structs' fields and in the signatures of their
-# methods, since method bodies aren't parsed at the definition. So no
-# expression ever has a dependent type, and checks don't need to allow for
-# them.
+# from one, and has `TY_DEPENDENT` set in its `TypeId`. A function type isn't
+# marked, so `substitute_func_type()` always substitutes into it. Dependent
+# instances are interned, but have no fields substituted and no layout.
+# Dependent types only occur in generic structs' fields and in the signatures of
+# their methods, since method bodies aren't parsed at the definition. So no
+# expression ever has a dependent type, and checks don't need to allow for them.
 
 #=== Instances
 
@@ -2284,11 +2828,13 @@ def example_generics():
 # A call on an instance looks the method up under the instance's generic.
 # `Parser.method_instance_index` maps the method and instance to a
 # `MethodInstance` in `Parser.method_instances`, which has the signature with
-# the instance's arguments substituted (`substitute_func_type()`) and the
-# instance's symbol. A miss adds an entry, and the call is emitted against
-# the symbol before the body exists. The symbol is printed with its type
-# arguments and no spaces, as `@Pair{int,str}.swap`, with struct names in the
-# arguments qualified by their modules.
+# the instance's arguments substituted, the instance's symbol, and where it was
+# first used, for errors. If that use was in the body of another instance, the
+# other instance's own first use is recorded, so that an error is always
+# reported outside of generic code. A miss adds an entry, and the call is
+# emitted against the symbol before the body exists. The symbol is printed with
+# its type arguments and no spaces, as `@Pair{int,str}.swap`, with struct names
+# in the arguments qualified by their modules.
 #
 # `Parser.method_instances` is also the queue of bodies to instantiate.
 # `Parser.num_instantiated` is a cursor into it, which `parse_module()`
@@ -2311,31 +2857,62 @@ def example_generics():
 
 #= Memory
 
-# Numbers, `bool`, pointers, structs, fixed arrays, and `str` are values,
-# copied on assignment and when passed or returned. There's no garbage
-# collector and nothing is freed one object at a time. Everything that's
-# allocated is allocated in the **current arena**, and is freed all at once
-# when that arena is released.
+# Numbers, `bool`, pointers, structs, fixed arrays, function values, and `str`
+# are values, copied on assignment and when passed or returned. There's no
+# garbage collector and nothing is freed one object at a time. Everything that's
+# allocated is allocated in the **current arena**, and is freed all at once when
+# that arena is released.
 
 #== Arenas
 
-# The current arena starts as one that lives until the program exits.
-# `with Arena():` makes a new arena current for the body of the `with`,
-# including everything the body calls, and releases it at the end of the
-# body, along with everything allocated in it. A function that allocates and
-# returns the result needs nothing special, since it allocates in its
-# caller's current arena.
+# The current arena starts as one that lives until the program exits. A function
+# that allocates and returns the result needs nothing special, since it
+# allocates in its caller's current arena.
 #
-# Nothing checks yet that a value allocated in a `with Arena()` body isn't
-# used after the body. Entering an `Arena` value that's already entered is a
-# trap. A released `Arena` is zeroed, so the same value can be entered again.
+# An `Arena` is a handle, so copies of it are the same arena:
 #
-# An arena is one reserved range of addresses, which is committed as it's
-# used. An allocation bumps the arena's `_next` pointer, and the slow path,
-# when the committed part is full, is in the runtime. Growing the most recent
-# allocation of an arena extends it in place. Growing anything else copies
-# it to the top of the arena, and the old copy is garbage until the arena is
-# released.
+# - `Arena.new()` makes an arena, and `a.release()` frees it, along with
+#   everything that was allocated in it. Releasing the current arena is a trap.
+# - `with a:` makes `a` the current arena for the body, including everything the
+#   body calls, and the arena that was current before it is current again at the
+#   end. It doesn't release `a`, so `a` can be entered again.
+# - `with Arena.new_scoped():` makes a new arena, and releases it at the end of
+#   the body.
+# - `with Arena.scratch():` uses one of two **scratch arenas** that always
+#   exist, and frees what the body allocated at the end. It's cheaper than a new
+#   arena. The scratch arena is the one that isn't current, so when they're
+#   nested, they alternate.
+# - `Arena.current()` is the current arena, to allocate in it from inside
+#   another `with`.
+#
+# `with ... as` gives the new or scratch arena as an `Arena`.
+#
+# Nothing checks yet that memory from an arena isn't used after it's freed.
+# That's easy to do by accident in the body of a `with`: appending to a list or
+# `str` from outside the body can move its storage to the body's arena, and the
+# list or `str` refers to freed memory afterwards. A result has to be copied to
+# an arena that lives longer, as in the example.
+
+def str longest_line(Slice{str} words):
+    keep = Arena.current()
+    with Arena.scratch():
+        best = ""
+        for w in words:
+            line = "<$w>"
+            if len(line) > len(best):
+                best = line
+        return best.clone_to(keep)
+
+def example_arenas():
+    print longest_line(["one", "three", "two"][:])
+    a = Arena.new()
+    with a:
+        squares = [i * i for i in range(4)]
+        print squares
+    a.release()
+#> <three>
+#> [0, 1, 4, 9]
+
 
 def int total_of(Slice{int} xs):
     sum = 0
@@ -2354,8 +2931,82 @@ def int sum_in_arena(int n):
 
 # `new(T)` and `new(value)` allocate a single value, see {Builtins}. `&`
 # never allocates, and only takes the address of something that already has
-# storage. `_alloc_uninit`, `_alloc_zeroed`, and `_alloc_resize` allocate
-# arrays of elements for containers, with the count given at run time.
+# storage. `_alloc_uninit` and `_alloc_zeroed` allocate arrays of elements for
+# containers, with the count given at run time. The runtime's `luv_alloc_resize`
+# changes the size of an array of elements.
+#
+# An arena is one reserved range of addresses, which is committed as it's used.
+# An allocation moves the top of the arena up, and the slow path, when the
+# committed part is full, is in the runtime. Growing the most recent allocation
+# of the current arena extends it in place. Growing anything else copies it to
+# the top of the current arena, and the old copy is garbage until its arena is
+# released. Shrinking the most recent allocation gives the rest back to the
+# arena.
+
+#== Owning types
+
+# A struct that manages its storage marks the pointer to it with `own`, as
+# `List` does with `own *T _data`. A struct with an `own` field, or with a field
+# or array of a type that has one, is an **owning type**. `List`, `Dict`, and
+# `StrBuilder` are.
+#
+# An owning value that's stored somewhere can't be copied implicitly, since both
+# copies would refer to the same storage, and growing either one would leave the
+# other with storage that it no longer owns. That applies to assigning, passing,
+# returning, storing in a field or element, and capturing. Instead:
+#
+# - `move(x)` gives the value of `x`, and leaves `x` as all zeros, which is an
+#   empty container. `x` has to be something that can be assigned, or a
+#   parameter.
+# - `copy(x)` gives a new value with storage of its own, by calling the type's
+#   `$copy`. A type without `$copy` can't be copied. `List` and `Dict` have one,
+#   which copies each element with `copy()`.
+# - A value that isn't stored anywhere yet, such as a literal or the result of a
+#   call, can be used directly, since nothing else refers to it.
+# - `return x`, where `x` is a local or a parameter, is a move.
+# - A pointer or a slice can be used in place of the value, to read or change it
+#   without copying it.
+#
+# For a type that isn't owning, `move(x)` and `copy(x)` are the same as `x`, so
+# that generic code can use them with any type.
+#
+# `own` doesn't free anything, and it isn't checked that there's only one
+# pointer to the storage. It only stops the owning struct from being copied.
+
+struct Inventory:
+    str name
+    List{str} items
+
+def Inventory stock(str name, List{str} items):
+    return Inventory(name, move(items))
+
+def example_owning_types():
+    tools = ["saw", "file"]
+    shed = stock("shed", copy(tools))
+    shed.items.append("drill")
+    print len(tools)
+    garage = stock("garage", move(tools))
+    print len(tools)
+    print shed.items
+    print garage.items
+#> 2
+#> 0
+#> ["saw", "file", "drill"]
+#> ["saw", "file"]
+
+#! Can't implicitly copy List{int}, because it contains an owned pointer.
+#     def f():
+#         a = [1, 2]
+#         b = a
+
+#! move() of a value that isn't stored anywhere does nothing.
+#     def f():
+#         a = move([1, 2])
+
+#! Can't implicitly copy List{int}, because it contains an owned pointer.
+#     def f(List{List{int}} rows):
+#         for row in rows:
+#             print row
 
 #== Lists and slices
 
@@ -2364,28 +3015,30 @@ def int sum_in_arena(int n):
 # into the compiler, so that `len`, indexing, bounds checks, slicing, and list
 # literals don't need method calls.
 #
-# - A `List{T}` is `_data`, `_len`, and `_cap`. Its zero value is an empty
+# - A `List{T}` is `own _data`, `_len`, and `_cap`. Its zero value is an empty
 #   list with no storage. `append` grows the storage to 16 elements, and then
-#   doubles it.
+#   doubles it. `sort` sorts the elements in ascending order.
 # - A `Slice{T}` is `_data` and `_len`, and is part of an array or list whose
 #   elements can be read, but not written, through it.
-# - A `MutSlice{T}` is the same, but its elements can be written through it.
+# - A `MutSlice{T}` is the same, but its elements can be written through it, and
+#   it has `sort`.
 #
 # Slices don't own their storage, so copying one only copies two words, and
 # a slice is only valid while the storage it points into is. Slicing with
 # `a[i:j]` gives a `Slice`, and `a![i:j]` gives a `MutSlice` of storage that
 # can be written.
 #
-# A `List` is a struct like any other, so copying one copies its header, and
-# both copies share storage. If one copy grows, the other is left pointing at
-# the old storage. A pointer to an element, or a slice, taken before a list
-# grows has the same problem. Neither is checked yet.
+# A `List` is an owning type, so it can only be moved, or copied with `copy()`.
+# A pointer to an element, or a slice, that's taken before a list grows is left
+# pointing at the old storage. That isn't checked yet.
 #
 # A function's parameter type is chosen by what it does with the elements:
 #
 # - `Slice{T}` when it only reads elements.
 # - `MutSlice{T}` when it changes elements in place.
-# - `*List{T}` when it appends or removes elements.
+# - `*List{T}` when it appends elements.
+# - `List{T}` when it keeps the list, such as in a field of its result. The
+#   caller passes a new list, or uses `move` or `copy`.
 #
 # A `List` parameter is immutable like any other parameter, so `append` on it
 # is an error, but its elements are behind `_data`, so they can be assigned.
@@ -2427,17 +3080,109 @@ def example_lists():
 #     def f(Slice{int} xs):
 #         m = xs![0:1]
 
+#== Dicts
+
+# A `Dict{K, V}` is a hash table. Its zero value is empty.
+#
+# - `d[k]` is the value for `k`, and is added with a zero value if `k` isn't
+#   there. It can be read, assigned, or changed in place, so `d[k] += 1` and
+#   `d[k].append(x)` work whether or not `k` is there. Reading it adds it too.
+# - `k in d` is whether `k` is there, and doesn't add it.
+# - `d.get(k, default)` is a copy of the value for `k`, or `default` if `k`
+#   isn't there, and doesn't add it.
+# - `len(d)` is the number of keys.
+# - `for k, v in d:` iterates over the keys and values. The order isn't
+#   specified.
+#
+# There's no way to remove a key yet. A key's type has to work with `hash()` and
+# `==`, which integers, `codepoint`s, and `str`s do. A struct can be a key if it
+# has `$hash` and `$==`.
+#
+# An entry never moves once it's been added, so a pointer to a value, such as
+# `&d[k]`, stays valid while more keys are added.
+
+struct Cell:
+    int row
+    int col
+
+on Cell def u64 $hash(self):
+    return hash(self.row * 31 + self.col)
+
+on Cell def bool $==(self, Cell other):
+    return self.row == other.row and self.col == other.col
+
+def example_dicts():
+    Dict{str, int} counts
+    for w in ["a", "b", "a"]:
+        counts[w] += 1
+    print counts["a"]
+    print "z" in counts
+    print counts.get("z", -1)
+    print len(counts)
+    Dict{str, List{int}} groups
+    groups["odd"].append(1)
+    groups["odd"].append(3)
+    print groups
+    total = 0
+    for name, n in counts:
+        total += n
+    print total
+    Dict{Cell, str} board
+    board[Cell(1, 2)] = "x"
+    print board[Cell(1, 2)]
+#> 2
+#> false
+#> -1
+#> 2
+#> {"odd": [1, 3]}
+#> 3
+#> x
+
+#! f32 has no $hash.
+#     def f():
+#         Dict{f32, int} d
+#         d[1.5] = 1
+
 #== Strings
 
 # A `str` is immutable UTF-8 bytes, as a pointer and a length in bytes. The
-# bytes are in read-only data, the source, or an arena, and never change, so
-# a `str` can always be copied, and slicing one gives a view of the same
-# bytes. `s[i]` is a byte, as a `u8`. An element of a `str` can't be
-# assigned or have its address taken. The bytes aren't guaranteed to be
-# followed by a NUL.
+# bytes are in read-only data or an arena, and never change, so a `str` can
+# always be copied, and slicing one gives a view of the same bytes. `s[i]` is a
+# byte, as a `u8`, and iterating over a `str` gives its code points. An element
+# of a `str` can't be assigned or have its address taken. The bytes aren't
+# guaranteed to be valid UTF-8, or to be followed by a NUL.
 #
-# Concatenation with `+`, and interpolation outside of `print`, are checked,
-# but aren't emitted yet, since they need to allocate.
+# These make a new `str` in the current arena:
+#
+# - `a + b` joins two `str`s. If `a`'s bytes are at the top of the current
+#   arena, they grow in place, so `s += x` in a loop usually doesn't copy `s`.
+#   Anything else that's allocated between two of them makes the next one copy
+#   `s`.
+# - `str(x)` and `"${x}"` convert a value to text, see {Text}.
+# - `sep.join(parts)` joins a `Slice{str}`, with `sep` between the parts.
+# - `s.clone()` copies `s`, to keep one that was made in an arena that won't
+#   last. `s.clone_to(a)` copies it to the arena `a`.
+# - A `StrBuilder` collects pieces with `append(s)`, and `finish()` gives the
+#   `str` and empties the builder.
+
+def example_strings():
+    s = "ab"
+    for i in range(3):
+        s += str(i)
+    print s
+    print ", ".join(["x", "y", "z"][:])
+    StrBuilder b
+    b.append("one")
+    b.append(" two")
+    print b.finish()
+    for c in "hé!":
+        print c
+#> ab012
+#> x, y, z
+#> one two
+#> h
+#> é
+#> !
 
 #! Can't assign to an element of a Slice or str.
 #     def f(str s):
@@ -2453,17 +3198,28 @@ def example_lists():
 
 #== Implementation
 
+#=== Allocating
+
 # Allocation is the `ALLOC` IL instruction, with a count, an element size and
-# alignment, and whether to zero the memory. The backend expands it into the
-# bump from the current arena and a call to the runtime for the slow path.
-# `_next` is kept 8-aligned, and sizes are rounded up to 8. The current arena
-# is in the **context**, a block whose layout is private to the compiler and
-# the runtime, and whose address is given by the `CTX` instruction. It only
-# holds the current arena so far. `_arena_get_current()` and
-# `_arena_set_current()` are a load and a store through `CTX`.
-# `_alloc_resize()` calls `luv_alloc_resize`, which
-# extends the block in place when it ends at the arena's `_next`.
+# alignment, and whether to zero the memory. The backend expands it into a
+# bump of the current arena and a call to the runtime for the slow path.
 #
+# An arena's state, `_ArenaState` in the prelude, is at the start of its range.
+# `_aligned_next` is the top, which is kept 8-aligned, and `_end` is the end of
+# what's committed. `_exact_next` is the exact end of the last block that the
+# runtime allocated or resized, so that a `str` whose length isn't a multiple of
+# 8 can still grow in place. The field layout is shared with the runtime.
+#
+# The current arena is in the **context**, a block whose layout is private to
+# the compiler and the runtime, and whose address is given by the `CTX`
+# instruction. It has the current arena and the two scratch arenas.
+# `_arena_get_current()` and `_arena_set_current()` are a load and a store
+# through `CTX`. The rest of `Arena` is luv code in the prelude, on top of a few
+# foreign functions that the runtime provides. A `with` on an arena has no
+# special support in the compiler, since `$enter` and `$exit` do the work.
+
+#=== Lists, slices, and dicts
+
 # A list literal allocates exactly its number of elements, with the count
 # patched into its `ALLOC` once the literal ends (`il_alloc_set_count()`), and
 # stores the elements directly into the storage. An empty `[]` is a zeroed
@@ -2481,14 +3237,27 @@ def example_lists():
 # `Parser.str_data_offset` and `Parser.str_len_offset`. A bounds check is one
 # unsigned compare and a branch to the function's trap block, which is
 # created on the first check, and holds a single `TRAP`.
+#
+# `Dict` is luv code in the prelude, which hashes and compares keys. The table
+# itself is in the runtime, which only deals with hashes and with entries of a
+# given size, so it isn't instantiated for each type.
+
+#=== Owning
+
+# `TypeInfo.is_owning` is set at the end of a struct's body, or when an
+# instance's fields are filled in. A value that's being stored is checked by its
+# shape: a name, a place that can be assigned, a parameter, or a read-only
+# element is stored somewhere already, and anything else is a new value. `move`
+# emits a copy to a temporary and a `ZERO` of the original.
 
 #= Emission
 
-# The emitting build produces IL for each function as its body is parsed.
-# The IL is a flat list of instructions in basic blocks, with values in
-# virtual registers and locals in frame slots. It isn't in SSA form. Locals
-# are always loaded from and stored to their slots, and promoting slots to
-# registers is left to the backend.
+# The emitting build produces IL for each function as its body is parsed. The IL
+# is a flat list of instructions in basic blocks, with values in virtual
+# registers and locals in frame slots. As it's emitted, locals are always loaded
+# from and stored to their slots. When the function ends, the SSA pass rewrites
+# the list, and replaces the slots of most scalar locals with values, see {The
+# SSA pass}.
 #
 # A finished function is passed to the `Ctx.on_func` callback, and is then
 # discarded, so only one function per nesting level is in memory at a time.
@@ -2498,30 +3267,30 @@ def example_lists():
 #== Instructions
 
 # An instruction is a `u64`: an 8-bit op, an 8-bit type, and two 24-bit
-# operands. An operand is a `Ref`, a block, a slot, an aggregate, or a
-# number, depending on the op. A `Ref` with bit 23 set is the instruction at
-# that index, whose value is its result. Otherwise it's a constant's index
-# plus one, so that 0 is no operand. Constants are interned per function, by
-# value and type. A function can have at most 2^23 instructions and
-# constants, and 2^24 blocks and slots.
+# operands. An operand is a `Ref`, a block, a slot, an aggregate, or a number,
+# depending on the op. A `Ref` with bit 23 set is the instruction at that index,
+# whose value is its result. Otherwise it's a constant's index plus one, so that
+# 0 is no operand. Constants are interned per function, by value and type. The
+# largest constant `Ref` is `REF_UNDEF`, a value that's never read. A function
+# can have at most 2^23 each of instructions, constants, blocks, and slots, so
+# an operand with bit 23 set is always an instruction.
 #
 # The types are `i32`, `i64`, `f32`, and `f64` for values, and `i8`, `u8`,
-# `i16`, and `u16` only for loads and stores, which extend by their
-# signedness. `bool` and integers of 32 bits or less are `i32` values, and
+# `i16`, and `u16` only for loads and stores, which extend by their signedness.
+# `bool`, `codepoint`, and integers of 32 bits or less are `i32` values, and
 # pointers are `i64`. Arithmetic on integers narrower than 32 bits is done in
 # `i32`, and is followed by `SEXT8`, `ZEXT8`, `SEXT16`, or `ZEXT16` after any
 # operation that could carry into the upper bits, so that it wraps at its own
 # width. Signedness is part of the operation, as in `DIV` and `UDIV`, or `LT`
-# and `ULT`, rather than the type. Constants can also have the types `SYM`
-# and `DATA`, whose values are a symbol's or data's index, used as an `i64`
-# address.
+# and `ULT`, rather than the type. Constants can also have the types `SYM` and
+# `DATA`, whose values are a symbol's or data's index, used as an `i64` address.
 #
 # The ops:
 #
-# - Arithmetic and compares: `ADD`, `SUB`, `MUL`, `DIV`, `UDIV`, `REM`,
-#   `UREM`, `AND`, `OR`, `XOR`, `SHL`, `SHR`, `SAR`, `NEG`, `EQ`, `NE`, `LT`,
-#   `LE`, `GT`, `GE`, `ULT`, `ULE`, `UGT`, and `UGE`. Compares give an `i32`
-#   0 or 1.
+# - Arithmetic and compares: `ADD`, `SUB`, `MUL`, `DIV`, `UDIV`, `REM`, `UREM`,
+#   `AND`, `OR`, `XOR`, `SHL`, `SHR`, `SAR`, `NEG`, `MAX`, `MIN`, `UMAX`,
+#   `UMIN`, `EQ`, `NE`, `LT`, `LE`, `GT`, `GE`, `ULT`, `ULE`, `UGT`, and `UGE`.
+#   Compares give an `i32` 0 or 1.
 # - Conversions: `SEXT32`, `ZEXT32`, `TRUNC`, `SEXT8`, `ZEXT8`, `SEXT16`,
 #   `ZEXT16`, `FEXT`, `FTRUNC`, `ITOF`, `UTOF`, `FTOI`, and `FTOU`. `FTOI` and
 #   `FTOU` take the width of the integer they produce, and saturate.
@@ -2529,16 +3298,75 @@ def example_lists():
 #   scalar. `ZERO` and `COPY` clear and copy an aggregate.
 # - Control: `BLOCK` starts a block, `JMP` jumps to one, and `BR` jumps to a
 #   block if its condition is 0 and otherwise continues into the next block.
-#   `RET` returns, and `TRAP` stops the program.
+#   `RET` returns, and `TRAP` stops the program. `PHI` is a value that depends
+#   on which block was before this one, and is only added by the SSA pass.
 # - Functions: `PARAM` and `PARAMAGG` are parameters, `CALL` is a call,
-#   followed by `EXT`s that hold its arguments, and `ARGAGG` and `RESULTAGG`
-#   mark aggregates passed and returned by value.
+#   `CALLENV` is a call through a function value, which also passes its
+#   environment, and `ARGAGG` and `RESULTAGG` mark aggregates passed and
+#   returned by value.
 # - Arenas: `CTX` is the address of the context, and `ALLOC` allocates from
 #   the current arena, see {Memory/Implementation}.
+# - `EXT` and `EXTAGG` hold the operands that don't fit in the instruction
+#   before them, such as a call's arguments. `NOP` does nothing.
 #
 # The comments on `IL_OPS` in `luvr.h` define each op's exact semantics,
 # including division by zero, NaN compares, and float to integer
 # saturation.
+
+#== Blocks and loops
+
+# A block starts with its `BLOCK`, and ends with a `JMP`, `BR`, `RET`, or
+# `TRAP`, or by continuing into the next block. Blocks are in the order of the
+# source, and control flow always comes from structured statements, so the only
+# jumps to an earlier block are to the start of a loop.
+#
+# More is recorded while the function is built, which the SSA pass needs:
+#
+# - Each jump, branch, and fall through is an `IlEdge`. When the function ends,
+#   the edges are sorted into a list of predecessors for each block.
+# - Each loop is an `IlLoop`, with its header block and the slots that are
+#   stored anywhere inside it.
+# - `IlSlot.escaped` is set when a slot's address is used for anything other
+#   than a `LOAD` or `STORE` of the whole slot. Aggregates always count as
+#   escaped.
+
+#== The SSA pass
+
+# `ssa_run()` goes over a finished function once, from start to end, and copies
+# its instructions to a new list. A slot that hasn't escaped is **promoted**,
+# which means that it's replaced by the values stored to it:
+#
+# - A `STORE` to a promoted slot isn't copied. The value is recorded as the
+#   slot's value at the end of the current block.
+# - A `LOAD` of one isn't copied either. Uses of its result are changed to the
+#   slot's current value.
+#
+# If the current block hasn't stored to the slot, its value is looked up in the
+# block's predecessors. When there's more than one, and they have different
+# values, a `PHI` is added to the block where they meet. The values found are
+# recorded for each slot and block in a two-dimensional array, so that each
+# lookup is only done once.
+#
+# A loop's header is reached before the end of its body has been seen, so what
+# the body stores isn't known yet. The front end has recorded which slots the
+# loop stores, so the header gets a `PHI` for each of those that's promoted. The
+# operand for a jump back to the header is filled in at the end of the block
+# that jumps.
+#
+# A `PHI` has an operand for each predecessor, in order, in itself and the
+# `EXT`s after it. A block's `PHI`s can be anywhere in the instructions, and are
+# found through a list that starts at `IlBlock.first_phi`.
+#
+# Every load has a value, because of {Definite assignment}. A local that's first
+# stored inside a loop has none on the way into the loop, and its `PHI`'s
+# operand there is `REF_UNDEF`.
+#
+# The pass also counts the uses of each instruction, and finds which values are
+# used outside of their own block, and where the calls are, for the code
+# generator.
+#
+# Debug builds check the result with `ssa_check_debug()`. The interpreter gives
+# the same output for either form, which is another check on the pass.
 
 #== Aggregates
 
@@ -2571,10 +3399,10 @@ def example_lists():
 #== Data
 
 # Constant aggregates, string bytes, and global variables are **data**, in
-# `Ctx.data`: bytes with an alignment, and whether they're writable. A
-# pointer within data is a relocation, 8 zero bytes in the data that become
-# the target's address when the data is placed in memory. Data that's all
-# zeros is only recorded by its length.
+# `Ctx.data`: bytes with an alignment, and whether they're writable. A pointer
+# within data is a relocation, 8 zero bytes in the data that become the address
+# of other data, or of a function, when the data is placed in memory. Data
+# that's all zeros is only recorded by its length.
 #
 # A string literal is two pieces of data: its bytes, with an alignment of 1,
 # and a 16-byte `str` value whose `_data` is a relocation to them. Global
@@ -2587,71 +3415,112 @@ def example_lists():
 # functions a parent. They're printed as:
 #
 #     @name                    a function of the root module
-#     @mod.name                a function of another module
+#     @sub/mod.name            a function of another module
 #     @prelude.name            a function of the prelude
 #     @mod.Point.get           a method
 #     @Pair{int,str}.swap      a method of an instance
-#     @outer$inner             a nested function
+#     @outer`inner             a nested function
+#     @memcmp                  a foreign function
 #     @.dat3                   data
 #
-# Names in another module's symbols are qualified with the module's
-# canonical name. Backends that can't use these characters in their output
-# escape them. The runtime's functions are the first symbols, and have no
-# module.
+# Names in another module's symbols are qualified with the module's canonical
+# name. A function type in an instance's arguments has `~` in place of the
+# space, as in `List{def~int(int)}`, so that a symbol never has a space in it.
+# Backends that can't use these characters in their output escape them.
 
 #== The printed IL
 
-# `luv il` prints each aggregate, data, and function as it's finished. Each
-# statement's instructions are preceded by the statement's source line as a
-# comment. For example, the definition:
+# `luv il` prints each aggregate, data, and function as it's finished, starting
+# with the prelude's. Each statement's instructions are preceded by the
+# statement's source line as a comment. For example, the definition:
 #
 #     def f32 get(Slice{f32} xs, int i):
 #         return xs[i]
 #
 # is printed as:
 #
-#     agg #7 size 16 align 8
-#
 #     func f32 @get
 #     :0
-#       %1 = PARAMAGG 0 #7
+#       %1 = PARAMAGG 0 #13
 #       %2 = PARAM i64 1
 #       ;     return xs[i]
 #       %3 = ADD i64 %1 8
 #       %4 = LOAD i64 %3
 #       %5 = ULT i64 %2 %4
 #       BR %5 :1
-#     :2
+#     :2  ; preds :0
 #       %8 = LOAD i64 %1
 #       %9 = MUL i64 %2 4
 #       %10 = ADD i64 %8 %9
 #       %11 = LOAD f32 %10
 #       RET f32 %11
-#     :1
+#     :1  ; preds :0
 #       TRAP
 #
-# The `Slice` is passed by value, so it's a `PARAMAGG`. Its `_len` is at
-# offset 8, and the bounds check branches to the trap block, `:1`, when the
-# unsigned compare is false. Instructions are numbered by their index, and
+# The `Slice` is passed by value, so it's a `PARAMAGG`, and `#13` is its
+# aggregate, which was printed earlier as `agg #13 size 16 align 8`. Its `_len`
+# is at offset 8, and the bounds check branches to the trap block, `:1`, when
+# the unsigned compare is false. Instructions are numbered by their index, and
 # those without a result, such as `BR` and `BLOCK`, aren't printed with their
 # numbers, which leaves gaps.
+#
+# A function with a loop has `PHI`s. This one:
+#
+#     def int count(int n):
+#         total = 0
+#         i = 0
+#         for i < n:
+#             total += i
+#             i += 1
+#         return total
+#
+# is printed as:
+#
+#     func i64 @count
+#       ; promoted: slot $0 i64 total
+#       ; promoted: slot $1 i64 i
+#     :0
+#       %1 = PARAM i64 0
+#       ;     total = 0
+#       ;     i = 0
+#     :1  ; preds :0 :3, loop header storing $0 $1
+#       %3 = PHI i64 :0|0 :3|%10
+#       %5 = PHI i64 :0|0 :3|%11
+#       ;     for i < n:
+#       %7 = LT i64 %5 %1
+#       BR %7 :2
+#     :3  ; preds :1
+#       ;         total += i
+#       %10 = ADD i64 %3 %5
+#       ;         i += 1
+#       %11 = ADD i64 %5 1
+#       JMP :1
+#     :2  ; preds :1
+#       ;     return total
+#       RET i64 %3
+#
+# `:1` is the loop's header, and its preds are `:0`, where the loop is entered,
+# and `:3`, the end of the body. Each `PHI` has the value for each pred after
+# the pred's number and a `|`. With `--no-ssa`, `total` and `i` are printed as
+# slots, with a `LOAD` or `STORE` for each use.
 
 #== Implementation
 
 # `il.c` builds functions with `il_emit()`, `il_const_int()`, and the other
-# `il_*` helpers, and prints them with `il_dump()`. The parser only calls
-# these from its `emit_*` helpers, inside `#if EMIT`.
+# `il_*` helpers, and prints them with `il_dump()`. Only `emit.c` calls these
+# for the parser.
 #
 # Statements record their first instruction and location in
 # `IlFunc.source_pos`, which is what the comments in the printed IL come
-# from, and what a backend can use for line tables.
+# from, and what a backend can use for line tables. The SSA pass updates the
+# instruction indexes.
 #
-# `il_branch()` emits a `BR` and starts the block that follows it, so the
-# false edge of a condition is always the next block. `il_check()` declares
-# the function's trap block on its first use, and branches to it.
-# `il_end_checks()` starts the trap block at the end of the function. Blocks
-# are numbered when they're declared, and started later, so a forward jump
-# doesn't need to be patched.
+# `il_branch()` emits a `BR` and starts the block that follows it, so the false
+# edge of a condition is always a jump, and the true edge always continues.
+# `il_check()` declares the function's trap block on its first use, and branches
+# to it. `il_func_end()` starts the trap block at the end of the function, and
+# builds the lists of predecessors. Blocks are numbered when they're declared,
+# and started later, so a forward jump doesn't need to be patched.
 #
 # Images and data that are built while a constant is parsed are appended to
 # `Ctx.data` as they're found. Data that a constant's image refers to is
@@ -2675,10 +3544,14 @@ def example_lists():
 # of line", "indent", "dedent", or "end of file". A closing bracket that's
 # missing names its opening bracket's line, when that's a different line.
 #
-# Errors in the body of a generic method are reported at the line in the
-# method, in the module that defines it, when an instance is first used.
-# They don't name the instance, though the types in the message usually
-# make it clear.
+# An error in the body of a generic struct's method is reported at the use that
+# needed the instance, since that's where the type arguments come from. It's
+# followed by a note with the line in the body, and the instance's type:
+#
+#     e.luv:7:11:    x = b.double()
+#                          ^ error: Can't add bool and bool.
+#     e.luv:4:19:    return self.v + self.v
+#                                  ^ note: In Box{bool}.double.
 
 #== Implementation
 
@@ -2686,49 +3559,48 @@ def example_lists():
 # computed when an error is reported, by scanning the source from the start,
 # so a location is only an offset until then.
 #
-# `ctx_error()` formats the message into the `Ctx`, and `longjmp`s to
-# `Ctx.on_error`. `parse_file()` sets its own handler first, so that it can
-# undo every `Name.binding` and free the parser's tables before passing the
-# error on. The `Parser` is allocated with `calloc` rather than on the stack,
-# so that it's still valid after the `longjmp`.
+# `error_at()` reports most errors. If a generic method is being instantiated,
+# it fills in `Ctx.err_note` with the location in the body, and uses the
+# location in the `MethodInstance` for the error itself. `ctx_error()` formats
+# the message into `Ctx.err`, and `longjmp`s to `Ctx.on_error`. `parse_file()`
+# sets its own handler first, so that it can undo every `Name.binding` and free
+# the parser's tables before passing the error on. The `Parser` is allocated
+# with `calloc` rather than on the stack, so that it's still valid after the
+# `longjmp`.
 
 #= What isn't implemented yet
 
-# These are parsed, and some are checked, but they aren't complete:
+# These are missing, or aren't complete:
 #
-# - `typeof(expr)` and `codept` have no type yet, and anything is accepted
-#   where one is used.
-# - `max` is declared as a builtin, but calls to it aren't checked or
-#   emitted.
-# - Dict literals are parsed, but have no type, and aren't emitted. Dict
-#   comprehensions are an error.
-# - `in` and `not in` give a `bool`, but their operands aren't checked, and
-#   they aren't emitted.
-# - Calling a value that isn't a function isn't an error in the checking
-#   build. The emitting build rejects it.
-# - Two parameters with the same name aren't an error.
-# - Comparisons of `str`s, structs, and other types that aren't `bool`s,
-#   numbers, or pointers are checked, but not emitted.
-# - `str + str`, and interpolation outside of `print`, are checked, but not
-#   emitted.
-# - Calls to `foreign` functions and methods are checked, but not emitted.
-# - Methods on builtin types other than `str` are parsed, but not recorded.
-# - `print` of structs and lists isn't supported.
-# - Iterating over a `str` isn't supported.
-# - List literals can't be constants or the values of global variables.
+# - There's no code generator, so programs can only be run with
+#   `misc/interp.py`.
+# - A function or global can't be used before its definition, so functions can't
+#   be mutually recursive by calling each other directly.
+# - A function type can't use a type parameter, so a generic struct can't have a
+#   field or a method parameter that's a `def T(T)`.
+# - Functions with captures, and methods, can't be function values.
+# - Function types can't be used in foreign declarations.
+# - Calls to foreign methods are checked, but not emitted.
+# - Lists and dicts can't be constants or the values of global variables, and
+#   `+` on constant strings isn't a constant.
+# - There are no dict comprehensions, and a comprehension can only have one
+#   `for`.
+# - A key can't be removed from a `Dict`, and there's no way to iterate over a
+#   `Dict` with pointers to its values.
+# - Fixed arrays can't be compared with `==`, and structs are only compared with
+#   a `$==` or `$<` that's written for them.
+# - There are no format specifiers in interpolation.
+# - A failed bounds check or `check` has no message.
 #
 # These rules aren't checked yet:
 #
-# - That a value allocated in a `with Arena()` body isn't used after it.
+# - That memory from an arena isn't used after the arena is released, or after
+#   the end of a `with Arena.scratch()` body.
 # - That a list isn't grown while a pointer to an element, or a slice of it,
 #   is still in use, or while it's being iterated over.
-# - That a copy of a `List` isn't grown while another copy is still used.
-# - Division by zero, and the minimum signed value divided by `-1`, at run
+# - That a pointer to a local isn't used after its function returns.
+# - Division by zero, and dividing the minimum signed value by `-1`, at run
 #   time.
-#
-# A function or global can't be used before its definition, so mutually
-# recursive functions can't be written, and a failed bounds check or `check`
-# has no message.
 
 #= Grammar summary
 
@@ -2738,19 +3610,23 @@ def example_lists():
 #
 #     module        -> {import} {toplevel_stat} EOS
 #     import        -> 'import' STRING ['as' name] end
-#     toplevel_stat -> 'def' funcdef
+#     toplevel_stat -> def_stat
 #                    | 'on' receiver ('def' funcdef | 'foreign' funcsig end)
 #                    | 'struct' TypeName [type_params] ':' struct_body
 #                    | 'foreign' funcsig end
 #                    | decl_or_expr_stat end
 #
 #     struct_body   -> INDENT field {field} DEDENT
-#     field         -> type name ['=' expr] end
-#     receiver      -> TypeName [type_params] | builtin
+#     field         -> ['own'] type name ['=' expr] end
+#     receiver      -> TypeName [type_params] | 'str'
 #     type_params   -> '{' TypeParam {',' TypeParam} '}'
 #
+#     def_stat      -> 'def' funcdef
+#                    | 'def' functype_rest name ['=' expr] end
+#     functype_rest -> [type] '(' [type {',' type}] ')'
 #     funcdef       -> funcsig ':' suite
-#     funcsig       -> [type] name '(' [param {',' param}] ')' [captures]
+#     funcsig       -> [type] (name | PROTOCOL) '(' [param {',' param}] ')'
+#                          [captures]
 #     param         -> type name | ['*'] name
 #     captures      -> 'uses' ['&'] name {',' ['&'] name}
 #
@@ -2759,10 +3635,10 @@ def example_lists():
 #                          ['else' ':' suite]
 #                    | 'for' [for_header] ':' suite
 #                    | 'with' with_header ':' suite
-#                    | 'def' funcdef
+#                    | def_stat
 #                    | simple_stat end
-#     for_header    -> name {',' name} 'in' expr | expr
-#     with_header   -> name '=' expr | expr
+#     for_header    -> ['*'] name {',' name} 'in' expr | expr
+#     with_header   -> expr ['as' name]
 #     simple_stat   -> 'return' [expr] | 'break' | 'continue' | 'pass'
 #                    | 'print' expr | 'check' expr
 #                    | 'global' name {',' name}
@@ -2774,11 +3650,11 @@ def example_lists():
 #
 #     type          -> '*' type
 #                    | '[' expr ']' type
+#                    | 'def' functype_rest
 #                    | builtin
 #                    | TypeName [type_args]
 #                    | name '.' TypeName [type_args]
 #                    | TypeParam
-#                    | 'typeof' '(' expr ')'
 #     type_args     -> '{' type {',' type} '}'
 #
 #     expr          -> unary {binop unary}
@@ -2786,23 +3662,33 @@ def example_lists():
 #     binop         -> 'or' | 'and' | '==' | '!=' | '<' | '<=' | '>' | '>='
 #                    | 'in' | 'not' 'in' | '|' | '^' | '&' | '<<' | '>>'
 #                    | '+' | '-' | '*' | '/' | '%'
-#     postfix       -> primary {'.' name | '[' index_or_slice ']'
+#     postfix       -> primary {'.' (name | PROTOCOL) | '[' index_or_slice ']'
+#                              | '![' [expr] ':' [expr] ']'
 #                              | '@[' expr ']' | '(' args ')'
 #                              | type_args}
 #     index_or_slice
 #                   -> expr | [expr] ':' [expr]
 #     args          -> [arg {',' arg}]
 #     arg           -> '.' name '=' expr | expr
-#     primary       -> NUMBER | string | 'true' | 'false' | 'null'
+#     primary       -> NUMBER | CODEPOINT | string | 'true' | 'false' | 'null'
 #                    | name | TypeName | TypeParam
 #                    | '(' expr ')'
 #                    | '[' [expr {',' expr} [',']] ']'
-#                    | '[' expr 'for' name {',' name} 'in' expr
+#                    | '[' expr 'for' ['*'] name {',' name} 'in' expr
 #                          {'if' expr} ']'
 #                    | '{' [expr ':' expr {',' expr ':' expr} [',']] '}'
-#                    | 'new' '(' type_or_expr ')'
-#                    | ('sizeof' | 'alignof') '(' type_or_expr ')'
+#                    | ('sizeof' | 'alignof') '(' {'*'} (type | place) ')'
 #                    | 'offsetof' '(' type ',' name ')'
 #                    | 'cast' type '(' expr ')'
+#                    | 'str' '(' expr ')'
+#                    | ('new' | '_alloc_uninit' | '_alloc_zeroed') '(' type
+#                          [',' expr] ')'
+#     place         -> name ['.' name]
+#                          {'.' name | ('[' | '@[') place_index ']'}
+#     place_index   -> INTEGER | place
 #     string        -> STRING
 #                    | STRING_BEGIN expr {STRING_MID expr} STRING_END
+#
+# A builtin that takes a type is parsed as shown in `primary`, unless its name
+# has been shadowed. `new` can also have an expression as its operand. The other
+# builtins are parsed as calls.
