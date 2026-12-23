@@ -87,7 +87,6 @@
 
 #include <assert.h>
 #include <float.h>
-#include <intrin.h>
 #include <inttypes.h>
 #include <math.h>
 #include <setjmp.h>

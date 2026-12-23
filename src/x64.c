@@ -464,8 +464,10 @@ static X64Reg value_reg(X64* x64, Value val) {
 
 
 static X64Reg find_unused_register(X64* x64) {
-#if ARCH_X64
+#if ARCH_X64 && OS_WINDOWS
   X64Reg reg = _tzcnt_u64(x64->free_regs);
+#elif COMPILER_CLANG
+  X64Reg reg = __builtin_ctzg(x64->free_regs, 64);
 #else
 #error todo
 #endif
