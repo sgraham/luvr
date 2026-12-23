@@ -14,7 +14,7 @@ u32 x64_outgoing_size(const Ssa* ssa, const IlFunc* func) {
   return 8 * max_args;
 }
 
-void x64_func_begin(Ctx* ctx) {
+void x64_ensure_init(Ctx* ctx) {
   X64* x64 = &ctx->x64;
   if (!x64->code) {
     // The OS gives a large allocation's pages physical memory when they're
@@ -25,8 +25,29 @@ void x64_func_begin(Ctx* ctx) {
   x64->pos = X64_CODE_SIZE;
 }
 
+static void x64_func_begin(Ctx* ctx, const IlFunc* func) {
+  X64* x64 = &ctx->x64;
+  x64_ensure_init(ctx);
+
+  vec_ensure_capacity(ctx, &x64->value_to_reg, func->ins.num);
+  x64->value_to_reg.num = func->ins.num;
+  static_assert(sizeof(x64->value_to_reg.items[0]) == 1, "X64_REG_NONE will be wrong");
+  memset(x64->value_to_reg.items, X64_REG_NONE, sizeof(x64->value_to_reg.items[0]) * func->ins.num);
+
+  x64->outgoing_size = x64_outgoing_size(&ctx->ssa, func);
+
+  // TODO: not sure, just make all volatile available to start with.
+  x64->free_regs = (1u << X64_RAX) |  //
+                   (1u << X64_RCX) |  //
+                   (1u << X64_RDX) |  //
+                   (1u << X64_R8) |   //
+                   (1u << X64_R9) |   //
+                   (1u << X64_R10) |  //
+                   (1u << X64_R11);   //
+}
+
 // Writes bytes at the addresses just lower than the code written so far.
-static void x64_put(Ctx* ctx, const u8* bytes, u32 len) {
+static void put_instr(Ctx* ctx, const u8* bytes, u32 len) {
   X64* x64 = &ctx->x64;
   if (len > x64->pos) {
     ctx_error(ctx, NULL, NULL, (SrcLoc){0}, "Function too large.");
@@ -36,8 +57,8 @@ static void x64_put(Ctx* ctx, const u8* bytes, u32 len) {
 }
 
 // Adds a relocation to sym for the 4 bytes at off in the instruction that was
-// just written by x64_put().
-static void x64_reloc(Ctx* ctx, u32 off, SymId sym) {
+// just written by x64_instr().
+static void add_reloc(Ctx* ctx, u32 off, SymId sym) {
   X64* x64 = &ctx->x64;
   *vec_push(ctx, &x64->relocs) = (ObjReloc){.off = x64->pos + off, .sym = sym};
 }
@@ -72,7 +93,7 @@ static u32 x64_encode_rr(u8* bytes, u32 opcode, X64Size size, u32 reg, X64Reg rm
 
 // Writes the low size bytes of imm to bytes, least significant first, and
 // returns size.
-static u32 x64_encode_imm(u8* bytes, uint64_t imm, u32 size) {
+static u32 x64_encode_imm(u8* bytes, u64 imm, u32 size) {
   for (u32 i = 0; i < size; ++i) {
     bytes[i] = (u8)(imm >> (8 * i));
   }
@@ -108,11 +129,11 @@ static void x64_op_rm(Ctx* ctx, u8 opcode, X64Size size, X64Reg reg, X64Mem mem)
     bytes[len++] = 0x24;
   }
   if (mod == 1) {
-    len += x64_encode_imm(bytes + len, (uint64_t)mem.disp, 1);
+    len += x64_encode_imm(bytes + len, (u64)mem.disp, 1);
   } else if (mod == 2) {
-    len += x64_encode_imm(bytes + len, (uint64_t)mem.disp, 4);
+    len += x64_encode_imm(bytes + len, (u64)mem.disp, 4);
   }
-  x64_put(ctx, bytes, len);
+  put_instr(ctx, bytes, len);
 }
 
 // Writes an instruction with two register operands, reg in the ModRM byte's
@@ -120,7 +141,7 @@ static void x64_op_rm(Ctx* ctx, u8 opcode, X64Size size, X64Reg reg, X64Mem mem)
 static void x64_op_rr(Ctx* ctx, u32 opcode, X64Size size, X64Reg reg, X64Reg rm) {
   u8 bytes[4];
   u32 len = x64_encode_rr(bytes, opcode, size, reg, rm);
-  x64_put(ctx, bytes, len);
+  put_instr(ctx, bytes, len);
 }
 
 // Writes an instruction as x64_op_rr() does, with rm as an 8-bit register.
@@ -133,14 +154,18 @@ static void x64_op_rr8(Ctx* ctx, u32 opcode, X64Size size, X64Reg reg, X64Reg rm
     bytes[len++] = 0x40;
   }
   len += x64_encode_rr(bytes + len, opcode, size, reg, rm);
-  x64_put(ctx, bytes, len);
+  put_instr(ctx, bytes, len);
 }
 
 void x64_mov_rr(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src) {
+  ASSERT(dst < X64_REG_COUNT);
+  ASSERT(src < X64_REG_COUNT);
   x64_op_rr(ctx, 0x89, size, src, dst);  // mov r/m, r
 }
 
 void x64_alu_rr(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Reg src) {
+  ASSERT(dst < X64_REG_COUNT);
+  ASSERT(src < X64_REG_COUNT);
   // The "op r/m, r" forms of these operations are opcodes 8 * op + 1.
   x64_op_rr(ctx, (u8)(op << 3 | 1), size, src, dst);
 }
@@ -162,13 +187,13 @@ void x64_alu_rm(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Mem src) {
   x64_op_rm(ctx, (u8)(op << 3 | 3), size, dst, src);
 }
 
-void x64_mov_ri(Ctx* ctx, X64Size size, X64Reg dst, int64_t imm) {
+void x64_mov_ri(Ctx* ctx, X64Size size, X64Reg dst, i64 imm) {
   u8 bytes[10];
   u32 len = 0;
   ASSERT(size == X64_SIZE_64 || (imm >= INT32_MIN && imm <= UINT32_MAX));
   // A 32-bit move zeroes the upper 32 bits of dst, so it's also the shortest
   // 64-bit move of any value that fits in a u32.
-  if (size == X64_SIZE_32 || (uint64_t)imm <= UINT32_MAX) {
+  if (size == X64_SIZE_32 || (u64)imm <= UINT32_MAX) {
     // mov r32, imm32 has the register's number in the opcode, and no ModRM
     // byte, so REX.B is the only bit that might be needed.
     u8 rex = x64_rex(X64_SIZE_32, X64_RAX, dst);
@@ -176,16 +201,16 @@ void x64_mov_ri(Ctx* ctx, X64Size size, X64Reg dst, int64_t imm) {
       bytes[len++] = rex;
     }
     bytes[len++] = (u8)(0xB8 + (dst & 7));
-    len += x64_encode_imm(bytes + len, (uint64_t)imm, 4);
+    len += x64_encode_imm(bytes + len, (u64)imm, 4);
   } else if (imm >= INT32_MIN && imm <= INT32_MAX) {
     len = x64_encode_rr(bytes, 0xC7, size, 0, dst);  // mov r/m64, imm32
-    len += x64_encode_imm(bytes + len, (uint64_t)imm, 4);
+    len += x64_encode_imm(bytes + len, (u64)imm, 4);
   } else {
     bytes[len++] = x64_rex(X64_SIZE_64, X64_RAX, dst);
     bytes[len++] = (u8)(0xB8 + (dst & 7));  // mov r64, imm64
-    len += x64_encode_imm(bytes + len, (uint64_t)imm, 8);
+    len += x64_encode_imm(bytes + len, (u64)imm, 8);
   }
-  x64_put(ctx, bytes, len);
+  put_instr(ctx, bytes, len);
 }
 
 void x64_alu_ri(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, i32 imm) {
@@ -196,7 +221,7 @@ void x64_alu_ri(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, i32 imm) {
   // rax, there's an imm32 form that's 1 byte shorter.
   if (imm >= INT8_MIN && imm <= INT8_MAX) {
     len = x64_encode_rr(bytes, 0x83, size, op, dst);
-    len += x64_encode_imm(bytes + len, (uint64_t)imm, 1);
+    len += x64_encode_imm(bytes + len, (u64)imm, 1);
   } else if (dst == X64_RAX) {
     // "op eax, imm32" is opcode 8 * op + 5, with no ModRM byte.
     len = 0;
@@ -204,12 +229,12 @@ void x64_alu_ri(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, i32 imm) {
       bytes[len++] = 0x48;  // REX.W
     }
     bytes[len++] = (u8)(op << 3 | 5);
-    len += x64_encode_imm(bytes + len, (uint64_t)imm, 4);
+    len += x64_encode_imm(bytes + len, (u64)imm, 4);
   } else {
     len = x64_encode_rr(bytes, 0x81, size, op, dst);
-    len += x64_encode_imm(bytes + len, (uint64_t)imm, 4);
+    len += x64_encode_imm(bytes + len, (u64)imm, 4);
   }
-  x64_put(ctx, bytes, len);
+  put_instr(ctx, bytes, len);
 }
 
 void x64_imul_rr(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src) {
@@ -221,12 +246,12 @@ void x64_imul_rri(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src, i32 imm) {
   u32 len;
   if (imm >= INT8_MIN && imm <= INT8_MAX) {
     len = x64_encode_rr(bytes, 0x6B, size, dst, src);  // imul r, r/m, imm8
-    len += x64_encode_imm(bytes + len, (uint64_t)imm, 1);
+    len += x64_encode_imm(bytes + len, (u64)imm, 1);
   } else {
     len = x64_encode_rr(bytes, 0x69, size, dst, src);  // imul r, r/m, imm32
-    len += x64_encode_imm(bytes + len, (uint64_t)imm, 4);
+    len += x64_encode_imm(bytes + len, (u64)imm, 4);
   }
-  x64_put(ctx, bytes, len);
+  put_instr(ctx, bytes, len);
 }
 
 void x64_cqo(Ctx* ctx, X64Size size) {
@@ -236,7 +261,7 @@ void x64_cqo(Ctx* ctx, X64Size size) {
     bytes[len++] = 0x48;  // REX.W
   }
   bytes[len++] = 0x99;
-  x64_put(ctx, bytes, len);
+  put_instr(ctx, bytes, len);
 }
 
 // Writes one of the instructions with opcode 0xF7 and one register operand.
@@ -244,7 +269,7 @@ void x64_cqo(Ctx* ctx, X64Size size) {
 static void x64_op_f7(Ctx* ctx, u32 ext, X64Size size, X64Reg reg) {
   u8 bytes[3];
   u32 len = x64_encode_rr(bytes, 0xF7, size, ext, reg);
-  x64_put(ctx, bytes, len);
+  put_instr(ctx, bytes, len);
 }
 
 void x64_neg(Ctx* ctx, X64Size size, X64Reg reg) {
@@ -262,7 +287,7 @@ void x64_idiv(Ctx* ctx, X64Size size, X64Reg src) {
 void x64_shift_cl(Ctx* ctx, X64Shift op, X64Size size, X64Reg dst) {
   u8 bytes[3];
   u32 len = x64_encode_rr(bytes, 0xD3, size, op, dst);  // op r/m, cl
-  x64_put(ctx, bytes, len);
+  put_instr(ctx, bytes, len);
 }
 
 void x64_shift_ri(Ctx* ctx, X64Shift op, X64Size size, X64Reg dst, u32 count) {
@@ -275,7 +300,7 @@ void x64_shift_ri(Ctx* ctx, X64Shift op, X64Size size, X64Reg dst, u32 count) {
     len = x64_encode_rr(bytes, 0xC1, size, op, dst);  // op r/m, imm8
     len += x64_encode_imm(bytes + len, count, 1);
   }
-  x64_put(ctx, bytes, len);
+  put_instr(ctx, bytes, len);
 }
 
 void x64_setcc(Ctx* ctx, X64Cond cond, X64Reg dst) {
@@ -316,7 +341,7 @@ static void x64_push_pop(Ctx* ctx, u8 opcode, X64Reg reg) {
     bytes[len++] = 0x41;
   }
   bytes[len++] = (u8)(opcode + (reg & 7));
-  x64_put(ctx, bytes, len);
+  put_instr(ctx, bytes, len);
 }
 
 void x64_push(Ctx* ctx, X64Reg reg) {
@@ -329,19 +354,19 @@ void x64_pop(Ctx* ctx, X64Reg reg) {
 
 void x64_ret(Ctx* ctx) {
   static const u8 ret[] = {0xC3};
-  x64_put(ctx, ret, sizeof(ret));
+  put_instr(ctx, ret, sizeof(ret));
 }
 
 void x64_ud2(Ctx* ctx) {
   static const u8 ud2[] = {0x0F, 0x0B};
-  x64_put(ctx, ud2, sizeof(ud2));
+  put_instr(ctx, ud2, sizeof(ud2));
 }
 
 // Writes an instruction with a one byte opcode and a 4 byte offset to sym.
 static void x64_op_sym(Ctx* ctx, u8 opcode, SymId sym) {
   u8 bytes[5] = {opcode};
-  x64_put(ctx, bytes, sizeof(bytes));
-  x64_reloc(ctx, 1, sym);
+  put_instr(ctx, bytes, sizeof(bytes));
+  add_reloc(ctx, 1, sym);
 }
 
 void x64_call(Ctx* ctx, SymId sym) {
@@ -366,7 +391,7 @@ void x64_jmp(Ctx* ctx, u32 target) {
     bytes[len++] = 0xE9;  // jmp rel32
     len += x64_encode_imm(bytes + len, dist, 4);
   }
-  x64_put(ctx, bytes, len);
+  put_instr(ctx, bytes, len);
 }
 
 void x64_jcc(Ctx* ctx, X64Cond cond, u32 target) {
@@ -381,20 +406,20 @@ void x64_jcc(Ctx* ctx, X64Cond cond, u32 target) {
     bytes[len++] = (u8)(0x80 + cond);  // jcc rel32
     len += x64_encode_imm(bytes + len, dist, 4);
   }
-  x64_put(ctx, bytes, len);
+  put_instr(ctx, bytes, len);
 }
 
 // The distance back isn't known when the jump is written, so these always use
 // rel32.
 X64PatchId x64_jmp_back(Ctx* ctx) {
   static const u8 jmp[] = {0xE9, 0, 0, 0, 0};
-  x64_put(ctx, jmp, sizeof(jmp));
+  put_instr(ctx, jmp, sizeof(jmp));
   return (X64PatchId){ctx->x64.pos + 1};
 }
 
 X64PatchId x64_jcc_back(Ctx* ctx, X64Cond cond) {
   u8 bytes[6] = {0x0F, (u8)(0x80 + cond)};
-  x64_put(ctx, bytes, sizeof(bytes));
+  put_instr(ctx, bytes, sizeof(bytes));
   return (X64PatchId){ctx->x64.pos + 2};
 }
 
@@ -422,38 +447,245 @@ static void x64_func_end(Ctx* ctx) {
   vec_clear(&x64->relocs);
 }
 
-// Sets *callee to the first function that's called by name in func. Returns
-// false if there isn't one.
-static bool x64_first_callee(const IlFunc* func, SymId* callee) {
-  for (u32 i = 0; i < func->ins.num; ++i) {
-    Ins ins = func->ins.items[i];
-    Ref ref = ins_a(ins);
-    if (ins_op(ins) == OP_CALL && il_ref_is_const(ref) &&
-        func->const_types.items[ref - 1] == IT_SYM) {
-      *callee = (SymId){(u32)func->consts.items[ref - 1]};
-      return true;
+static X64Reg find_unused_register(X64* x64) {
+#if ARCH_X64
+  X64Reg reg = _tzcnt_u64(x64->free_regs);
+#else
+#error todo
+#endif
+  ASSERT(reg < X64_REG_COUNT);
+  return reg;
+}
+
+static X64Reg claim_unused_register(X64* x64) {
+  X64Reg reg = find_unused_register(x64);
+  x64->free_regs &= ~(1ull << reg);
+  return reg;
+}
+
+#if 0
+  if (il_ref_is_const(value)) {
+    u32 index = value - 1;
+    IlType type = func->const_types.items[index];
+    if (type >= IT_I8 && type <= IT_I64) {
+      x64_mov_ri(ctx, type == IT_I64 ? X64_SIZE_64 : X64_SIZE_32, reg, func->consts.items[index]);
+    } else {
+      ASSERT(false && "todo; unhandled const type");
+    }
+  } else {
+#endif
+
+static void assign_value_to_register(Ctx* ctx, Ref value, X64Reg reg) {
+  ASSERT((value & REF_INS) == REF_INS);
+  X64* x64 = &ctx->x64;
+  u32 num = value & ~REF_INS;
+  x64->value_to_reg.items[num] = reg;
+  x64->reg_to_value[reg] = num;
+  x64->free_regs &= ~(1ull << reg);
+}
+
+static X64Reg release_value_from_register(X64* x64, Ref value) {
+  ASSERT((value & REF_INS) == REF_INS);
+  u32 num = value & ~REF_INS;
+  X64Reg reg = x64->value_to_reg.items[num];
+  x64->value_to_reg.items[num] = X64_REG_NONE;
+  x64->reg_to_value[reg] = 0;
+  x64->free_regs |= 1ull << reg;
+  return reg;
+}
+
+// Returns the register for the value. Because we're walking backwards, if it
+// does not currently have a register then this is its last use (in source
+// order), so it's assigned a free one, which is then returned.
+static X64Reg use_value(Ctx* ctx, Ref value) {
+  ASSERT((value & REF_INS) == REF_INS);
+  X64* x64 = &ctx->x64;
+  u32 num = value & ~REF_INS;
+  X64Reg reg = x64->value_to_reg.items[num];
+  if (reg == X64_REG_NONE) {
+    reg = claim_unused_register(x64);
+    assign_value_to_register(ctx, value, reg);
+  }
+  return reg;
+}
+
+// This doesn't manage registers, it just moves things around.
+static void load_val_or_const(Ctx* ctx, const IlFunc* func, Ref val, X64Reg reg) {
+  if (il_ref_is_const(val)) {
+    u32 index = val - 1;
+    IlType type = func->const_types.items[index];
+    if (type >= IT_I8 && type <= IT_I64) {
+      x64_mov_ri(ctx, type == IT_I64 ? X64_SIZE_64 : X64_SIZE_32, X64_RAX,
+                 func->consts.items[index]);
+    } else {
+      ASSERT(false && "todo; unhandled const type");
+    }
+  } else {
+    X64* x64 = &ctx->x64;
+    u32 index = val & ~REF_INS;
+    if (x64->value_to_reg.items[index] != reg) {
+      x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, reg, x64->value_to_reg.items[index]);
     }
   }
-  return false;
+}
+
+typedef struct ConstImmData {
+  bool is_small;
+  X64Size size;
+  i64 imm;
+} ConstImmData;
+
+static bool is_const(const IlFunc* func, Ref op, ConstImmData* out_data) {
+  if (!il_ref_is_const(op)) {
+    return false;
+  }
+
+  u32 index = op - 1;
+  i64 imm = (i64)func->consts.items[index];
+  IlType type = func->const_types.items[index];
+  out_data->size = type == IT_I64 ? X64_SIZE_64 : X64_SIZE_32;
+  out_data->is_small = imm >= INT32_MIN && imm <= INT32_MAX;
+  out_data->imm = imm;
+  return true;
+}
+
+static X64Alu il_op_to_x64_alu_op(IlOp il_op) {
+  switch (il_op) {
+    case OP_ADD: return X64_ADD;
+    case OP_SUB: return X64_SUB;
+    case OP_XOR: return X64_XOR;
+    case OP_AND: return X64_AND;
+    default: CHECK(false && "todo");
+  }
+  return -1;
 }
 
 void x64_func(Ctx* ctx, const IlFunc* func) {
+#if 1
+  const Name* name = lex_name(ctx, ctx->syms.items[func->sym.u].name);
+  if (name->len != 4 || memcmp((const char*)name->str, "main", 4) != 0) {
+    return;
+  }
+#endif
+
   Obj* obj = &ctx->obj;
   *vec_push(ctx, &obj->funcs) = (ObjFunc){.sym = func->sym, .off = obj->text.num};
   ASSERT(func->is_ssa);
-  x64_func_begin(ctx);
-  ctx->x64.outgoing_size = x64_outgoing_size(&ctx->ssa, func);
 
-  // There's no code generator yet. A function that calls another by name
-  // jumps to the first one, so that there's a relocation to it. Every other
-  // function returns 0. The code is written backwards, so ret is written
-  // before xor.
-  SymId callee;
-  if (x64_first_callee(func, &callee)) {
-    x64_op_sym(ctx, 0xE9, callee);  // jmp rel32
-  } else {
-    x64_ret(ctx);
-    x64_alu_rr(ctx, X64_XOR, X64_SIZE_32, X64_RAX, X64_RAX);
+  x64_func_begin(ctx, func);
+
+  X64* x64 = &ctx->x64;
+
+  for (u32 i = func->ins.num; i-- > 0;) {
+    Ins ins = func->ins.items[i];
+    IlOp op = ins_op(ins);
+
+    switch (op) {
+      case OP_RET: {
+        x64_ret(ctx);
+        Ref a = ins_a(ins);
+        if (il_ref_is_const(a)) {
+          u32 index = a - 1;
+          IlType type = func->const_types.items[index];
+          x64_mov_ri(ctx, type == IT_I64 ? X64_SIZE_64 : X64_SIZE_32, X64_RAX,
+                     func->consts.items[index]);
+        }
+        assign_value_to_register(ctx, a | REF_INS, X64_RAX);
+        break;
+      }
+
+      case OP_ADD:
+      case OP_SUB:
+      case OP_AND:
+      case OP_OR:
+      case OP_XOR: {
+        // These are all of the form "%D = OP %A %B". It's a bit tricky because
+        // x64 does e.g. "add rax, rcx" where %A == %D in our IL.
+
+        X64Reg dst = x64->value_to_reg.items[i];
+        if (dst == X64_REG_NONE) {
+          // 1. If there's no register assigned for this value (%D) already in
+          // reverse order, then it's never used, so we don't need it at all.
+          break;
+        }
+
+        Ref d = i | REF_INS;
+
+        // 2. If %A has no register, use %D's.
+        Ref a = ins_a(ins);
+        if (!il_ref_is_const(a) && x64->value_to_reg.items[a & ~REF_INS] == X64_REG_NONE) {
+          release_value_from_register(x64, d);
+          assign_value_to_register(ctx, a, dst);
+        }
+
+        // 3. Get %B.
+        Ref b = ins_b(ins);
+        ConstImmData b_imm = {0};
+        X64Reg b_reg = X64_REG_NONE;
+        if (is_const(func, b, &b_imm)) {
+          if (!b_imm.is_small) {
+            X64Reg tmp_reg = find_unused_register(x64);
+            x64_mov_ri(ctx, b_imm.size, tmp_reg, b_imm.imm);
+          }
+        } else {
+          b_reg = use_value(ctx, b);
+        }
+
+        // 4. Release dst.
+        release_value_from_register(x64, d);
+
+        // 5. Write `OP dst, b`.
+        X64Alu aluop = il_op_to_x64_alu_op(op);
+        if (b_imm.is_small) {
+          x64_alu_ri(ctx, aluop, b_imm.size, dst, (i32)b_imm.imm);
+        } else {
+          ASSERT(b_reg != X64_REG_NONE);
+          x64_alu_rr(ctx, aluop, /*TODO*/ X64_SIZE_64, dst, b_reg);
+        }
+
+        ConstImmData a_imm = {0};
+        if (is_const(func, a, &a_imm)) {
+          x64_mov_ri(ctx, a_imm.size, dst, a_imm.imm);
+        } else {
+          if (x64->value_to_reg.items[a & ~REF_INS] != dst) {
+            x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, dst, x64->value_to_reg.items[a & ~REF_INS]);
+          }
+        }
+
+        break;
+      }
+
+      case OP_PARAM: {
+        X64Reg in = release_value_from_register(x64, i | REF_INS);
+        ASSERT(ins_a(in) == 0);
+        x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, in, X64_RCX);
+        break;
+      }
+
+      case OP_BLOCK:
+        break;
+
+      default:
+        fprintf(stderr, "TODO: %u: %s\n", i, il_op_names[ins_op(func->ins.items[i])]);
+        x64_ud2(ctx);
+        goto fail;
+    }
+
+#if 1 && BUILD_DEBUG
+    fprintf(stderr, "%u: %s  ; now reg:", i, il_op_names[op]);
+    for (u32 j = 0; j < x64->value_to_reg.num; ++j) {
+      if (x64->value_to_reg.items[j] != X64_REG_NONE) {
+        static const char* reg_names[] = {
+            "RAX", "RCX", "RDX", "RBX", "RSP", "RBP", "RSI", "RDI",
+            "R8",  "R9",  "R10", "R11", "R12", "R13", "R14", "R15",
+        };
+        fprintf(stderr, " %u:%s", j, reg_names[x64->value_to_reg.items[j]]);
+      }
+    }
+    fprintf(stderr, "\n");
+#endif
   }
+
+fail:;
   x64_func_end(ctx);
 }

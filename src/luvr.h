@@ -87,6 +87,7 @@
 
 #include <assert.h>
 #include <float.h>
+#include <intrin.h>
 #include <inttypes.h>
 #include <math.h>
 #include <setjmp.h>
@@ -163,11 +164,13 @@
 #define ASSERT(x)
 #endif
 
+typedef int8_t i8;
+typedef int16_t i16;
+typedef int32_t i32;
+typedef int64_t i64;
 typedef uint8_t u8;
 typedef uint16_t u16;
-typedef int16_t i16;
 typedef uint32_t u32;
-typedef int32_t i32;
 typedef uint64_t u64;
 
 // align must be a power of 2.
@@ -200,7 +203,7 @@ typedef struct ConstInt {
 
 #if CONST_INT_IS_INT128
 
-static inline ConstInt ci_from_i64(int64_t v) {
+static inline ConstInt ci_from_i64(i64 v) {
   return v;
 }
 
@@ -232,7 +235,7 @@ static inline bool ci_eq(ConstInt a, ConstInt b) {
   return a == b;
 }
 
-static inline int ci_cmp_i64(ConstInt a, int64_t b) {
+static inline int ci_cmp_i64(ConstInt a, i64 b) {
   return (a > b) - (a < b);
 }
 
@@ -327,7 +330,7 @@ static inline ConstInt ci_from_double(double d) {
 
 #else  // !CONST_INT_IS_INT128
 
-static inline ConstInt ci_from_i64(int64_t v) {
+static inline ConstInt ci_from_i64(i64 v) {
   return (ConstInt){.lo = (u64)v, .hi = v < 0 ? UINT64_MAX : 0};
 }
 
@@ -340,7 +343,7 @@ static inline u64 ci_lo(ConstInt v) {
 }
 
 static inline bool ci_is_neg(ConstInt v) {
-  return (int64_t)v.hi < 0;
+  return (i64)v.hi < 0;
 }
 
 static inline bool ci_is_zero(ConstInt v) {
@@ -351,20 +354,20 @@ static inline bool ci_is_zero(ConstInt v) {
 // are equal, the low words are compared as unsigned.
 static inline int ci_cmp(ConstInt a, ConstInt b) {
   if (a.hi != b.hi) {
-    return (int64_t)a.hi < (int64_t)b.hi ? -1 : 1;
+    return (i64)a.hi < (i64)b.hi ? -1 : 1;
   }
   return (a.lo > b.lo) - (a.lo < b.lo);
 }
 
 static inline bool ci_lt(ConstInt a, ConstInt b) {
-  return (int64_t)a.hi < (int64_t)b.hi || (a.hi == b.hi && a.lo < b.lo);
+  return (i64)a.hi < (i64)b.hi || (a.hi == b.hi && a.lo < b.lo);
 }
 
 static inline bool ci_eq(ConstInt a, ConstInt b) {
   return a.lo == b.lo && a.hi == b.hi;
 }
 
-static inline int ci_cmp_i64(ConstInt a, int64_t b) {
+static inline int ci_cmp_i64(ConstInt a, i64 b) {
   return ci_cmp(a, ci_from_i64(b));
 }
 
@@ -392,7 +395,7 @@ static inline ConstInt ci_not(ConstInt v) {
 // Overflow is found from the signs alone, which are the top bit of each hi.
 // In x ^ y, the top bit is set when x and y have different signs, so the
 // expressions below build a top bit that's set only when there's overflow,
-// and the cast to int64_t tests that bit.
+// and the cast to i64 tests that bit.
 static inline bool ci_add_ovf(ConstInt a, ConstInt b, ConstInt* r) {
   unsigned char carry = _addcarry_u64(0, a.lo, b.lo, &r->lo);
   _addcarry_u64(carry, a.hi, b.hi, &r->hi);
@@ -401,7 +404,7 @@ static inline bool ci_add_ovf(ConstInt a, ConstInt b, ConstInt* r) {
   // result's sign is different, as for the maximum + 1, which wraps to the
   // minimum. ~(a.hi ^ b.hi) is set when a and b have the same sign, and
   // a.hi ^ r->hi is set when the result's sign differs from a's.
-  return (int64_t)(~(a.hi ^ b.hi) & (a.hi ^ r->hi)) < 0;
+  return (i64)(~(a.hi ^ b.hi) & (a.hi ^ r->hi)) < 0;
 }
 
 static inline bool ci_sub_ovf(ConstInt a, ConstInt b, ConstInt* r) {
@@ -411,7 +414,7 @@ static inline bool ci_sub_ovf(ConstInt a, ConstInt b, ConstInt* r) {
   // drops the ~. Subtracting can only overflow when a and b have different
   // signs, and then it overflows when the result's sign differs from a's, as
   // for the minimum - 1, which wraps to the maximum.
-  return (int64_t)((a.hi ^ b.hi) & (a.hi ^ r->hi)) < 0;
+  return (i64)((a.hi ^ b.hi) & (a.hi ^ r->hi)) < 0;
 }
 
 // Only the minimum overflows, since it's the only value whose negation is
@@ -430,9 +433,9 @@ static inline bool ci_fits_bits(ConstInt v, u32 bits, bool is_unsigned) {
     // Shifting a u64 by 64 is undefined.
     return v.hi == 0 && (bits == 64 || v.lo >> bits == 0);
   }
-  int64_t s = (int64_t)v.lo;
+  i64 s = (i64)v.lo;
   u32 unused = 64 - bits;
-  return v.hi == (u64)(s >> 63) && (int64_t)(v.lo << unused) >> unused == s;
+  return v.hi == (u64)(s >> 63) && (i64)(v.lo << unused) >> unused == s;
 }
 
 // In const_int.c.
@@ -1677,6 +1680,28 @@ typedef struct Obj {
 // up to 8M instructions, and this allows 8 bytes for each.
 #define X64_CODE_SIZE (64u << 20)
 
+// x64's general purpose registers, numbered as in their encodings.
+typedef enum X64Reg {
+  X64_RAX,
+  X64_RCX,
+  X64_RDX,
+  X64_RBX,
+  X64_RSP,
+  X64_RBP,
+  X64_RSI,
+  X64_RDI,
+  X64_R8,
+  X64_R9,
+  X64_R10,
+  X64_R11,
+  X64_R12,
+  X64_R13,
+  X64_R14,
+  X64_R15,
+  X64_REG_COUNT,
+  X64_REG_NONE = 0xff,
+} X64Reg;
+
 // The code generator's temporary data, for the function being generated.
 typedef struct X64 {
   // A buffer of X64_CODE_SIZE bytes, allocated for the first function. The
@@ -1690,6 +1715,15 @@ typedef struct X64 {
   VEC(ObjReloc) relocs;
   // The function's x64_outgoing_size().
   u32 outgoing_size;
+
+  // indexed by [Ref & ~REF_INS], maps to an X64Reg or X64_REG_NONE if none.
+  VEC(u8) value_to_reg;
+
+  // indexed by X64Reg, maps to which ins value is in each reg or 0 if none.
+  u32 reg_to_value[X64_REG_COUNT];
+
+  // 1 << X64Reg is set when the register is in use.
+  u64 free_regs;
 } X64;
 
 // The object writer's temporary data. The relocations, symbol table, and
@@ -1857,26 +1891,6 @@ typedef void (*ObjWriteFn)(void* user, const u8* bytes, size_t len);
 // Appends func's code to ctx->obj.text, and func to ctx->obj.funcs.
 void x64_func(Ctx* ctx, const IlFunc* func);
 
-// x64's general purpose registers, numbered as in their encodings.
-typedef enum X64Reg {
-  X64_RAX,
-  X64_RCX,
-  X64_RDX,
-  X64_RBX,
-  X64_RSP,
-  X64_RBP,
-  X64_RSI,
-  X64_RDI,
-  X64_R8,
-  X64_R9,
-  X64_R10,
-  X64_R11,
-  X64_R12,
-  X64_R13,
-  X64_R14,
-  X64_R15,
-} X64Reg;
-
 // The width of an operation. A 32-bit operation sets the upper 32 bits of a
 // register that it writes to zero.
 typedef enum X64Size {
@@ -1943,7 +1957,7 @@ typedef struct X64Mem {
 u32 x64_outgoing_size(const Ssa* ssa, const IlFunc* func);
 
 // Gets ctx->x64 ready for a new function's code.
-void x64_func_begin(Ctx* ctx);
+void x64_ensure_init(Ctx* ctx);
 
 // Each of these writes one instruction, at the addresses just lower than the
 // code written so far.
@@ -1952,7 +1966,7 @@ void x64_mov_rr(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src);
 void x64_alu_rr(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Reg src);
 // dst = imm, with the shortest encoding. For a 32-bit move, imm must fit in
 // 32 bits, as either an i32 or a u32, and the upper 32 bits of dst are zeroed.
-void x64_mov_ri(Ctx* ctx, X64Size size, X64Reg dst, int64_t imm);
+void x64_mov_ri(Ctx* ctx, X64Size size, X64Reg dst, i64 imm);
 // dst = dst op imm, with the shortest encoding. For a 64-bit operation, imm is
 // sign-extended.
 void x64_alu_ri(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, i32 imm);

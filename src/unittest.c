@@ -1979,7 +1979,7 @@ static void print_x64_range(Ctx* ctx, u32 start, u32 end, const char* text) {
   printf("\t%s\n", text);
 }
 
-// Prints the only instruction that's been written since x64_func_begin().
+// Prints the only instruction that's been written since x64_ensure_init().
 static void print_x64_form(Ctx* ctx, const char* text) {
   print_x64_range(ctx, ctx->x64.pos, X64_CODE_SIZE, text);
 }
@@ -1993,7 +1993,7 @@ static void print_x64_jumps(Ctx* ctx, const char* name, X64Cond cond, u32 dist) 
   char text[64];
 
   // The skipped bytes aren't printed, so they don't need to be written.
-  x64_func_begin(ctx);
+  x64_ensure_init(ctx);
   ctx->x64.pos -= dist;
   u32 end = ctx->x64.pos;
   if (is_jmp) {
@@ -2005,7 +2005,7 @@ static void print_x64_jumps(Ctx* ctx, const char* name, X64Cond cond, u32 dist) 
   snprintf(text, sizeof(text), "%s %u", name, dist);
   print_x64_range(ctx, ctx->x64.pos, end, text);
 
-  x64_func_begin(ctx);
+  x64_ensure_init(ctx);
   X64PatchId patch = is_jmp ? x64_jmp_back(ctx) : x64_jcc_back(ctx, cond);
   u32 start = ctx->x64.pos;
   CHECK(X64_CODE_SIZE - start == long_len);
@@ -2044,12 +2044,12 @@ static void print_x64_forms(void) {
       for (X64Reg src = X64_RAX; src <= X64_R15; ++src) {
         const char* dst_name = x64_reg_names[size][dst];
         const char* src_name = x64_reg_names[size][src];
-        x64_func_begin(&ctx);
+        x64_ensure_init(&ctx);
         x64_mov_rr(&ctx, size, dst, src);
         snprintf(text, sizeof(text), "mov %s, %s", dst_name, src_name);
         print_x64_form(&ctx, text);
         for (u32 i = 0; i < sizeof(alus) / sizeof(alus[0]); ++i) {
-          x64_func_begin(&ctx);
+          x64_ensure_init(&ctx);
           x64_alu_rr(&ctx, alus[i].op, size, dst, src);
           snprintf(text, sizeof(text), "%s %s, %s", alus[i].name, dst_name, src_name);
           print_x64_form(&ctx, text);
@@ -2092,7 +2092,7 @@ static void print_x64_forms(void) {
   };
   for (X64Reg dst = X64_RAX; dst <= X64_R15; ++dst) {
     for (u32 i = 0; i < sizeof(movs) / sizeof(movs[0]); ++i) {
-      x64_func_begin(&ctx);
+      x64_ensure_init(&ctx);
       x64_mov_ri(&ctx, movs[i].size, dst, movs[i].imm);
       snprintf(text, sizeof(text), movs[i].want, x64_reg_names[movs[i].want_size][dst]);
       print_x64_form(&ctx, text);
@@ -2100,7 +2100,7 @@ static void print_x64_forms(void) {
     for (X64Size size = X64_SIZE_32; size <= X64_SIZE_64; ++size) {
       for (u32 i = 0; i < sizeof(alus) / sizeof(alus[0]); ++i) {
         for (u32 j = 0; j < sizeof(imms) / sizeof(imms[0]); ++j) {
-          x64_func_begin(&ctx);
+          x64_ensure_init(&ctx);
           x64_alu_ri(&ctx, alus[i].op, size, dst, imms[j].imm);
           snprintf(text, sizeof(text), "%s %s, %s", alus[i].name, x64_reg_names[size][dst],
                    imms[j].want[size]);
@@ -2116,25 +2116,25 @@ static void print_x64_forms(void) {
   // llvm-mc prints a shift by 1 without the count.
   static const u32 shift_counts[] = {1, 2, 31, 63};
   for (X64Size size = X64_SIZE_32; size <= X64_SIZE_64; ++size) {
-    x64_func_begin(&ctx);
+    x64_ensure_init(&ctx);
     x64_cqo(&ctx, size);
     print_x64_form(&ctx, size == X64_SIZE_64 ? "cqo" : "cdq");
     for (X64Reg dst = X64_RAX; dst <= X64_R15; ++dst) {
       const char* dst_name = x64_reg_names[size][dst];
-      x64_func_begin(&ctx);
+      x64_ensure_init(&ctx);
       x64_neg(&ctx, size, dst);
       snprintf(text, sizeof(text), "neg %s", dst_name);
       print_x64_form(&ctx, text);
-      x64_func_begin(&ctx);
+      x64_ensure_init(&ctx);
       x64_div(&ctx, size, dst);
       snprintf(text, sizeof(text), "div %s", dst_name);
       print_x64_form(&ctx, text);
-      x64_func_begin(&ctx);
+      x64_ensure_init(&ctx);
       x64_idiv(&ctx, size, dst);
       snprintf(text, sizeof(text), "idiv %s", dst_name);
       print_x64_form(&ctx, text);
       for (u32 i = 0; i < sizeof(shifts) / sizeof(shifts[0]); ++i) {
-        x64_func_begin(&ctx);
+        x64_ensure_init(&ctx);
         x64_shift_cl(&ctx, shifts[i].op, size, dst);
         snprintf(text, sizeof(text), "%s %s, cl", shifts[i].name, dst_name);
         print_x64_form(&ctx, text);
@@ -2143,7 +2143,7 @@ static void print_x64_forms(void) {
           if (size == X64_SIZE_32 && count >= 32) {
             continue;
           }
-          x64_func_begin(&ctx);
+          x64_ensure_init(&ctx);
           x64_shift_ri(&ctx, shifts[i].op, size, dst, count);
           if (count == 1) {
             snprintf(text, sizeof(text), "%s %s", shifts[i].name, dst_name);
@@ -2155,12 +2155,12 @@ static void print_x64_forms(void) {
       }
       for (X64Reg src = X64_RAX; src <= X64_R15; ++src) {
         const char* src_name = x64_reg_names[size][src];
-        x64_func_begin(&ctx);
+        x64_ensure_init(&ctx);
         x64_imul_rr(&ctx, size, dst, src);
         snprintf(text, sizeof(text), "imul %s, %s", dst_name, src_name);
         print_x64_form(&ctx, text);
         for (u32 i = 0; i < sizeof(imms) / sizeof(imms[0]); ++i) {
-          x64_func_begin(&ctx);
+          x64_ensure_init(&ctx);
           x64_imul_rri(&ctx, size, dst, src, imms[i].imm);
           snprintf(text, sizeof(text), "imul %s, %s, %s", dst_name, src_name, imms[i].want[size]);
           print_x64_form(&ctx, text);
@@ -2170,39 +2170,39 @@ static void print_x64_forms(void) {
   }
   for (X64Reg dst = X64_RAX; dst <= X64_R15; ++dst) {
     for (X64Cond cond = X64_COND_O; cond <= X64_COND_G; ++cond) {
-      x64_func_begin(&ctx);
+      x64_ensure_init(&ctx);
       x64_setcc(&ctx, cond, dst);
       snprintf(text, sizeof(text), "set%s %s", x64_cond_names[cond], x64_reg8_names[dst]);
       print_x64_form(&ctx, text);
     }
     for (X64Reg src = X64_RAX; src <= X64_R15; ++src) {
-      x64_func_begin(&ctx);
+      x64_ensure_init(&ctx);
       x64_movzx8(&ctx, dst, src);
       snprintf(text, sizeof(text), "movzx %s, %s", x64_reg_names[X64_SIZE_32][dst],
                x64_reg8_names[src]);
       print_x64_form(&ctx, text);
-      x64_func_begin(&ctx);
+      x64_ensure_init(&ctx);
       x64_movzx16(&ctx, dst, src);
       snprintf(text, sizeof(text), "movzx %s, %s", x64_reg_names[X64_SIZE_32][dst],
                x64_reg16_names[src]);
       print_x64_form(&ctx, text);
-      x64_func_begin(&ctx);
+      x64_ensure_init(&ctx);
       x64_movsxd(&ctx, dst, src);
       snprintf(text, sizeof(text), "movsxd %s, %s", x64_reg_names[X64_SIZE_64][dst],
                x64_reg_names[X64_SIZE_32][src]);
       print_x64_form(&ctx, text);
       for (X64Size size = X64_SIZE_32; size <= X64_SIZE_64; ++size) {
         const char* dst_name = x64_reg_names[size][dst];
-        x64_func_begin(&ctx);
+        x64_ensure_init(&ctx);
         x64_movsx8(&ctx, size, dst, src);
         snprintf(text, sizeof(text), "movsx %s, %s", dst_name, x64_reg8_names[src]);
         print_x64_form(&ctx, text);
-        x64_func_begin(&ctx);
+        x64_ensure_init(&ctx);
         x64_movsx16(&ctx, size, dst, src);
         snprintf(text, sizeof(text), "movsx %s, %s", dst_name, x64_reg16_names[src]);
         print_x64_form(&ctx, text);
         for (X64Cond cond = X64_COND_O; cond <= X64_COND_G; ++cond) {
-          x64_func_begin(&ctx);
+          x64_ensure_init(&ctx);
           x64_cmovcc(&ctx, cond, size, dst, src);
           snprintf(text, sizeof(text), "cmov%s %s, %s", x64_cond_names[cond], dst_name,
                    x64_reg_names[size][src]);
@@ -2220,22 +2220,22 @@ static void print_x64_forms(void) {
       X64Mem mem = {.base = base, .disp = disps[i]};
       format_x64_mem(mem_text, sizeof(mem_text), mem);
       for (X64Reg reg = X64_RAX; reg <= X64_R15; ++reg) {
-        x64_func_begin(&ctx);
+        x64_ensure_init(&ctx);
         x64_lea(&ctx, reg, mem);
         snprintf(text, sizeof(text), "lea %s, %s", x64_reg_names[X64_SIZE_64][reg], mem_text);
         print_x64_form(&ctx, text);
         for (X64Size size = X64_SIZE_32; size <= X64_SIZE_64; ++size) {
           const char* reg_name = x64_reg_names[size][reg];
-          x64_func_begin(&ctx);
+          x64_ensure_init(&ctx);
           x64_mov_rm(&ctx, size, reg, mem);
           snprintf(text, sizeof(text), "mov %s, %s %s", reg_name, ptr_names[size], mem_text);
           print_x64_form(&ctx, text);
-          x64_func_begin(&ctx);
+          x64_ensure_init(&ctx);
           x64_mov_mr(&ctx, size, mem, reg);
           snprintf(text, sizeof(text), "mov %s %s, %s", ptr_names[size], mem_text, reg_name);
           print_x64_form(&ctx, text);
           for (u32 j = 0; j < sizeof(alus) / sizeof(alus[0]); ++j) {
-            x64_func_begin(&ctx);
+            x64_ensure_init(&ctx);
             x64_alu_rm(&ctx, alus[j].op, size, reg, mem);
             snprintf(text, sizeof(text), "%s %s, %s %s", alus[j].name, reg_name, ptr_names[size],
                      mem_text);
@@ -2246,23 +2246,23 @@ static void print_x64_forms(void) {
     }
   }
   for (X64Reg reg = X64_RAX; reg <= X64_R15; ++reg) {
-    x64_func_begin(&ctx);
+    x64_ensure_init(&ctx);
     x64_push(&ctx, reg);
     snprintf(text, sizeof(text), "push %s", x64_reg_names[X64_SIZE_64][reg]);
     print_x64_form(&ctx, text);
-    x64_func_begin(&ctx);
+    x64_ensure_init(&ctx);
     x64_pop(&ctx, reg);
     snprintf(text, sizeof(text), "pop %s", x64_reg_names[X64_SIZE_64][reg]);
     print_x64_form(&ctx, text);
   }
-  x64_func_begin(&ctx);
+  x64_ensure_init(&ctx);
   x64_ret(&ctx);
   print_x64_form(&ctx, "ret");
-  x64_func_begin(&ctx);
+  x64_ensure_init(&ctx);
   x64_ud2(&ctx);
   print_x64_form(&ctx, "ud2");
   // The offset is 0 until it's relocated.
-  x64_func_begin(&ctx);
+  x64_ensure_init(&ctx);
   x64_call(&ctx, (SymId){0});
   CHECK(ctx.x64.relocs.num == 1 && ctx.x64.relocs.items[0].off == ctx.x64.pos + 1);
   print_x64_form(&ctx, "call 0");
