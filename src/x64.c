@@ -596,6 +596,12 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
     IlOp op = ins_op(ins);
     Value d = {i};
 
+    if (il_op_has_result[op] && !has_reg(x64, d)) {
+      // If there's no register assigned for this value (%D) already in
+      // reverse order, then it's never used, so we don't need it at all.
+      continue;
+    }
+
     switch (op) {
       case OP_RET: {
         if (ins_a(ins) == 0) {
@@ -613,26 +619,11 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         break;
       }
 
-      case OP_MUL:
-      case OP_ADD:
-      case OP_SUB:
-      case OP_AND:
-      case OP_OR:
-      case OP_XOR: {
-        // These are all of the form "%D = OP %A %B". It's a bit tricky because
-        // x64 does e.g. "add rax, rcx" where %A == %D in our IL.
-
-        if (!has_reg(x64, d)) {
-          // 1. If there's no register assigned for this value (%D) already in
-          // reverse order, then it's never used, so we don't need it at all.
-          break;
-        }
-
-        X64Reg dst = value_reg(x64, d);
+      case OP_NEG: {
         Operand a = decode_operand(func, ins_a(ins));
-        Operand b = decode_operand(func, ins_b(ins));
+        X64Reg dst = value_reg(x64, d);
 
-        // 2. If %A has no register, use %D's.
+        // If %A has no register, use %D's.
         if (!a.is_const && !has_reg(x64, a.val)) {
           X64Reg preferred = free_preferred(x64, func, a.val);
           if (preferred == X64_REG_NONE) {
@@ -642,7 +633,49 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
           assign_reg(x64, a.val, preferred);
         }
 
-        // 3. Get %B.
+        x64_neg(ctx, /*TODO*/X64_SIZE_64, dst);
+
+        if (a.is_const) {
+          x64_mov_ri(ctx, x64_size(a.type), dst, a.imm);
+        } else {
+          if (value_reg(x64, a.val) != dst) {
+            x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, dst, value_reg(x64, a.val));
+          }
+        }
+        break;
+      }
+
+      case OP_MUL:
+      case OP_ADD:
+      case OP_SUB:
+      case OP_AND:
+      case OP_OR:
+      case OP_XOR: {
+        // These are all of the form "%D = OP %A %B". It's a bit tricky because
+        // x64 does e.g. "add rax, rcx" where %A == %D in our IL.
+
+        X64Reg dst = value_reg(x64, d);
+        Operand a = decode_operand(func, ins_a(ins));
+        Operand b = decode_operand(func, ins_b(ins));
+
+        if (op == OP_MUL && b.is_small && !a.is_const) {
+          release_reg(x64, d);
+          X64Reg a_reg = use_value(x64, func, a.val);
+          x64_imul_rri(ctx, x64_size(b.type), dst, a_reg, (i32)b.imm);
+          break;
+        }
+
+        // If %A has no register, use %D's.
+        if (!a.is_const && !has_reg(x64, a.val)) {
+          X64Reg preferred = free_preferred(x64, func, a.val);
+          if (preferred == X64_REG_NONE) {
+            release_reg(x64, d);
+            preferred = dst;
+          }
+          assign_reg(x64, a.val, preferred);
+        }
+
+        // Get %B.
         X64Reg b_reg;
         if (b.is_const) {
           b_reg = b.is_small ? X64_REG_NONE : find_unused_register(x64);
@@ -650,12 +683,12 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
           b_reg = use_value(x64, func, b.val);
         }
 
-        // 4. Release dst.
+        // Release dst.
         if (has_reg(x64, d)) {
           release_reg(x64, d);
         }
 
-        // 5. Write `OP dst, b`.
+        // Write `OP dst, b`.
         if (op == OP_MUL) {
           if (b.is_small) {
             x64_imul_rri(ctx, x64_size(b.type), dst, dst, (i32)b.imm);

@@ -4,8 +4,7 @@
 # DISASM:     imul rax, rdx
 # DISASM:     ret
 # DISASM: <small_const>:
-# DISASM:     mov rax, rcx
-# DISASM:     imul rax, rax, 0xa
+# DISASM:     imul rax, rcx, 0xa
 # DISASM:     ret
 # DISASM: <const_first>:
 # DISASM:     mov eax, 0xa
