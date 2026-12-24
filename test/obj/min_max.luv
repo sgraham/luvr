@@ -1,0 +1,65 @@
+# min and max copy the second operand over the first with a cmov if it's the
+# result. There's no cmov from a constant, so a constant is always in a register.
+# DISASM: <smaller>:
+# DISASM:     mov rax, rcx
+# DISASM:     cmp rax, rdx
+# DISASM:     cmovg rax, rdx
+# DISASM:     ret
+# DISASM: <larger>:
+# DISASM:     mov rax, rcx
+# DISASM:     cmp rax, rdx
+# DISASM:     cmovl rax, rdx
+# DISASM:     ret
+# DISASM: <smaller_unsigned>:
+# DISASM:     mov rax, rcx
+# DISASM:     cmp rax, rdx
+# DISASM:     cmova rax, rdx
+# DISASM:     ret
+# DISASM: <larger_unsigned>:
+# DISASM:     mov rax, rcx
+# DISASM:     cmp rax, rdx
+# DISASM:     cmovb rax, rdx
+# DISASM:     ret
+# DISASM: <smaller_i32>:
+# DISASM:     mov eax, ecx
+# DISASM:     cmp eax, edx
+# DISASM:     cmovg eax, edx
+# DISASM:     ret
+# DISASM: <small_const>:
+# DISASM:     mov rax, rcx
+# DISASM:     mov r10d, 0xa
+# DISASM:     cmp rax, r10
+# DISASM:     cmovg rax, r10
+# DISASM:     ret
+# DISASM: <const_first>:
+# DISASM:     mov eax, 0xa
+# DISASM:     cmp rax, rcx
+# DISASM:     cmovg rax, rcx
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     mov eax, 0x0
+# DISASM:     ret
+def int smaller(int a, int b):
+    return min(a, b)
+
+def int larger(int a, int b):
+    return max(a, b)
+
+def u64 smaller_unsigned(u64 a, u64 b):
+    return min(a, b)
+
+def u64 larger_unsigned(u64 a, u64 b):
+    return max(a, b)
+
+def i32 smaller_i32(i32 a, i32 b):
+    return min(a, b)
+
+def int small_const(int a):
+    return min(a, 10)
+
+def int const_first(int a):
+    return min(10, a)
+
+def int main():
+    return 0

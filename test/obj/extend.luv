@@ -1,0 +1,83 @@
+# Conversions between integer types. Extending a 32-bit value always needs an
+# instruction, even when the value is already in the right register, because the
+# upper half can be anything. Truncating to 32 bits only needs a mov if the
+# registers are different.
+# DISASM: <sign_extend32>:
+# DISASM:     movsxd rax, ecx
+# DISASM:     ret
+# DISASM: <zero_extend32>:
+# DISASM:     mov eax, ecx
+# DISASM:     ret
+# DISASM: <sign_extend_sum>:
+# DISASM:     mov eax, ecx
+# DISASM:     add eax, edx
+# DISASM:     movsxd rax, eax
+# DISASM:     ret
+# DISASM: <zero_extend_sum>:
+# DISASM:     mov eax, ecx
+# DISASM:     add eax, edx
+# DISASM:     mov eax, eax
+# DISASM:     ret
+# DISASM: <truncate>:
+# DISASM:     mov eax, ecx
+# DISASM:     ret
+# DISASM: <truncate_sum>:
+# DISASM:     mov rax, rcx
+# DISASM:     add rax, rdx
+# DISASM:     ret
+# DISASM: <add_i8>:
+# DISASM:     mov eax, ecx
+# DISASM:     add eax, edx
+# DISASM:     movsx eax, al
+# DISASM:     ret
+# DISASM: <add_u8>:
+# DISASM:     mov eax, ecx
+# DISASM:     add eax, edx
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <add_i16>:
+# DISASM:     mov eax, ecx
+# DISASM:     add eax, edx
+# DISASM:     movsx eax, ax
+# DISASM:     ret
+# DISASM: <add_u16>:
+# DISASM:     mov eax, ecx
+# DISASM:     add eax, edx
+# DISASM:     movzx eax, ax
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     mov eax, 0x0
+# DISASM:     ret
+def int sign_extend32(i32 a):
+    return cast int(a)
+
+def u64 zero_extend32(u32 a):
+    return cast u64(a)
+
+def int sign_extend_sum(i32 a, i32 b):
+    return cast int(a + b)
+
+def u64 zero_extend_sum(u32 a, u32 b):
+    return cast u64(a + b)
+
+def i32 truncate(int a):
+    return cast i32(a)
+
+def i32 truncate_sum(int a, int b):
+    return cast i32(a + b)
+
+def i8 add_i8(i8 a, i8 b):
+    return a + b
+
+def u8 add_u8(u8 a, u8 b):
+    return a + b
+
+def i16 add_i16(i16 a, i16 b):
+    return a + b
+
+def u16 add_u16(u16 a, u16 b):
+    return a + b
+
+def int main():
+    return 0

@@ -1,0 +1,77 @@
+# Dividing rdx:rax gives the quotient in rax and the remainder in rdx. rdx is
+# overwritten before the divide, so the divisor can't be in it. There's no divide
+# by a constant, so a constant divisor is in a register.
+# DISASM: <quotient>:
+# DISASM:     mov rax, rcx
+# DISASM:     cqo
+# DISASM:     idiv r8
+# DISASM:     ret
+# DISASM: <remainder>:
+# DISASM:     mov rax, rcx
+# DISASM:     cqo
+# DISASM:     idiv r8
+# DISASM:     mov rax, rdx
+# DISASM:     ret
+# DISASM: <quotient_unsigned>:
+# DISASM:     mov rax, rcx
+# DISASM:     xor edx, edx
+# DISASM:     div r8
+# DISASM:     ret
+# DISASM: <remainder_unsigned>:
+# DISASM:     mov rax, rcx
+# DISASM:     xor edx, edx
+# DISASM:     div r8
+# DISASM:     mov rax, rdx
+# DISASM:     ret
+# DISASM: <quotient_i32>:
+# DISASM:     mov eax, ecx
+# DISASM:     cdq
+# DISASM:     idiv r8d
+# DISASM:     ret
+# DISASM: <const_divisor>:
+# DISASM:     mov rax, rcx
+# DISASM:     mov r10d, 0xa
+# DISASM:     cqo
+# DISASM:     idiv r10
+# DISASM:     ret
+# DISASM: <const_first>:
+# DISASM:     mov eax, 0x64
+# DISASM:     cqo
+# DISASM:     idiv rcx
+# DISASM:     ret
+# DISASM: <divisor_in_rdx>:
+# DISASM:     mov r10, rdx
+# DISASM:     mov rax, rcx
+# DISASM:     cqo
+# DISASM:     idiv r10
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     mov eax, 0x0
+# DISASM:     ret
+def int quotient(int a, int b, int c):
+    return a / c
+
+def int remainder(int a, int b, int c):
+    return a % c
+
+def u64 quotient_unsigned(u64 a, u64 b, u64 c):
+    return a / c
+
+def u64 remainder_unsigned(u64 a, u64 b, u64 c):
+    return a % c
+
+def i32 quotient_i32(i32 a, i32 b, i32 c):
+    return a / c
+
+def int const_divisor(int a):
+    return a / 10
+
+def int const_first(int a):
+    return 100 / a
+
+def int divisor_in_rdx(int a, int b):
+    return a / b
+
+def int main():
+    return 0

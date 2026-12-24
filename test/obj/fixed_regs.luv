@@ -1,0 +1,55 @@
+# A shift by a variable needs rcx, and a divide needs rax and rdx. If another
+# value that's needed later is in one of those, it's moved to a free register
+# before the instruction, and back after it.
+# DISASM: <rcx_used_after>:
+# DISASM:     mov r10, rcx
+# DISASM:     mov rax, r10
+# DISASM:     mov rcx, rdx
+# DISASM:     shl rax, cl
+# DISASM:     mov rcx, r10
+# DISASM:     xor rax, rcx
+# DISASM:     ret
+# DISASM: <rdx_used_after>:
+# DISASM:     mov r10, rdx
+# DISASM:     mov rax, rcx
+# DISASM:     cqo
+# DISASM:     idiv r8
+# DISASM:     mov rdx, r10
+# DISASM:     xor rax, rdx
+# DISASM:     ret
+# DISASM: <result_not_in_rax>:
+# DISASM:     mov rax, rcx
+# DISASM:     cqo
+# DISASM:     idiv r9
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, r8
+# DISASM:     xor rax, r10
+# DISASM:     ret
+# DISASM: <rax_used_after>:
+# DISASM:     mov r11, r8
+# DISASM:     and r11, r9
+# DISASM:     mov rax, rcx
+# DISASM:     cqo
+# DISASM:     idiv r9
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, r11
+# DISASM:     xor rax, r10
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     mov eax, 0x0
+# DISASM:     ret
+def int rcx_used_after(int a, int b):
+    return (a << b) ^ a
+
+def int rdx_used_after(int a, int b, int c):
+    return (a / c) ^ b
+
+def int result_not_in_rax(int a, int b, int c, int d):
+    return c ^ (a / d)
+
+def int rax_used_after(int a, int b, int c, int d):
+    return (c & d) ^ (a / d)
+
+def int main():
+    return 0

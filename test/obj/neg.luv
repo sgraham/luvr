@@ -1,0 +1,29 @@
+# Negating a value, and inverting its bits, which is an xor with -1.
+# DISASM: <negate>:
+# DISASM:     mov rax, rcx
+# DISASM:     neg rax
+# DISASM:     ret
+# DISASM: <negate_sum>:
+# DISASM:     mov rax, rcx
+# DISASM:     add rax, rdx
+# DISASM:     neg rax
+# DISASM:     ret
+# DISASM: <invert>:
+# DISASM:     mov rax, rcx
+# DISASM:     xor rax, -0x1
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     mov eax, 0x0
+# DISASM:     ret
+def int negate(int a):
+    return -a
+
+def int negate_sum(int a, int b):
+    return -(a + b)
+
+def int invert(int a):
+    return ~a
+
+def int main():
+    return 0

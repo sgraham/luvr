@@ -1,0 +1,44 @@
+# Multiplies, with registers and with constants.
+# DISASM: <mul>:
+# DISASM:     mov rax, rcx
+# DISASM:     imul rax, rdx
+# DISASM:     ret
+# DISASM: <small_const>:
+# DISASM:     mov rax, rcx
+# DISASM:     imul rax, rax, 0xa
+# DISASM:     ret
+# DISASM: <const_first>:
+# DISASM:     mov eax, 0xa
+# DISASM:     imul rax, rcx
+# DISASM:     ret
+# DISASM: <big_const>:
+# DISASM:     mov rax, rcx
+# DISASM:     movabs r10, 0x123456789
+# DISASM:     imul rax, r10
+# DISASM:     ret
+# DISASM: <two_consts>:
+# DISASM:     mov eax, 0xa
+# DISASM:     imul rax, rax, 0x6
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     mov eax, 0x0
+# DISASM:     ret
+def int mul(int a, int b):
+    return a * b
+
+def int small_const(int a):
+    return a * 10
+
+def int const_first(int a):
+    return 10 * a
+
+def int big_const(int a):
+    return a * 0x123456789
+
+def int two_consts():
+    int x = 10
+    return x * 6
+
+def int main():
+    return 0

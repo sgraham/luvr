@@ -1,0 +1,83 @@
+# A shift's count is either a constant or in cl. Only the low 6 bits of the count
+# are used, or 5 for a 32-bit shift.
+# DISASM: <left_const>:
+# DISASM:     mov rax, rcx
+# DISASM:     shl rax, 0x3
+# DISASM:     ret
+# DISASM: <right_const>:
+# DISASM:     mov rax, rcx
+# DISASM:     sar rax, 0x3
+# DISASM:     ret
+# DISASM: <right_const_unsigned>:
+# DISASM:     mov rax, rcx
+# DISASM:     shr rax, 0x3
+# DISASM:     ret
+# DISASM: <large_const>:
+# DISASM:     mov rax, rcx
+# DISASM:     shl rax, 0x3
+# DISASM:     ret
+# DISASM: <count_in_rcx>:
+# DISASM:     mov rax, rdx
+# DISASM:     shl rax, cl
+# DISASM:     ret
+# DISASM: <const_first>:
+# DISASM:     mov eax, 0x1
+# DISASM:     shl rax, cl
+# DISASM:     ret
+# DISASM: <left>:
+# DISASM:     mov rax, rcx
+# DISASM:     mov rcx, rdx
+# DISASM:     shl rax, cl
+# DISASM:     ret
+# DISASM: <right>:
+# DISASM:     mov rax, rcx
+# DISASM:     mov rcx, rdx
+# DISASM:     sar rax, cl
+# DISASM:     ret
+# DISASM: <right_unsigned>:
+# DISASM:     mov rax, rcx
+# DISASM:     mov rcx, rdx
+# DISASM:     shr rax, cl
+# DISASM:     ret
+# DISASM: <left_i32>:
+# DISASM:     mov eax, ecx
+# DISASM:     mov ecx, edx
+# DISASM:     shl eax, cl
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     mov eax, 0x0
+# DISASM:     ret
+def int left_const(int a):
+    return a << 3
+
+def int right_const(int a):
+    return a >> 3
+
+def u64 right_const_unsigned(u64 a):
+    return a >> 3
+
+def int large_const(int a):
+    int n = 67
+    return a << n
+
+def int count_in_rcx(int a, int b):
+    return b << a
+
+def int const_first(int a):
+    return 1 << a
+
+def int left(int a, int b):
+    return a << b
+
+def int right(int a, int b):
+    return a >> b
+
+def u64 right_unsigned(u64 a, u64 b):
+    return a >> b
+
+def i32 left_i32(i32 a, i32 b):
+    return a << b
+
+def int main():
+    return 0

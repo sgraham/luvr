@@ -1,0 +1,142 @@
+# Compares give 0 or 1 in a 32-bit register. They don't change their operands, so
+# the result can be in the same register as one of them.
+# DISASM: <eq>:
+# DISASM:     cmp rcx, rdx
+# DISASM:     sete al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <ne>:
+# DISASM:     cmp rcx, rdx
+# DISASM:     setne al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <lt>:
+# DISASM:     cmp rcx, rdx
+# DISASM:     setl al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <le>:
+# DISASM:     cmp rcx, rdx
+# DISASM:     setle al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <gt>:
+# DISASM:     cmp rcx, rdx
+# DISASM:     setg al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <ge>:
+# DISASM:     cmp rcx, rdx
+# DISASM:     setge al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <ult>:
+# DISASM:     cmp rcx, rdx
+# DISASM:     setb al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <ule>:
+# DISASM:     cmp rcx, rdx
+# DISASM:     setbe al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <ugt>:
+# DISASM:     cmp rcx, rdx
+# DISASM:     seta al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <uge>:
+# DISASM:     cmp rcx, rdx
+# DISASM:     setae al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <lt_i32>:
+# DISASM:     cmp ecx, edx
+# DISASM:     setl al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <small_const>:
+# DISASM:     cmp rcx, 0x5
+# DISASM:     setl al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <big_const>:
+# DISASM:     movabs rax, 0x123456789
+# DISASM:     cmp rcx, rax
+# DISASM:     setl al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <const_first>:
+# DISASM:     mov eax, 0x5
+# DISASM:     cmp rax, rcx
+# DISASM:     setl al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <two_consts>:
+# DISASM:     mov eax, 0xa
+# DISASM:     cmp rax, 0x6
+# DISASM:     setl al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <sum_first>:
+# DISASM:     mov rax, rcx
+# DISASM:     add rax, rdx
+# DISASM:     cmp rax, r8
+# DISASM:     setl al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     mov eax, 0x0
+# DISASM:     ret
+def bool eq(int a, int b):
+    return a == b
+
+def bool ne(int a, int b):
+    return a != b
+
+def bool lt(int a, int b):
+    return a < b
+
+def bool le(int a, int b):
+    return a <= b
+
+def bool gt(int a, int b):
+    return a > b
+
+def bool ge(int a, int b):
+    return a >= b
+
+def bool ult(u64 a, u64 b):
+    return a < b
+
+def bool ule(u64 a, u64 b):
+    return a <= b
+
+def bool ugt(u64 a, u64 b):
+    return a > b
+
+def bool uge(u64 a, u64 b):
+    return a >= b
+
+def bool lt_i32(i32 a, i32 b):
+    return a < b
+
+def bool small_const(int a):
+    return a < 5
+
+def bool big_const(int a):
+    return a < 0x123456789
+
+def bool const_first(int a):
+    return 5 < a
+
+def bool two_consts():
+    int x = 10
+    return x < 6
+
+def bool sum_first(int a, int b, int c):
+    return a + b < c
+
+def int main():
+    return 0

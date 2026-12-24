@@ -1,0 +1,43 @@
+# Operations on 32-bit values use 32-bit registers. The upper half of a register
+# with a 32-bit value in it can be anything.
+# DISASM: <add>:
+# DISASM:     mov eax, ecx
+# DISASM:     add eax, edx
+# DISASM:     ret
+# DISASM: <sub_const>:
+# DISASM:     mov eax, ecx
+# DISASM:     sub eax, 0x5
+# DISASM:     ret
+# DISASM: <mul>:
+# DISASM:     mov eax, ecx
+# DISASM:     imul eax, edx
+# DISASM:     ret
+# DISASM: <negate>:
+# DISASM:     mov eax, ecx
+# DISASM:     neg eax
+# DISASM:     ret
+# DISASM: <invert>:
+# DISASM:     mov eax, ecx
+# DISASM:     xor eax, 0x1
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     mov eax, 0x0
+# DISASM:     ret
+def i32 add(i32 a, i32 b):
+    return a + b
+
+def i32 sub_const(i32 a):
+    return a - 5
+
+def i32 mul(i32 a, i32 b):
+    return a * b
+
+def i32 negate(i32 a):
+    return -a
+
+def bool invert(bool a):
+    return not a
+
+def int main():
+    return 0
