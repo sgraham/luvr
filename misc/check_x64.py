@@ -5,7 +5,7 @@
 # assembles the instruction, which must not give fewer bytes. Jumps and calls
 # aren't assembled, because llvm-mc doesn't accept a number as their target:
 #   misc/check_x64.py <command to run unittest...>
-# Exit status is 1 if any form is wrong.
+# Prints nothing if they're all right. Exit status is 1 if any form is wrong.
 
 from dataclasses import dataclass
 import shutil
@@ -103,7 +103,6 @@ def main():
         print(failure)
     if failures:
         sys.exit(f"{len(failures)} failures in {len(forms)} x64 forms")
-    print(f"{len(forms)} x64 forms match llvm-mc")
 
 
 if __name__ == "__main__":
