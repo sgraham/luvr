@@ -578,12 +578,10 @@ static X64Alu il_op_to_x64_alu_op(IlOp il_op) {
 }
 
 void x64_func(Ctx* ctx, const IlFunc* func) {
-#if 1
-  const Name* name = lex_name(ctx, ctx->syms.items[func->sym.u].name);
-  if (name->len != 4 || memcmp((const char*)name->str, "main", 4) != 0) {
+  // TODO: The prelude uses operations that don't have code generation yet.
+  if (ctx->syms.items[func->sym.u].module == ctx->modules.items[MODULE_PRELUDE]) {
     return;
   }
-#endif
 
   Obj* obj = &ctx->obj;
   *vec_push(ctx, &obj->funcs) = (ObjFunc){.sym = func->sym, .off = obj->text.num};
