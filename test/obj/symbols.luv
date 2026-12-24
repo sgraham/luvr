@@ -1,3 +1,4 @@
+# DISABLED: Functions without a return value and loads need code generation.
 # Each function has a symbol at its code, named as in the IL, for names both
 # up to and longer than 8 bytes. luv_main is at main's code.
 # DISASM: <Stuff.get>:

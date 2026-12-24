@@ -1,0 +1,94 @@
+# Parameters are used from the registers that they arrive in, and the result is
+# in rax. Other values don't use the parameters' registers.
+# DISASM: <first>:
+# DISASM:     mov rax, rcx
+# DISASM:     ret
+# DISASM: <second>:
+# DISASM:     mov rax, rdx
+# DISASM:     ret
+# DISASM: <add>:
+# DISASM:     mov rax, rcx
+# DISASM:     add rax, rdx
+# DISASM:     ret
+# DISASM: <sub_reversed>:
+# DISASM:     mov rax, rdx
+# DISASM:     sub rax, rcx
+# DISASM:     ret
+# DISASM: <twice>:
+# DISASM:     mov rax, rcx
+# DISASM:     add rax, rcx
+# DISASM:     ret
+# DISASM: <from_const>:
+# DISASM:     mov eax, 0x5
+# DISASM:     sub rax, rcx
+# DISASM:     ret
+# DISASM: <small_const>:
+# DISASM:     mov rax, rcx
+# DISASM:     or rax, 0x5
+# DISASM:     ret
+# DISASM: <big_const>:
+# DISASM:     mov rax, rcx
+# DISASM:     movabs r10, 0x123456789
+# DISASM:     add rax, r10
+# DISASM:     ret
+# DISASM: <used_twice>:
+# DISASM:     mov rax, rcx
+# DISASM:     add rax, rdx
+# DISASM:     xor rax, rcx
+# DISASM:     ret
+# DISASM: <four>:
+# DISASM:     mov rax, rcx
+# DISASM:     sub rax, rdx
+# DISASM:     mov r10, r8
+# DISASM:     sub r10, r9
+# DISASM:     xor rax, r10
+# DISASM:     ret
+# DISASM: <three_temps>:
+# DISASM:     mov rax, rcx
+# DISASM:     add rax, 0x1
+# DISASM:     mov r10, rdx
+# DISASM:     add r10, 0x1
+# DISASM:     mov r11, r8
+# DISASM:     and r11, r9
+# DISASM:     xor r10, r11
+# DISASM:     xor rax, r10
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     mov eax, 0x0
+# DISASM:     ret
+def int first(int a, int b):
+    return a
+
+def int second(int a, int b):
+    return b
+
+def int add(int a, int b):
+    return a + b
+
+def int sub_reversed(int a, int b):
+    return b - a
+
+def int twice(int a):
+    return a + a
+
+def int from_const(int a):
+    return 5 - a
+
+def int small_const(int a):
+    return a | 5
+
+def int big_const(int a):
+    return a + 0x123456789
+
+def int used_twice(int a, int b):
+    return (a + b) ^ a
+
+def int four(int a, int b, int c, int d):
+    return (a - b) ^ (c - d)
+
+def int three_temps(int a, int b, int c, int d):
+    return (a + 1) ^ ((b + 1) ^ (c & d))
+
+def int main():
+    return 0

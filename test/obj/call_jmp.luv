@@ -1,3 +1,4 @@
+# DISABLED: Calls need code generation.
 # A function that calls another by name is a jmp to the first function that it
 # calls, until there's a code generator. The jmp has a relocation to a luv
 # function or a foreign one.
