@@ -602,6 +602,8 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       continue;
     }
 
+    X64Reg dst = il_op_has_result[op] ? value_reg(x64, d) : X64_REG_NONE;
+
     switch (op) {
       case OP_RET: {
         if (ins_a(ins) == 0) {
@@ -619,12 +621,28 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         break;
       }
 
+      case OP_SEXT32: {
+        Operand a = decode_operand(func, ins_a(ins));
+        release_reg(x64, d);
+        X64Reg a_reg = use_value(x64, func, a.val);
+        x64_movsxd(ctx, dst, a_reg);
+        break;
+      }
+
+      case OP_ZEXT32: 
+      case OP_TRUNC: {
+        Operand a = decode_operand(func, ins_a(ins));
+        release_reg(x64, d);
+        X64Reg a_reg = use_value(x64, func, a.val);
+        x64_mov_rr(ctx, X64_SIZE_32, dst, a_reg);
+        break;
+      }
+
       case OP_NEG: {
         Operand a = decode_operand(func, ins_a(ins));
-        X64Reg dst = value_reg(x64, d);
+        ASSERT(!a.is_const);
 
-        // If %A has no register, use %D's.
-        if (!a.is_const && !has_reg(x64, a.val)) {
+        if (!has_reg(x64, a.val)) {
           X64Reg preferred = free_preferred(x64, func, a.val);
           if (preferred == X64_REG_NONE) {
             release_reg(x64, d);
@@ -635,12 +653,8 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
 
         x64_neg(ctx, /*TODO*/X64_SIZE_64, dst);
 
-        if (a.is_const) {
-          x64_mov_ri(ctx, x64_size(a.type), dst, a.imm);
-        } else {
-          if (value_reg(x64, a.val) != dst) {
-            x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, dst, value_reg(x64, a.val));
-          }
+        if (value_reg(x64, a.val) != dst) {
+          x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, dst, value_reg(x64, a.val));
         }
         break;
       }
@@ -654,7 +668,6 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         // These are all of the form "%D = OP %A %B". It's a bit tricky because
         // x64 does e.g. "add rax, rcx" where %A == %D in our IL.
 
-        X64Reg dst = value_reg(x64, d);
         Operand a = decode_operand(func, ins_a(ins));
         Operand b = decode_operand(func, ins_b(ins));
 
@@ -721,12 +734,8 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       }
 
       case OP_PARAM: {
-        if (!has_reg(x64, d)) {
-          break;
-        }
         i32 param_num = ins_a(ins);
         CHECK(param_num < 4);
-        X64Reg dst = value_reg(x64, d);
         release_reg(x64, d);
         if (dst != x64_param_reg(param_num)) {
           CHECK(dst == X64_RAX || dst == X64_R10 || dst == X64_R11);
