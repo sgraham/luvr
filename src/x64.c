@@ -462,17 +462,39 @@ static X64Reg value_reg(X64* x64, Value val) {
   return x64->value_to_reg.items[val.u];
 }
 
+static bool value_is_param(const IlFunc* func, Value val, u32* param_num) {
+  ASSERT(val.u < func->ins.num);
+  Ins ins = func->ins.items[val.u];
+  if (ins_op(ins) == OP_PARAM) {
+    if (param_num) {
+      *param_num = ins_a(ins);
+    }
+    return true;
+  }
+  return false;
+}
+
+// The order registers are allocated in. Parameter arrival registers come after
+// RAX, R10, and R11, to avoid mucking with those unnecessarily.
+static const X64Reg x64_reg_order[] = {
+    X64_RAX, X64_R10, X64_R11, X64_RCX, X64_RDX, X64_R8, X64_R9,
+    // No way to push/pop these yet.
+    // X64_RBX, X64_RBP, XX64_RSI, X64_RDI, X64_R12, X64_R13, X64_R14, X64_R15
+};
+
+static inline bool reg_is_free(X64* x64, X64Reg reg) {
+  return (x64->free_regs >> reg) & 1;
+}
 
 static X64Reg find_unused_register(X64* x64) {
-#if ARCH_X64 && OS_WINDOWS
-  X64Reg reg = _tzcnt_u64(x64->free_regs);
-#elif COMPILER_CLANG
-  X64Reg reg = __builtin_ctzg(x64->free_regs, 64);
-#else
-#error todo
-#endif
-  CHECK(reg < X64_REG_COUNT);
-  return reg;
+  for (u32 i = 0; i < COUNTOF(x64_reg_order); ++i) {
+    X64Reg reg = x64_reg_order[i];
+    if (reg_is_free(x64, reg)) {
+      return reg;
+    }
+  }
+  CHECK(false && "no spilling yet");
+  return X64_REG_NONE;
 }
 
 static void assign_reg(X64* x64, Value val, X64Reg reg) {
@@ -488,10 +510,24 @@ static void release_reg(X64* x64, Value val) {
   x64->free_regs |= 1ull << reg;
 }
 
-static X64Reg use_value(X64* x64, Value val) {
+static X64Reg x64_param_reg(u32 param_num) {
+  ASSERT(param_num < 4);
+  static const X64Reg arrival[] = {X64_RCX, X64_RDX, X64_R8, X64_R9};
+  return arrival[param_num];
+}
+
+static X64Reg use_value(X64* x64, const IlFunc* func, Value val) {
   ASSERT(val.u < x64->value_to_reg.num);
   X64Reg reg = x64->value_to_reg.items[val.u];
   if (reg == X64_REG_NONE) {
+    u32 param_num;
+    if (value_is_param(func, val, &param_num)) {
+      reg = x64_param_reg(param_num);
+      if (reg_is_free(x64, reg)) {
+        assign_reg(x64, val, reg);
+        return reg;
+      }
+    }
     reg = find_unused_register(x64);
     assign_reg(x64, val, reg);
   }
@@ -593,8 +629,13 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
 
         // 2. If %A has no register, use %D's.
         if (!a.is_const && !has_reg(x64, a.val)) {
-          release_reg(x64, d);
-          assign_reg(x64, a.val, dst);
+          // A parameter instead gets its arrival register.
+          if (value_is_param(func, a.val, NULL)) {
+            use_value(x64, func, a.val);
+          } else {
+            release_reg(x64, d);
+            assign_reg(x64, a.val, dst);
+          }
         }
 
         // 3. Get %B.
@@ -602,7 +643,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         if (b.is_const && !b.is_small) {
           b_reg = find_unused_register(x64);
         } else {
-          b_reg = use_value(x64, b.val);
+          b_reg = use_value(x64, func, b.val);
         }
 
         // 4. Release dst.
@@ -635,15 +676,15 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       }
 
       case OP_PARAM: {
-        i32 param_num = ins_a(ins);
         if (!has_reg(x64, d)) {
           break;
         }
+        i32 param_num = ins_a(ins);
         CHECK(param_num < 4);
         X64Reg dst = value_reg(x64, d);
         release_reg(x64, d);
-        if (dst != X64_RCX + param_num) {
-          x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, dst, X64_RCX + param_num);
+        if (dst != x64_param_reg(param_num)) {
+          x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, dst, x64_param_reg(param_num));
         }
         break;
       }
