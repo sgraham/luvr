@@ -452,7 +452,7 @@ typedef struct Value {
   u32 u;
 } Value;
 
-static X64Reg has_reg(X64* x64, Value val) {
+static bool has_reg(X64* x64, Value val) {
   ASSERT(val.u < x64->value_to_reg.num);
   return x64->value_to_reg.items[val.u] != X64_REG_NONE;
 }
@@ -516,22 +516,23 @@ static X64Reg x64_param_reg(u32 param_num) {
   return arrival[param_num];
 }
 
-static X64Reg use_value(X64* x64, const IlFunc* func, Value val) {
-  ASSERT(val.u < x64->value_to_reg.num);
-  X64Reg reg = x64->value_to_reg.items[val.u];
-  if (reg == X64_REG_NONE) {
-    u32 param_num;
-    if (value_is_param(func, val, &param_num)) {
-      reg = x64_param_reg(param_num);
-      if (reg_is_free(x64, reg)) {
-        assign_reg(x64, val, reg);
-        return reg;
-      }
+static X64Reg free_preferred(X64* x64, const IlFunc* func, Value val) {
+  u32 param_num;
+  if (value_is_param(func, val, &param_num) && param_num < 4) {
+    X64Reg reg = x64_param_reg(param_num);
+    if (reg_is_free(x64, reg)) {
+      return reg;
     }
-    reg = find_unused_register(x64);
-    assign_reg(x64, val, reg);
   }
-  return reg;
+  return X64_REG_NONE;
+}
+
+static X64Reg use_value(X64* x64, const IlFunc* func, Value val) {
+  if (!has_reg(x64, val)) {
+    X64Reg preferred = free_preferred(x64, func, val);
+    assign_reg(x64, val, preferred != X64_REG_NONE ? preferred : find_unused_register(x64));
+  }
+  return value_reg(x64, val);
 }
 
 typedef struct Operand {
@@ -629,19 +630,18 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
 
         // 2. If %A has no register, use %D's.
         if (!a.is_const && !has_reg(x64, a.val)) {
-          // A parameter instead gets its arrival register.
-          if (value_is_param(func, a.val, NULL)) {
-            use_value(x64, func, a.val);
-          } else {
+          X64Reg preferred = free_preferred(x64, func, a.val);
+          if (preferred == X64_REG_NONE) {
             release_reg(x64, d);
-            assign_reg(x64, a.val, dst);
+            preferred = dst;
           }
+          assign_reg(x64, a.val, preferred);
         }
 
         // 3. Get %B.
         X64Reg b_reg;
-        if (b.is_const && !b.is_small) {
-          b_reg = find_unused_register(x64);
+        if (b.is_const) {
+          b_reg = b.is_small ? X64_REG_NONE : find_unused_register(x64);
         } else {
           b_reg = use_value(x64, func, b.val);
         }
@@ -684,6 +684,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         X64Reg dst = value_reg(x64, d);
         release_reg(x64, d);
         if (dst != x64_param_reg(param_num)) {
+          CHECK(dst == X64_RAX || dst == X64_R10 || dst == X64_R11);
           x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, dst, x64_param_reg(param_num));
         }
         break;
