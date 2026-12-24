@@ -600,6 +600,11 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
 
     switch (op) {
       case OP_RET: {
+        if (ins_a(ins) == 0) {
+          x64_ret(ctx);
+          break;
+        }
+
         Operand a = decode_operand(func, ins_a(ins));
         x64_ret(ctx);
         if (a.is_const) {
@@ -610,6 +615,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         break;
       }
 
+      case OP_MUL:
       case OP_ADD:
       case OP_SUB:
       case OP_AND:
@@ -652,12 +658,20 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         }
 
         // 5. Write `OP dst, b`.
-        X64Alu aluop = il_op_to_x64_alu_op(op);
-        if (b.is_small) {
-          x64_alu_ri(ctx, aluop, x64_size(b.type), dst, (i32)b.imm);
+        if (op == OP_MUL) {
+          if (b.is_small) {
+            x64_imul_rri(ctx, x64_size(b.type), dst, dst, (i32)b.imm);
+          } else {
+            x64_imul_rr(ctx, X64_SIZE_64, dst, b_reg);
+          }
         } else {
-          ASSERT(b_reg != X64_REG_NONE);
-          x64_alu_rr(ctx, aluop, /*TODO*/ X64_SIZE_64, dst, b_reg);
+          X64Alu aluop = il_op_to_x64_alu_op(op);
+          if (b.is_small) {
+            x64_alu_ri(ctx, aluop, x64_size(b.type), dst, (i32)b.imm);
+          } else {
+            ASSERT(b_reg != X64_REG_NONE);
+            x64_alu_rr(ctx, aluop, /*TODO*/ X64_SIZE_64, dst, b_reg);
+          }
         }
 
         if (b.is_const && !b.is_small) {
