@@ -67,9 +67,8 @@
 # DISASM:     movzx eax, al
 # DISASM:     ret
 # DISASM: <const_first>:
-# DISASM:     mov eax, 0x5
-# DISASM:     cmp rax, rcx
-# DISASM:     setl al
+# DISASM:     cmp rcx, 0x5
+# DISASM:     setge al
 # DISASM:     movzx eax, al
 # DISASM:     ret
 # DISASM: <two_consts>:
