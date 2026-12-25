@@ -1432,6 +1432,25 @@ extern const char* const il_op_names[];
 extern const u8 il_op_operands[][2];
 extern const bool il_op_has_result[];
 
+static inline IlOp il_op_swap_compare(IlOp op) {
+  // clang-format off
+  switch (op) {
+    case OP_LT: return OP_GT;
+    case OP_GT: return OP_LT;
+    case OP_LE: return OP_GE;
+    case OP_GE: return OP_LE;
+    case OP_ULT: return OP_UGT;
+    case OP_UGT: return OP_ULT;
+    case OP_ULE: return OP_UGE;
+    case OP_UGE: return OP_ULE;
+    case OP_EQ: return OP_EQ;
+    case OP_NE: return OP_NE;
+    default: ASSERT(false && "not reached");
+  }
+  // clang-format on
+  return op;
+}
+
 // Returns whether op ends a block without continuing into the next one. It has
 // to be the last instruction of its block.
 static inline bool il_op_never_falls_through(IlOp op) {

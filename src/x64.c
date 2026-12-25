@@ -640,27 +640,24 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         Operand b = decode_operand(func, ins_b(ins));
         release_reg(x64, d);
 
-        if (a.is_const && a.is_small && b.is_const && b.is_small) {
-          // There's no such thing as x64_alu_ii, so we have to pick one of
-          // these to put into a register when both are consts.
-          a.is_small = false;
+        if (a.is_const && !b.is_const) {
+          Operand tmp = a;
+          a = b;
+          b = tmp;
+          op = il_op_swap_compare(op);
         }
 
-        X64Reg a_reg;
-        if (a.is_const) {
-          a_reg = a.is_small ? X64_REG_NONE : find_unused_register(x64);
-        } else {
-          a_reg = use_value(x64, func, a.val);
-        }
-
-        X64Reg b_reg;
-        if (b.is_const) {
-          b_reg = b.is_small ? X64_REG_NONE : find_unused_register(x64);
-        } else {
+        X64Reg a_reg = a.is_const ? find_unused_register(x64) : use_value(x64, func, a.val);
+        X64Reg b_reg = X64_REG_NONE;
+        if (!b.is_const) {
           b_reg = use_value(x64, func, b.val);
+        } else if (!b.is_small) {
+          x64->free_regs &= ~(1ull << a_reg);
+          b_reg = find_unused_register(x64);
+          if (a.is_const) {
+            x64->free_regs |= 1ull << a_reg;
+          }
         }
-
-
         x64_movzx8(ctx, dst, dst);
         static X64Cond op_to_cond[] = {
             [OP_EQ] = X64_COND_E,    //
@@ -676,23 +673,19 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         };
         X64Cond cond = op_to_cond[op];
         ASSERT(cond);
-        if (a.is_const && a.is_small) {
-          x64_setcc(ctx, cond ^ 1, dst);
-        } else {
-          x64_setcc(ctx, cond, dst);
-        }
+
+        x64_setcc(ctx, cond, dst);
+
         if (b.is_small) {
           x64_alu_ri(ctx, X64_CMP, size, a_reg, (i32)b.imm);
-        } else if (a.is_small) {
-          x64_alu_ri(ctx, X64_CMP, size, b_reg, (i32)a.imm);
         } else {
           x64_alu_rr(ctx, X64_CMP, size, a_reg, b_reg);
+          if (b.is_const) {
+            x64_mov_ri(ctx, x64_size(b.type), b_reg, b.imm);
+          }
         }
 
-        if (b.is_const && !b.is_small) {
-          x64_mov_ri(ctx, x64_size(b.type), b_reg, b.imm);
-        }
-        if (a.is_const && !a.is_small) {
+        if (a.is_const) {
           x64_mov_ri(ctx, x64_size(a.type), a_reg, a.imm);
         }
         break;
