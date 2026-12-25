@@ -1892,6 +1892,7 @@ void x64_func(Ctx* ctx, const IlFunc* func);
 typedef enum X64Size {
   X64_SIZE_32,
   X64_SIZE_64,
+  X64_SIZE_NONE,
 } X64Size;
 
 // The arithmetic operations that share the same encodings, numbered as in the

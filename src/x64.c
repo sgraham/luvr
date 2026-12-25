@@ -602,7 +602,12 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       continue;
     }
 
-    X64Reg dst = il_op_has_result[op] ? value_reg(x64, d) : X64_REG_NONE;
+    X64Reg dst = X64_REG_NONE;
+    X64Size size = X64_SIZE_NONE;
+    if (il_op_has_result[op]) {
+      dst = value_reg(x64, d);
+      size = x64_size(ins_type(ins));
+    }
 
     switch (op) {
       case OP_RET: {
@@ -621,20 +626,38 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         break;
       }
 
-      case OP_SEXT32: {
+
+      case OP_SEXT8:
+      case OP_SEXT16:
+      case OP_SEXT32:
+      case OP_ZEXT8:
+      case OP_ZEXT16:
+      case OP_ZEXT32: {
         Operand a = decode_operand(func, ins_a(ins));
         release_reg(x64, d);
         X64Reg a_reg = use_value(x64, func, a.val);
-        x64_movsxd(ctx, dst, a_reg);
+
+        // clang-format off
+        switch (op) {
+          case OP_SEXT8: x64_movsx8(ctx, size, dst, a_reg); break;
+          case OP_SEXT16: x64_movsx16(ctx, size, dst, a_reg); break;
+          case OP_SEXT32: x64_movsxd(ctx, dst, a_reg); break;
+          case OP_ZEXT8: x64_movzx8(ctx, dst, a_reg); break;
+          case OP_ZEXT16: x64_movzx16(ctx, dst, a_reg); break;
+          case OP_ZEXT32: x64_mov_rr(ctx, X64_SIZE_32, dst, a_reg); break;
+          default: ASSERT(false && "not reached");
+        }
+        // clant-format on
         break;
       }
 
-      case OP_ZEXT32: 
       case OP_TRUNC: {
         Operand a = decode_operand(func, ins_a(ins));
         release_reg(x64, d);
         X64Reg a_reg = use_value(x64, func, a.val);
-        x64_mov_rr(ctx, X64_SIZE_32, dst, a_reg);
+        if (dst != a_reg) {
+          x64_mov_rr(ctx, X64_SIZE_32, dst, a_reg);
+        }
         break;
       }
 
@@ -651,10 +674,10 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
           assign_reg(x64, a.val, preferred);
         }
 
-        x64_neg(ctx, /*TODO*/X64_SIZE_64, dst);
+        x64_neg(ctx, size, dst);
 
         if (value_reg(x64, a.val) != dst) {
-          x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, dst, value_reg(x64, a.val));
+          x64_mov_rr(ctx, size, dst, value_reg(x64, a.val));
         }
         break;
       }
@@ -706,7 +729,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
           if (b.is_small) {
             x64_imul_rri(ctx, x64_size(b.type), dst, dst, (i32)b.imm);
           } else {
-            x64_imul_rr(ctx, X64_SIZE_64, dst, b_reg);
+            x64_imul_rr(ctx, size, dst, b_reg);
           }
         } else {
           X64Alu aluop = il_op_to_x64_alu_op(op);
@@ -714,7 +737,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
             x64_alu_ri(ctx, aluop, x64_size(b.type), dst, (i32)b.imm);
           } else {
             ASSERT(b_reg != X64_REG_NONE);
-            x64_alu_rr(ctx, aluop, /*TODO*/ X64_SIZE_64, dst, b_reg);
+            x64_alu_rr(ctx, aluop, size, dst, b_reg);
           }
         }
 
@@ -726,7 +749,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
           x64_mov_ri(ctx, x64_size(a.type), dst, a.imm);
         } else {
           if (value_reg(x64, a.val) != dst) {
-            x64_mov_rr(ctx, /*TODO*/ X64_SIZE_64, dst, value_reg(x64, a.val));
+            x64_mov_rr(ctx, size, dst, value_reg(x64, a.val));
           }
         }
 
