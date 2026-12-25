@@ -738,6 +738,10 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
           assign_reg(x64, a.val, preferred);
         }
 
+        if (has_reg(x64, d)) {
+          release_reg(x64, d);
+        }
+
         x64_neg(ctx, size, dst);
 
         if (value_reg(x64, a.val) != dst) {
