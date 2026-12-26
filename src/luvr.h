@@ -1720,6 +1720,15 @@ typedef enum X64Reg {
   X64_REG_NONE = 0xff,
 } X64Reg;
 
+// A move of either a register or a constant to dst.
+typedef struct X64Move {
+  X64Reg dst;
+  X64Reg src;  // X64_REG_NONE for a constant.
+  i64 imm;
+  IlType type;
+  bool is_temp;  // dst is only used by the instruction after the moves.
+} X64Move;
+
 // The code generator's temporary data, for the function being generated.
 typedef struct X64 {
   // A buffer of X64_CODE_SIZE bytes, allocated for the first function. The
@@ -1739,6 +1748,11 @@ typedef struct X64 {
 
   // 1 << X64Reg is set when the register is in use.
   u64 free_regs;
+
+  // Moves that run before the instruction that's being written. The first one is
+  // the last to run.
+  X64Move moves[4];
+  u32 num_moves;
 } X64;
 
 // The object writer's temporary data. The relocations, symbol table, and
