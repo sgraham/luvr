@@ -665,6 +665,15 @@ static void operand_to_released_reg(X64* x64, const IlFunc* func, Operand opnd, 
   operand_to_specific_reg(x64, func, opnd, reg, ins_type(func->ins.items[d.u]));
 }
 
+static void operand_into_required_reg(Ctx* ctx,
+                                      const IlFunc* func,
+                                      X64Reg reg,
+                                      Operand opnd,
+                                      IlType type) {
+  ASSERT(reg_is_free(&ctx->x64, reg) && "todo; something like moves");
+  operand_to_specific_reg(&ctx->x64, func, opnd, reg, type);
+}
+
 static void x64_alu(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Src src) {
   if (src.reg == X64_REG_NONE) {
     x64_alu_ri(ctx, op, size, dst, src.imm);
@@ -758,6 +767,30 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         x64_movzx8(ctx, dst, dst);
         x64_setcc(ctx, op_to_cond[op], dst);
         x64_alu(ctx, X64_CMP, size, a_reg, b_src);
+        write_moves(ctx);
+        break;
+      }
+
+      case OP_SAR:
+      case OP_SHR:
+      case OP_SHL: {
+        Operand a = decode_operand(func, ins_a(ins));
+        Operand b = decode_operand(func, ins_b(ins));
+        if (!b.is_const) {
+          operand_into_required_reg(ctx, func, X64_RCX, b, ins_type(ins));
+        }
+        static X64Cond op_to_shift[] = {
+            [OP_SHL] = X64_SHL,  //
+            [OP_SHR] = X64_SHR,  //
+            [OP_SAR] = X64_SAR,  //
+        };
+        operand_to_released_reg(x64, func, a, d);
+        if (b.is_const) {
+          x64_shift_ri(ctx, op_to_shift[op], size, dst,
+                       (i32)b.imm & (size == X64_SIZE_64 ? 63 : 31));
+        } else {
+          x64_shift_cl(ctx, op_to_shift[op], size, dst);
+        }
         write_moves(ctx);
         break;
       }
