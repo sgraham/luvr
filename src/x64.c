@@ -795,6 +795,26 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         break;
       }
 
+      case OP_MAX:
+      case OP_MIN:
+      case OP_UMIN:
+      case OP_UMAX: {
+        Operand a = decode_operand(func, ins_a(ins));
+        Operand b = decode_operand(func, ins_b(ins));
+        X64Reg b_reg = operand_to_any_reg(x64, func, b);
+        operand_to_released_reg(x64, func, a, d);
+        static X64Cond op_to_cond[] = { 
+          [OP_MIN] = X64_COND_G,
+          [OP_MAX] = X64_COND_L,
+          [OP_UMIN] = X64_COND_A,
+          [OP_UMAX] = X64_COND_B,
+        };
+        x64_cmovcc(ctx, op_to_cond[op], size, dst, b_reg);
+        x64_alu_rr(ctx, X64_CMP, size, dst, b_reg);
+        write_moves(ctx);
+        break;
+      }
+
       case OP_SEXT8:
       case OP_SEXT16:
       case OP_SEXT32:
@@ -895,6 +915,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
     }
     fprintf(stderr, "\n");
 #endif
+    ASSERT(x64->num_moves == 0);
   }
 
 fail:;
