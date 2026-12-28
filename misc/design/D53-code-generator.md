@@ -395,7 +395,7 @@ including the user's, unless the user would rather.
 | 2a | The backward pass in one block, with no calls and no spilling: `PARAM` in registers, constants, `ADD` to `XOR`, `RET`. Only the 7 volatile registers, with a `CHECK` on running out. A `ud2` body for a function with any other operation. | User |
 | 2b | Fixed registers and hints: parameters 1 to 4 arrive in `rcx`, `rdx`, `r8`, `r9`, the result goes in `rax`, and values are given the register that they'll be needed in where possible. | User |
 | 2c | `MUL`, `DIV`, `UDIV`, `REM`, `UREM` (`rax`/`rdx`), shifts (`cl`), `NEG`, `MIN`/`MAX` with `cmov`, extensions and `TRUNC`, and compares that make 0 or 1 (`setcc`). | User |
-| 2d | The frame: prologue, epilogue, `.xdata`, `.pdata`, `ADDR32NB` in `Obj` and the COFF writer. The pass reports which nonvolatile registers it used and the frame's size, and the nonvolatile registers can then be assigned. | Claude |
+| 2d | The frame: prologue and epilogue. The pass reports which nonvolatile registers it used and the frame's size, and the nonvolatile registers can then be assigned. `.xdata`, `.pdata`, and `ADDR32NB` in the COFF writer were part of this, and are deferred (2026-12-27) until native code is debugged or exceptions have to pass through it. | Claude |
 | 3a | `SLOT`, `LOAD`, `STORE`: the slots' layout in the frame, narrow loads and stores, and fusing addresses. Parameters from 5 on, from the stack. | User |
 | 3b | Direct `CALL`s: arguments, the home space and stack arguments, the result, and values live across the call. | User |
 | 3c | Spilling within a block, when more values are live than there are registers. | User |

@@ -1,0 +1,46 @@
+# Parameters can't always stay in the registers that they arrive in. Dividing
+# overwrites rdx, so b is moved to r8. In third_param, c arrives in r8, so it has
+# to be moved to another register before b is.
+# DISASM: <two_params>:
+# DISASM:     mov r8, rdx
+# DISASM:     mov rax, rcx
+# DISASM:     cqo
+# DISASM:     idiv r8
+# DISASM:     mov r11, rax
+# DISASM:     mov rax, rcx
+# DISASM:     cqo
+# DISASM:     idiv r8
+# DISASM:     mov r10, rdx
+# DISASM:     mov rax, r11
+# DISASM:     xor rax, r10
+# DISASM:     ret
+# DISASM: <third_param>:
+# DISASM:     mov r10, r8
+# DISASM:     mov r8, rdx
+# DISASM:     mov r11, rcx
+# DISASM:     add r10, 0x1
+# DISASM:     mov rax, r11
+# DISASM:     cqo
+# DISASM:     idiv r8
+# DISASM:     mov rcx, rax
+# DISASM:     mov rax, r11
+# DISASM:     cqo
+# DISASM:     idiv r8
+# DISASM:     mov r11, rdx
+# DISASM:     mov rax, rcx
+# DISASM:     xor rax, r11
+# DISASM:     xor rax, r10
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     mov eax, 0x0
+# DISASM:     ret
+def int two_params(int a, int b):
+    return (a / b) ^ (a % b)
+
+def int third_param(int a, int b, int c):
+    x = c + 1
+    return ((a / b) ^ (a % b)) ^ x
+
+def int main():
+    return 0

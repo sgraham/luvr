@@ -1722,7 +1722,7 @@ typedef enum X64Reg {
 
 // A move of either a register or a constant to dst.
 typedef struct X64Move {
-  X64Reg dst;
+  X64Reg dest;
   X64Reg src;  // X64_REG_NONE for a constant.
   i64 imm;
   IlType type;

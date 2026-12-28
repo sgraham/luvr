@@ -671,25 +671,71 @@ typedef struct X64Src {
 } X64Src;
 
 static void add_move(X64* x64, X64Move move) {
-  if (move.src != move.dst) {
+  if (move.src != move.dest) {
     ASSERT(x64->num_moves < COUNTOF(x64->moves));
     for (u32 i = 0; i < x64->num_moves; ++i) {
-      ASSERT(x64->moves[i].dst != move.dst);
+      ASSERT(x64->moves[i].dest != move.dest);
     }
     x64->moves[x64->num_moves++] = move;
   }
 }
 
+static void write_move(Ctx* ctx, X64Move move) {
+  if (move.src == X64_REG_NONE) {
+    x64_mov_ri(ctx, x64_size(move.type), move.dest, move.imm);
+  } else {
+    x64_mov_rr(ctx, x64_size(move.type), move.dest, move.src);
+  }
+}
+
+// Returns whether any of the moves that haven't been written yet writes to reg.
+static bool any_move_writes_to(const X64* x64, X64Reg reg) {
+  for (u32 i = 0; i < x64->num_moves; ++i) {
+    if (x64->moves[i].dest == reg) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Returns the index of a move that can run after all of the others. The other
+// moves run before it, so none of them can write to its source. A constant has
+// no source, so it can always be last.
+static u32 find_last_move(const X64* x64) {
+  // If there's more than one, the last one added is used, so that moves that
+  // don't affect each other run in the order they were added.
+  for (u32 i = x64->num_moves; i-- > 0;) {
+    if (!any_move_writes_to(x64, x64->moves[i].src)) {
+      return i;
+    }
+  }
+  // For example, swapping two registers needs a third one.
+  CHECK(false && "TODO: cycle of moves");
+  return 0;
+}
+
 // Writes the moves added for an instruction, and ends its reservations. This is
 // called after the instruction is written, so that the moves run before it.
+//
+// The moves have to work as if they all ran at the same time, so that each one
+// gets the value that its source had before any of them ran. For example, if a
+// function's parameters b and c arrive in rdx and r8, and have to be moved to r8
+// and r10, c has to be moved first, because moving b overwrites it:
+//
+//   mov r10, r8
+//   mov r8, rdx
+//
+// The code is written backwards, so each time around the loop writes the move
+// that runs last out of the ones that are left.
 static void write_moves(Ctx* ctx) {
   X64* x64 = &ctx->x64;
   while (x64->num_moves > 0) {
-    X64Move move = x64->moves[--x64->num_moves];
-    if (move.src == X64_REG_NONE) {
-      x64_mov_ri(ctx, x64_size(move.type), move.dst, move.imm);
-    } else {
-      x64_mov_rr(ctx, x64_size(move.type), move.dst, move.src);
+    u32 last = find_last_move(x64);
+    write_move(ctx, x64->moves[last]);
+    // Keep the rest in the order they were added.
+    --x64->num_moves;
+    for (u32 i = last; i < x64->num_moves; ++i) {
+      x64->moves[i] = x64->moves[i + 1];
     }
   }
   x64->reserved_regs = 0;
@@ -738,7 +784,7 @@ static X64Reg operand_to_any_reg(X64* x64, const IlFunc* func, Operand opnd) {
     return value_get_or_assign_reg(x64, func, opnd.val);
   }
   X64Reg reg = reserve_unused_reg(x64);
-  add_move(x64, (X64Move){.dst = reg, .src = X64_REG_NONE, .imm = opnd.imm, .type = opnd.type});
+  add_move(x64, (X64Move){.dest = reg, .src = X64_REG_NONE, .imm = opnd.imm, .type = opnd.type});
   return reg;
 }
 
@@ -759,7 +805,7 @@ static void operand_to_specific_reg(X64* x64,
                                     IlType type) {
   ASSERT((x64->reserved_regs >> reg) & 1);
   if (opnd.is_const) {
-    add_move(x64, (X64Move){.dst = reg, .src = X64_REG_NONE, .imm = opnd.imm, .type = type});
+    add_move(x64, (X64Move){.dest = reg, .src = X64_REG_NONE, .imm = opnd.imm, .type = type});
     return;
   }
   // If the value can be computed in reg, there's no need for a move.
@@ -767,7 +813,7 @@ static void operand_to_specific_reg(X64* x64,
     value_assign_reg(x64, opnd.val, reg);
   }
   X64Reg src = value_get_or_assign_reg(x64, func, opnd.val);
-  add_move(x64, (X64Move){.dst = reg, .src = src, .type = type});
+  add_move(x64, (X64Move){.dest = reg, .src = src, .type = type});
 }
 
 static void x64_alu(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Src src) {
@@ -1016,11 +1062,11 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         i32 param_num = ins_a(ins);
         ASSERT(param_num < 4);
         value_release_reg(x64, d);
-        if (dst != x64_param_reg(param_num)) {
-          // TODO: Another parameter that hasn't been moved yet could be in dst.
-          ASSERT(dst != X64_RCX && dst != X64_RDX && dst != X64_R8 && dst != X64_R9);
-          x64_mov_rr(ctx, size, dst, x64_param_reg(param_num));
-        }
+        add_move(x64, (X64Move){
+                          .dest = dst,
+                          .src = x64_param_reg(param_num),
+                          .type = ins_type(ins),
+                      });
         break;
       }
 
@@ -1032,7 +1078,13 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         x64_func_end_unsupported(ctx);
         return;
     }
-    write_moves(ctx);
+
+    // Don't write moves while collecting PARAMs so that they can be ordered
+    // together to make it as if they are happening in parallel. The write_moves
+    // for params will happen when we get to the OP_BLOCK after all the params.
+    if (op != OP_PARAM) {
+      write_moves(ctx);
+    }
 
 #if 0 && BUILD_DEBUG
     fprintf(stderr, "%u: %s  ; now reg:", i, il_op_names[op]);
