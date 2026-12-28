@@ -779,7 +779,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         if (!b.is_const) {
           operand_into_required_reg(ctx, func, X64_RCX, b, ins_type(ins));
         }
-        static X64Cond op_to_shift[] = {
+        static X64Shift op_to_shift[] = {
             [OP_SHL] = X64_SHL,  //
             [OP_SHR] = X64_SHR,  //
             [OP_SAR] = X64_SAR,  //
