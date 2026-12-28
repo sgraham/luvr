@@ -1,0 +1,12 @@
+# A function that does nothing is only a ret.
+# DISASM: <nothing>:
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     mov eax, 0x0
+# DISASM:     ret
+def nothing():
+    pass
+
+def int main():
+    return 0

@@ -1755,6 +1755,10 @@ typedef struct X64 {
   // register for itself, so no other value can be given it.
   u64 reserved_regs;
 
+  // 1 << X64Reg is set when the function has used the register. The nonvolatile
+  // ones have to be saved by the prologue.
+  u64 used_regs;
+
   // Moves that run before the instruction that's being written, in order.
   X64Move moves[4];
   u32 num_moves;

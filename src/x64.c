@@ -36,14 +36,11 @@ static void x64_func_begin(Ctx* ctx, const IlFunc* func) {
 
   x64->outgoing_size = x64_outgoing_size(&ctx->ssa, func);
 
-  // TODO: not sure, just make all volatile available to start with.
-  x64->free_regs = (1u << X64_RAX) |  //
-                   (1u << X64_RCX) |  //
-                   (1u << X64_RDX) |  //
-                   (1u << X64_R8) |   //
-                   (1u << X64_R9) |   //
-                   (1u << X64_R10) |  //
-                   (1u << X64_R11);   //
+  // rsp is the only register that values can't be assigned to.
+  x64->free_regs = 0xffff & ~(1ull << X64_RSP);
+  x64->used_regs = 0;
+  x64->reserved_regs = 0;
+  x64->num_moves = 0;
 }
 
 // Writes bytes at the addresses just lower than the code written so far.
@@ -429,13 +426,77 @@ void x64_patch_back(Ctx* ctx, X64PatchId patch) {
   x64_encode_imm(x64->code + patch.u, x64->pos - (patch.u + 4), 4);
 }
 
-// Appends the function's code to ctx->obj.text, with its relocations converted
-// to offsets in ctx->obj.text.
-static void x64_func_end(Ctx* ctx) {
+// The registers that a function has to restore before it returns, other than
+// rsp.
+#define X64_NONVOLATILE_REGS                                                                 \
+  (1ull << X64_RBX | 1ull << X64_RBP | 1ull << X64_RSI | 1ull << X64_RDI | 1ull << X64_R12 | \
+   1ull << X64_R13 | 1ull << X64_R14 | 1ull << X64_R15)
+
+// The parts of a function's frame that the prologue makes, and the epilogue
+// removes.
+typedef struct X64Frame {
+  u64 pushed_regs;  // 1 << X64Reg is set for each.
+  u32 size;         // How much is subtracted from rsp after the pushes.
+} X64Frame;
+
+static X64Frame x64_frame(const X64* x64) {
+  X64Frame frame = {
+      .pushed_regs = x64->used_regs & X64_NONVOLATILE_REGS,
+      .size = x64->outgoing_size,
+  };
+  if (frame.pushed_regs == 0 && frame.size == 0) {
+    return frame;
+  }
+  // rsp has to be a multiple of 16 in the function's body. The caller's rsp was
+  // a multiple of 16 when it called this function, and the call pushed the 8
+  // byte return address, so the pushes and frame.size have to make up the rest.
+  u32 pushed_size = 8;
+  for (X64Reg reg = X64_RAX; reg <= X64_R15; ++reg) {
+    pushed_size += (frame.pushed_regs >> reg & 1) * 8;
+  }
+  frame.size += (pushed_size + frame.size) % 16;
+  // The stack grows a page at a time, when the page after the last one is
+  // touched, so a larger frame would have to touch each of its pages in order.
+  CHECK(frame.size < 4096);
+  return frame;
+}
+
+static void x64_prologue(Ctx* ctx, X64Frame frame) {
+  if (frame.size > 0) {
+    x64_alu_ri(ctx, X64_SUB, X64_SIZE_64, X64_RSP, (i32)frame.size);
+  }
+  for (X64Reg reg = X64_R15 + 1; reg-- > X64_RAX;) {
+    if (frame.pushed_regs >> reg & 1) {
+      x64_push(ctx, reg);
+    }
+  }
+}
+
+// The unwinder recognizes an epilogue by its instructions, so there can't be
+// anything else in it.
+static void x64_epilogue(Ctx* ctx, X64Frame frame) {
+  x64_ret(ctx);
+  for (X64Reg reg = X64_RAX; reg <= X64_R15; ++reg) {
+    if (frame.pushed_regs >> reg & 1) {
+      x64_pop(ctx, reg);
+    }
+  }
+  if (frame.size > 0) {
+    x64_alu_ri(ctx, X64_ADD, X64_SIZE_64, X64_RSP, (i32)frame.size);
+  }
+}
+
+// Appends the code that's been written to ctx->obj.text, with its relocations
+// converted to offsets in ctx->obj.text.
+static void x64_append_to_obj(Ctx* ctx) {
   X64* x64 = &ctx->x64;
   Obj* obj = &ctx->obj;
   u32 start = obj->text.num;
   u32 len = X64_CODE_SIZE - x64->pos;
+  if (len == 0) {
+    // An empty function's body has no code.
+    return;
+  }
   vec_reserve(ctx, &obj->text, len);
   memcpy(obj->text.items + start, x64->code + x64->pos, len);
   obj->text.num += len;
@@ -445,6 +506,28 @@ static void x64_func_end(Ctx* ctx) {
     *vec_push(ctx, &obj->text_relocs) = reloc;
   }
   vec_clear(&x64->relocs);
+  x64->pos = X64_CODE_SIZE;
+}
+
+// Which registers have to be saved isn't known until all of the function's body
+// has been written. The epilogue runs after the body, so it can't be written to
+// x64->code before it, and is appended separately.
+static void x64_func_end(Ctx* ctx) {
+  X64Frame frame = x64_frame(&ctx->x64);
+  x64_prologue(ctx, frame);
+  x64_append_to_obj(ctx);
+  x64_epilogue(ctx, frame);
+  x64_append_to_obj(ctx);
+}
+
+// Replaces the function's code with a ud2, for a function that uses an operation
+// that doesn't have code generation yet.
+static void x64_func_end_unsupported(Ctx* ctx) {
+  X64* x64 = &ctx->x64;
+  vec_clear(&x64->relocs);
+  x64->pos = X64_CODE_SIZE;
+  x64_ud2(ctx);
+  x64_append_to_obj(ctx);
 }
 
 // An instruction's result which is the index in IlFunc.ins.
@@ -475,11 +558,11 @@ static bool value_is_param(const IlFunc* func, Value val, u32* param_num) {
 }
 
 // The order registers are allocated in. Parameter arrival registers come after
-// RAX, R10, and R11, to avoid mucking with those unnecessarily.
+// RAX, R10, and R11, to avoid mucking with those unnecessarily. The nonvolatile
+// registers are last because they have to be saved.
 static const X64Reg x64_reg_order[] = {
-    X64_RAX, X64_R10, X64_R11, X64_RCX, X64_RDX, X64_R8, X64_R9,
-    // No way to push/pop these yet.
-    // X64_RBX, X64_RBP, XX64_RSI, X64_RDI, X64_R12, X64_R13, X64_R14, X64_R15
+    X64_RAX, X64_R10, X64_R11, X64_RCX, X64_RDX, X64_R8,  X64_R9,  X64_RBX,
+    X64_RBP, X64_RSI, X64_RDI, X64_R12, X64_R13, X64_R14, X64_R15,
 };
 
 static inline bool reg_is_free(X64* x64, X64Reg reg) {
@@ -503,6 +586,7 @@ static void value_assign_reg(X64* x64, Value val, X64Reg reg) {
   x64->value_to_reg.items[val.u] = reg;
   x64->reg_to_value[reg] = val.u;
   x64->free_regs &= ~(1ull << reg);
+  x64->used_regs |= 1ull << reg;
 }
 
 static void value_release_reg(X64* x64, Value val) {
@@ -644,6 +728,7 @@ static void reserve_specific_regs(Ctx* ctx, u64 regs) {
 static X64Reg reserve_unused_reg(X64* x64) {
   X64Reg reg = find_unused_register(x64);
   x64->reserved_regs |= 1ull << reg;
+  x64->used_regs |= 1ull << reg;
   return reg;
 }
 
@@ -727,13 +812,18 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
 
     switch (op) {
       case OP_RET: {
+        // The body's last instruction ends at the end of x64->code, and the
+        // epilogue will be just after it in ctx->obj.text. A RET at the end of
+        // the body runs into the epilogue, otherwise we jump to it.
+        const u32 epilogue_pos = X64_CODE_SIZE;
+        if (x64->pos != epilogue_pos) {
+          x64_jmp(ctx, epilogue_pos);
+        }
         if (ins_a(ins) == 0) {
-          x64_ret(ctx);
           break;
         }
 
         Operand a = decode_operand(func, ins_a(ins));
-        x64_ret(ctx);
         if (a.is_const) {
           x64_mov_ri(ctx, x64_size(a.type), X64_RAX, a.imm);
         } else {
@@ -927,7 +1017,8 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         ASSERT(param_num < 4);
         value_release_reg(x64, d);
         if (dst != x64_param_reg(param_num)) {
-          ASSERT(dst == X64_RAX || dst == X64_R10 || dst == X64_R11);
+          // TODO: Another parameter that hasn't been moved yet could be in dst.
+          ASSERT(dst != X64_RCX && dst != X64_RDX && dst != X64_R8 && dst != X64_R9);
           x64_mov_rr(ctx, size, dst, x64_param_reg(param_num));
         }
         break;
@@ -938,8 +1029,8 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
 
       default:
         fprintf(stderr, "TODO: %u: %s\n", i, il_op_names[ins_op(func->ins.items[i])]);
-        x64_ud2(ctx);
-        goto fail;
+        x64_func_end_unsupported(ctx);
+        return;
     }
     write_moves(ctx);
 
@@ -958,6 +1049,5 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
 #endif
   }
 
-fail:;
   x64_func_end(ctx);
 }

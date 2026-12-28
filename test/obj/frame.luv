@@ -1,0 +1,101 @@
+# A function that needs more registers than the volatile ones saves the
+# nonvolatile registers that it uses, and restores them before it returns. rsp
+# is a multiple of 16 in the function's body.
+# DISASM: <one_saved>:
+# DISASM:     push rbx
+# DISASM:     mov r10, rcx
+# DISASM:     add r10, 0x1
+# DISASM:     mov rax, rcx
+# DISASM:     add rax, 0x2
+# DISASM:     mov r11, rcx
+# DISASM:     add r11, 0x3
+# DISASM:     mov rdx, rcx
+# DISASM:     add rdx, 0x4
+# DISASM:     mov r8, rcx
+# DISASM:     add r8, 0x5
+# DISASM:     mov r9, rcx
+# DISASM:     add r9, 0x6
+# DISASM:     mov rbx, rcx
+# DISASM:     add rbx, 0x7
+# DISASM:     xor r9, rbx
+# DISASM:     xor r8, r9
+# DISASM:     xor rdx, r8
+# DISASM:     xor r11, rdx
+# DISASM:     xor rax, r11
+# DISASM:     xor r10, rax
+# DISASM:     mov rax, rcx
+# DISASM:     xor rax, r10
+# DISASM:     pop rbx
+# DISASM:     ret
+# DISASM: <two_saved>:
+# DISASM:     push rbx
+# DISASM:     push rbp
+# DISASM:     sub rsp, 0x8
+# DISASM:     mov r10, rcx
+# DISASM:     add r10, 0x1
+# DISASM:     mov rax, rcx
+# DISASM:     add rax, 0x2
+# DISASM:     mov r11, rcx
+# DISASM:     add r11, 0x3
+# DISASM:     mov rdx, rcx
+# DISASM:     add rdx, 0x4
+# DISASM:     mov r8, rcx
+# DISASM:     add r8, 0x5
+# DISASM:     mov r9, rcx
+# DISASM:     add r9, 0x6
+# DISASM:     mov rbx, rcx
+# DISASM:     add rbx, 0x7
+# DISASM:     mov rbp, rcx
+# DISASM:     add rbp, 0x8
+# DISASM:     xor rbx, rbp
+# DISASM:     xor r9, rbx
+# DISASM:     xor r8, r9
+# DISASM:     xor rdx, r8
+# DISASM:     xor r11, rdx
+# DISASM:     xor rax, r11
+# DISASM:     xor r10, rax
+# DISASM:     mov rax, rcx
+# DISASM:     xor rax, r10
+# DISASM:     add rsp, 0x8
+# DISASM:     pop rbp
+# DISASM:     pop rbx
+# DISASM:     ret
+# DISASM: <const_saved>:
+# DISASM:     push rbx
+# DISASM:     mov r10, rcx
+# DISASM:     add r10, 0x1
+# DISASM:     mov rax, rcx
+# DISASM:     add rax, 0x2
+# DISASM:     mov r11, rcx
+# DISASM:     add r11, 0x3
+# DISASM:     mov rdx, rcx
+# DISASM:     add rdx, 0x4
+# DISASM:     mov r8, rcx
+# DISASM:     add r8, 0x5
+# DISASM:     mov r9, rcx
+# DISASM:     movabs rbx, 0x123456789
+# DISASM:     imul r9, rbx
+# DISASM:     xor r8, r9
+# DISASM:     xor rdx, r8
+# DISASM:     xor r11, rdx
+# DISASM:     xor rax, r11
+# DISASM:     xor r10, rax
+# DISASM:     mov rax, rcx
+# DISASM:     xor rax, r10
+# DISASM:     pop rbx
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     mov eax, 0x0
+# DISASM:     ret
+def int one_saved(int a):
+    return a ^ ((a + 1) ^ ((a + 2) ^ ((a + 3) ^ ((a + 4) ^ ((a + 5) ^ ((a + 6) ^ (a + 7)))))))
+
+def int two_saved(int a):
+    return a ^ ((a + 1) ^ ((a + 2) ^ ((a + 3) ^ ((a + 4) ^ ((a + 5) ^ ((a + 6) ^ ((a + 7) ^ (a + 8))))))))
+
+def int const_saved(int a):
+    return a ^ ((a + 1) ^ ((a + 2) ^ ((a + 3) ^ ((a + 4) ^ ((a + 5) ^ (a * 0x123456789))))))
+
+def int main():
+    return 0
