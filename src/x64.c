@@ -803,11 +803,11 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         Operand b = decode_operand(func, ins_b(ins));
         X64Reg b_reg = operand_to_any_reg(x64, func, b);
         operand_to_released_reg(x64, func, a, d);
-        static X64Cond op_to_cond[] = { 
-          [OP_MIN] = X64_COND_G,
-          [OP_MAX] = X64_COND_L,
-          [OP_UMIN] = X64_COND_A,
-          [OP_UMAX] = X64_COND_B,
+        static X64Cond op_to_cond[] = {
+            [OP_MIN] = X64_COND_G,
+            [OP_MAX] = X64_COND_L,
+            [OP_UMIN] = X64_COND_A,
+            [OP_UMAX] = X64_COND_B,
         };
         x64_cmovcc(ctx, op_to_cond[op], size, dst, b_reg);
         x64_alu_rr(ctx, X64_CMP, size, dst, b_reg);
@@ -865,6 +865,35 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
           X64Reg b_reg = operand_to_any_reg(x64, func, b);
           operand_to_released_reg(x64, func, a, d);
           x64_imul_rr(ctx, size, dst, b_reg);
+        }
+        write_moves(ctx);
+        break;
+      }
+
+      case OP_REM:
+      case OP_UREM:
+      case OP_DIV:
+      case OP_UDIV: {
+        Operand a = decode_operand(func, ins_a(ins));
+        Operand b = decode_operand(func, ins_b(ins));
+        value_release_reg(x64, d);
+        operand_to_specific_reg(x64, func, a, X64_RAX, ins_type(func->ins.items[d.u]));
+        // B can't be in RAX or RDX
+        // A has to be in RAX
+        // RDX is overwritten during the operation
+        // result is either in RAX (quotient) or RDX (remainder)
+        X64Reg rhs_reg = operand_to_any_reg(x64, func, b);
+        ASSERT(rhs_reg != X64_RDX);
+        rhs_reg = X64_R11;
+        if (op == OP_REM || op == OP_UREM) {
+          //x64_mov_rr(ctx, size, X64_RAX, X64_RDX);
+        }
+        if (op == OP_DIV || op == OP_REM) {
+          x64_idiv(ctx, size, rhs_reg);
+          x64_cqo(ctx, size);
+        } else {
+          x64_div(ctx, size, rhs_reg);
+          x64_alu_rr(ctx, X64_XOR, size, X64_RDX, X64_RDX);
         }
         write_moves(ctx);
         break;
