@@ -483,7 +483,8 @@ static const X64Reg x64_reg_order[] = {
 };
 
 static inline bool reg_is_free(X64* x64, X64Reg reg) {
-  return (x64->free_regs >> reg) & 1;
+  u64 bit = 1ull << reg;
+  return (x64->free_regs & bit) && !(x64->reserved_regs & bit);
 }
 
 static X64Reg find_unused_register(X64* x64) {
@@ -500,12 +501,14 @@ static X64Reg find_unused_register(X64* x64) {
 static void value_assign_reg(X64* x64, Value val, X64Reg reg) {
   ASSERT(x64->value_to_reg.items[val.u] == X64_REG_NONE);
   x64->value_to_reg.items[val.u] = reg;
+  x64->reg_to_value[reg] = val.u;
   x64->free_regs &= ~(1ull << reg);
 }
 
 static void value_release_reg(X64* x64, Value val) {
   X64Reg reg = x64->value_to_reg.items[val.u];
   ASSERT(reg != X64_REG_NONE);
+  ASSERT(x64->reg_to_value[reg] == val.u);
   x64->value_to_reg.items[val.u] = X64_REG_NONE;
   x64->free_regs |= 1ull << reg;
 }
@@ -586,27 +589,62 @@ typedef struct X64Src {
 static void add_move(X64* x64, X64Move move) {
   if (move.src != move.dst) {
     ASSERT(x64->num_moves < COUNTOF(x64->moves));
+    for (u32 i = 0; i < x64->num_moves; ++i) {
+      ASSERT(x64->moves[i].dst != move.dst);
+    }
     x64->moves[x64->num_moves++] = move;
   }
 }
 
-// Writes the moves added for an instruction. This is called after the
-// instruction is written, so that they run before it. Like the instructions,
-// the first one added is the last one to run.
+// Writes the moves added for an instruction, and ends its reservations. This is
+// called after the instruction is written, so that the moves run before it.
 static void write_moves(Ctx* ctx) {
   X64* x64 = &ctx->x64;
-  for (u32 i = 0; i < x64->num_moves; ++i) {
-    X64Move move = x64->moves[i];
+  while (x64->num_moves > 0) {
+    X64Move move = x64->moves[--x64->num_moves];
     if (move.src == X64_REG_NONE) {
       x64_mov_ri(ctx, x64_size(move.type), move.dst, move.imm);
     } else {
       x64_mov_rr(ctx, x64_size(move.type), move.dst, move.src);
     }
-    if (move.is_temp) {
-      x64->free_regs |= 1ull << move.dst;
+  }
+  x64->reserved_regs = 0;
+}
+
+// Releases d's register, but reserves it for the instruction that's being
+// written. This is for instructions that write to the result's register before
+// all of their operands have been read, so none of the operands can be given it.
+// If it's only written at the end, value_release_reg() is enough. This has to be
+// before any other reservations, so that reserve_specific_regs() doesn't treat d
+// as a value that has to be kept.
+static void value_release_and_reserve_reg(X64* x64, Value d) {
+  ASSERT(x64->reserved_regs == 0);
+  x64->reserved_regs |= 1ull << value_get_reg(x64, d);
+  value_release_reg(x64, d);
+}
+
+// Reserves the registers in the mask regs, for instructions that can only use
+// those. If there's a value in one of them that's used later, it's kept in
+// another register during the instruction, and moved back after it. The result's
+// register can already be reserved, because it can be one of regs.
+static void reserve_specific_regs(Ctx* ctx, u64 regs) {
+  X64* x64 = &ctx->x64;
+  x64->reserved_regs |= regs;
+  for (X64Reg reg = X64_RAX; reg <= X64_R15; ++reg) {
+    if ((regs & ~x64->free_regs) >> reg & 1) {
+      Value val = {x64->reg_to_value[reg]};
+      value_release_reg(x64, val);
+      value_assign_reg(x64, val, find_unused_register(x64));
+      x64_mov_rr(ctx, X64_SIZE_64, reg, value_get_reg(x64, val));
     }
   }
-  x64->num_moves = 0;
+}
+
+// Reserves a register that isn't being used, and returns it.
+static X64Reg reserve_unused_reg(X64* x64) {
+  X64Reg reg = find_unused_register(x64);
+  x64->reserved_regs |= 1ull << reg;
+  return reg;
 }
 
 // Returns a register that has the operand's value in it.
@@ -614,16 +652,8 @@ static X64Reg operand_to_any_reg(X64* x64, const IlFunc* func, Operand opnd) {
   if (!opnd.is_const) {
     return value_get_or_assign_reg(x64, func, opnd.val);
   }
-  X64Reg reg = find_unused_register(x64);
-  x64->free_regs &= ~(1ull << reg);
-  X64Move move = {
-      .dst = reg,
-      .src = X64_REG_NONE,
-      .imm = opnd.imm,
-      .type = opnd.type,
-      .is_temp = true,
-  };
-  add_move(x64, move);
+  X64Reg reg = reserve_unused_reg(x64);
+  add_move(x64, (X64Move){.dst = reg, .src = X64_REG_NONE, .imm = opnd.imm, .type = opnd.type});
   return reg;
 }
 
@@ -636,13 +666,13 @@ static X64Src operand_to_any_reg_or_imm(X64* x64, const IlFunc* func, Operand op
   return (X64Src){.reg = operand_to_any_reg(x64, func, opnd)};
 }
 
-// Puts the operand's value in reg, which has to be free.
+// Puts the operand's value in reg, which has to be reserved.
 static void operand_to_specific_reg(X64* x64,
                                     const IlFunc* func,
                                     Operand opnd,
                                     X64Reg reg,
                                     IlType type) {
-  ASSERT(reg_is_free(x64, reg));
+  ASSERT((x64->reserved_regs >> reg) & 1);
   if (opnd.is_const) {
     add_move(x64, (X64Move){.dst = reg, .src = X64_REG_NONE, .imm = opnd.imm, .type = type});
     return;
@@ -653,25 +683,6 @@ static void operand_to_specific_reg(X64* x64,
   }
   X64Reg src = value_get_or_assign_reg(x64, func, opnd.val);
   add_move(x64, (X64Move){.dst = reg, .src = src, .type = type});
-}
-
-// Releases d's register, and puts the operand's value in it. Used for
-// instructions where the first operand and the result are the same register.
-// Registers for any other operands have to be chosen before this, so that they
-// aren't given d's register and then overwritten by the move into it.
-static void operand_to_released_reg(X64* x64, const IlFunc* func, Operand opnd, Value d) {
-  X64Reg reg = value_get_reg(x64, d);
-  value_release_reg(x64, d);
-  operand_to_specific_reg(x64, func, opnd, reg, ins_type(func->ins.items[d.u]));
-}
-
-static void operand_into_required_reg(Ctx* ctx,
-                                      const IlFunc* func,
-                                      X64Reg reg,
-                                      Operand opnd,
-                                      IlType type) {
-  ASSERT(reg_is_free(&ctx->x64, reg) && "todo; something like moves");
-  operand_to_specific_reg(&ctx->x64, func, opnd, reg, type);
 }
 
 static void x64_alu(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Src src) {
@@ -767,7 +778,6 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         x64_movzx8(ctx, dst, dst);
         x64_setcc(ctx, op_to_cond[op], dst);
         x64_alu(ctx, X64_CMP, size, a_reg, b_src);
-        write_moves(ctx);
         break;
       }
 
@@ -776,22 +786,29 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       case OP_SHL: {
         Operand a = decode_operand(func, ins_a(ins));
         Operand b = decode_operand(func, ins_b(ins));
-        if (!b.is_const) {
-          operand_into_required_reg(ctx, func, X64_RCX, b, ins_type(ins));
-        }
         static X64Shift op_to_shift[] = {
             [OP_SHL] = X64_SHL,  //
             [OP_SHR] = X64_SHR,  //
             [OP_SAR] = X64_SAR,  //
         };
-        operand_to_released_reg(x64, func, a, d);
+        value_release_and_reserve_reg(x64, d);
         if (b.is_const) {
+          operand_to_specific_reg(x64, func, a, dst, ins_type(ins));
           x64_shift_ri(ctx, op_to_shift[op], size, dst,
                        (i32)b.imm & (size == X64_SIZE_64 ? 63 : 31));
-        } else {
-          x64_shift_cl(ctx, op_to_shift[op], size, dst);
+          break;
         }
-        write_moves(ctx);
+        reserve_specific_regs(ctx, 1ull << X64_RCX);
+        // The count is in rcx, so the result has to be somewhere else until
+        // after the shift.
+        X64Reg shifted = dst;
+        if (dst == X64_RCX) {
+          shifted = reserve_unused_reg(x64);
+          x64_mov_rr(ctx, size, dst, shifted);
+        }
+        operand_to_specific_reg(x64, func, a, shifted, ins_type(ins));
+        operand_to_specific_reg(x64, func, b, X64_RCX, ins_type(ins));
+        x64_shift_cl(ctx, op_to_shift[op], size, shifted);
         break;
       }
 
@@ -801,8 +818,9 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       case OP_UMAX: {
         Operand a = decode_operand(func, ins_a(ins));
         Operand b = decode_operand(func, ins_b(ins));
+        value_release_and_reserve_reg(x64, d);
+        operand_to_specific_reg(x64, func, a, dst, ins_type(ins));
         X64Reg b_reg = operand_to_any_reg(x64, func, b);
-        operand_to_released_reg(x64, func, a, d);
         static X64Cond op_to_cond[] = {
             [OP_MIN] = X64_COND_G,
             [OP_MAX] = X64_COND_L,
@@ -811,7 +829,6 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         };
         x64_cmovcc(ctx, op_to_cond[op], size, dst, b_reg);
         x64_alu_rr(ctx, X64_CMP, size, dst, b_reg);
-        write_moves(ctx);
         break;
       }
 
@@ -834,7 +851,6 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
           default: ASSERT(false && "not reached");
         }
         // clang-format on
-        write_moves(ctx);
         break;
       }
 
@@ -844,14 +860,13 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         if (dst != a_reg) {
           x64_mov_rr(ctx, X64_SIZE_32, dst, a_reg);
         }
-        write_moves(ctx);
         break;
       }
 
       case OP_NEG:
-        operand_to_released_reg(x64, func, decode_operand(func, ins_a(ins)), d);
+        value_release_and_reserve_reg(x64, d);
+        operand_to_specific_reg(x64, func, decode_operand(func, ins_a(ins)), dst, ins_type(ins));
         x64_neg(ctx, size, dst);
-        write_moves(ctx);
         break;
 
       case OP_MUL: {
@@ -862,11 +877,11 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
           X64Reg a_reg = operand_to_any_reg(x64, func, a);
           x64_imul_rri(ctx, size, dst, a_reg, (i32)b.imm);
         } else {
+          value_release_and_reserve_reg(x64, d);
+          operand_to_specific_reg(x64, func, a, dst, ins_type(ins));
           X64Reg b_reg = operand_to_any_reg(x64, func, b);
-          operand_to_released_reg(x64, func, a, d);
           x64_imul_rr(ctx, size, dst, b_reg);
         }
-        write_moves(ctx);
         break;
       }
 
@@ -874,28 +889,24 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       case OP_UREM:
       case OP_DIV:
       case OP_UDIV: {
-        Operand a = decode_operand(func, ins_a(ins));
-        Operand b = decode_operand(func, ins_b(ins));
-        value_release_reg(x64, d);
-        operand_to_specific_reg(x64, func, a, X64_RAX, ins_type(func->ins.items[d.u]));
-        // B can't be in RAX or RDX
-        // A has to be in RAX
-        // RDX is overwritten during the operation
-        // result is either in RAX (quotient) or RDX (remainder)
-        X64Reg rhs_reg = operand_to_any_reg(x64, func, b);
-        ASSERT(rhs_reg != X64_RDX);
-        rhs_reg = X64_R11;
-        if (op == OP_REM || op == OP_UREM) {
-          //x64_mov_rr(ctx, size, X64_RAX, X64_RDX);
+        // The dividend is in rdx:rax. The quotient is written to rax, and the
+        // remainder to rdx.
+        value_release_and_reserve_reg(x64, d);
+        reserve_specific_regs(ctx, 1ull << X64_RAX | 1ull << X64_RDX);
+        operand_to_specific_reg(x64, func, decode_operand(func, ins_a(ins)), X64_RAX,
+                                ins_type(ins));
+        X64Reg b_reg = operand_to_any_reg(x64, func, decode_operand(func, ins_b(ins)));
+        X64Reg result = op == OP_DIV || op == OP_UDIV ? X64_RAX : X64_RDX;
+        if (dst != result) {
+          x64_mov_rr(ctx, size, dst, result);
         }
         if (op == OP_DIV || op == OP_REM) {
-          x64_idiv(ctx, size, rhs_reg);
+          x64_idiv(ctx, size, b_reg);
           x64_cqo(ctx, size);
         } else {
-          x64_div(ctx, size, rhs_reg);
-          x64_alu_rr(ctx, X64_XOR, size, X64_RDX, X64_RDX);
+          x64_div(ctx, size, b_reg);
+          x64_alu_rr(ctx, X64_XOR, X64_SIZE_32, X64_RDX, X64_RDX);
         }
-        write_moves(ctx);
         break;
       }
 
@@ -904,10 +915,10 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       case OP_AND:
       case OP_OR:
       case OP_XOR: {
+        value_release_and_reserve_reg(x64, d);
+        operand_to_specific_reg(x64, func, decode_operand(func, ins_a(ins)), dst, ins_type(ins));
         X64Src b_src = operand_to_any_reg_or_imm(x64, func, decode_operand(func, ins_b(ins)));
-        operand_to_released_reg(x64, func, decode_operand(func, ins_a(ins)), d);
         x64_alu(ctx, il_op_to_x64_alu_op(op), size, dst, b_src);
-        write_moves(ctx);
         break;
       }
 
@@ -930,6 +941,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         x64_ud2(ctx);
         goto fail;
     }
+    write_moves(ctx);
 
 #if 0 && BUILD_DEBUG
     fprintf(stderr, "%u: %s  ; now reg:", i, il_op_names[op]);
@@ -944,7 +956,6 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
     }
     fprintf(stderr, "\n");
 #endif
-    ASSERT(x64->num_moves == 0);
   }
 
 fail:;

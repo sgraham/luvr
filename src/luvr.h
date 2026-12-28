@@ -1726,7 +1726,6 @@ typedef struct X64Move {
   X64Reg src;  // X64_REG_NONE for a constant.
   i64 imm;
   IlType type;
-  bool is_temp;  // dst is only used by the instruction after the moves.
 } X64Move;
 
 // The code generator's temporary data, for the function being generated.
@@ -1749,8 +1748,14 @@ typedef struct X64 {
   // 1 << X64Reg is set when the register is in use.
   u64 free_regs;
 
-  // Moves that run before the instruction that's being written. The first one is
-  // the last to run.
+  // The index of the value in each register that isn't in free_regs.
+  u32 reg_to_value[16];
+
+  // 1 << X64Reg is set when the instruction that's being written needs the
+  // register for itself, so no other value can be given it.
+  u64 reserved_regs;
+
+  // Moves that run before the instruction that's being written, in order.
   X64Move moves[4];
   u32 num_moves;
 } X64;
