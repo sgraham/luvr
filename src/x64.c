@@ -792,7 +792,9 @@ static void write_moves(Ctx* ctx) {
     }
 
     // If there wasn't one, then there's a cycle, so break it by picking the
-    // first one to introduce a temporary.
+    // first one to introduce a temporary. TODO: This will have to get fancier
+    // once we compile phis because then 0 could be a reader of something that's
+    // in a cycle, but changing its dest wouldn't break the cycle.
     X64Move* move = &x64->moves[0];
     X64Reg temp = find_move_temp(x64);
     x64_mov_rr(ctx, x64_size(move->type), move->dest, temp);
