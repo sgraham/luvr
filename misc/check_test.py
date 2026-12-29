@@ -254,6 +254,10 @@ def check_obj(luv, result, path, text):
     got = "\n".join(disasm_without_prelude(r.stdout))
     want = "\n".join(" ".join(l.split()) for l in re.findall(r"^# DISASM: (.*)$", text, re.M))
     if got != want:
+        with open("want.txt", "wb") as f:
+            f.write(want.encode('utf-8'))
+        with open("got.txt", "wb") as f:
+            f.write(got.encode('utf-8'))
         return f"{path}: wrong disassembly\n{indent(want, '  want: ')}\n{indent(got, '   got: ')}"
     return None
 
