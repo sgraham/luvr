@@ -1,0 +1,61 @@
+# A variable that's narrower than 32 bits can be written through a pointer, or by
+# a nested function that captures it, which only write the variable's own bytes.
+# OUT: -3
+# OUT: 5
+# OUT: 200
+# OUT: -300
+# OUT: 1000
+# OUT: 65535
+# OUT: true
+# OUT: true
+# OUT: -7
+# OUT: -96
+def set_i8(*i8 p, i8 v):
+    *p = v
+
+def set_u8(*u8 p, u8 v):
+    *p = v
+
+def set_i16(*i16 p, i16 v):
+    *p = v
+
+def set_u16(*u16 p, u16 v):
+    *p = v
+
+def set_bool(*bool p, bool v):
+    *p = v
+
+def int main():
+    i8 a = 0
+    set_i8(&a, -3)
+    print(a)
+    set_i8(&a, 5)
+    print(a)
+    u8 b = 255
+    set_u8(&b, 200)
+    print(b)
+    i16 c = 0
+    set_i16(&c, -300)
+    print(c)
+    c = 1000
+    print(c)
+    u16 d = 1
+    set_u16(&d, 65535)
+    print(d)
+    bool e = false
+    set_bool(&e, true)
+    print(e)
+    print(e and a == 5)
+
+    i16 captured = 0
+    def set_captured(i16 v) uses &captured:
+        captured = v
+    set_captured(-7)
+    print(captured)
+
+    # The address of this one isn't used.
+    i8 sum = 100
+    for i in range(3):
+        sum += 20
+    print(sum)
+    return 0

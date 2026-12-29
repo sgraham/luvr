@@ -142,7 +142,7 @@ SlotId emit_slot_add(Parser* p, TypeId t, NameId name) {
   if (type_is_aggregate(p, t) && type_has_layout(p, t)) {
     return il_slot_add_agg(&p->il, type_agg(p, t), name);
   }
-  return il_slot_add(&p->il, il_type_of(p, t), name);
+  return il_slot_add(&p->il, il_mem_type_of(p, t), name);
 }
 
 // Integers narrower than 64 bits are i32s. Extends v to i64 if it's narrower.
@@ -593,7 +593,7 @@ Ref emit_to_ref(Parser* p, const ExpDesc* e, TypeId t) {
   }
   if (e->kind == EK_LOCAL) {
     Ref addr = il_slot_addr(&p->il, e->slot);
-    return il_emit(&p->il, OP_LOAD, ty, addr, 0);
+    return il_emit(&p->il, OP_LOAD, il_mem_type_of(p, e->type), addr, 0);
   }
   if (e->kind == EK_ADDR) {
     return il_emit(&p->il, OP_LOAD, il_mem_type_of(p, e->type), emit_addr(p, e), 0);
@@ -623,7 +623,7 @@ void emit_assign(Parser* p, const ExpDesc* dst, const ExpDesc* e) {
     return;
   }
   Ref v = emit_to_ref(p, e, dst->type);
-  il_slot_store(&p->il, il_type_of(p, dst->type), v, dst->slot);
+  il_slot_store(&p->il, il_mem_type_of(p, dst->type), v, dst->slot);
 }
 
 // Gives the new local l its initial value, which is v, or if v is NULL, the
@@ -876,9 +876,9 @@ void emit_infix(Parser* p, ExpDesc* e) {
 // evaluated when the left one hasn't determined the final result.
 void emit_logical_begin(Parser* p, BinOpr op, const ExpDesc* e, LogicalJoin* join) {
   Ref left = emit_to_ref(p, e, ty_bool);
-  join->slot = il_slot_add(&p->il, IT_I32, (NameId){IL_SLOT_UNNAMED});
+  join->slot = emit_slot_add(p, ty_bool, (NameId){IL_SLOT_UNNAMED});
   join->end = il_block_declare(&p->il);
-  il_slot_store(&p->il, IT_I32, left, join->slot);
+  il_slot_store(&p->il, il_mem_type_of(p, ty_bool), left, join->slot);
   if (op == OPR_AND) {
     il_branch(&p->il, left, join->end);
   } else {
@@ -891,7 +891,7 @@ void emit_logical_begin(Parser* p, BinOpr op, const ExpDesc* e, LogicalJoin* joi
 
 void emit_logical_end(Parser* p, const ExpDesc* rhs, const LogicalJoin* join) {
   Ref right = emit_to_ref(p, rhs, ty_bool);
-  il_slot_store(&p->il, IT_I32, right, join->slot);
+  il_slot_store(&p->il, il_mem_type_of(p, ty_bool), right, join->slot);
   il_block_start(&p->il, join->end);
 }
 

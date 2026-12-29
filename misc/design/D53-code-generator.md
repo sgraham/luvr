@@ -398,10 +398,66 @@ including the user's, unless the user would rather.
 | 2d | The frame: prologue and epilogue. The pass reports which nonvolatile registers it used and the frame's size, and the nonvolatile registers can then be assigned. `.xdata`, `.pdata`, and `ADDR32NB` in the COFF writer were part of this, and are deferred (2026-12-27) until native code is debugged or exceptions have to pass through it. | Claude |
 | 3a | `SLOT`, `LOAD`, `STORE`: the slots' layout in the frame, narrow loads and stores, and fusing addresses. Parameters from 5 on, from the stack. | User |
 | 3b | Direct `CALL`s: arguments, the home space and stack arguments, the result, and values live across the call. | User |
+| 3d | `ZERO` and `COPY`, moved here from step 8. See "After 3a". | Not decided |
+| 3e | Addresses of data and functions, and the data sections in the object, moved here from step 7. See "After 3a". | Not decided |
 | 3c | Spilling within a block, when more values are live than there are registers. | User |
 | 4a | Several blocks, with stage 1's homes: `BLOCK`, `JMP`, `BR`, forward and back edge jumps, and fusing a compare with its `BR`. | User |
 | 4b | Phis, through their homes: the copies on each edge, their order, and stubs for critical edges. Milestone: the 38 tests pass in the VM. | User |
 | 4c | Stage 2, written up in this note first. | User |
+
+### After 3a (2026-12-28)
+
+3a gives variables a place in the frame, but a struct or array variable
+also needs `ZERO` or `COPY` for its initial value, and a global needs its
+address. Those were in later steps ([D25](D25-backend.md) steps 7 and 8).
+Neither needs the ABI or runtime parts of those steps, so they're done
+here, as 3d and 3e. The order is 3a, 3d, 3e, 3c, and then 4a to 4c. 3b is
+done.
+
+**3d: `ZERO` and `COPY`.** Both have addresses as operands, and the size and
+alignment are in the `AggInfo`. `ZERO addr, agg` has the `AggId` as its
+second operand, and `COPY dst, src` has it in the `EXT` that follows it.
+
+- *Small ones* are a `mov` for each 8 bytes, and then for the 4, 2, and 1
+  that are left, using a volatile register as a temporary. The offsets are
+  added to the operand's address, so a slot is `[rsp + offset]` as it is for
+  3a's loads and stores, and needs no register for its address.
+- *Large ones* are `rep stosb` or `rep movsb`. These need `rdi`, `rcx`, and
+  `rax`, or `rdi`, `rsi`, and `rcx`, which is what `reserve_specific_regs`
+  and `operand_to_specific_reg` are for. `rdi` and `rsi` are nonvolatile, so
+  they also have to be in `used_regs`, for the prologue to save them. The
+  encoder needs both instructions.
+- *The limit between them* is suggested as 64 bytes. It hasn't been measured.
+
+A frame of 4 KB or more is still a `CHECK`, so a large array variable fails
+there.
+
+**3e: addresses of data and functions.** A constant of type `IT_DATA` or
+`IT_SYM` is an address, and can be any operand, not only a `CALL`'s callee.
+They're `ASSERT`s in `x64_size` until this is in.
+
+- *In code*, it's `lea reg, [rip + offset]` with a `REL32` relocation. A
+  `LOAD` or `STORE` of it can use `[rip + offset]` directly. `X64Mem` only
+  has a base register, so it needs a form for this.
+- *In the object*, `ObjReloc` needs a target that can be data, and the COFF
+  writer needs `.rdata`, `.data`, and `.bss`, with `ADDR64` relocations for
+  the addresses inside data. This is designed in
+  [D52](D52-objects-coff.md).
+
+It's two reviews: the object and COFF writer first, and then the code
+generator. After it, globals, string constants, and the initial values of
+structs can be used in `test/obj/`.
+
+**What's left for later steps.** Every operation without a piece in the
+table above:
+
+| Operation | Step in D25 |
+|---|---|
+| Scalar `foreign` calls whose result is narrower than 32 bits. Only `al` or `ax` is defined for these in Win64, so the result has to be extended after the call. Until then all of `eax` is used, which can give the wrong value with no error. | 7 |
+| `CTX`, `ALLOC` | 7 |
+| `PARAMAGG`, `ARGAGG`, `RESULTAGG`, and `RET` of an aggregate | 8 |
+| `TRAP`, `CALLENV`, `CALL`s to a function value | 9 |
+| Floats: `f32` and `f64` in every operation that can have them, and `FEXT`, `FTRUNC`, `ITOF`, `UTOF`, `FTOI`, and `FTOU` | 9 |
 
 Claude's pieces 1a to 1c come first, so that 2a starts with the encoder,
 the use counts, and the VM script in place. 2d can be written while the user

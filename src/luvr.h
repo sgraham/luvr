@@ -1175,7 +1175,7 @@ typedef enum IlOp {
 
 static_assert(OP_NUM_OPS <= 256, "IlOp doesn't fit in Ins");
 
-// Narrower integers than i32 are only the type of memory accesses and
+// Narrower integers than i32 are only the type of slots, memory accesses, and
 // extensions. Signedness is part of the operation, not the type.
 typedef enum IlType {
   IT_VOID,

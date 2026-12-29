@@ -69,7 +69,18 @@ static inline void record_use(Ssa* ssa, Ref operand, u32 user_block_start) {
 
 // Operands that aren't known yet are 0 in values, and are set by
 // set_phi_operand later. The caller records the uses of those.
-static Ref create_phi(Ctx* ctx, Ssa* ssa, IlFunc* func, BlockId block, IlType type, Ref* values) {
+static Ref create_phi(Ctx* ctx,
+                      Ssa* ssa,
+                      IlFunc* func,
+                      BlockId block,
+                      IlType slot_type,
+                      Ref* values) {
+  // A slot's type is its size in memory, but a phi is a value, and those are at
+  // least i32. A value stored to a narrow slot is always in range for the slot's
+  // type, so loading it would give the same i32, and it can be used directly.
+  bool is_narrow = slot_type >= IT_I8 && slot_type <= IT_U16;
+  IlType type = is_narrow ? IT_I32 : slot_type;
+
   IlBlock* blockp = &func->blocks.items[block.u];
 
   u32 nargs = blockp->num_preds;
