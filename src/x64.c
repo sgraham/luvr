@@ -114,16 +114,19 @@ static u32 x64_encode_imm(u8* bytes, u64 imm, u32 size) {
   return size;
 }
 
-// Writes an instruction with a one byte opcode, a register in the ModRM byte's
-// reg field, and a memory operand.
-static void x64_op_rm(Ctx* ctx, u8 opcode, X64Size size, X64Reg reg, X64Mem mem) {
-  u8 bytes[8];
+// Writes an instruction with a register in the ModRM byte's reg field and a
+// memory operand to bytes, and returns its length, which is at most 9. opcode is
+// as for x64_encode_rr().
+static u32 x64_encode_rm(u8* bytes, u32 opcode, X64Size size, X64Reg reg, X64Mem mem) {
   u32 len = 0;
   u8 rex = x64_rex(size, reg, mem.base);
   if (rex != 0x40) {
     bytes[len++] = rex;
   }
-  bytes[len++] = opcode;
+  if (opcode > 0xFF) {
+    bytes[len++] = 0x0F;
+  }
+  bytes[len++] = (u8)opcode;
   // The ModRM byte's mod field is the size of the displacement: 0 for none, 1
   // for 1 byte, and 2 for 4 bytes. With mod 0, an rm of 5 (rbp or r13) means
   // a 4 byte displacement from rip instead, so those always have at least a 1
@@ -147,6 +150,12 @@ static void x64_op_rm(Ctx* ctx, u8 opcode, X64Size size, X64Reg reg, X64Mem mem)
   } else if (mod == 2) {
     len += x64_encode_imm(bytes + len, (u64)mem.disp, 4);
   }
+  return len;
+}
+
+static void x64_op_rm(Ctx* ctx, u32 opcode, X64Size size, X64Reg reg, X64Mem mem) {
+  u8 bytes[9];
+  u32 len = x64_encode_rm(bytes, opcode, size, reg, mem);
   put_instr(ctx, bytes, len);
 }
 
@@ -190,6 +199,25 @@ void x64_mov_rm(Ctx* ctx, X64Size size, X64Reg dst, X64Mem src) {
 
 void x64_mov_mr(Ctx* ctx, X64Size size, X64Mem dst, X64Reg src) {
   x64_op_rm(ctx, 0x89, size, src, dst);  // mov r/m, r
+}
+
+void x64_mov_mr8(Ctx* ctx, X64Mem dst, X64Reg src) {
+  u8 bytes[10];
+  u32 len = 0;
+  // As in x64_op_rr8(), 8-bit registers 4 to 7 need a REX prefix.
+  if (src >= X64_RSP && x64_rex(X64_SIZE_32, src, dst.base) == 0x40) {
+    bytes[len++] = 0x40;
+  }
+  len += x64_encode_rm(bytes + len, 0x88, X64_SIZE_32, src, dst);
+  put_instr(ctx, bytes, len);
+}
+
+void x64_mov_mr16(Ctx* ctx, X64Mem dst, X64Reg src) {
+  u8 bytes[10];
+  // This prefix makes a 32-bit operation 16 bits. It has to be before REX.
+  bytes[0] = 0x66;
+  u32 len = 1 + x64_encode_rm(bytes + 1, 0x89, X64_SIZE_32, src, dst);
+  put_instr(ctx, bytes, len);
 }
 
 void x64_lea(Ctx* ctx, X64Reg dst, X64Mem src) {
@@ -344,6 +372,22 @@ void x64_movsx16(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src) {
 
 void x64_movsxd(Ctx* ctx, X64Reg dst, X64Reg src) {
   x64_op_rr(ctx, 0x63, X64_SIZE_64, dst, src);
+}
+
+void x64_movzx8_rm(Ctx* ctx, X64Reg dst, X64Mem src) {
+  x64_op_rm(ctx, 0x0FB6, X64_SIZE_32, dst, src);
+}
+
+void x64_movzx16_rm(Ctx* ctx, X64Reg dst, X64Mem src) {
+  x64_op_rm(ctx, 0x0FB7, X64_SIZE_32, dst, src);
+}
+
+void x64_movsx8_rm(Ctx* ctx, X64Size size, X64Reg dst, X64Mem src) {
+  x64_op_rm(ctx, 0x0FBE, size, dst, src);
+}
+
+void x64_movsx16_rm(Ctx* ctx, X64Size size, X64Reg dst, X64Mem src) {
+  x64_op_rm(ctx, 0x0FBF, size, dst, src);
 }
 
 // push and pop are always 64 bits. Their opcode has the low 3 bits of the

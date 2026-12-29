@@ -2014,6 +2014,9 @@ void x64_alu_ri(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, i32 imm);
 void x64_mov_rm(Ctx* ctx, X64Size size, X64Reg dst, X64Mem src);
 // Stores src at dst.
 void x64_mov_mr(Ctx* ctx, X64Size size, X64Mem dst, X64Reg src);
+// Stores the low 8 or 16 bits of src at dst.
+void x64_mov_mr8(Ctx* ctx, X64Mem dst, X64Reg src);
+void x64_mov_mr16(Ctx* ctx, X64Mem dst, X64Reg src);
 // dst = the address of src.
 void x64_lea(Ctx* ctx, X64Reg dst, X64Mem src);
 // dst = dst op the value at src.
@@ -2050,6 +2053,13 @@ void x64_movsx8(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src);
 void x64_movsx16(Ctx* ctx, X64Size size, X64Reg dst, X64Reg src);
 // dst = the low 32 bits of src, sign-extended to 64 bits.
 void x64_movsxd(Ctx* ctx, X64Reg dst, X64Reg src);
+// dst = the 8 or 16 bits at src, zero-extended to 64 bits.
+void x64_movzx8_rm(Ctx* ctx, X64Reg dst, X64Mem src);
+void x64_movzx16_rm(Ctx* ctx, X64Reg dst, X64Mem src);
+// dst = the 8 or 16 bits at src, sign-extended to size. A 32-bit operation
+// zeroes the upper 32 bits of dst.
+void x64_movsx8_rm(Ctx* ctx, X64Size size, X64Reg dst, X64Mem src);
+void x64_movsx16_rm(Ctx* ctx, X64Size size, X64Reg dst, X64Mem src);
 void x64_push(Ctx* ctx, X64Reg reg);
 void x64_pop(Ctx* ctx, X64Reg reg);
 void x64_ret(Ctx* ctx);

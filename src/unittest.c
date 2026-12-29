@@ -2224,6 +2224,24 @@ static void print_x64_forms(void) {
         x64_lea(&ctx, reg, mem);
         snprintf(text, sizeof(text), "lea %s, %s", x64_reg_names[X64_SIZE_64][reg], mem_text);
         print_x64_form(&ctx, text);
+        x64_ensure_init(&ctx);
+        x64_mov_mr8(&ctx, mem, reg);
+        snprintf(text, sizeof(text), "mov byte ptr %s, %s", mem_text, x64_reg8_names[reg]);
+        print_x64_form(&ctx, text);
+        x64_ensure_init(&ctx);
+        x64_mov_mr16(&ctx, mem, reg);
+        snprintf(text, sizeof(text), "mov word ptr %s, %s", mem_text, x64_reg16_names[reg]);
+        print_x64_form(&ctx, text);
+        x64_ensure_init(&ctx);
+        x64_movzx8_rm(&ctx, reg, mem);
+        snprintf(text, sizeof(text), "movzx %s, byte ptr %s", x64_reg_names[X64_SIZE_32][reg],
+                 mem_text);
+        print_x64_form(&ctx, text);
+        x64_ensure_init(&ctx);
+        x64_movzx16_rm(&ctx, reg, mem);
+        snprintf(text, sizeof(text), "movzx %s, word ptr %s", x64_reg_names[X64_SIZE_32][reg],
+                 mem_text);
+        print_x64_form(&ctx, text);
         for (X64Size size = X64_SIZE_32; size <= X64_SIZE_64; ++size) {
           const char* reg_name = x64_reg_names[size][reg];
           x64_ensure_init(&ctx);
@@ -2233,6 +2251,14 @@ static void print_x64_forms(void) {
           x64_ensure_init(&ctx);
           x64_mov_mr(&ctx, size, mem, reg);
           snprintf(text, sizeof(text), "mov %s %s, %s", ptr_names[size], mem_text, reg_name);
+          print_x64_form(&ctx, text);
+          x64_ensure_init(&ctx);
+          x64_movsx8_rm(&ctx, size, reg, mem);
+          snprintf(text, sizeof(text), "movsx %s, byte ptr %s", reg_name, mem_text);
+          print_x64_form(&ctx, text);
+          x64_ensure_init(&ctx);
+          x64_movsx16_rm(&ctx, size, reg, mem);
+          snprintf(text, sizeof(text), "movsx %s, word ptr %s", reg_name, mem_text);
           print_x64_form(&ctx, text);
           for (u32 j = 0; j < sizeof(alus) / sizeof(alus[0]); ++j) {
             x64_ensure_init(&ctx);
