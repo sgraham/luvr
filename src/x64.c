@@ -1094,6 +1094,9 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         Ref target = ins_a(ins);
         u32 const_index = target - 1;
         ASSERT(il_ref_is_const(target) && func->const_types.items[const_index] == IT_SYM);
+        if (dst != X64_REG_NONE && dst != X64_RAX) {
+          x64_mov_rr(ctx, size, dst, X64_RAX);
+        }
         reserve_specific_regs(ctx, RCX_BIT | RDX_BIT | R8_BIT | R9_BIT);
         x64_call(ctx, (SymId){(u32)func->consts.items[const_index]});
         for (u32 j = 0; j < ins_b(ins); ++j) {
