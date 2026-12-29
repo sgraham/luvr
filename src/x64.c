@@ -868,7 +868,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
 
     X64Reg dst = X64_REG_NONE;
     X64Size size = X64_SIZE_NONE;
-    if (il_op_has_result[op] && op != OP_CALL) {
+    if (il_op_has_result[op] && value_has_reg(x64, d)) {
       dst = value_get_reg(x64, d);
       size = x64_size(ins_type(ins));
     }
@@ -1079,11 +1079,8 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         i32 param_num = ins_a(ins);
         ASSERT(param_num < 4);
         value_release_reg(x64, d);
-        add_move(x64, (X64Move){
-                          .dest = dst,
-                          .src = x64_param_reg(param_num),
-                          .type = ins_type(ins),
-                      });
+        add_move(x64,
+                 (X64Move){.dest = dst, .src = x64_param_reg(param_num), .type = ins_type(ins)});
         break;
       }
 
@@ -1091,14 +1088,19 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         if (dst != X64_REG_NONE) {
           value_release_and_reserve_reg(x64, d);
         }
-        Ref target = ins_a(ins);
-        u32 const_index = target - 1;
-        ASSERT(il_ref_is_const(target) && func->const_types.items[const_index] == IT_SYM);
+
+        u64 scratch = RAX_BIT | R10_BIT | R11_BIT;
+        reserve_specific_regs(ctx, scratch | RCX_BIT | RDX_BIT | R8_BIT | R9_BIT);
+
         if (dst != X64_REG_NONE && dst != X64_RAX) {
           x64_mov_rr(ctx, size, dst, X64_RAX);
         }
-        reserve_specific_regs(ctx, RCX_BIT | RDX_BIT | R8_BIT | R9_BIT);
+
+        Ref target = ins_a(ins);
+        u32 const_index = target - 1;
+        ASSERT(il_ref_is_const(target) && func->const_types.items[const_index] == IT_SYM);
         x64_call(ctx, (SymId){(u32)func->consts.items[const_index]});
+
         for (u32 j = 0; j < ins_b(ins); ++j) {
           Ins ext = func->ins.items[i + 1 + j / 2];
           Operand arg = decode_operand(func, j % 2 ? ins_b(ext) : ins_a(ext));
