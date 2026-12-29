@@ -1139,7 +1139,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
           value_release_and_reserve_reg(x64, d);
         }
 
-        u32 other_volatile_regs = RAX_BIT | R10_BIT | R11_BIT;
+        u64 other_volatile_regs = RAX_BIT | R10_BIT | R11_BIT;
         u64 arg_regs = RCX_BIT | RDX_BIT | R8_BIT | R9_BIT;
 
         // Reserve and eject everything from volatile registers because they're
