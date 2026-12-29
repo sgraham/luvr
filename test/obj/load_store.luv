@@ -1,0 +1,100 @@
+# Loading and storing each integer type through a pointer. An integer that's
+# narrower than 32 bits is sign or zero extended to 32 bits when it's loaded, and
+# only its own bytes are written when it's stored.
+# DISASM: <load_i8>:
+# DISASM:     movsx eax, byte ptr [rcx]
+# DISASM:     ret
+# DISASM: <load_u8>:
+# DISASM:     movzx eax, byte ptr [rcx]
+# DISASM:     ret
+# DISASM: <load_i16>:
+# DISASM:     movsx eax, word ptr [rcx]
+# DISASM:     ret
+# DISASM: <load_u16>:
+# DISASM:     movzx eax, word ptr [rcx]
+# DISASM:     ret
+# DISASM: <load_i32>:
+# DISASM:     mov eax, dword ptr [rcx]
+# DISASM:     ret
+# DISASM: <load_int>:
+# DISASM:     mov rax, qword ptr [rcx]
+# DISASM:     ret
+# DISASM: <store_u8>:
+# DISASM:     mov byte ptr [rcx], dl
+# DISASM:     ret
+# DISASM: <store_i16>:
+# DISASM:     mov word ptr [rcx], dx
+# DISASM:     ret
+# DISASM: <store_i32>:
+# DISASM:     mov dword ptr [rcx], edx
+# DISASM:     ret
+# DISASM: <store_int>:
+# DISASM:     mov qword ptr [rcx], rdx
+# DISASM:     ret
+# DISASM: <store_constants>:
+# DISASM:     mov eax, 0xffffffff
+# DISASM:     mov byte ptr [rcx], al
+# DISASM:     mov eax, 0x3e8
+# DISASM:     mov word ptr [rdx], ax
+# DISASM:     movabs rax, 0x123456789
+# DISASM:     mov qword ptr [r8], rax
+# DISASM:     ret
+# DISASM: <swap>:
+# DISASM:     mov rax, qword ptr [rcx]
+# DISASM:     mov r10, qword ptr [rdx]
+# DISASM:     mov qword ptr [rcx], r10
+# DISASM:     mov qword ptr [rdx], rax
+# DISASM:     ret
+# DISASM: <load_twice>:
+# DISASM:     mov rax, qword ptr [rcx]
+# DISASM:     mov rax, qword ptr [rax]
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     mov eax, 0x0
+# DISASM:     ret
+def i8 load_i8(*i8 p):
+    return *p
+
+def u8 load_u8(*u8 p):
+    return *p
+
+def i16 load_i16(*i16 p):
+    return *p
+
+def u16 load_u16(*u16 p):
+    return *p
+
+def i32 load_i32(*i32 p):
+    return *p
+
+def int load_int(*int p):
+    return *p
+
+def store_u8(*u8 p, u8 v):
+    *p = v
+
+def store_i16(*i16 p, i16 v):
+    *p = v
+
+def store_i32(*i32 p, i32 v):
+    *p = v
+
+def store_int(*int p, int v):
+    *p = v
+
+def store_constants(*i8 a, *u16 b, *int c):
+    *a = -1
+    *b = 1000
+    *c = 0x123456789
+
+def swap(*int a, *int b):
+    int t = *a
+    *a = *b
+    *b = t
+
+def int load_twice(**int p):
+    return **p
+
+def int main():
+    return 0

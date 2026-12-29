@@ -1,0 +1,133 @@
+# RET: 57
+# A variable that has its address taken has a location in the frame, after the
+# space for the arguments of calls. Loads and stores of the variable use its
+# location directly, and its address is only put in a register when it's used as
+# a value. Each variable is aligned to its size.
+# DISASM: <leaf>:
+# DISASM:     sub rsp, 0x8
+# DISASM:     mov eax, 0x5
+# DISASM:     mov qword ptr [rsp], rax
+# DISASM:     mov eax, 0x6
+# DISASM:     mov qword ptr [rsp], rax
+# DISASM:     mov rax, qword ptr [rsp]
+# DISASM:     add rsp, 0x8
+# DISASM:     ret
+# DISASM: <set>:
+# DISASM:     mov qword ptr [rcx], rdx
+# DISASM:     ret
+# DISASM: <set_by_call>:
+# DISASM:     sub rsp, 0x28
+# DISASM:     mov eax, 0x1
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     lea rcx, [rsp + 0x20]
+# DISASM:     mov edx, 0x14
+# DISASM:     call 0 <set_by_call+0x1d>
+# DISASM:     IMAGE_REL_AMD64_REL32 set
+# DISASM:     mov rax, qword ptr [rsp + 0x20]
+# DISASM:     add rsp, 0x28
+# DISASM:     ret
+# DISASM: <set_all>:
+# DISASM:     mov eax, 0x1
+# DISASM:     mov dword ptr [rcx], eax
+# DISASM:     mov eax, 0x2
+# DISASM:     mov qword ptr [rdx], rax
+# DISASM:     mov eax, 0x3
+# DISASM:     mov dword ptr [r8], eax
+# DISASM:     ret
+# DISASM: <different_sizes>:
+# DISASM:     sub rsp, 0x38
+# DISASM:     mov eax, 0x0
+# DISASM:     mov dword ptr [rsp + 0x20], eax
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp + 0x28], rax
+# DISASM:     mov eax, 0x0
+# DISASM:     mov dword ptr [rsp + 0x30], eax
+# DISASM:     lea rcx, [rsp + 0x20]
+# DISASM:     lea rdx, [rsp + 0x28]
+# DISASM:     lea r8, [rsp + 0x30]
+# DISASM:     call 0 <different_sizes+0x34>
+# DISASM:     IMAGE_REL_AMD64_REL32 set_all
+# DISASM:     mov eax, dword ptr [rsp + 0x20]
+# DISASM:     movsxd rax, eax
+# DISASM:     mov r10, qword ptr [rsp + 0x28]
+# DISASM:     imul r10, r10, 0xa
+# DISASM:     add rax, r10
+# DISASM:     mov r10d, dword ptr [rsp + 0x30]
+# DISASM:     movsxd r10, r10d
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x38
+# DISASM:     ret
+# DISASM: <five>:
+# DISASM:     mov rax, qword ptr [rsp + 0x28]
+# DISASM:     mov rax, qword ptr [rax]
+# DISASM:     ret
+# DISASM: <with_stack_args>:
+# DISASM:     sub rsp, 0x38
+# DISASM:     mov qword ptr [rsp + 0x28], rcx
+# DISASM:     lea rax, [rsp + 0x28]
+# DISASM:     mov ecx, 0x1
+# DISASM:     mov edx, 0x2
+# DISASM:     mov r8d, 0x3
+# DISASM:     mov r9d, 0x4
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     call 0 <with_stack_args+0x2e>
+# DISASM:     IMAGE_REL_AMD64_REL32 five
+# DISASM:     add rsp, 0x38
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     sub rsp, 0x20
+# DISASM:     call 0 <main+0xa>
+# DISASM:     IMAGE_REL_AMD64_REL32 leaf
+# DISASM:     mov rbx, rax
+# DISASM:     call 0 <main+0x12>
+# DISASM:     IMAGE_REL_AMD64_REL32 set_by_call
+# DISASM:     add rbx, rax
+# DISASM:     call 0 <main+0x1a>
+# DISASM:     IMAGE_REL_AMD64_REL32 different_sizes
+# DISASM:     add rbx, rax
+# DISASM:     mov ecx, 0x7
+# DISASM:     call 0 <main+0x27>
+# DISASM:     IMAGE_REL_AMD64_REL32 with_stack_args
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbx
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x20
+# DISASM:     pop rbx
+# DISASM:     ret
+def int leaf():
+    int x = 5
+    *int p = &x
+    *p = 6
+    return x
+
+def set(*int p, int v):
+    *p = v
+
+def int set_by_call():
+    int x = 1
+    set(&x, 20)
+    return x
+
+def set_all(*i32 a, *int b, *i32 c):
+    *a = 1
+    *b = 2
+    *c = 3
+
+def int different_sizes():
+    i32 a = 0
+    int b = 0
+    i32 c = 0
+    set_all(&a, &b, &c)
+    return (cast int(a)) + b * 10 + (cast int(c))
+
+def int five(int a, int b, int c, int d, *int e):
+    return *e
+
+def int with_stack_args(int a):
+    int x = a
+    return five(1, 2, 3, 4, &x)
+
+def int main():
+    return leaf() + set_by_call() + different_sizes() + with_stack_args(7)

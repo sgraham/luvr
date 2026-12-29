@@ -1,0 +1,129 @@
+# RET: 65
+# A constant that's added to an address is part of the load or store that uses
+# it, rather than a separate add. The add is still needed if its result is used
+# as a value.
+# DISASM: <load_first>:
+# DISASM:     mov rax, qword ptr [rcx]
+# DISASM:     ret
+# DISASM: <load_narrow>:
+# DISASM:     movsx eax, word ptr [rcx + 0xa]
+# DISASM:     ret
+# DISASM: <store_fields>:
+# DISASM:     mov eax, 0xa
+# DISASM:     mov qword ptr [rcx], rax
+# DISASM:     mov eax, 0x14
+# DISASM:     mov byte ptr [rcx + 0x8], al
+# DISASM:     mov dword ptr [rcx + 0xc], edx
+# DISASM:     ret
+# DISASM: <load_nested>:
+# DISASM:     mov rax, qword ptr [rcx + 0x18]
+# DISASM:     ret
+# DISASM: <store_last>:
+# DISASM:     mov qword ptr [rcx + 0xc0], rdx
+# DISASM:     ret
+# DISASM: <load_element>:
+# DISASM:     mov rax, qword ptr [rcx + 0x38]
+# DISASM:     ret
+# DISASM: <address_of_field>:
+# DISASM:     mov rax, rcx
+# DISASM:     add rax, 0x18
+# DISASM:     ret
+# DISASM: <set>:
+# DISASM:     mov qword ptr [rcx], rdx
+# DISASM:     ret
+# DISASM: <address_and_load>:
+# DISASM:     push rbx
+# DISASM:     sub rsp, 0x20
+# DISASM:     mov rbx, rcx
+# DISASM:     mov rcx, rbx
+# DISASM:     add rcx, 0x18
+# DISASM:     mov edx, 0x5
+# DISASM:     call 0 <address_and_load+0x19>
+# DISASM:     IMAGE_REL_AMD64_REL32 set
+# DISASM:     mov rcx, rbx
+# DISASM:     mov rax, qword ptr [rcx + 0x18]
+# DISASM:     add rsp, 0x20
+# DISASM:     pop rbx
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     sub rsp, 0x20
+# DISASM:     mov ecx, 0x1
+# DISASM:     mov edx, 0x100
+# DISASM:     call 0 <main+0x14>
+# DISASM:     IMAGE_REL_AMD64_REL32 calloc
+# DISASM:     mov rbx, rax
+# DISASM:     mov rcx, rbx
+# DISASM:     mov edx, 0x1e
+# DISASM:     call 0 <main+0x24>
+# DISASM:     IMAGE_REL_AMD64_REL32 store_fields
+# DISASM:     mov rcx, rbx
+# DISASM:     mov edx, 0x14
+# DISASM:     call 0 <main+0x31>
+# DISASM:     IMAGE_REL_AMD64_REL32 store_last
+# DISASM:     mov rcx, rbx
+# DISASM:     mov rbx, qword ptr [rcx]
+# DISASM:     mov eax, dword ptr [rcx + 0xc]
+# DISASM:     movsxd rax, eax
+# DISASM:     add rbx, rax
+# DISASM:     mov rax, qword ptr [rcx + 0xc0]
+# DISASM:     add rbx, rax
+# DISASM:     call 0 <main+0x4f>
+# DISASM:     IMAGE_REL_AMD64_REL32 address_and_load
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbx
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x20
+# DISASM:     pop rbx
+# DISASM:     ret
+struct Inner:
+    int x
+    int y
+
+struct Fields:
+    int a
+    u8 b
+    i16 c
+    i32 d
+    Inner inner
+    [20]int array
+    int last
+
+foreign *Fields calloc(u64 count, u64 size)
+
+def int load_first(*Fields f):
+    return f.a
+
+def i16 load_narrow(*Fields f):
+    return f.c
+
+def store_fields(*Fields f, i32 d):
+    f.a = 10
+    f.b = 20
+    f.d = d
+
+def int load_nested(*Fields f):
+    return f.inner.y
+
+def store_last(*Fields f, int v):
+    f.last = v
+
+def int load_element(*Fields f):
+    return f.array[3]
+
+def *int address_of_field(*Fields f):
+    return &f.inner.y
+
+def set(*int p, int v):
+    *p = v
+
+def int address_and_load(*Fields f):
+    set(&f.inner.y, 5)
+    return f.inner.y
+
+def int main():
+    *Fields f = calloc(1, 256)
+    store_fields(f, 30)
+    store_last(f, 20)
+    return f.a + (cast int(f.d)) + f.last + address_and_load(f)
