@@ -1761,7 +1761,7 @@ typedef struct X64 {
   u64 used_regs;
 
   // Moves that run before the instruction that's being written, in order.
-  X64Move moves[8];
+  X64Move moves[16];
   u32 num_moves;
 } X64;
 

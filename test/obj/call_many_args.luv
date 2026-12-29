@@ -1,0 +1,58 @@
+# RET: 29
+# Constants can be passed for more arguments than there are registers for
+# arguments, and each one is stored to its own location on the stack.
+# DISASM: <nine>:
+# DISASM:     push rbx
+# DISASM:     push rbp
+# DISASM:     sub rsp, 0x8
+# DISASM:     mov r11, qword ptr [rsp + 0x60]
+# DISASM:     mov rax, rcx
+# DISASM:     mov rcx, qword ptr [rsp + 0x58]
+# DISASM:     mov r10, qword ptr [rsp + 0x50]
+# DISASM:     mov rbp, rdx
+# DISASM:     mov rdx, r8
+# DISASM:     mov r8, qword ptr [rsp + 0x48]
+# DISASM:     mov rbx, qword ptr [rsp + 0x40]
+# DISASM:     sub rax, rbp
+# DISASM:     imul rax, rdx
+# DISASM:     mov rdx, r9
+# DISASM:     sub rdx, rbx
+# DISASM:     imul rdx, r8
+# DISASM:     add rax, rdx
+# DISASM:     sub r10, rcx
+# DISASM:     imul r10, r11
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x8
+# DISASM:     pop rbp
+# DISASM:     pop rbx
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     push rbp
+# DISASM:     sub rsp, 0x48
+# DISASM:     mov ecx, 0x9
+# DISASM:     mov edx, 0x2
+# DISASM:     mov r8d, 0x5
+# DISASM:     mov r9d, 0x4
+# DISASM:     mov eax, 0x3
+# DISASM:     mov r10d, 0x6
+# DISASM:     mov r11d, 0x1
+# DISASM:     mov ebx, 0x7
+# DISASM:     mov ebp, 0x2
+# DISASM:     mov qword ptr [rsp + 0x40], rbp
+# DISASM:     mov qword ptr [rsp + 0x38], rbx
+# DISASM:     mov qword ptr [rsp + 0x30], r11
+# DISASM:     mov qword ptr [rsp + 0x28], r10
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     call 0 <main+0x55>
+# DISASM:     IMAGE_REL_AMD64_REL32 nine
+# DISASM:     add rsp, 0x48
+# DISASM:     pop rbp
+# DISASM:     pop rbx
+# DISASM:     ret
+def int nine(int a, int b, int c, int d, int e, int f, int g, int h, int i):
+    return (a - b) * c + (d - e) * f + (g - h) * i
+
+def int main():
+    return nine(9, 2, 5, 4, 3, 6, 1, 7, 2)
