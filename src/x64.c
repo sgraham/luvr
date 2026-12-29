@@ -1165,6 +1165,66 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         break;
       }
 
+      case OP_LOAD: {
+        Operand a = decode_operand(func, ins_a(ins));
+        value_release_reg(x64, d);
+        X64Mem from = {.base = operand_to_any_reg(x64, func, a), .disp = 0};
+        switch (ins_type(ins)) {
+          case IT_I8:
+            x64_movsx8_rm(ctx, X64_SIZE_32, dst, from);
+            break;
+          case IT_U8:
+            x64_movzx8_rm(ctx, dst, from);
+            break;
+          case IT_I16:
+            x64_movsx16_rm(ctx, X64_SIZE_32, dst, from);
+            break;
+          case IT_U16:
+            x64_movzx16_rm(ctx, dst, from);
+            break;
+          case IT_I32:
+            x64_mov_rm(ctx, X64_SIZE_32, dst, from);
+            break;
+          case IT_I64:
+            x64_mov_rm(ctx, X64_SIZE_64, dst, from);
+            break;
+          default:
+            ASSERT(false && "todo");
+            x64_ud2(ctx);
+            break;
+        }
+        break;
+      }
+
+      case OP_STORE: {
+        ASSERT(!value_has_reg(x64, d));
+        Operand a = decode_operand(func, ins_a(ins));
+        Operand b = decode_operand(func, ins_b(ins));
+        X64Mem to = {.base = operand_to_any_reg(x64, func, b), .disp = 0};
+        X64Reg val = operand_to_any_reg(x64, func, a);
+        switch (ins_type(ins)) {
+          case IT_I8:
+          case IT_U8:
+            x64_mov_mr8(ctx, to, val);
+            break;
+          case IT_I16:
+          case IT_U16:
+            x64_mov_mr16(ctx, to, val);
+            break;
+          case IT_I32:
+            x64_mov_mr(ctx, X64_SIZE_32, to, val);
+            break;
+          case IT_I64:
+            x64_mov_mr(ctx, X64_SIZE_64, to, val);
+            break;
+          default:
+            ASSERT(false && "todo");
+            x64_ud2(ctx);
+            break;
+        }
+        break;
+      }
+
       case OP_PARAM: {
         i32 param_num = ins_a(ins);
         value_release_reg(x64, d);
