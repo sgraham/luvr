@@ -1,0 +1,83 @@
+# RET: 17
+# When parameters are passed on in a different order, each one's register is
+# overwritten by another one, so one of them is moved to rax first.
+# DISASM: <sub>:
+# DISASM:     mov rax, rcx
+# DISASM:     sub rax, rdx
+# DISASM:     ret
+# DISASM: <sub_mul>:
+# DISASM:     mov rax, rcx
+# DISASM:     sub rax, rdx
+# DISASM:     imul rax, r8
+# DISASM:     ret
+# DISASM: <swap>:
+# DISASM:     sub rsp, 0x28
+# DISASM:     mov rax, rdx
+# DISASM:     mov rdx, rcx
+# DISASM:     mov rcx, rax
+# DISASM:     call 0 <swap+0x12>
+# DISASM:     IMAGE_REL_AMD64_REL32 sub
+# DISASM:     add rsp, 0x28
+# DISASM:     ret
+# DISASM: <rotate>:
+# DISASM:     sub rsp, 0x28
+# DISASM:     mov rax, r8
+# DISASM:     mov r8, rcx
+# DISASM:     mov rcx, rdx
+# DISASM:     mov rdx, rax
+# DISASM:     call 0 <rotate+0x15>
+# DISASM:     IMAGE_REL_AMD64_REL32 sub_mul
+# DISASM:     add rsp, 0x28
+# DISASM:     ret
+# DISASM: <swap_and_copy>:
+# DISASM:     sub rsp, 0x28
+# DISASM:     mov rax, rdx
+# DISASM:     mov rdx, rcx
+# DISASM:     mov rcx, rax
+# DISASM:     mov r8, rdx
+# DISASM:     call 0 <swap_and_copy+0x15>
+# DISASM:     IMAGE_REL_AMD64_REL32 sub_mul
+# DISASM:     add rsp, 0x28
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     sub rsp, 0x20
+# DISASM:     mov ecx, 0x2
+# DISASM:     mov edx, 0x9
+# DISASM:     call 0 <main+0x14>
+# DISASM:     IMAGE_REL_AMD64_REL32 swap
+# DISASM:     mov rbx, rax
+# DISASM:     mov ecx, 0x1
+# DISASM:     mov edx, 0x5
+# DISASM:     mov r8d, 0x3
+# DISASM:     call 0 <main+0x2c>
+# DISASM:     IMAGE_REL_AMD64_REL32 rotate
+# DISASM:     add rbx, rax
+# DISASM:     mov ecx, 0x4
+# DISASM:     mov edx, 0x6
+# DISASM:     call 0 <main+0x3e>
+# DISASM:     IMAGE_REL_AMD64_REL32 swap_and_copy
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbx
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x20
+# DISASM:     pop rbx
+# DISASM:     ret
+def int sub(int a, int b):
+    return a - b
+
+def int sub_mul(int a, int b, int c):
+    return (a - b) * c
+
+def int swap(int a, int b):
+    return sub(b, a)
+
+def int rotate(int a, int b, int c):
+    return sub_mul(b, c, a)
+
+def int swap_and_copy(int a, int b):
+    return sub_mul(b, a, a)
+
+def int main():
+    return swap(2, 9) + rotate(1, 5, 3) + swap_and_copy(4, 6)

@@ -1,0 +1,115 @@
+# RET: 53
+# Arguments after the first 4 are on the stack, from [rsp + 32] when the call is
+# made. The return address, the registers saved by the prologue, and the
+# function's frame are at lower addresses than its parameters, so they're further
+# from rsp in a function that has a frame.
+# DISASM: <fifth>:
+# DISASM:     mov rax, qword ptr [rsp + 0x28]
+# DISASM:     ret
+# DISASM: <fifth_and_sixth>:
+# DISASM:     mov r10, qword ptr [rsp + 0x30]
+# DISASM:     mov rax, qword ptr [rsp + 0x28]
+# DISASM:     sub rax, r10
+# DISASM:     ret
+# DISASM: <pass_constants>:
+# DISASM:     sub rsp, 0x38
+# DISASM:     mov ecx, 0x1
+# DISASM:     mov edx, 0x2
+# DISASM:     mov r8d, 0x3
+# DISASM:     mov r9d, 0x4
+# DISASM:     mov eax, 0x1e
+# DISASM:     mov r10d, 0xa
+# DISASM:     mov qword ptr [rsp + 0x28], r10
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     call 0 <pass_constants+0x34>
+# DISASM:     IMAGE_REL_AMD64_REL32 fifth_and_sixth
+# DISASM:     add rsp, 0x38
+# DISASM:     ret
+# DISASM: <pass_param>:
+# DISASM:     sub rsp, 0x28
+# DISASM:     mov rax, rdx
+# DISASM:     mov ecx, 0x1
+# DISASM:     mov edx, 0x2
+# DISASM:     mov r8d, 0x3
+# DISASM:     mov r9d, 0x4
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     call 0 <pass_param+0x27>
+# DISASM:     IMAGE_REL_AMD64_REL32 fifth
+# DISASM:     add rsp, 0x28
+# DISASM:     ret
+# DISASM: <pass_fifth>:
+# DISASM:     sub rsp, 0x28
+# DISASM:     mov rax, qword ptr [rsp + 0x50]
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     call 0 <pass_fifth+0x13>
+# DISASM:     IMAGE_REL_AMD64_REL32 fifth
+# DISASM:     add rsp, 0x28
+# DISASM:     ret
+# DISASM: <fifth_after_call>:
+# DISASM:     push rbx
+# DISASM:     sub rsp, 0x30
+# DISASM:     mov rbx, qword ptr [rsp + 0x60]
+# DISASM:     mov eax, 0x6
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     call 0 <fifth_after_call+0x19>
+# DISASM:     IMAGE_REL_AMD64_REL32 fifth
+# DISASM:     mov r10, rbx
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x30
+# DISASM:     pop rbx
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     sub rsp, 0x30
+# DISASM:     call 0 <main+0xa>
+# DISASM:     IMAGE_REL_AMD64_REL32 pass_constants
+# DISASM:     mov rbx, rax
+# DISASM:     mov ecx, 0x1
+# DISASM:     mov edx, 0x9
+# DISASM:     call 0 <main+0x1c>
+# DISASM:     IMAGE_REL_AMD64_REL32 pass_param
+# DISASM:     add rbx, rax
+# DISASM:     mov ecx, 0x1
+# DISASM:     mov edx, 0x2
+# DISASM:     mov r8d, 0x3
+# DISASM:     mov r9d, 0x4
+# DISASM:     mov eax, 0x7
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     call 0 <main+0x44>
+# DISASM:     IMAGE_REL_AMD64_REL32 pass_fifth
+# DISASM:     add rbx, rax
+# DISASM:     mov ecx, 0x1
+# DISASM:     mov edx, 0x2
+# DISASM:     mov r8d, 0x3
+# DISASM:     mov r9d, 0x4
+# DISASM:     mov eax, 0xb
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     call 0 <main+0x6c>
+# DISASM:     IMAGE_REL_AMD64_REL32 fifth_after_call
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbx
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x30
+# DISASM:     pop rbx
+# DISASM:     ret
+def int fifth(int a, int b, int c, int d, int e):
+    return e
+
+def int fifth_and_sixth(int a, int b, int c, int d, int e, int f):
+    return e - f
+
+def int pass_constants():
+    return fifth_and_sixth(1, 2, 3, 4, 30, 10)
+
+def int pass_param(int a, int b):
+    return fifth(1, 2, 3, 4, b)
+
+def int pass_fifth(int a, int b, int c, int d, int e):
+    return fifth(a, b, c, d, e)
+
+def int fifth_after_call(int a, int b, int c, int d, int e):
+    return fifth(a, b, c, d, 6) + e
+
+def int main():
+    return pass_constants() + pass_param(1, 9) + pass_fifth(1, 2, 3, 4, 7) + fifth_after_call(1, 2, 3, 4, 11)

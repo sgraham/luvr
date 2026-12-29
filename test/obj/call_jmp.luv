@@ -1,17 +1,45 @@
-# DISABLED: Calls need code generation.
-# A function that calls another by name is a jmp to the first function that it
-# calls, until there's a code generator. The jmp has a relocation to a luv
-# function or a foreign one.
+# RET: 1
+# A call to a function by name has a relocation to it, whether it's a luv
+# function or a foreign one. The first 4 arguments are in rcx, rdx, r8, and r9,
+# and the result is in rax. The caller always leaves 32 bytes at [rsp] for the
+# function that it calls to use. A call is still made if its result isn't used.
 # DISASM: <helper>:
-# DISASM:     xor eax, eax
+# DISASM:     mov eax, 0x1
 # DISASM:     ret
 # DISASM: <uses_foreign>:
-# DISASM:     jmp 0 <main>
-# DISASM:         IMAGE_REL_AMD64_REL32 labs
+# DISASM:     sub rsp, 0x28
+# DISASM:     mov rcx, -0x2
+# DISASM:     call 0 <uses_foreign+0x10>
+# DISASM:     IMAGE_REL_AMD64_REL32 labs
+# DISASM:     add rsp, 0x28
+# DISASM:     ret
+# DISASM: <four_params>:
+# DISASM:     mov rax, rcx
+# DISASM:     sub rax, r9
+# DISASM:     ret
+# DISASM: <four_args>:
+# DISASM:     sub rsp, 0x28
+# DISASM:     mov ecx, 0x1
+# DISASM:     mov edx, 0x2
+# DISASM:     mov r8d, 0x3
+# DISASM:     mov r9d, 0x4
+# DISASM:     call 0 <four_args+0x1f>
+# DISASM:     IMAGE_REL_AMD64_REL32 four_params
+# DISASM:     add rsp, 0x28
+# DISASM:     ret
+# DISASM: <ignores_result>:
+# DISASM:     sub rsp, 0x28
+# DISASM:     call 0 <ignores_result+0x9>
+# DISASM:     IMAGE_REL_AMD64_REL32 helper
+# DISASM:     add rsp, 0x28
+# DISASM:     ret
 # DISASM: <luv_main>:
 # DISASM: <main>:
-# DISASM:     jmp 0 <main+0x5>
-# DISASM:         IMAGE_REL_AMD64_REL32 helper
+# DISASM:     sub rsp, 0x28
+# DISASM:     call 0 <main+0x9>
+# DISASM:     IMAGE_REL_AMD64_REL32 helper
+# DISASM:     add rsp, 0x28
+# DISASM:     ret
 foreign i64 labs(i64 n)
 
 def int helper():
@@ -19,6 +47,15 @@ def int helper():
 
 def int uses_foreign():
     return labs(-2)
+
+def int four_params(int a, int b, int c, int d):
+    return a - d
+
+def int four_args():
+    return four_params(1, 2, 3, 4)
+
+def ignores_result():
+    helper()
 
 def int main():
     return helper()

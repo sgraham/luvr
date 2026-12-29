@@ -1,0 +1,93 @@
+# RET: 32
+# A call can overwrite all of the volatile registers, so a value that's used
+# after one is kept in a nonvolatile register.
+# DISASM: <twice>:
+# DISASM:     imul rax, rcx, 0x2
+# DISASM:     ret
+# DISASM: <one_live>:
+# DISASM:     push rbx
+# DISASM:     sub rsp, 0x20
+# DISASM:     mov rbx, rdx
+# DISASM:     call 0 <one_live+0xd>
+# DISASM:     IMAGE_REL_AMD64_REL32 twice
+# DISASM:     mov rdx, rbx
+# DISASM:     add rax, rdx
+# DISASM:     add rsp, 0x20
+# DISASM:     pop rbx
+# DISASM:     ret
+# DISASM: <result_live>:
+# DISASM:     push rbx
+# DISASM:     push rbp
+# DISASM:     sub rsp, 0x28
+# DISASM:     mov rbp, rdx
+# DISASM:     call 0 <result_live+0xe>
+# DISASM:     IMAGE_REL_AMD64_REL32 twice
+# DISASM:     mov rbx, rax
+# DISASM:     mov rcx, rbp
+# DISASM:     call 0 <result_live+0x19>
+# DISASM:     IMAGE_REL_AMD64_REL32 twice
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbx
+# DISASM:     sub rax, r10
+# DISASM:     add rsp, 0x28
+# DISASM:     pop rbp
+# DISASM:     pop rbx
+# DISASM:     ret
+# DISASM: <live_across_two>:
+# DISASM:     push rbx
+# DISASM:     push rbp
+# DISASM:     sub rsp, 0x28
+# DISASM:     mov rbp, rdx
+# DISASM:     call 0 <live_across_two+0xe>
+# DISASM:     IMAGE_REL_AMD64_REL32 twice
+# DISASM:     mov rbx, rax
+# DISASM:     mov rcx, rbp
+# DISASM:     call 0 <live_across_two+0x19>
+# DISASM:     IMAGE_REL_AMD64_REL32 twice
+# DISASM:     mov r10, rax
+# DISASM:     mov rdx, rbp
+# DISASM:     mov rax, rbx
+# DISASM:     add rax, r10
+# DISASM:     add rax, rdx
+# DISASM:     add rsp, 0x28
+# DISASM:     pop rbp
+# DISASM:     pop rbx
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     sub rsp, 0x20
+# DISASM:     mov ecx, 0x3
+# DISASM:     mov edx, 0x4
+# DISASM:     call 0 <main+0x14>
+# DISASM:     IMAGE_REL_AMD64_REL32 one_live
+# DISASM:     mov rbx, rax
+# DISASM:     mov ecx, 0x9
+# DISASM:     mov edx, 0x2
+# DISASM:     call 0 <main+0x26>
+# DISASM:     IMAGE_REL_AMD64_REL32 result_live
+# DISASM:     add rbx, rax
+# DISASM:     mov ecx, 0x1
+# DISASM:     mov edx, 0x2
+# DISASM:     call 0 <main+0x38>
+# DISASM:     IMAGE_REL_AMD64_REL32 live_across_two
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbx
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x20
+# DISASM:     pop rbx
+# DISASM:     ret
+def int twice(int a):
+    return a * 2
+
+def int one_live(int a, int b):
+    return twice(a) + b
+
+def int result_live(int a, int b):
+    return twice(a) - twice(b)
+
+def int live_across_two(int a, int b):
+    return twice(a) + twice(b) + b
+
+def int main():
+    return one_live(3, 4) + result_live(9, 2) + live_across_two(1, 2)
