@@ -863,7 +863,7 @@ static void operand_to_specific_reg(X64* x64,
                                     Operand opnd,
                                     X64Reg reg,
                                     IlType type) {
-  ASSERT((x64->reserved_regs >> reg) & 1);
+  ASSERT(x64->reserved_regs & (1ull << reg));
   if (opnd.is_const) {
     add_move(x64, (X64Move){.dest = reg, .src = X64_REG_NONE, .imm = opnd.imm, .type = type});
     return;
@@ -1139,8 +1139,19 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
           value_release_and_reserve_reg(x64, d);
         }
 
-        u64 scratch = RAX_BIT | R10_BIT | R11_BIT;
-        reserve_specific_regs(ctx, scratch | RCX_BIT | RDX_BIT | R8_BIT | R9_BIT);
+        u32 other_volatile_regs = RAX_BIT | R10_BIT | R11_BIT;
+        u64 arg_regs = RCX_BIT | RDX_BIT | R8_BIT | R9_BIT;
+
+        // Reserve and eject everything from volatile registers because they're
+        // (assumed) clobbered across calls.
+        reserve_specific_regs(ctx, other_volatile_regs | arg_regs);
+
+        // Once we've moved all the volatile regs out elsewhere, we keep RCX-R9
+        // because they're needed for the call protocol, but free up RAX, R10,
+        // R11 to be used for fiddling the operands into the right places if
+        // necessary. We could also free up e.g. R8-R9 if arg_count==2, but we
+        // don't need that many temporaries during a call instruction right now.
+        x64->reserved_regs &= ~other_volatile_regs;
 
         if (dst != X64_REG_NONE && dst != X64_RAX) {
           x64_mov_rr(ctx, size, dst, X64_RAX);
@@ -1151,7 +1162,8 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         ASSERT(il_ref_is_const(target) && func->const_types.items[const_index] == IT_SYM);
         x64_call(ctx, (SymId){(u32)func->consts.items[const_index]});
 
-        for (u32 j = 0; j < ins_b(ins); ++j) {
+        u32 arg_count = ins_b(ins);
+        for (u32 j = 0; j < arg_count; ++j) {
           Ins ext = func->ins.items[i + 1 + j / 2];
           Operand arg = decode_operand(func, j % 2 ? ins_b(ext) : ins_a(ext));
           IlType type = arg.is_const ? arg.type : ins_type(func->ins.items[arg.val.u]);
