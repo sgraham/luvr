@@ -51,7 +51,25 @@ static void x64_func_begin(Ctx* ctx, const IlFunc* func) {
   static_assert(sizeof(x64->value_to_reg.items[0]) == 1, "X64_REG_NONE will be wrong");
   memset(x64->value_to_reg.items, X64_REG_NONE, sizeof(x64->value_to_reg.items[0]) * func->ins.num);
 
-  x64->outgoing_size = x64_outgoing_size(&ctx->ssa, func);
+  u32 outgoing_size = x64_outgoing_size(&ctx->ssa, func);
+
+  // Calculate the stack offset for each non-promoted slot.
+  vec_ensure_capacity(ctx, &x64->slot_offsets, func->slots.num);
+  x64->slot_offsets.num = func->slots.num;
+  u32 off = outgoing_size;
+  for (u32 i = 0; i < func->slots.num; ++i) {
+    IlSlot* slot = &func->slots.items[i];
+    if (!slot->escaped) {
+      continue;
+    }
+    u32 size = 8;  // TODO: make smaller, and handle aggregates
+    u32 align = size;
+    ASSERT(slot->type >= IT_I8 && slot->type <= IT_I64 && "todo");
+    off = align_up(off, align);
+    x64->slot_offsets.items[i] = off;
+    off += size;
+  }
+  x64->frame_size = align_up(off, 8);
 
   // rsp is the only register that values can't be assigned to.
   x64->free_regs = 0xffff & ~RSP_BIT;
@@ -502,7 +520,7 @@ typedef struct X64Frame {
 static X64Frame x64_frame(const X64* x64) {
   X64Frame frame = {
       .pushed_regs = x64->used_regs & X64_NONVOLATILE_REGS,
-      .size = x64->outgoing_size,
+      .size = x64->frame_size,
   };
   if (frame.pushed_regs == 0 && frame.size == 0) {
     return frame;
@@ -922,6 +940,16 @@ static void operand_to_specific_reg(X64* x64,
   add_move(x64, (X64Move){.dest = reg, .src = src, .type = type});
 }
 
+static X64Mem operand_to_mem(X64* x64, const IlFunc* func, Ref ref) {
+  if (ref & REF_INS) {
+    Ins ins = func->ins.items[ref & ~REF_INS];
+    if (ins_op(ins) == OP_SLOT) {
+      return (X64Mem){.base = X64_RSP, .disp = (i32)x64->slot_offsets.items[ins_a(ins)]};
+    }
+  }
+  return (X64Mem){.base = operand_to_any_reg(x64, func, decode_operand(func, ref)), .disp = 0};
+}
+
 static void x64_alu(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Src src) {
   if (src.reg == X64_REG_NONE) {
     x64_alu_ri(ctx, op, size, dst, src.imm);
@@ -1165,10 +1193,16 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         break;
       }
 
-      case OP_LOAD: {
-        Operand a = decode_operand(func, ins_a(ins));
+      case OP_SLOT: {
+        SlotId slot = {ins_a(ins)};
         value_release_reg(x64, d);
-        X64Mem from = {.base = operand_to_any_reg(x64, func, a), .disp = 0};
+        x64_lea(ctx, dst, (X64Mem){.base = X64_RSP, .disp = (i32)x64->slot_offsets.items[slot.u]});
+        break;
+      }
+
+      case OP_LOAD: {
+        value_release_reg(x64, d);
+        X64Mem from = operand_to_mem(x64, func, ins_a(ins));
         switch (ins_type(ins)) {
           case IT_I8:
             x64_movsx8_rm(ctx, X64_SIZE_32, dst, from);
@@ -1199,8 +1233,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       case OP_STORE: {
         ASSERT(!value_has_reg(x64, d));
         Operand a = decode_operand(func, ins_a(ins));
-        Operand b = decode_operand(func, ins_b(ins));
-        X64Mem to = {.base = operand_to_any_reg(x64, func, b), .disp = 0};
+        X64Mem to = operand_to_mem(x64, func, ins_b(ins));
         X64Reg val = operand_to_any_reg(x64, func, a);
         switch (ins_type(ins)) {
           case IT_I8:

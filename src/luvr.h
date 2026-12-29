@@ -1740,8 +1740,12 @@ typedef struct X64 {
   // The relocations in the code. Each one's off is the index in code of its 4
   // bytes.
   VEC(ObjReloc) relocs;
-  // The function's x64_outgoing_size().
-  u32 outgoing_size;
+
+  // Total frame size used including temporaries for calls and slot storage.
+  u32 frame_size;
+
+  // Offset from rsp by SlotId.
+  VEC(u32) slot_offsets;
 
   // indexed by [Ref & ~REF_INS], maps to an X64Reg or X64_REG_NONE if none.
   VEC(u8) value_to_reg;
@@ -1763,6 +1767,8 @@ typedef struct X64 {
   // Moves that run before the instruction that's being written, in order.
   X64Move moves[16];
   u32 num_moves;
+
+
 } X64;
 
 // The object writer's temporary data. The relocations, symbol table, and
