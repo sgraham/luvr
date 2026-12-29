@@ -1,5 +1,22 @@
 #include "luvr.h"
 
+static const u64 RAX_BIT = 1ull << X64_RAX;
+static const u64 RCX_BIT = 1ull << X64_RCX;
+static const u64 RDX_BIT = 1ull << X64_RDX;
+static const u64 RBX_BIT = 1ull << X64_RBX;
+static const u64 RSP_BIT = 1ull << X64_RSP;
+static const u64 RBP_BIT = 1ull << X64_RBP;
+static const u64 RSI_BIT = 1ull << X64_RSI;
+static const u64 RDI_BIT = 1ull << X64_RDI;
+static const u64 R8_BIT = 1ull << X64_R8;
+static const u64 R9_BIT = 1ull << X64_R9;
+static const u64 R10_BIT = 1ull << X64_R10;
+static const u64 R11_BIT = 1ull << X64_R11;
+static const u64 R12_BIT = 1ull << X64_R12;
+static const u64 R13_BIT = 1ull << X64_R13;
+static const u64 R14_BIT = 1ull << X64_R14;
+static const u64 R15_BIT = 1ull << X64_R15;
+
 u32 x64_outgoing_size(const Ssa* ssa, const IlFunc* func) {
   u32 max_args = 0;
   for (u32 i = 0; i < ssa->calls.num; ++i) {
@@ -37,7 +54,7 @@ static void x64_func_begin(Ctx* ctx, const IlFunc* func) {
   x64->outgoing_size = x64_outgoing_size(&ctx->ssa, func);
 
   // rsp is the only register that values can't be assigned to.
-  x64->free_regs = 0xffff & ~(1ull << X64_RSP);
+  x64->free_regs = 0xffff & ~RSP_BIT;
   x64->used_regs = 0;
   x64->reserved_regs = 0;
   x64->num_moves = 0;
@@ -428,9 +445,8 @@ void x64_patch_back(Ctx* ctx, X64PatchId patch) {
 
 // The registers that a function has to restore before it returns, other than
 // rsp.
-#define X64_NONVOLATILE_REGS                                                                 \
-  (1ull << X64_RBX | 1ull << X64_RBP | 1ull << X64_RSI | 1ull << X64_RDI | 1ull << X64_R12 | \
-   1ull << X64_R13 | 1ull << X64_R14 | 1ull << X64_R15)
+#define X64_NONVOLATILE_REGS \
+  (RBX_BIT | RBP_BIT | RSI_BIT | RDI_BIT | R12_BIT | R13_BIT | R14_BIT | R15_BIT)
 
 // The parts of a function's frame that the prologue makes, and the epilogue
 // removes.
@@ -843,15 +859,16 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
     IlOp op = ins_op(ins);
     Value d = {i};
 
-    if (il_op_has_result[op] && !value_has_reg(x64, d)) {
-      // If there's no register assigned for this value (%D) already in
-      // reverse order, then it's never used, so we don't need it at all.
+    if (il_op_has_result[op] && !value_has_reg(x64, d) && op != OP_CALL) {
+      // If it's not a call, and there's no register assigned for this value
+      // (%D) already in reverse order, then it's never used, so we don't need
+      // it at all.
       continue;
     }
 
     X64Reg dst = X64_REG_NONE;
     X64Size size = X64_SIZE_NONE;
-    if (il_op_has_result[op]) {
+    if (il_op_has_result[op] && op != OP_CALL) {
       dst = value_get_reg(x64, d);
       size = x64_size(ins_type(ins));
     }
@@ -934,7 +951,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
                        (i32)b.imm & (size == X64_SIZE_64 ? 63 : 31));
           break;
         }
-        reserve_specific_regs(ctx, 1ull << X64_RCX);
+        reserve_specific_regs(ctx, RCX_BIT);
         // The count is in rcx, so the result has to be somewhere else until
         // after the shift.
         X64Reg shifted = dst;
@@ -1028,7 +1045,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         // The dividend is in rdx:rax. The quotient is written to rax, and the
         // remainder to rdx.
         value_release_and_reserve_reg(x64, d);
-        reserve_specific_regs(ctx, 1ull << X64_RAX | 1ull << X64_RDX);
+        reserve_specific_regs(ctx, RAX_BIT | RDX_BIT);
         operand_to_specific_reg(x64, func, decode_operand(func, ins_a(ins)), X64_RAX,
                                 ins_type(ins));
         X64Reg b_reg = operand_to_any_reg(x64, func, decode_operand(func, ins_b(ins)));
@@ -1070,7 +1087,27 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         break;
       }
 
+      case OP_CALL: {
+        if (dst != X64_REG_NONE) {
+          value_release_and_reserve_reg(x64, d);
+        }
+        Ref target = ins_a(ins);
+        u32 const_index = target - 1;
+        ASSERT(il_ref_is_const(target) && func->const_types.items[const_index] == IT_SYM);
+        reserve_specific_regs(ctx, RCX_BIT | RDX_BIT | R8_BIT | R9_BIT);
+        x64_call(ctx, (SymId){(u32)func->consts.items[const_index]});
+        for (u32 j = 0; j < ins_b(ins); ++j) {
+          Ins ext = func->ins.items[i + 1 + j / 2];
+          Operand arg = decode_operand(func, j % 2 ? ins_b(ext) : ins_a(ext));
+          IlType type = arg.is_const ? arg.type : ins_type(func->ins.items[arg.val.u]);
+          ASSERT(j < 4);
+          operand_to_specific_reg(x64, func, arg, x64_param_reg(j), type);
+        }
+        break;
+      }
+
       case OP_BLOCK:
+      case OP_EXT:
         break;
 
       default:
