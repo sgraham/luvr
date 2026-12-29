@@ -1726,6 +1726,7 @@ typedef struct X64Move {
   X64Reg src;  // X64_REG_NONE for a constant.
   i64 imm;
   IlType type;
+  bool imm_is_param_num;
 } X64Move;
 
 // The code generator's temporary data, for the function being generated.
@@ -1760,7 +1761,7 @@ typedef struct X64 {
   u64 used_regs;
 
   // Moves that run before the instruction that's being written, in order.
-  X64Move moves[4];
+  X64Move moves[8];
   u32 num_moves;
 } X64;
 

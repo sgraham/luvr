@@ -696,9 +696,32 @@ static void add_move(X64* x64, X64Move move) {
   }
 }
 
+static i32 popcount(u64 v) {
+#if COMPILER_MSVC
+  return (i32)__popcnt64(v);
+#else
+  return (i32)__builtin_popcountll(v);
+#endif
+}
+
+static i32 frame_offset_for_param(X64Frame* frame, i32 param_num) {
+  ASSERT(param_num >= 4 && "should be in register?");
+  i32 offset = frame->size;
+  offset += 8 * popcount(frame->pushed_regs);
+  offset += 8;  // return address?
+  offset += 8 * param_num;
+  return offset;
+}
+
 static void write_move(Ctx* ctx, X64Move move) {
   if (move.src == X64_REG_NONE) {
-    x64_mov_ri(ctx, x64_size(move.type), move.dest, move.imm);
+    if (move.imm_is_param_num) {
+      X64Frame frame = x64_frame(&ctx->x64);
+      x64_mov_rm(ctx, x64_size(move.type), move.dest,
+                 (X64Mem){.base = X64_RSP, .disp = frame_offset_for_param(&frame, (i32)move.imm)});
+    } else {
+      x64_mov_ri(ctx, x64_size(move.type), move.dest, move.imm);
+    }
   } else {
     x64_mov_rr(ctx, x64_size(move.type), move.dest, move.src);
   }
@@ -1098,10 +1121,16 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
 
       case OP_PARAM: {
         i32 param_num = ins_a(ins);
-        ASSERT(param_num < 4);
         value_release_reg(x64, d);
-        add_move(x64,
-                 (X64Move){.dest = dst, .src = x64_param_reg(param_num), .type = ins_type(ins)});
+        X64Move move = (X64Move){.dest = dst, .type = ins_type(ins)};
+        if (param_num < 4) {
+          move.src = x64_param_reg(param_num);
+        } else {
+          move.src = X64_REG_NONE;
+          move.imm_is_param_num = true;
+          move.imm = param_num;
+        }
+        add_move(x64, move);
         break;
       }
 
@@ -1126,8 +1155,12 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
           Ins ext = func->ins.items[i + 1 + j / 2];
           Operand arg = decode_operand(func, j % 2 ? ins_b(ext) : ins_a(ext));
           IlType type = arg.is_const ? arg.type : ins_type(func->ins.items[arg.val.u]);
-          ASSERT(j < 4);
-          operand_to_specific_reg(x64, func, arg, x64_param_reg(j), type);
+          if (j < 4) {
+            operand_to_specific_reg(x64, func, arg, x64_param_reg(j), type);
+          } else {
+            X64Reg src = operand_to_any_reg(x64, func, arg);
+            x64_mov_mr(ctx, x64_size(type), (X64Mem){.base = X64_RSP, .disp = 8 * j}, src);
+          }
         }
         break;
       }
