@@ -725,9 +725,19 @@ static u32 find_last_move(const X64* x64) {
       return i;
     }
   }
-  // For example, swapping two registers needs a third one.
-  CHECK(false && "TODO: cycle of moves");
-  return 0;
+  return UINT32_MAX;
+}
+
+// Returns a register to break a cycle of moves with.
+static X64Reg find_move_temp(X64* x64) {
+  static const X64Reg temps[] = {X64_RAX, X64_R10, X64_R11};
+  for (u32 i = 0; i < COUNTOF(temps); ++i) {
+    if ((x64->free_regs & (1ull << temps[i])) && !any_move_writes_to(x64, temps[i])) {
+      return temps[i];
+    }
+  }
+  ASSERT(false && "no register to break a cycle of moves with");
+  return X64_REG_NONE;
 }
 
 // Writes the moves added for an instruction, and ends its reservations. This is
@@ -747,12 +757,23 @@ static void write_moves(Ctx* ctx) {
   X64* x64 = &ctx->x64;
   while (x64->num_moves > 0) {
     u32 last = find_last_move(x64);
-    write_move(ctx, x64->moves[last]);
-    // Keep the rest in the order they were added.
-    --x64->num_moves;
-    for (u32 i = last; i < x64->num_moves; ++i) {
-      x64->moves[i] = x64->moves[i + 1];
+
+    // If there's a move that can be ordered before all the others, then do it,
+    // and look for the next one.
+    if (last != UINT32_MAX) {
+      write_move(ctx, x64->moves[last]);
+      // Keep the rest in the order they were added.
+      --x64->num_moves;
+      memmove(&x64->moves[last], &x64->moves[last + 1], sizeof(X64Move) * (x64->num_moves - last));
+      continue;
     }
+
+    // If there wasn't one, then there's a cycle, so break it by picking the
+    // first one to introduce a temporary.
+    X64Move* move = &x64->moves[0];
+    X64Reg temp = find_move_temp(x64);
+    x64_mov_rr(ctx, x64_size(move->type), move->dest, temp);
+    move->dest = temp;
   }
   x64->reserved_regs = 0;
 }
@@ -777,7 +798,7 @@ static void reserve_specific_regs(Ctx* ctx, u64 regs) {
   X64* x64 = &ctx->x64;
   x64->reserved_regs |= regs;
   for (X64Reg reg = X64_RAX; reg <= X64_R15; ++reg) {
-    if ((regs & ~x64->free_regs) >> reg & 1) {
+    if ((regs & ~x64->free_regs) & (1ull << reg)) {
       Value val = {x64->reg_to_value[reg]};
       value_release_reg(x64, val);
       value_assign_reg(x64, val, find_unused_register(x64));
