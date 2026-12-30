@@ -505,6 +505,17 @@ differences:
   changed by hand to `mov eax, 42`, `ret`, a `main` with no calls and one
   that jumps to another function both exit with 42 in the VM.
 
+**Data (2026-12-30).** The data sections and `ADDR64` are in, as described
+above, except for these differences:
+
+- **All four sections are always written**, even if they're empty, so that
+  their numbers and their symbols' indexes are constants. clang also writes
+  empty ones.
+- **`ObjReloc` has no kind.** Every relocation in the code is a `REL32`, and
+  every one inside data is an `ADDR64`.
+- **All of the data is written**, including the prelude's that nothing
+  refers to. Its symbols are named as in IL dumps, such as `.dat21`.
+
 ## Still open
 
 - What the loader is given in step 6, and when it takes over from the

@@ -398,8 +398,9 @@ including the user's, unless the user would rather.
 | 2d | The frame: prologue and epilogue. The pass reports which nonvolatile registers it used and the frame's size, and the nonvolatile registers can then be assigned. `.xdata`, `.pdata`, and `ADDR32NB` in the COFF writer were part of this, and are deferred (2026-12-27) until native code is debugged or exceptions have to pass through it. | Claude |
 | 3a | `SLOT`, `LOAD`, `STORE`: the slots' layout in the frame, narrow loads and stores, and fusing addresses. Parameters from 5 on, from the stack. | User |
 | 3b | Direct `CALL`s: arguments, the home space and stack arguments, the result, and values live across the call. | User |
-| 3d | `ZERO` and `COPY`, moved here from step 8. See "After 3a". | Not decided |
-| 3e | Addresses of data and functions, and the data sections in the object, moved here from step 7. See "After 3a". | Not decided |
+| 3d | `ZERO` and `COPY`, moved here from step 8. See "After 3a". | User |
+| 3e1 | The data sections and relocations in the object, and memory operands relative to `rip`, moved here from step 7. See "After 3a". | Claude |
+| 3e2 | Addresses of data in the code generator. See "After 3a". | User |
 | 3c | Spilling within a block, when more values are live than there are registers. | User |
 | 4a | Several blocks, with stage 1's homes: `BLOCK`, `JMP`, `BR`, forward and back edge jumps, and fusing a compare with its `BR`. | User |
 | 4b | Phis, through their homes: the copies on each edge, their order, and stubs for critical edges. Milestone: the 38 tests pass in the VM. | User |
@@ -432,21 +433,23 @@ second operand, and `COPY dst, src` has it in the `EXT` that follows it.
 A frame of 4 KB or more is still a `CHECK`, so a large array variable fails
 there.
 
-**3e: addresses of data and functions.** A constant of type `IT_DATA` or
-`IT_SYM` is an address, and can be any operand, not only a `CALL`'s callee.
-They're `ASSERT`s in `x64_size` until this is in.
+**3e: addresses of data.** A constant of type `IT_DATA` is an address, and
+can be any operand. The front end only uses a function's address (`IT_SYM`)
+directly as the callee of a `CALL`. A function value is constant data with
+the function's address in it.
 
-- *In code*, it's `lea reg, [rip + offset]` with a `REL32` relocation. A
-  `LOAD` or `STORE` of it can use `[rip + offset]` directly. `X64Mem` only
-  has a base register, so it needs a form for this.
-- *In the object*, `ObjReloc` needs a target that can be data, and the COFF
-  writer needs `.rdata`, `.data`, and `.bss`, with `ADDR64` relocations for
-  the addresses inside data. This is designed in
-  [D52](D52-objects-coff.md).
+- *3e1, the object (2026-12-30)*: an `ObjReloc` can refer to data. The COFF
+  writer writes `.rdata`, `.data`, and `.bss`, with `ADDR64` relocations for
+  the addresses inside data ([D52](D52-objects-coff.md)). An `X64Mem` can be
+  data plus an offset, which is encoded as `[rip + offset]` with a `REL32`
+  relocation.
+- *3e2, the code generator*: a `LOAD`, `STORE`, `ZERO`, or `COPY` uses the
+  data's `X64Mem` directly, through `operand_to_mem`. Where the address is
+  needed in a register, it's a `lea`. The constant's value is the `DataId`,
+  so it must never be used as an immediate.
 
-It's two reviews: the object and COFF writer first, and then the code
-generator. After it, globals, string constants, and the initial values of
-structs can be used in `test/obj/`.
+After it, globals, string constants, and the initial values of structs can
+be used in `test/obj/`.
 
 **What's left for later steps.** Every operation without a piece in the
 table above:

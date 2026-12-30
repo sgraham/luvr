@@ -213,11 +213,16 @@ def is_label(line):
 # Section names start with '.', which a luv name can't.
 #
 # A branch target's address is replaced with 0, since it changes whenever the
-# code before it does, and the <symbol+offset> after it is enough.
+# code before it does, and the <symbol+offset> after it is enough. The comment
+# after an operand relative to rip is left out, because it's the address before
+# relocation. Data is numbered in the order it's used, since the numbers in the
+# object change whenever the prelude's data does.
 def disasm_without_prelude(dump):
     blocks = []
     for l in dump.splitlines():
-        l = re.sub(r"\b0x[0-9a-f]+ <", "0 <", " ".join(l.split()))
+        l = " ".join(l.split())
+        l = re.sub(r" # 0x[0-9a-f]+ <.*>$", "", l)
+        l = re.sub(r"\b0x[0-9a-f]+ <", "0 <", l)
         if not l or "file format" in l or l.startswith(("Disassembly of section", "<.")):
             continue
         if is_label(l) and (not blocks or not is_label(blocks[-1][-1])):
@@ -227,7 +232,11 @@ def disasm_without_prelude(dump):
     for block in blocks:
         if any(is_label(l) and not l.startswith("<prelude.") for l in block):
             kept += block
-    return kept
+    names = {}
+    return [
+        re.sub(r"\.dat\d+\b", lambda m: names.setdefault(m[0], f".dat{len(names)}"), l)
+        for l in kept
+    ]
 
 
 # Tests in test/obj/ are built with luv build and disassembled with
