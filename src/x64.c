@@ -56,7 +56,7 @@ static void x64_func_begin(Ctx* ctx, const IlFunc* func) {
   // Calculate the stack offset for each non-promoted slot.
   vec_ensure_capacity(ctx, &x64->slot_offsets, func->slots.num);
   x64->slot_offsets.num = func->slots.num;
-  u32 off = outgoing_size;
+  i32 off = outgoing_size;
   for (u32 i = 0; i < func->slots.num; ++i) {
     IlSlot* slot = &func->slots.items[i];
     if (!slot->escaped) {
@@ -541,7 +541,7 @@ static X64Frame x64_frame(const X64* x64) {
 
 static void x64_prologue(Ctx* ctx, X64Frame frame) {
   if (frame.size > 0) {
-    x64_alu_ri(ctx, X64_SUB, X64_SIZE_64, X64_RSP, (i32)frame.size);
+    x64_alu_ri(ctx, X64_SUB, X64_SIZE_64, X64_RSP, frame.size);
   }
   for (X64Reg reg = X64_R15 + 1; reg-- > X64_RAX;) {
     if (frame.pushed_regs >> reg & 1) {
@@ -560,7 +560,7 @@ static void x64_epilogue(Ctx* ctx, X64Frame frame) {
     }
   }
   if (frame.size > 0) {
-    x64_alu_ri(ctx, X64_ADD, X64_SIZE_64, X64_RSP, (i32)frame.size);
+    x64_alu_ri(ctx, X64_ADD, X64_SIZE_64, X64_RSP, frame.size);
   }
 }
 
@@ -941,13 +941,23 @@ static void operand_to_specific_reg(X64* x64,
 }
 
 static X64Mem operand_to_mem(X64* x64, const IlFunc* func, Ref ref) {
-  if (ref & REF_INS) {
+  i32 disp = 0;
+  while (ref & REF_INS) {
     Ins ins = func->ins.items[ref & ~REF_INS];
     if (ins_op(ins) == OP_SLOT) {
-      return (X64Mem){.base = X64_RSP, .disp = (i32)x64->slot_offsets.items[ins_a(ins)]};
+      return (X64Mem){.base = X64_RSP, .disp = disp + x64->slot_offsets.items[ins_a(ins)]};
     }
+    if (ins_op(ins) != OP_ADD) {
+      break;
+    }
+    Operand b = decode_operand(func, ins_b(ins));
+    if (!b.is_const || !b.is_small || b.type == IT_SYM || b.type == IT_DATA) {
+      break;
+    }
+    disp += (i32)b.imm;
+    ref = ins_a(ins);
   }
-  return (X64Mem){.base = operand_to_any_reg(x64, func, decode_operand(func, ref)), .disp = 0};
+  return (X64Mem){.base = operand_to_any_reg(x64, func, decode_operand(func, ref)), .disp = disp};
 }
 
 static void x64_alu(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Src src) {
@@ -1196,7 +1206,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       case OP_SLOT: {
         SlotId slot = {ins_a(ins)};
         value_release_reg(x64, d);
-        x64_lea(ctx, dst, (X64Mem){.base = X64_RSP, .disp = (i32)x64->slot_offsets.items[slot.u]});
+        x64_lea(ctx, dst, (X64Mem){.base = X64_RSP, .disp = x64->slot_offsets.items[slot.u]});
         break;
       }
 

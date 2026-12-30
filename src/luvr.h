@@ -1742,10 +1742,10 @@ typedef struct X64 {
   VEC(ObjReloc) relocs;
 
   // Total frame size used including temporaries for calls and slot storage.
-  u32 frame_size;
+  i32 frame_size;
 
   // Offset from rsp by SlotId.
-  VEC(u32) slot_offsets;
+  VEC(i32) slot_offsets;
 
   // indexed by [Ref & ~REF_INS], maps to an X64Reg or X64_REG_NONE if none.
   VEC(u8) value_to_reg;
