@@ -1792,6 +1792,10 @@ typedef struct CoffSection {
 // string table are built here before they're written.
 typedef struct Coff {
   CoffSection sections[COFF_NUM_SECTIONS];
+  // The offset of each IlData in its section, indexed by DataId.
+  VEC(u32) data_offs;
+  // The name of the function whose symbol is being added.
+  VEC(char) name;
   VEC(u8) symbols;
   VEC(u8) strings;
   // The index in symbols of each function's symbol, indexed by SymId. It's 0

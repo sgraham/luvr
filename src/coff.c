@@ -114,13 +114,20 @@ static i16 coff_section_number(CoffSectionId section) {
   return (i16)(section + 1);
 }
 
+static CoffSectionId coff_data_section(const IlData* data) {
+  if (!data->writable) {
+    return COFF_RDATA;
+  }
+  return data->zero ? COFF_BSS : COFF_DATA;
+}
+
 // user is the Ctx.
-static void coff_strings_append(void* user, const char* text, size_t len) {
+static void coff_name_append(void* user, const char* text, size_t len) {
   Ctx* ctx = (Ctx*)user;
   Coff* coff = &ctx->coff;
-  vec_reserve(ctx, &coff->strings, len);
-  memcpy(coff->strings.items + coff->strings.num, text, len);
-  coff->strings.num += (u32)len;
+  vec_reserve(ctx, &coff->name, len);
+  memcpy(coff->name.items + coff->name.num, text, len);
+  coff->name.num += (u32)len;
 }
 
 // Returns the new symbol's index.
@@ -133,20 +140,27 @@ static u32 coff_symbol_add(Ctx* ctx, const CoffSymbol* symbol) {
   return index;
 }
 
-// Sets symbol's name to sym's. The name is appended to the string table, and
-// removed again if it's short enough to be in the symbol.
-static void coff_symbol_name_set(Ctx* ctx, CoffSymbol* symbol, SymId sym) {
+// The name is added to the string table if it's too long to be in the symbol.
+static void coff_symbol_name_set(Ctx* ctx, CoffSymbol* symbol, const char* name, u32 len) {
   Coff* coff = &ctx->coff;
-  u32 start = coff->strings.num;
-  il_sym_name(ctx, sym, coff_strings_append, ctx);
-  u32 len = coff->strings.num - start;
   if (len <= sizeof(symbol->short_name)) {
-    memcpy(symbol->short_name, coff->strings.items + start, len);
-    coff->strings.num = start;
+    memcpy(symbol->short_name, name, len);
     return;
   }
-  *vec_push(ctx, &coff->strings) = 0;
-  symbol->long_name.offset = start;
+  symbol->long_name.offset = coff->strings.num;
+  vec_reserve(ctx, &coff->strings, len + 1);
+  memcpy(coff->strings.items + coff->strings.num, name, len);
+  coff->strings.items[coff->strings.num + len] = 0;
+  coff->strings.num += len + 1;
+}
+
+// Adds symbol with func's name, and sets func's index in sym_indexes.
+static void coff_func_symbol_add(Ctx* ctx, CoffSymbol* symbol, SymId func) {
+  Coff* coff = &ctx->coff;
+  vec_clear(&coff->name);
+  il_sym_name(ctx, func, coff_name_append, ctx);
+  coff_symbol_name_set(ctx, symbol, coff->name.items, coff->name.num);
+  coff->sym_indexes.items[func.u] = coff_symbol_add(ctx, symbol);
 }
 
 // Returns whether sym is the root module's main.
@@ -159,7 +173,8 @@ static bool sym_is_main(const Ctx* ctx, SymId sym) {
   return name->len == 4 && memcmp(name->str, "main", 4) == 0;
 }
 
-// Fills in the sections' sizes, alignments, and relocation counts.
+// Assigns each IlData an offset in its section, and fills in the sections' sizes,
+// alignments, and relocation counts.
 static void coff_sections_layout(Ctx* ctx) {
   const Obj* obj = &ctx->obj;
   Coff* coff = &ctx->coff;
@@ -170,6 +185,18 @@ static void coff_sections_layout(Ctx* ctx) {
   text->size = obj->text.num;
   text->align = 16;
   text->num_relocs = obj->text_relocs.num;
+
+  vec_ensure_capacity(ctx, &coff->data_offs, ctx->data.num);
+  coff->data_offs.num = ctx->data.num;
+  for (u32 i = 0; i < ctx->data.num; ++i) {
+    const IlData* data = &ctx->data.items[i];
+    CoffSection* section = &coff->sections[coff_data_section(data)];
+    u64 off = ((u64)section->size + data->align - 1) & ~((u64)data->align - 1);
+    CHECK(off + data->len <= UINT32_MAX);
+    coff->data_offs.items[i] = (u32)off;
+    section->size = (u32)off + data->len;
+    section->align = data->align > section->align ? data->align : section->align;
+  }
 
   for (u32 i = 0; i < COFF_NUM_SECTIONS; ++i) {
     // The count is 16 bits. COFF has a way to write more, which isn't
@@ -221,8 +248,7 @@ static void coff_symbols_build(Ctx* ctx) {
         .type = IMAGE_SYM_DTYPE_FUNCTION,
         .storage_class = IMAGE_SYM_CLASS_STATIC,
     };
-    coff_symbol_name_set(ctx, &symbol, func->sym);
-    coff->sym_indexes.items[func->sym.u] = coff_symbol_add(ctx, &symbol);
+    coff_func_symbol_add(ctx, &symbol, func->sym);
     if (sym_is_main(ctx, func->sym)) {
       main_func = func;
     }
@@ -243,6 +269,19 @@ static void coff_symbols_build(Ctx* ctx) {
     coff_symbol_add(ctx, &luv_main);
   }
 
+  for (u32 i = 0; i < ctx->data.num; ++i) {
+    CoffSymbol symbol = {
+        .value = coff->data_offs.items[i],
+        .section_number = coff_section_number(coff_data_section(&ctx->data.items[i])),
+        .storage_class = IMAGE_SYM_CLASS_STATIC,
+    };
+    // This is the data's name in IL dumps. A luv name can't start with '.'.
+    char name[16];
+    int len = snprintf(name, sizeof(name), ".dat%u", i);
+    coff_symbol_name_set(ctx, &symbol, name, (u32)len);
+    coff_symbol_add(ctx, &symbol);
+  }
+
   // A function that's called but wasn't emitted is undefined, and the linker
   // finds it in another object.
   for (u32 i = 0; i < obj->text_relocs.num; ++i) {
@@ -255,8 +294,7 @@ static void coff_symbols_build(Ctx* ctx) {
         .type = IMAGE_SYM_DTYPE_FUNCTION,
         .storage_class = IMAGE_SYM_CLASS_EXTERNAL,
     };
-    coff_symbol_name_set(ctx, &symbol, sym);
-    coff->sym_indexes.items[sym.u] = coff_symbol_add(ctx, &symbol);
+    coff_func_symbol_add(ctx, &symbol, sym);
   }
 
   u32 strings_size = coff->strings.num;
@@ -282,6 +320,35 @@ static void coff_relocs_build(Ctx* ctx) {
                        .symbol_table_index = coff->sym_indexes.items[reloc->sym.u],
                        .type = IMAGE_REL_AMD64_REL32,
                    });
+  }
+}
+
+static void coff_write_zeros(u32 len, ObjWriteFn write, void* user) {
+  static const u8 zeros[64];
+  while (len > 0) {
+    u32 n = len < sizeof(zeros) ? len : (u32)sizeof(zeros);
+    write(user, zeros, n);
+    len -= n;
+  }
+}
+
+// Writes the bytes of all the data in section, with zeros between them for
+// alignment.
+static void coff_write_data(const Ctx* ctx, CoffSectionId section, ObjWriteFn write, void* user) {
+  u32 pos = 0;
+  for (u32 i = 0; i < ctx->data.num; ++i) {
+    const IlData* data = &ctx->data.items[i];
+    if (coff_data_section(data) != section) {
+      continue;
+    }
+    u32 off = ctx->coff.data_offs.items[i];
+    coff_write_zeros(off - pos, write, user);
+    if (data->zero) {
+      coff_write_zeros(data->len, write, user);
+    } else if (data->len > 0) {
+      write(user, &ctx->databytes.items[data->off], data->len);
+    }
+    pos = off + data->len;
   }
 }
 
@@ -336,8 +403,11 @@ void coff_write(Ctx* ctx, ObjWriteFn write, void* user) {
   write(user, (const u8*)&file_header, sizeof(file_header));
   write(user, (const u8*)headers, sizeof(headers));
   for (u32 i = 0; i < COFF_NUM_SECTIONS; ++i) {
-    if (i == COFF_TEXT) {
+    CoffSectionId section = (CoffSectionId)i;
+    if (section == COFF_TEXT) {
       write(user, ctx->obj.text.items, ctx->obj.text.num);
+    } else if (section != COFF_BSS) {
+      coff_write_data(ctx, section, write, user);
     }
     write(user, coff->sections[i].relocs.items, coff->sections[i].relocs.num);
   }

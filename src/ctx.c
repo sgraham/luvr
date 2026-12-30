@@ -48,6 +48,8 @@ void ctx_free(Ctx* ctx) {
   for (u32 i = 0; i < COFF_NUM_SECTIONS; ++i) {
     free(ctx->coff.sections[i].relocs.items);
   }
+  free(ctx->coff.data_offs.items);
+  free(ctx->coff.name.items);
   free(ctx->coff.symbols.items);
   free(ctx->coff.strings.items);
   free(ctx->coff.sym_indexes.items);
