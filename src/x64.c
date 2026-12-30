@@ -979,53 +979,25 @@ static void x64_alu(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Src src) {
   }
 }
 
-static void read_mov_if_leftover_chunk(Ctx* ctx, X64Mem* mem, u32* left, X64Reg reg, u32 bit) {
-  if (bit) {
-    if (*left & bit) {
-      mem->disp -= bit;
-      *left -= bit;
-      switch (bit) {
-        case 1:
-          x64_movzx8_rm(ctx, reg, *mem);
-          break;
-        case 2:
-          x64_movzx16_rm(ctx, reg, *mem);
-          break;
-        case 4:
-          x64_mov_rm(ctx, X64_SIZE_32, reg, *mem);
-          break;
-      }
-    }
-  } else {
-    ASSERT(*left % 8 == 0);
-    mem->disp -= 8;
-    *left -= 8;
-    x64_mov_rm(ctx, X64_SIZE_64, reg, *mem);
+static void read_mov_chunk(Ctx* ctx, X64Mem mem, u32 bit, X64Reg reg) {
+  switch (bit) {
+    // clang-format off
+    case 1: x64_movzx8_rm(ctx, reg, mem); break;
+    case 2: x64_movzx16_rm(ctx, reg, mem); break;
+    case 4: x64_mov_rm(ctx, X64_SIZE_32, reg, mem); break;
+    default: x64_mov_rm(ctx, X64_SIZE_64, reg, mem); break;
+    // clang-format on
   }
 }
 
-static void write_mov_if_leftover_chunk(Ctx* ctx, X64Mem* mem, u32* left, X64Reg reg, u32 bit) {
-  if (bit) {
-    if (*left & bit) {
-      mem->disp -= bit;
-      *left -= bit;
-      switch (bit) {
-        case 1:
-          x64_mov_mr8(ctx, *mem, reg);
-          break;
-        case 2:
-          x64_mov_mr16(ctx, *mem, reg);
-          break;
-        case 4:
-          x64_mov_mr(ctx, X64_SIZE_32, *mem, reg);
-          break;
-      }
-    }
-  } else {
-    ASSERT(*left % 8 == 0);
-    mem->disp -= 8;
-    *left -= 8;
-    x64_mov_mr(ctx, X64_SIZE_64, *mem, reg);
+static void write_mov_chunk(Ctx* ctx, X64Mem mem, u32 bit, X64Reg reg) {
+  switch (bit) {
+    // clang-format off
+    case 1: x64_mov_mr8(ctx, mem, reg); break;
+    case 2: x64_mov_mr16(ctx, mem, reg); break;
+    case 4: x64_mov_mr(ctx, X64_SIZE_32, mem, reg); break;
+    default: x64_mov_mr(ctx, X64_SIZE_64, mem, reg); break;
+    // clang-format on
   }
 }
 
@@ -1264,27 +1236,28 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         break;
       }
 
+#define MEM_OFFSET(mem, off) (X64Mem){.base=mem.base, .disp=mem.disp + (off)}
 #define SWITCH_TO_REPS 64
+#define LOWEST_BIT(x) ((x) & (~(x) + 1))
+
       case OP_ZERO: {
         ASSERT(!value_has_reg(x64, d));
-        u32 size_left = ctx->aggs.items[ins_b(ins)].size;
-        if (size_left > SWITCH_TO_REPS) {
+        u32 bytes = ctx->aggs.items[ins_b(ins)].size;
+        if (bytes > SWITCH_TO_REPS) {
           reserve_specific_regs(ctx, RAX_BIT | RCX_BIT | RDI_BIT);
-          x64->used_regs = RDI_BIT;
+          x64->used_regs |= RDI_BIT;
           operand_to_specific_reg(x64, func, decode_operand(func, ins_a(ins)), X64_RDI, IT_I64);
           x64_rep_stosb(ctx);
-          x64_mov_ri(ctx, X64_SIZE_32, X64_RCX, size_left);
+          x64_mov_ri(ctx, X64_SIZE_32, X64_RCX, bytes);
           x64_alu_rr(ctx, X64_XOR, X64_SIZE_32, X64_RAX, X64_RAX);
           break;
         }
         X64Mem into = operand_to_mem(x64, func, ins_a(ins));
         X64Reg zero_reg = reserve_unused_reg(x64);
-        into.disp += size_left;
-        write_mov_if_leftover_chunk(ctx, &into, &size_left, zero_reg, 1);
-        write_mov_if_leftover_chunk(ctx, &into, &size_left, zero_reg, 2);
-        write_mov_if_leftover_chunk(ctx, &into, &size_left, zero_reg, 4);
-        while (size_left > 0) {
-          write_mov_if_leftover_chunk(ctx, &into, &size_left, zero_reg, 0);
+        for (u32 left = bytes; left > 0; ) {
+          u32 bytes_to_handle = (left % 8 == 0) ? 8 : LOWEST_BIT(left);
+          left -= bytes_to_handle;
+          write_mov_chunk(ctx, MEM_OFFSET(into, left), bytes_to_handle, zero_reg);
         }
         x64_alu_rr(ctx, X64_XOR, X64_SIZE_32, zero_reg, zero_reg);
         break;
@@ -1292,28 +1265,35 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
 
       case OP_COPY: {
         ASSERT(!value_has_reg(x64, d));
+        Ins next_ins = func->ins.items[ins_i + 1];
+        ASSERT(ins_op(next_ins) == OP_EXTAGG);
+        u32 bytes = ctx->aggs.items[ins_a(next_ins)].size;
+
+        if (bytes > SWITCH_TO_REPS) {
+          reserve_specific_regs(ctx, RCX_BIT | RSI_BIT | RDI_BIT);
+          x64->used_regs |= RDI_BIT | RSI_BIT;
+          operand_to_specific_reg(x64, func, decode_operand(func, ins_a(ins)), X64_RDI, IT_I64);
+          operand_to_specific_reg(x64, func, decode_operand(func, ins_b(ins)), X64_RSI, IT_I64);
+          x64_rep_movsb(ctx);
+          x64_mov_ri(ctx, X64_SIZE_32, X64_RCX, bytes);
+          break;;
+        }
+
         X64Mem into = operand_to_mem(x64, func, ins_a(ins));
         X64Mem from = operand_to_mem(x64, func, ins_b(ins));
         X64Reg reg = reserve_unused_reg(x64);
-        Ins next_ins  = func->ins.items[ins_i + 1];
-        ASSERT(ins_op(next_ins) == OP_EXTAGG);
-        u32 size_left_into = ctx->aggs.items[ins_a(next_ins)].size;
-        u32 size_left_from = size_left_into;
-        into.disp += size_left_into;
-        from.disp += size_left_from;
-        write_mov_if_leftover_chunk(ctx, &into, &size_left_into, reg, 1);
-        read_mov_if_leftover_chunk(ctx, &from, &size_left_from, reg, 1);
-        write_mov_if_leftover_chunk(ctx, &into, &size_left_into, reg, 2);
-        read_mov_if_leftover_chunk(ctx, &from, &size_left_from, reg, 2);
-        write_mov_if_leftover_chunk(ctx, &into, &size_left_into, reg, 4);
-        read_mov_if_leftover_chunk(ctx, &from, &size_left_from, reg, 4);
-        while (size_left_from > 0) {
-          write_mov_if_leftover_chunk(ctx, &into, &size_left_into, reg, 0);
-          read_mov_if_leftover_chunk(ctx, &from, &size_left_from, reg, 0);
+        for (u32 left = bytes; left > 0;) {
+          u32 bytes_to_handle = (left % 8 == 0) ? 8 : LOWEST_BIT(left);
+          left -= bytes_to_handle;
+          write_mov_chunk(ctx, MEM_OFFSET(into, left), bytes_to_handle, reg);
+          read_mov_chunk(ctx, MEM_OFFSET(from, left), bytes_to_handle, reg);
         }
         break;
       }
+
+#undef LOWEST_BIT
 #undef SWITCH_TO_REPS
+#undef MEM_OFFSET
 
       case OP_SLOT: {
         SlotId slot = {ins_a(ins)};
