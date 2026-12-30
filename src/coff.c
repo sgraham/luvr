@@ -18,8 +18,11 @@ typedef struct CoffFileHeader {
 static_assert(sizeof(CoffFileHeader) == 20, "unexpected CoffFileHeader size");
 
 #define IMAGE_SCN_CNT_CODE 0x00000020
+#define IMAGE_SCN_CNT_INITIALIZED_DATA 0x00000040
+#define IMAGE_SCN_CNT_UNINITIALIZED_DATA 0x00000080
 #define IMAGE_SCN_MEM_EXECUTE 0x20000000
 #define IMAGE_SCN_MEM_READ 0x40000000
+#define IMAGE_SCN_MEM_WRITE 0x80000000
 
 // A section's header, which follows the file header. In an object,
 // virtual_size and virtual_address are 0.
@@ -99,6 +102,11 @@ typedef struct CoffSectionInfo {
 
 static const CoffSectionInfo coff_section_infos[COFF_NUM_SECTIONS] = {
     [COFF_TEXT] = {".text", IMAGE_SCN_CNT_CODE | IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_READ},
+    [COFF_RDATA] = {".rdata", IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ},
+    [COFF_DATA] = {".data",
+                   IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE},
+    [COFF_BSS] = {".bss",
+                  IMAGE_SCN_CNT_UNINITIALIZED_DATA | IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE},
 };
 
 // Sections are numbered from 1 in the symbol table.
@@ -296,7 +304,7 @@ void coff_write(Ctx* ctx, ObjWriteFn write, void* user) {
   const Coff* coff = &ctx->coff;
 
   // Each section's bytes are followed by its relocations. A pointer to nothing
-  // is 0.
+  // is 0, and .bss has a size but no bytes.
   CoffSectionHeader headers[COFF_NUM_SECTIONS] = {0};
   u64 file_off = sizeof(CoffFileHeader) + sizeof(headers);
   for (u32 i = 0; i < COFF_NUM_SECTIONS; ++i) {
@@ -306,7 +314,7 @@ void coff_write(Ctx* ctx, ObjWriteFn write, void* user) {
     header->characteristics =
         coff_section_infos[i].characteristics | coff_align_flag(section->align);
     header->size_of_raw_data = section->size;
-    if (section->size > 0) {
+    if (section->size > 0 && i != COFF_BSS) {
       header->pointer_to_raw_data = (u32)file_off;
       file_off += section->size;
     }

@@ -1771,9 +1771,13 @@ typedef struct X64 {
 
 } X64;
 
-// The sections in an object, in the order they're written.
+// The sections in an object, in the order they're written. All of them are
+// always written, even if they're empty.
 typedef enum CoffSectionId {
   COFF_TEXT,
+  COFF_RDATA,
+  COFF_DATA,
+  COFF_BSS,
   COFF_NUM_SECTIONS,
 } CoffSectionId;
 
