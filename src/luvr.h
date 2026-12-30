@@ -1794,6 +1794,9 @@ typedef struct Coff {
   CoffSection sections[COFF_NUM_SECTIONS];
   // The offset of each IlData in its section, indexed by DataId.
   VEC(u32) data_offs;
+  // The index in symbols of the symbol for DataId 0. The rest are after it, in
+  // order.
+  u32 first_data_symbol;
   // The name of the function whose symbol is being added.
   VEC(char) name;
   VEC(u8) symbols;

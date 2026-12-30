@@ -41,6 +41,7 @@ typedef struct CoffSectionHeader {
 
 static_assert(sizeof(CoffSectionHeader) == 40, "unexpected CoffSectionHeader size");
 
+#define IMAGE_REL_AMD64_ADDR64 1
 #define IMAGE_REL_AMD64_REL32 4
 
 #define IMAGE_SYM_UNDEFINED 0
@@ -173,6 +174,19 @@ static bool sym_is_main(const Ctx* ctx, SymId sym) {
   return name->len == 4 && memcmp(name->str, "main", 4) == 0;
 }
 
+// Adds an undefined symbol for func, if it doesn't have a symbol yet.
+static void coff_undefined_symbol_add(Ctx* ctx, SymId func) {
+  if (ctx->coff.sym_indexes.items[func.u] != 0) {
+    return;
+  }
+  CoffSymbol symbol = {
+      .section_number = IMAGE_SYM_UNDEFINED,
+      .type = IMAGE_SYM_DTYPE_FUNCTION,
+      .storage_class = IMAGE_SYM_CLASS_EXTERNAL,
+  };
+  coff_func_symbol_add(ctx, &symbol, func);
+}
+
 // Assigns each IlData an offset in its section, and fills in the sections' sizes,
 // alignments, and relocation counts.
 static void coff_sections_layout(Ctx* ctx) {
@@ -196,6 +210,7 @@ static void coff_sections_layout(Ctx* ctx) {
     coff->data_offs.items[i] = (u32)off;
     section->size = (u32)off + data->len;
     section->align = data->align > section->align ? data->align : section->align;
+    section->num_relocs += data->relocs_num;
   }
 
   for (u32 i = 0; i < COFF_NUM_SECTIONS; ++i) {
@@ -269,6 +284,7 @@ static void coff_symbols_build(Ctx* ctx) {
     coff_symbol_add(ctx, &luv_main);
   }
 
+  coff->first_data_symbol = coff->symbols.num / sizeof(CoffSymbol);
   for (u32 i = 0; i < ctx->data.num; ++i) {
     CoffSymbol symbol = {
         .value = coff->data_offs.items[i],
@@ -282,19 +298,15 @@ static void coff_symbols_build(Ctx* ctx) {
     coff_symbol_add(ctx, &symbol);
   }
 
-  // A function that's called but wasn't emitted is undefined, and the linker
-  // finds it in another object.
+  // Functions that are referred to but weren't emitted.
   for (u32 i = 0; i < obj->text_relocs.num; ++i) {
-    SymId sym = obj->text_relocs.items[i].sym;
-    if (coff->sym_indexes.items[sym.u] != 0) {
-      continue;
+    coff_undefined_symbol_add(ctx, obj->text_relocs.items[i].sym);
+  }
+  for (u32 i = 0; i < ctx->relocs.num; ++i) {
+    const IlReloc* reloc = &ctx->relocs.items[i];
+    if (reloc->is_sym) {
+      coff_undefined_symbol_add(ctx, reloc->sym);
     }
-    CoffSymbol symbol = {
-        .section_number = IMAGE_SYM_UNDEFINED,
-        .type = IMAGE_SYM_DTYPE_FUNCTION,
-        .storage_class = IMAGE_SYM_CLASS_EXTERNAL,
-    };
-    coff_func_symbol_add(ctx, &symbol, sym);
   }
 
   u32 strings_size = coff->strings.num;
@@ -320,6 +332,20 @@ static void coff_relocs_build(Ctx* ctx) {
                        .symbol_table_index = coff->sym_indexes.items[reloc->sym.u],
                        .type = IMAGE_REL_AMD64_REL32,
                    });
+  }
+  for (u32 i = 0; i < ctx->data.num; ++i) {
+    const IlData* data = &ctx->data.items[i];
+    for (u32 j = 0; j < data->relocs_num; ++j) {
+      const IlReloc* reloc = &ctx->relocs.items[data->relocs_first + j];
+      coff_reloc_add(
+          ctx, coff_data_section(data),
+          (CoffReloc){
+              .virtual_address = coff->data_offs.items[i] + reloc->off,
+              .symbol_table_index = reloc->is_sym ? coff->sym_indexes.items[reloc->sym.u]
+                                                  : coff->first_data_symbol + reloc->data.u,
+              .type = IMAGE_REL_AMD64_ADDR64,
+          });
+    }
   }
 }
 
