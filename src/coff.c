@@ -92,6 +92,16 @@ static_assert(sizeof(CoffReloc) == 10, "unexpected CoffReloc size");
 static_assert(sizeof(CoffSymbol) == 18, "unexpected CoffSymbol size");
 static_assert(sizeof(CoffAuxSection) == 18, "unexpected CoffAuxSection size");
 
+// Padded with zeros. A name of 8 bytes has no NUL.
+static const char coff_section_names[COFF_NUM_SECTIONS][8] = {
+    [COFF_TEXT] = ".text",
+};
+
+// Sections are numbered from 1 in the symbol table.
+static i16 coff_section_number(CoffSectionId section) {
+  return (i16)(section + 1);
+}
+
 // user is the Ctx.
 static void coff_strings_append(void* user, const char* text, size_t len) {
   Ctx* ctx = (Ctx*)user;
@@ -137,7 +147,23 @@ static bool sym_is_main(const Ctx* ctx, SymId sym) {
   return name->len == 4 && memcmp(name->str, "main", 4) == 0;
 }
 
-// Fills in ctx->coff with the symbol table and the string table.
+// Fills in the sections' sizes and relocation counts.
+static void coff_sections_layout(Ctx* ctx) {
+  const Obj* obj = &ctx->obj;
+  Coff* coff = &ctx->coff;
+  CoffSection* text = &coff->sections[COFF_TEXT];
+  text->size = obj->text.num;
+  text->num_relocs = obj->text_relocs.num;
+
+  for (u32 i = 0; i < COFF_NUM_SECTIONS; ++i) {
+    // The count is 16 bits. COFF has a way to write more, which isn't
+    // implemented yet.
+    CHECK(coff->sections[i].num_relocs <= UINT16_MAX);
+  }
+}
+
+// Fills in ctx->coff with the symbol table and the string table. The sections
+// have to be laid out first.
 static void coff_symbols_build(Ctx* ctx) {
   const Obj* obj = &ctx->obj;
   Coff* coff = &ctx->coff;
@@ -148,31 +174,34 @@ static void coff_symbols_build(Ctx* ctx) {
   vec_reserve(ctx, &coff->strings, sizeof(u32));
   coff->strings.num = sizeof(u32);
 
-  CoffSymbol text_symbol = {
-      .short_name = ".text",
-      .section_number = 1,
-      .storage_class = IMAGE_SYM_CLASS_STATIC,
-      .number_of_aux_symbols = 1,
-  };
-  coff_symbol_add(ctx, &text_symbol);
-  // A section's symbol is followed by an auxiliary record, which is an entry
-  // in the symbol table that holds more about the section instead of a
-  // symbol. A linker only needs it for COMDAT sections, and the rest of what
-  // it holds is also in the section header. It's written anyway because clang
-  // and MSVC always write one, so tools may expect it.
-  CoffAuxSection text_aux = {
-      .length = obj->text.num,
-      .number_of_relocations = (u16)obj->text_relocs.num,
-  };
-  static_assert(sizeof(text_aux) == sizeof(CoffSymbol), "aux record isn't a symbol's size");
-  coff_symbol_add(ctx, (const CoffSymbol*)&text_aux);
+  for (u32 i = 0; i < COFF_NUM_SECTIONS; ++i) {
+    CoffSectionId section = (CoffSectionId)i;
+    CoffSymbol symbol = {
+        .section_number = coff_section_number(section),
+        .storage_class = IMAGE_SYM_CLASS_STATIC,
+        .number_of_aux_symbols = 1,
+    };
+    memcpy(symbol.short_name, coff_section_names[section], sizeof(symbol.short_name));
+    coff_symbol_add(ctx, &symbol);
+    // A section's symbol is followed by an auxiliary record, which is an entry
+    // in the symbol table that holds more about the section instead of a
+    // symbol. A linker only needs it for COMDAT sections, and the rest of what
+    // it holds is also in the section header. It's written anyway because clang
+    // and MSVC always write one, so tools may expect it.
+    CoffAuxSection aux = {
+        .length = coff->sections[section].size,
+        .number_of_relocations = (u16)coff->sections[section].num_relocs,
+    };
+    static_assert(sizeof(aux) == sizeof(CoffSymbol), "aux record isn't a symbol's size");
+    coff_symbol_add(ctx, (const CoffSymbol*)&aux);
+  }
 
   const ObjFunc* main_func = NULL;
   for (u32 i = 0; i < obj->funcs.num; ++i) {
     const ObjFunc* func = &obj->funcs.items[i];
     CoffSymbol symbol = {
         .value = func->off,
-        .section_number = 1,
+        .section_number = coff_section_number(COFF_TEXT),
         .type = IMAGE_SYM_DTYPE_FUNCTION,
         .storage_class = IMAGE_SYM_CLASS_STATIC,
     };
@@ -189,7 +218,7 @@ static void coff_symbols_build(Ctx* ctx) {
   if (main_func != NULL) {
     CoffSymbol luv_main = {
         .value = main_func->off,
-        .section_number = 1,
+        .section_number = coff_section_number(COFF_TEXT),
         .type = IMAGE_SYM_DTYPE_FUNCTION,
         .storage_class = IMAGE_SYM_CLASS_EXTERNAL,
     };
@@ -218,37 +247,41 @@ static void coff_symbols_build(Ctx* ctx) {
   memcpy(&coff->strings.items[0], &strings_size, sizeof(strings_size));
 }
 
-// Fills in ctx->coff.text_relocs. The symbols have to be built first.
-static void coff_text_relocs_build(Ctx* ctx) {
+static void coff_reloc_add(Ctx* ctx, CoffSectionId section, CoffReloc reloc) {
+  CoffSection* sec = &ctx->coff.sections[section];
+  vec_reserve(ctx, &sec->relocs, sizeof(reloc));
+  memcpy(sec->relocs.items + sec->relocs.num, &reloc, sizeof(reloc));
+  sec->relocs.num += sizeof(reloc);
+}
+
+// Fills in each section's relocs. The symbols have to be built first.
+static void coff_relocs_build(Ctx* ctx) {
   const Obj* obj = &ctx->obj;
-  Coff* coff = &ctx->coff;
-  vec_reserve(ctx, &coff->text_relocs, sizeof(CoffReloc) * obj->text_relocs.num);
+  const Coff* coff = &ctx->coff;
   for (u32 i = 0; i < obj->text_relocs.num; ++i) {
     const ObjReloc* reloc = &obj->text_relocs.items[i];
-    CoffReloc coff_reloc = {
-        .virtual_address = reloc->off,
-        .symbol_table_index = coff->sym_indexes.items[reloc->sym.u],
-        .type = IMAGE_REL_AMD64_REL32,
-    };
-    memcpy(coff->text_relocs.items + coff->text_relocs.num, &coff_reloc, sizeof(coff_reloc));
-    coff->text_relocs.num += sizeof(coff_reloc);
+    coff_reloc_add(ctx, COFF_TEXT,
+                   (CoffReloc){
+                       .virtual_address = reloc->off,
+                       .symbol_table_index = coff->sym_indexes.items[reloc->sym.u],
+                       .type = IMAGE_REL_AMD64_REL32,
+                   });
   }
 }
 
 void coff_write(Ctx* ctx, ObjWriteFn write, void* user) {
-  // A section's relocation count is 16 bits. COFF has a way to write more,
-  // which isn't written yet.
-  CHECK(ctx->obj.text_relocs.num <= UINT16_MAX);
+  coff_sections_layout(ctx);
   coff_symbols_build(ctx);
-  coff_text_relocs_build(ctx);
+  coff_relocs_build(ctx);
   const Obj* obj = &ctx->obj;
   const Coff* coff = &ctx->coff;
+  const CoffSection* text = &coff->sections[COFF_TEXT];
   u32 text_off = sizeof(CoffFileHeader) + sizeof(CoffSectionHeader);
   u32 text_relocs_off = text_off + obj->text.num;
   CoffFileHeader file_header = {
       .machine = IMAGE_FILE_MACHINE_AMD64,
       .number_of_sections = 1,
-      .pointer_to_symbol_table = text_relocs_off + coff->text_relocs.num,
+      .pointer_to_symbol_table = text_relocs_off + text->relocs.num,
       .number_of_symbols = coff->symbols.num / sizeof(CoffSymbol),
   };
   CoffSectionHeader text_header = {
@@ -256,14 +289,14 @@ void coff_write(Ctx* ctx, ObjWriteFn write, void* user) {
       .size_of_raw_data = obj->text.num,
       .pointer_to_raw_data = text_off,
       .pointer_to_relocations = text_relocs_off,
-      .number_of_relocations = (u16)obj->text_relocs.num,
+      .number_of_relocations = (u16)text->num_relocs,
       .characteristics =
           IMAGE_SCN_CNT_CODE | IMAGE_SCN_ALIGN_16BYTES | IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_READ,
   };
   write(user, (const u8*)&file_header, sizeof(file_header));
   write(user, (const u8*)&text_header, sizeof(text_header));
   write(user, obj->text.items, obj->text.num);
-  write(user, coff->text_relocs.items, coff->text_relocs.num);
+  write(user, text->relocs.items, text->relocs.num);
   write(user, coff->symbols.items, coff->symbols.num);
   write(user, coff->strings.items, coff->strings.num);
 }

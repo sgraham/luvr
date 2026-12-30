@@ -45,7 +45,9 @@ void ctx_free(Ctx* ctx) {
   free(ctx->obj.funcs.items);
   free(ctx->x64.code);
   free(ctx->x64.relocs.items);
-  free(ctx->coff.text_relocs.items);
+  for (u32 i = 0; i < COFF_NUM_SECTIONS; ++i) {
+    free(ctx->coff.sections[i].relocs.items);
+  }
   free(ctx->coff.symbols.items);
   free(ctx->coff.strings.items);
   free(ctx->coff.sym_indexes.items);

@@ -1771,10 +1771,22 @@ typedef struct X64 {
 
 } X64;
 
+// The sections in an object, in the order they're written.
+typedef enum CoffSectionId {
+  COFF_TEXT,
+  COFF_NUM_SECTIONS,
+} CoffSectionId;
+
+typedef struct CoffSection {
+  u32 size;
+  u32 num_relocs;
+  VEC(u8) relocs;
+} CoffSection;
+
 // The object writer's temporary data. The relocations, symbol table, and
 // string table are built here before they're written.
 typedef struct Coff {
-  VEC(u8) text_relocs;
+  CoffSection sections[COFF_NUM_SECTIONS];
   VEC(u8) symbols;
   VEC(u8) strings;
   // The index in symbols of each function's symbol, indexed by SymId. It's 0
