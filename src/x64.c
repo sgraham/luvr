@@ -1264,11 +1264,21 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         break;
       }
 
+#define SWITCH_TO_REPS 64
       case OP_ZERO: {
         ASSERT(!value_has_reg(x64, d));
+        u32 size_left = ctx->aggs.items[ins_b(ins)].size;
+        if (size_left > SWITCH_TO_REPS) {
+          reserve_specific_regs(ctx, RAX_BIT | RCX_BIT | RDI_BIT);
+          x64->used_regs = RDI_BIT;
+          operand_to_specific_reg(x64, func, decode_operand(func, ins_a(ins)), X64_RDI, IT_I64);
+          x64_rep_stosb(ctx);
+          x64_mov_ri(ctx, X64_SIZE_32, X64_RCX, size_left);
+          x64_alu_rr(ctx, X64_XOR, X64_SIZE_32, X64_RAX, X64_RAX);
+          break;
+        }
         X64Mem into = operand_to_mem(x64, func, ins_a(ins));
         X64Reg zero_reg = reserve_unused_reg(x64);
-        u32 size_left = ctx->aggs.items[ins_b(ins)].size;
         into.disp += size_left;
         write_mov_if_leftover_chunk(ctx, &into, &size_left, zero_reg, 1);
         write_mov_if_leftover_chunk(ctx, &into, &size_left, zero_reg, 2);
@@ -1303,6 +1313,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         }
         break;
       }
+#undef SWITCH_TO_REPS
 
       case OP_SLOT: {
         SlotId slot = {ins_a(ins)};
