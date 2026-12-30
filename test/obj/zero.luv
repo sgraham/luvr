@@ -3,7 +3,7 @@
 # bytes at a time, and then 4, 2, and 1 for what's left.
 # DISASM: <zero_struct>:
 # DISASM:     sub rsp, 0x18
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp], rax
 # DISASM:     mov qword ptr [rsp + 0x8], rax
 # DISASM:     mov rax, qword ptr [rsp + 0x8]
@@ -11,14 +11,14 @@
 # DISASM:     ret
 # DISASM: <zero_1_byte>:
 # DISASM:     sub rsp, 0x8
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov byte ptr [rsp], al
 # DISASM:     movzx eax, byte ptr [rsp]
 # DISASM:     add rsp, 0x8
 # DISASM:     ret
 # DISASM: <zero_15_bytes>:
 # DISASM:     sub rsp, 0x18
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp], rax
 # DISASM:     mov dword ptr [rsp + 0x8], eax
 # DISASM:     mov word ptr [rsp + 0xc], ax
@@ -28,7 +28,7 @@
 # DISASM:     ret
 # DISASM: <zero_12_bytes>:
 # DISASM:     sub rsp, 0x18
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp], rax
 # DISASM:     mov dword ptr [rsp + 0x8], eax
 # DISASM:     mov eax, dword ptr [rsp + 0x8]
@@ -36,7 +36,7 @@
 # DISASM:     ret
 # DISASM: <zero_64_bytes>:
 # DISASM:     sub rsp, 0x48
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp], rax
 # DISASM:     mov qword ptr [rsp + 0x8], rax
 # DISASM:     mov qword ptr [rsp + 0x10], rax
@@ -50,7 +50,7 @@
 # DISASM:     ret
 # DISASM: <keep_param>:
 # DISASM:     sub rsp, 0x18
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp], rax
 # DISASM:     mov qword ptr [rsp + 0x8], rax
 # DISASM:     mov qword ptr [rsp], rcx

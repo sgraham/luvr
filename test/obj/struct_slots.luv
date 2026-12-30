@@ -6,11 +6,11 @@
 # DISASM:     ret
 # DISASM: <one_struct>:
 # DISASM:     sub rsp, 0x28
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp + 0x20], rax
 # DISASM:     lea rcx, [rsp + 0x20]
 # DISASM:     mov edx, 0x7
-# DISASM:     call 0 <one_struct+0x1d>
+# DISASM:     call 0 <one_struct+0x1a>
 # DISASM:     IMAGE_REL_AMD64_REL32 set_pair
 # DISASM:     mov eax, dword ptr [rsp + 0x24]
 # DISASM:     add rsp, 0x28
@@ -25,19 +25,19 @@
 # DISASM:     ret
 # DISASM: <different_sizes>:
 # DISASM:     sub rsp, 0x48
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov word ptr [rsp + 0x20], ax
 # DISASM:     mov byte ptr [rsp + 0x22], al
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp + 0x24], rax
 # DISASM:     mov dword ptr [rsp + 0x2c], eax
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp + 0x30], rax
 # DISASM:     mov qword ptr [rsp + 0x38], rax
 # DISASM:     lea rcx, [rsp + 0x20]
 # DISASM:     lea rdx, [rsp + 0x24]
 # DISASM:     lea r8, [rsp + 0x30]
-# DISASM:     call 0 <different_sizes+0x43>
+# DISASM:     call 0 <different_sizes+0x3a>
 # DISASM:     IMAGE_REL_AMD64_REL32 set_all
 # DISASM:     movzx eax, byte ptr [rsp + 0x22]
 # DISASM:     mov eax, eax

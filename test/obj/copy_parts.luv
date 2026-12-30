@@ -31,23 +31,23 @@
 # DISASM:     ret
 # DISASM: <fields_and_elements>:
 # DISASM:     sub rsp, 0xa8
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp + 0x20], rax
 # DISASM:     mov qword ptr [rsp + 0x28], rax
 # DISASM:     mov qword ptr [rsp + 0x30], rax
 # DISASM:     mov qword ptr [rsp + 0x38], rax
 # DISASM:     mov eax, 0x5
 # DISASM:     mov qword ptr [rsp + 0x28], rax
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp + 0x40], rax
 # DISASM:     mov qword ptr [rsp + 0x48], rax
 # DISASM:     mov qword ptr [rsp + 0x50], rax
 # DISASM:     mov qword ptr [rsp + 0x58], rax
 # DISASM:     lea rcx, [rsp + 0x40]
 # DISASM:     lea rdx, [rsp + 0x20]
-# DISASM:     call 0 <fields_and_elements+0x52>
+# DISASM:     call 0 <fields_and_elements+0x4c>
 # DISASM:     IMAGE_REL_AMD64_REL32 copy_fields
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp + 0x60], rax
 # DISASM:     mov qword ptr [rsp + 0x68], rax
 # DISASM:     mov qword ptr [rsp + 0x70], rax
@@ -59,7 +59,7 @@
 # DISASM:     mov eax, 0x4
 # DISASM:     mov qword ptr [rsp + 0x70], rax
 # DISASM:     lea rcx, [rsp + 0x60]
-# DISASM:     call 0 <fields_and_elements+0x9f>
+# DISASM:     call 0 <fields_and_elements+0x96>
 # DISASM:     IMAGE_REL_AMD64_REL32 copy_element
 # DISASM:     mov rax, qword ptr [rsp + 0x58]
 # DISASM:     mov r10, qword ptr [rsp + 0x90]
@@ -68,33 +68,33 @@
 # DISASM:     ret
 # DISASM: <sizes>:
 # DISASM:     sub rsp, 0x58
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp + 0x20], rax
 # DISASM:     mov dword ptr [rsp + 0x28], eax
 # DISASM:     mov word ptr [rsp + 0x2c], ax
 # DISASM:     mov byte ptr [rsp + 0x2e], al
 # DISASM:     mov eax, 0x7
 # DISASM:     mov byte ptr [rsp + 0x2e], al
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp + 0x2f], rax
 # DISASM:     mov dword ptr [rsp + 0x37], eax
 # DISASM:     mov word ptr [rsp + 0x3b], ax
 # DISASM:     mov byte ptr [rsp + 0x3d], al
 # DISASM:     lea rcx, [rsp + 0x2f]
 # DISASM:     lea rdx, [rsp + 0x20]
-# DISASM:     call 0 <sizes+0x4a>
+# DISASM:     call 0 <sizes+0x44>
 # DISASM:     IMAGE_REL_AMD64_REL32 copy_15_bytes
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp + 0x40], rax
 # DISASM:     mov dword ptr [rsp + 0x48], eax
 # DISASM:     mov eax, 0xd
 # DISASM:     mov dword ptr [rsp + 0x48], eax
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp + 0x4c], rax
 # DISASM:     mov dword ptr [rsp + 0x54], eax
 # DISASM:     lea rcx, [rsp + 0x4c]
 # DISASM:     lea rdx, [rsp + 0x40]
-# DISASM:     call 0 <sizes+0x7e>
+# DISASM:     call 0 <sizes+0x72>
 # DISASM:     IMAGE_REL_AMD64_REL32 copy_12_bytes
 # DISASM:     movzx eax, byte ptr [rsp + 0x3d]
 # DISASM:     mov eax, eax

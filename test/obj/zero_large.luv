@@ -5,7 +5,7 @@
 # DISASM:     push rdi
 # DISASM:     sub rsp, 0x50
 # DISASM:     lea rdi, [rsp]
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov ecx, 0x48
 # DISASM:     rep stosb byte ptr es:[rdi], al
 # DISASM:     mov rax, qword ptr [rsp + 0x40]
@@ -16,7 +16,7 @@
 # DISASM:     push rdi
 # DISASM:     sub rsp, 0x190
 # DISASM:     lea rdi, [rsp]
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov ecx, 0x190
 # DISASM:     rep stosb byte ptr es:[rdi], al
 # DISASM:     mov eax, 0x5
@@ -33,7 +33,7 @@
 # DISASM:     sub rsp, 0x50
 # DISASM:     mov r10, rcx
 # DISASM:     lea rdi, [rsp]
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov ecx, 0x48
 # DISASM:     rep stosb byte ptr es:[rdi], al
 # DISASM:     mov rcx, r10

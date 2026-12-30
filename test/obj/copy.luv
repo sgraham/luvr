@@ -3,7 +3,7 @@
 # otherwise in use.
 # DISASM: <copy_variable>:
 # DISASM:     sub rsp, 0x28
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp], rax
 # DISASM:     mov qword ptr [rsp + 0x8], rax
 # DISASM:     mov qword ptr [rsp], rcx
@@ -33,25 +33,25 @@
 # DISASM: <main>:
 # DISASM:     push rbx
 # DISASM:     sub rsp, 0x50
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp + 0x20], rax
 # DISASM:     mov qword ptr [rsp + 0x28], rax
 # DISASM:     mov eax, 0x1
 # DISASM:     mov qword ptr [rsp + 0x20], rax
 # DISASM:     mov eax, 0x5
 # DISASM:     mov qword ptr [rsp + 0x28], rax
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp + 0x30], rax
 # DISASM:     mov qword ptr [rsp + 0x38], rax
 # DISASM:     lea rcx, [rsp + 0x30]
 # DISASM:     lea rdx, [rsp + 0x20]
-# DISASM:     call 0 <main+0x46>
+# DISASM:     call 0 <main+0x40>
 # DISASM:     IMAGE_REL_AMD64_REL32 copy_pointers
-# DISASM:     mov eax, 0x0
+# DISASM:     xor eax, eax
 # DISASM:     mov qword ptr [rsp + 0x40], rax
 # DISASM:     mov qword ptr [rsp + 0x48], rax
 # DISASM:     mov ecx, 0xc
-# DISASM:     call 0 <main+0x5f>
+# DISASM:     call 0 <main+0x56>
 # DISASM:     IMAGE_REL_AMD64_REL32 copy_variable
 # DISASM:     mov rbx, rax
 # DISASM:     mov rax, qword ptr [rsp + 0x30]
@@ -60,7 +60,7 @@
 # DISASM:     add rbx, rax
 # DISASM:     lea rcx, [rsp + 0x40]
 # DISASM:     lea rdx, [rsp + 0x30]
-# DISASM:     call 0 <main+0x81>
+# DISASM:     call 0 <main+0x78>
 # DISASM:     IMAGE_REL_AMD64_REL32 copy_and_load
 # DISASM:     mov r10, rax
 # DISASM:     mov rax, rbx
