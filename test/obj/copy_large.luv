@@ -1,0 +1,140 @@
+# RET: 60
+# More than 64 bytes are copied with rep movsb, which uses rdi, rsi, and rcx. rdi
+# and rsi are nonvolatile, so they have to be saved by the prologue.
+# DISASM: <copy_pointers>:
+# DISASM:     push rsi
+# DISASM:     push rdi
+# DISASM:     sub rsp, 0x8
+# DISASM:     mov rdi, rcx
+# DISASM:     mov rsi, rdx
+# DISASM:     mov ecx, 0x50
+# DISASM:     rep movsb byte ptr es:[rdi], byte ptr [rsi]
+# DISASM:     add rsp, 0x8
+# DISASM:     pop rdi
+# DISASM:     pop rsi
+# DISASM:     ret
+# DISASM: <copy_swapped>:
+# DISASM:     push rsi
+# DISASM:     push rdi
+# DISASM:     sub rsp, 0x8
+# DISASM:     mov rsi, rcx
+# DISASM:     mov rdi, rdx
+# DISASM:     mov ecx, 0x50
+# DISASM:     rep movsb byte ptr es:[rdi], byte ptr [rsi]
+# DISASM:     add rsp, 0x8
+# DISASM:     pop rdi
+# DISASM:     pop rsi
+# DISASM:     ret
+# DISASM: <copy_variable>:
+# DISASM:     push rsi
+# DISASM:     push rdi
+# DISASM:     sub rsp, 0xa8
+# DISASM:     mov r10, rcx
+# DISASM:     lea rdi, [rsp]
+# DISASM:     mov eax, 0x0
+# DISASM:     mov ecx, 0x50
+# DISASM:     rep stosb byte ptr es:[rdi], al
+# DISASM:     mov rcx, r10
+# DISASM:     mov qword ptr [rsp + 0x48], rcx
+# DISASM:     lea rdi, [rsp + 0x50]
+# DISASM:     lea rsi, [rsp]
+# DISASM:     mov ecx, 0x50
+# DISASM:     rep movsb byte ptr es:[rdi], byte ptr [rsi]
+# DISASM:     mov rax, qword ptr [rsp + 0x98]
+# DISASM:     add rsp, 0xa8
+# DISASM:     pop rdi
+# DISASM:     pop rsi
+# DISASM:     ret
+# DISASM: <copy_and_load>:
+# DISASM:     push rsi
+# DISASM:     push rdi
+# DISASM:     sub rsp, 0x8
+# DISASM:     mov rax, rcx
+# DISASM:     mov rdi, rax
+# DISASM:     mov rsi, rdx
+# DISASM:     mov ecx, 0x50
+# DISASM:     rep movsb byte ptr es:[rdi], byte ptr [rsi]
+# DISASM:     mov rcx, rax
+# DISASM:     mov rax, qword ptr [rcx + 0x48]
+# DISASM:     mov r10, qword ptr [rdx + 0x48]
+# DISASM:     add rax, r10
+# DISASM:     add rax, r8
+# DISASM:     add rsp, 0x8
+# DISASM:     pop rdi
+# DISASM:     pop rsi
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     push rdi
+# DISASM:     sub rsp, 0x118
+# DISASM:     lea rdi, [rsp + 0x20]
+# DISASM:     mov eax, 0x0
+# DISASM:     mov ecx, 0x50
+# DISASM:     rep stosb byte ptr es:[rdi], al
+# DISASM:     mov eax, 0xa
+# DISASM:     mov qword ptr [rsp + 0x68], rax
+# DISASM:     lea rdi, [rsp + 0x70]
+# DISASM:     mov eax, 0x0
+# DISASM:     mov ecx, 0x50
+# DISASM:     rep stosb byte ptr es:[rdi], al
+# DISASM:     lea rcx, [rsp + 0x70]
+# DISASM:     lea rdx, [rsp + 0x20]
+# DISASM:     call 0 <main+0x44>
+# DISASM:     IMAGE_REL_AMD64_REL32 copy_pointers
+# DISASM:     lea rdi, [rsp + 0xc0]
+# DISASM:     mov eax, 0x0
+# DISASM:     mov ecx, 0x50
+# DISASM:     rep stosb byte ptr es:[rdi], al
+# DISASM:     lea rcx, [rsp + 0x70]
+# DISASM:     lea rdx, [rsp + 0xc0]
+# DISASM:     call 0 <main+0x6a>
+# DISASM:     IMAGE_REL_AMD64_REL32 copy_swapped
+# DISASM:     mov ecx, 0x14
+# DISASM:     call 0 <main+0x74>
+# DISASM:     IMAGE_REL_AMD64_REL32 copy_variable
+# DISASM:     mov rbx, rax
+# DISASM:     mov rax, qword ptr [rsp + 0x108]
+# DISASM:     add rbx, rax
+# DISASM:     lea rcx, [rsp + 0xc0]
+# DISASM:     lea rdx, [rsp + 0x70]
+# DISASM:     mov r8d, 0xa
+# DISASM:     call 0 <main+0x9a>
+# DISASM:     IMAGE_REL_AMD64_REL32 copy_and_load
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbx
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x118
+# DISASM:     pop rdi
+# DISASM:     pop rbx
+# DISASM:     ret
+struct Large:
+    [9]int items
+    int last
+
+def copy_pointers(*Large dst, *Large src):
+    *dst = *src
+
+# The destination arrives in rdx, and the source in rcx.
+def copy_swapped(*Large src, *Large dst):
+    *dst = *src
+
+def int copy_variable(int v):
+    Large a
+    a.last = v
+    Large b = a
+    return b.last
+
+# The source, the destination, and v are used again after the copy.
+def int copy_and_load(*Large dst, *Large src, int v):
+    *dst = *src
+    return dst.last + src.last + v
+
+def int main():
+    Large a
+    a.last = 10
+    Large b
+    copy_pointers(&b, &a)
+    Large c
+    copy_swapped(&b, &c)
+    return copy_variable(20) + c.last + copy_and_load(&c, &b, 10)

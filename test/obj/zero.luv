@@ -1,0 +1,126 @@
+# RET: 42
+# A struct or array variable without a value is zeroed. Small ones are zeroed 8
+# bytes at a time, and then 4, 2, and 1 for what's left.
+# DISASM: <zero_struct>:
+# DISASM:     sub rsp, 0x18
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp], rax
+# DISASM:     mov qword ptr [rsp + 0x8], rax
+# DISASM:     mov rax, qword ptr [rsp + 0x8]
+# DISASM:     add rsp, 0x18
+# DISASM:     ret
+# DISASM: <zero_1_byte>:
+# DISASM:     sub rsp, 0x8
+# DISASM:     mov eax, 0x0
+# DISASM:     mov byte ptr [rsp], al
+# DISASM:     movzx eax, byte ptr [rsp]
+# DISASM:     add rsp, 0x8
+# DISASM:     ret
+# DISASM: <zero_15_bytes>:
+# DISASM:     sub rsp, 0x18
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp], rax
+# DISASM:     mov dword ptr [rsp + 0x8], eax
+# DISASM:     mov word ptr [rsp + 0xc], ax
+# DISASM:     mov byte ptr [rsp + 0xe], al
+# DISASM:     movzx eax, byte ptr [rsp + 0xe]
+# DISASM:     add rsp, 0x18
+# DISASM:     ret
+# DISASM: <zero_12_bytes>:
+# DISASM:     sub rsp, 0x18
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp], rax
+# DISASM:     mov dword ptr [rsp + 0x8], eax
+# DISASM:     mov eax, dword ptr [rsp + 0x8]
+# DISASM:     add rsp, 0x18
+# DISASM:     ret
+# DISASM: <zero_64_bytes>:
+# DISASM:     sub rsp, 0x48
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp], rax
+# DISASM:     mov qword ptr [rsp + 0x8], rax
+# DISASM:     mov qword ptr [rsp + 0x10], rax
+# DISASM:     mov qword ptr [rsp + 0x18], rax
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     mov qword ptr [rsp + 0x28], rax
+# DISASM:     mov qword ptr [rsp + 0x30], rax
+# DISASM:     mov qword ptr [rsp + 0x38], rax
+# DISASM:     mov rax, qword ptr [rsp + 0x38]
+# DISASM:     add rsp, 0x48
+# DISASM:     ret
+# DISASM: <keep_param>:
+# DISASM:     sub rsp, 0x18
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp], rax
+# DISASM:     mov qword ptr [rsp + 0x8], rax
+# DISASM:     mov qword ptr [rsp], rcx
+# DISASM:     mov rax, qword ptr [rsp]
+# DISASM:     mov r10, qword ptr [rsp + 0x8]
+# DISASM:     add rax, r10
+# DISASM:     add rax, rcx
+# DISASM:     add rsp, 0x18
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     sub rsp, 0x20
+# DISASM:     call 0 <main+0xa>
+# DISASM:     IMAGE_REL_AMD64_REL32 zero_struct
+# DISASM:     mov rbx, rax
+# DISASM:     call 0 <main+0x12>
+# DISASM:     IMAGE_REL_AMD64_REL32 zero_1_byte
+# DISASM:     mov eax, eax
+# DISASM:     add rbx, rax
+# DISASM:     call 0 <main+0x1c>
+# DISASM:     IMAGE_REL_AMD64_REL32 zero_15_bytes
+# DISASM:     mov eax, eax
+# DISASM:     add rbx, rax
+# DISASM:     call 0 <main+0x26>
+# DISASM:     IMAGE_REL_AMD64_REL32 zero_12_bytes
+# DISASM:     movsxd rax, eax
+# DISASM:     add rbx, rax
+# DISASM:     call 0 <main+0x31>
+# DISASM:     IMAGE_REL_AMD64_REL32 zero_64_bytes
+# DISASM:     add rbx, rax
+# DISASM:     mov ecx, 0x15
+# DISASM:     call 0 <main+0x3e>
+# DISASM:     IMAGE_REL_AMD64_REL32 keep_param
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbx
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x20
+# DISASM:     pop rbx
+# DISASM:     ret
+struct Point:
+    int x
+    int y
+
+def int zero_struct():
+    Point p
+    return p.y
+
+def u8 zero_1_byte():
+    [1]u8 a
+    return a[0]
+
+def u8 zero_15_bytes():
+    [15]u8 a
+    return a[14]
+
+def i32 zero_12_bytes():
+    [3]i32 a
+    return a[2]
+
+def int zero_64_bytes():
+    [8]int a
+    return a[7]
+
+# The parameter is still in its register after the variable is zeroed.
+def int keep_param(int v):
+    Point p
+    p.x = v
+    return p.x + p.y + v
+
+def int main():
+    int sum = zero_struct() + (cast int(zero_1_byte())) + (cast int(zero_15_bytes()))
+    return sum + (cast int(zero_12_bytes())) + zero_64_bytes() + keep_param(21)

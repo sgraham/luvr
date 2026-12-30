@@ -1,0 +1,95 @@
+# RET: 31
+# A struct or array variable's location in the frame has its size and alignment,
+# and its address can be passed to a function.
+# DISASM: <set_pair>:
+# DISASM:     mov dword ptr [rcx + 0x4], edx
+# DISASM:     ret
+# DISASM: <one_struct>:
+# DISASM:     sub rsp, 0x28
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     lea rcx, [rsp + 0x20]
+# DISASM:     mov edx, 0x7
+# DISASM:     call 0 <one_struct+0x1d>
+# DISASM:     IMAGE_REL_AMD64_REL32 set_pair
+# DISASM:     mov eax, dword ptr [rsp + 0x24]
+# DISASM:     add rsp, 0x28
+# DISASM:     ret
+# DISASM: <set_all>:
+# DISASM:     mov eax, 0x8
+# DISASM:     mov byte ptr [rcx + 0x2], al
+# DISASM:     mov eax, 0x9
+# DISASM:     mov dword ptr [rdx + 0x8], eax
+# DISASM:     mov eax, 0x7
+# DISASM:     mov dword ptr [r8 + 0x8], eax
+# DISASM:     ret
+# DISASM: <different_sizes>:
+# DISASM:     sub rsp, 0x48
+# DISASM:     mov eax, 0x0
+# DISASM:     mov word ptr [rsp + 0x20], ax
+# DISASM:     mov byte ptr [rsp + 0x22], al
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp + 0x24], rax
+# DISASM:     mov dword ptr [rsp + 0x2c], eax
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp + 0x30], rax
+# DISASM:     mov qword ptr [rsp + 0x38], rax
+# DISASM:     lea rcx, [rsp + 0x20]
+# DISASM:     lea rdx, [rsp + 0x24]
+# DISASM:     lea r8, [rsp + 0x30]
+# DISASM:     call 0 <different_sizes+0x43>
+# DISASM:     IMAGE_REL_AMD64_REL32 set_all
+# DISASM:     movzx eax, byte ptr [rsp + 0x22]
+# DISASM:     mov eax, eax
+# DISASM:     mov r10d, dword ptr [rsp + 0x2c]
+# DISASM:     mov r11d, dword ptr [rsp + 0x38]
+# DISASM:     add r10d, r11d
+# DISASM:     movsxd r10, r10d
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x48
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     sub rsp, 0x20
+# DISASM:     call 0 <main+0xa>
+# DISASM:     IMAGE_REL_AMD64_REL32 one_struct
+# DISASM:     movsxd rbx, eax
+# DISASM:     call 0 <main+0x12>
+# DISASM:     IMAGE_REL_AMD64_REL32 different_sizes
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbx
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x20
+# DISASM:     pop rbx
+# DISASM:     ret
+struct Pair:
+    i32 a
+    i32 b
+
+struct Wide:
+    int a
+    i32 b
+
+def set_pair(*Pair p, i32 v):
+    p.b = v
+
+def i32 one_struct():
+    Pair p
+    set_pair(&p, 7)
+    return p.b
+
+def set_all(*[3]u8 bytes, *[3]i32 ints, *Wide wide):
+    bytes[2] = 8
+    ints[2] = 9
+    wide.b = 7
+
+def int different_sizes():
+    [3]u8 bytes
+    [3]i32 ints
+    Wide wide
+    set_all(&bytes, &ints, &wide)
+    return (cast int(bytes[2])) + (cast int(ints[2] + wide.b))
+
+def int main():
+    return (cast int(one_struct())) + different_sizes()

@@ -1,0 +1,84 @@
+# RET: 45
+# More than 64 bytes are zeroed with rep stosb, which uses rdi, rcx, and rax. rdi
+# is nonvolatile, so it has to be saved by the prologue.
+# DISASM: <zero_72_bytes>:
+# DISASM:     push rdi
+# DISASM:     sub rsp, 0x50
+# DISASM:     lea rdi, [rsp]
+# DISASM:     mov eax, 0x0
+# DISASM:     mov ecx, 0x48
+# DISASM:     rep stosb byte ptr es:[rdi], al
+# DISASM:     mov rax, qword ptr [rsp + 0x40]
+# DISASM:     add rsp, 0x50
+# DISASM:     pop rdi
+# DISASM:     ret
+# DISASM: <zero_400_bytes>:
+# DISASM:     push rdi
+# DISASM:     sub rsp, 0x190
+# DISASM:     lea rdi, [rsp]
+# DISASM:     mov eax, 0x0
+# DISASM:     mov ecx, 0x190
+# DISASM:     rep stosb byte ptr es:[rdi], al
+# DISASM:     mov eax, 0x5
+# DISASM:     mov dword ptr [rsp + 0x4], eax
+# DISASM:     mov eax, dword ptr [rsp + 0x4]
+# DISASM:     mov r10d, dword ptr [rsp + 0x18c]
+# DISASM:     add eax, r10d
+# DISASM:     movsxd rax, eax
+# DISASM:     add rsp, 0x190
+# DISASM:     pop rdi
+# DISASM:     ret
+# DISASM: <keep_params>:
+# DISASM:     push rdi
+# DISASM:     sub rsp, 0x50
+# DISASM:     mov r10, rcx
+# DISASM:     lea rdi, [rsp]
+# DISASM:     mov eax, 0x0
+# DISASM:     mov ecx, 0x48
+# DISASM:     rep stosb byte ptr es:[rdi], al
+# DISASM:     mov rcx, r10
+# DISASM:     mov qword ptr [rsp], rcx
+# DISASM:     mov rax, qword ptr [rsp]
+# DISASM:     mov r10, qword ptr [rsp + 0x40]
+# DISASM:     add rax, r10
+# DISASM:     add rax, rdx
+# DISASM:     add rsp, 0x50
+# DISASM:     pop rdi
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     sub rsp, 0x20
+# DISASM:     call 0 <main+0xa>
+# DISASM:     IMAGE_REL_AMD64_REL32 zero_72_bytes
+# DISASM:     mov rbx, rax
+# DISASM:     call 0 <main+0x12>
+# DISASM:     IMAGE_REL_AMD64_REL32 zero_400_bytes
+# DISASM:     add rbx, rax
+# DISASM:     mov ecx, 0xa
+# DISASM:     mov edx, 0x1e
+# DISASM:     call 0 <main+0x24>
+# DISASM:     IMAGE_REL_AMD64_REL32 keep_params
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbx
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x20
+# DISASM:     pop rbx
+# DISASM:     ret
+def int zero_72_bytes():
+    [9]int a
+    return a[8]
+
+def int zero_400_bytes():
+    [100]i32 a
+    a[1] = 5
+    return cast int(a[1] + a[99])
+
+# The parameters arrive in registers that aren't all free during the rep stosb.
+def int keep_params(int a, int b):
+    [9]int array
+    array[0] = a
+    return array[0] + array[8] + b
+
+def int main():
+    return zero_72_bytes() + zero_400_bytes() + keep_params(10, 30)

@@ -1,0 +1,96 @@
+# RET: 24
+# Small structs are copied 8 bytes at a time, using a register that isn't
+# otherwise in use.
+# DISASM: <copy_variable>:
+# DISASM:     sub rsp, 0x28
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp], rax
+# DISASM:     mov qword ptr [rsp + 0x8], rax
+# DISASM:     mov qword ptr [rsp], rcx
+# DISASM:     mov rax, qword ptr [rsp]
+# DISASM:     mov qword ptr [rsp + 0x10], rax
+# DISASM:     mov rax, qword ptr [rsp + 0x8]
+# DISASM:     mov qword ptr [rsp + 0x18], rax
+# DISASM:     mov rax, qword ptr [rsp + 0x10]
+# DISASM:     add rsp, 0x28
+# DISASM:     ret
+# DISASM: <copy_pointers>:
+# DISASM:     mov rax, qword ptr [rdx]
+# DISASM:     mov qword ptr [rcx], rax
+# DISASM:     mov rax, qword ptr [rdx + 0x8]
+# DISASM:     mov qword ptr [rcx + 0x8], rax
+# DISASM:     ret
+# DISASM: <copy_and_load>:
+# DISASM:     mov rax, qword ptr [rdx]
+# DISASM:     mov qword ptr [rcx], rax
+# DISASM:     mov rax, qword ptr [rdx + 0x8]
+# DISASM:     mov qword ptr [rcx + 0x8], rax
+# DISASM:     mov rax, qword ptr [rcx]
+# DISASM:     mov r10, qword ptr [rdx + 0x8]
+# DISASM:     add rax, r10
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     sub rsp, 0x50
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     mov qword ptr [rsp + 0x28], rax
+# DISASM:     mov eax, 0x1
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     mov eax, 0x5
+# DISASM:     mov qword ptr [rsp + 0x28], rax
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp + 0x30], rax
+# DISASM:     mov qword ptr [rsp + 0x38], rax
+# DISASM:     lea rcx, [rsp + 0x30]
+# DISASM:     lea rdx, [rsp + 0x20]
+# DISASM:     call 0 <main+0x46>
+# DISASM:     IMAGE_REL_AMD64_REL32 copy_pointers
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp + 0x40], rax
+# DISASM:     mov qword ptr [rsp + 0x48], rax
+# DISASM:     mov ecx, 0xc
+# DISASM:     call 0 <main+0x5f>
+# DISASM:     IMAGE_REL_AMD64_REL32 copy_variable
+# DISASM:     mov rbx, rax
+# DISASM:     mov rax, qword ptr [rsp + 0x30]
+# DISASM:     add rbx, rax
+# DISASM:     mov rax, qword ptr [rsp + 0x38]
+# DISASM:     add rbx, rax
+# DISASM:     lea rcx, [rsp + 0x40]
+# DISASM:     lea rdx, [rsp + 0x30]
+# DISASM:     call 0 <main+0x81>
+# DISASM:     IMAGE_REL_AMD64_REL32 copy_and_load
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbx
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x50
+# DISASM:     pop rbx
+# DISASM:     ret
+struct Point:
+    int x
+    int y
+
+def int copy_variable(int x):
+    Point a
+    a.x = x
+    Point b = a
+    return b.x
+
+def copy_pointers(*Point dst, *Point src):
+    *dst = *src
+
+# The source and destination are used again after the copy.
+def int copy_and_load(*Point dst, *Point src):
+    *dst = *src
+    return dst.x + src.y
+
+def int main():
+    Point a
+    a.x = 1
+    a.y = 5
+    Point b
+    copy_pointers(&b, &a)
+    Point c
+    return copy_variable(12) + b.x + b.y + copy_and_load(&c, &b)

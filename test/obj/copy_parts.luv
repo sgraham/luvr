@@ -1,0 +1,163 @@
+# RET: 29
+# A copy from or to a field or an element uses its offset directly. If the size
+# isn't a multiple of 8, 4, 2, and 1 bytes are copied for what's left.
+# DISASM: <copy_fields>:
+# DISASM:     mov rax, qword ptr [rdx]
+# DISASM:     mov qword ptr [rcx + 0x10], rax
+# DISASM:     mov rax, qword ptr [rdx + 0x8]
+# DISASM:     mov qword ptr [rcx + 0x18], rax
+# DISASM:     ret
+# DISASM: <copy_element>:
+# DISASM:     mov rax, qword ptr [rcx + 0x10]
+# DISASM:     mov qword ptr [rcx + 0x30], rax
+# DISASM:     mov rax, qword ptr [rcx + 0x18]
+# DISASM:     mov qword ptr [rcx + 0x38], rax
+# DISASM:     ret
+# DISASM: <copy_15_bytes>:
+# DISASM:     mov rax, qword ptr [rdx]
+# DISASM:     mov qword ptr [rcx], rax
+# DISASM:     mov eax, dword ptr [rdx + 0x8]
+# DISASM:     mov dword ptr [rcx + 0x8], eax
+# DISASM:     movzx eax, word ptr [rdx + 0xc]
+# DISASM:     mov word ptr [rcx + 0xc], ax
+# DISASM:     movzx eax, byte ptr [rdx + 0xe]
+# DISASM:     mov byte ptr [rcx + 0xe], al
+# DISASM:     ret
+# DISASM: <copy_12_bytes>:
+# DISASM:     mov rax, qword ptr [rdx]
+# DISASM:     mov qword ptr [rcx], rax
+# DISASM:     mov eax, dword ptr [rdx + 0x8]
+# DISASM:     mov dword ptr [rcx + 0x8], eax
+# DISASM:     ret
+# DISASM: <fields_and_elements>:
+# DISASM:     sub rsp, 0xa8
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     mov qword ptr [rsp + 0x28], rax
+# DISASM:     mov qword ptr [rsp + 0x30], rax
+# DISASM:     mov qword ptr [rsp + 0x38], rax
+# DISASM:     mov eax, 0x5
+# DISASM:     mov qword ptr [rsp + 0x28], rax
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp + 0x40], rax
+# DISASM:     mov qword ptr [rsp + 0x48], rax
+# DISASM:     mov qword ptr [rsp + 0x50], rax
+# DISASM:     mov qword ptr [rsp + 0x58], rax
+# DISASM:     lea rcx, [rsp + 0x40]
+# DISASM:     lea rdx, [rsp + 0x20]
+# DISASM:     call 0 <fields_and_elements+0x52>
+# DISASM:     IMAGE_REL_AMD64_REL32 copy_fields
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp + 0x60], rax
+# DISASM:     mov qword ptr [rsp + 0x68], rax
+# DISASM:     mov qword ptr [rsp + 0x70], rax
+# DISASM:     mov qword ptr [rsp + 0x78], rax
+# DISASM:     mov qword ptr [rsp + 0x80], rax
+# DISASM:     mov qword ptr [rsp + 0x88], rax
+# DISASM:     mov qword ptr [rsp + 0x90], rax
+# DISASM:     mov qword ptr [rsp + 0x98], rax
+# DISASM:     mov eax, 0x4
+# DISASM:     mov qword ptr [rsp + 0x70], rax
+# DISASM:     lea rcx, [rsp + 0x60]
+# DISASM:     call 0 <fields_and_elements+0x9f>
+# DISASM:     IMAGE_REL_AMD64_REL32 copy_element
+# DISASM:     mov rax, qword ptr [rsp + 0x58]
+# DISASM:     mov r10, qword ptr [rsp + 0x90]
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0xa8
+# DISASM:     ret
+# DISASM: <sizes>:
+# DISASM:     sub rsp, 0x58
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     mov dword ptr [rsp + 0x28], eax
+# DISASM:     mov word ptr [rsp + 0x2c], ax
+# DISASM:     mov byte ptr [rsp + 0x2e], al
+# DISASM:     mov eax, 0x7
+# DISASM:     mov byte ptr [rsp + 0x2e], al
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp + 0x2f], rax
+# DISASM:     mov dword ptr [rsp + 0x37], eax
+# DISASM:     mov word ptr [rsp + 0x3b], ax
+# DISASM:     mov byte ptr [rsp + 0x3d], al
+# DISASM:     lea rcx, [rsp + 0x2f]
+# DISASM:     lea rdx, [rsp + 0x20]
+# DISASM:     call 0 <sizes+0x4a>
+# DISASM:     IMAGE_REL_AMD64_REL32 copy_15_bytes
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp + 0x40], rax
+# DISASM:     mov dword ptr [rsp + 0x48], eax
+# DISASM:     mov eax, 0xd
+# DISASM:     mov dword ptr [rsp + 0x48], eax
+# DISASM:     mov eax, 0x0
+# DISASM:     mov qword ptr [rsp + 0x4c], rax
+# DISASM:     mov dword ptr [rsp + 0x54], eax
+# DISASM:     lea rcx, [rsp + 0x4c]
+# DISASM:     lea rdx, [rsp + 0x40]
+# DISASM:     call 0 <sizes+0x7e>
+# DISASM:     IMAGE_REL_AMD64_REL32 copy_12_bytes
+# DISASM:     movzx eax, byte ptr [rsp + 0x3d]
+# DISASM:     mov eax, eax
+# DISASM:     mov r10d, dword ptr [rsp + 0x54]
+# DISASM:     movsxd r10, r10d
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x58
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     sub rsp, 0x20
+# DISASM:     call 0 <main+0xa>
+# DISASM:     IMAGE_REL_AMD64_REL32 fields_and_elements
+# DISASM:     mov rbx, rax
+# DISASM:     call 0 <main+0x12>
+# DISASM:     IMAGE_REL_AMD64_REL32 sizes
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbx
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x20
+# DISASM:     pop rbx
+# DISASM:     ret
+struct Point:
+    int x
+    int y
+
+struct Line:
+    Point start
+    Point end
+
+def copy_fields(*Line dst, *Line src):
+    dst.end = src.start
+
+def copy_element(*[4]Point points):
+    points[3] = points[1]
+
+def copy_15_bytes(*[15]u8 dst, *[15]u8 src):
+    *dst = *src
+
+def copy_12_bytes(*[3]i32 dst, *[3]i32 src):
+    *dst = *src
+
+def int fields_and_elements():
+    Line from
+    from.start.y = 5
+    Line to
+    copy_fields(&to, &from)
+    [4]Point points
+    points[1].x = 4
+    copy_element(&points)
+    return to.end.y + points[3].x
+
+def int sizes():
+    [15]u8 a
+    a[14] = 7
+    [15]u8 b
+    copy_15_bytes(&b, &a)
+    [3]i32 c
+    c[2] = 13
+    [3]i32 d
+    copy_12_bytes(&d, &c)
+    return (cast int(b[14])) + (cast int(d[2]))
+
+def int main():
+    return fields_and_elements() + sizes()
