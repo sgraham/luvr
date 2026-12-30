@@ -1779,6 +1779,7 @@ typedef enum CoffSectionId {
 
 typedef struct CoffSection {
   u32 size;
+  u32 align;
   u32 num_relocs;
   VEC(u8) relocs;
 } CoffSection;

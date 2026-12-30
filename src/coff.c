@@ -18,7 +18,6 @@ typedef struct CoffFileHeader {
 static_assert(sizeof(CoffFileHeader) == 20, "unexpected CoffFileHeader size");
 
 #define IMAGE_SCN_CNT_CODE 0x00000020
-#define IMAGE_SCN_ALIGN_16BYTES 0x00500000
 #define IMAGE_SCN_MEM_EXECUTE 0x20000000
 #define IMAGE_SCN_MEM_READ 0x40000000
 
@@ -92,9 +91,14 @@ static_assert(sizeof(CoffReloc) == 10, "unexpected CoffReloc size");
 static_assert(sizeof(CoffSymbol) == 18, "unexpected CoffSymbol size");
 static_assert(sizeof(CoffAuxSection) == 18, "unexpected CoffAuxSection size");
 
-// Padded with zeros. A name of 8 bytes has no NUL.
-static const char coff_section_names[COFF_NUM_SECTIONS][8] = {
-    [COFF_TEXT] = ".text",
+typedef struct CoffSectionInfo {
+  // Padded with zeros, and has no NUL if it's 8 bytes.
+  char name[8];
+  u32 characteristics;
+} CoffSectionInfo;
+
+static const CoffSectionInfo coff_section_infos[COFF_NUM_SECTIONS] = {
+    [COFF_TEXT] = {".text", IMAGE_SCN_CNT_CODE | IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_READ},
 };
 
 // Sections are numbered from 1 in the symbol table.
@@ -147,12 +151,16 @@ static bool sym_is_main(const Ctx* ctx, SymId sym) {
   return name->len == 4 && memcmp(name->str, "main", 4) == 0;
 }
 
-// Fills in the sections' sizes and relocation counts.
+// Fills in the sections' sizes, alignments, and relocation counts.
 static void coff_sections_layout(Ctx* ctx) {
   const Obj* obj = &ctx->obj;
   Coff* coff = &ctx->coff;
+  for (u32 i = 0; i < COFF_NUM_SECTIONS; ++i) {
+    coff->sections[i].align = 1;
+  }
   CoffSection* text = &coff->sections[COFF_TEXT];
   text->size = obj->text.num;
+  text->align = 16;
   text->num_relocs = obj->text_relocs.num;
 
   for (u32 i = 0; i < COFF_NUM_SECTIONS; ++i) {
@@ -181,7 +189,7 @@ static void coff_symbols_build(Ctx* ctx) {
         .storage_class = IMAGE_SYM_CLASS_STATIC,
         .number_of_aux_symbols = 1,
     };
-    memcpy(symbol.short_name, coff_section_names[section], sizeof(symbol.short_name));
+    memcpy(symbol.short_name, coff_section_infos[section].name, sizeof(symbol.short_name));
     coff_symbol_add(ctx, &symbol);
     // A section's symbol is followed by an auxiliary record, which is an entry
     // in the symbol table that holds more about the section instead of a
@@ -269,34 +277,62 @@ static void coff_relocs_build(Ctx* ctx) {
   }
 }
 
+// Returns the characteristics flag for an alignment, which has to be a power of
+// 2. The flag is its log2, plus 1, starting at bit 20.
+static u32 coff_align_flag(u32 align) {
+  u32 log2 = 0;
+  while (1u << log2 < align) {
+    ++log2;
+  }
+  // IMAGE_SCN_ALIGN_8192BYTES is the largest.
+  CHECK(log2 <= 13);
+  return (log2 + 1) << 20;
+}
+
 void coff_write(Ctx* ctx, ObjWriteFn write, void* user) {
   coff_sections_layout(ctx);
   coff_symbols_build(ctx);
   coff_relocs_build(ctx);
-  const Obj* obj = &ctx->obj;
   const Coff* coff = &ctx->coff;
-  const CoffSection* text = &coff->sections[COFF_TEXT];
-  u32 text_off = sizeof(CoffFileHeader) + sizeof(CoffSectionHeader);
-  u32 text_relocs_off = text_off + obj->text.num;
+
+  // Each section's bytes are followed by its relocations. A pointer to nothing
+  // is 0.
+  CoffSectionHeader headers[COFF_NUM_SECTIONS] = {0};
+  u64 file_off = sizeof(CoffFileHeader) + sizeof(headers);
+  for (u32 i = 0; i < COFF_NUM_SECTIONS; ++i) {
+    const CoffSection* section = &coff->sections[i];
+    CoffSectionHeader* header = &headers[i];
+    memcpy(header->name, coff_section_infos[i].name, sizeof(header->name));
+    header->characteristics =
+        coff_section_infos[i].characteristics | coff_align_flag(section->align);
+    header->size_of_raw_data = section->size;
+    if (section->size > 0) {
+      header->pointer_to_raw_data = (u32)file_off;
+      file_off += section->size;
+    }
+    header->number_of_relocations = (u16)section->num_relocs;
+    if (section->num_relocs > 0) {
+      header->pointer_to_relocations = (u32)file_off;
+      file_off += section->relocs.num;
+    }
+  }
+  // File offsets are 32 bits.
+  CHECK(file_off <= UINT32_MAX);
+
   CoffFileHeader file_header = {
       .machine = IMAGE_FILE_MACHINE_AMD64,
-      .number_of_sections = 1,
-      .pointer_to_symbol_table = text_relocs_off + text->relocs.num,
+      .number_of_sections = COFF_NUM_SECTIONS,
+      .pointer_to_symbol_table = (u32)file_off,
       .number_of_symbols = coff->symbols.num / sizeof(CoffSymbol),
   };
-  CoffSectionHeader text_header = {
-      .name = ".text",
-      .size_of_raw_data = obj->text.num,
-      .pointer_to_raw_data = text_off,
-      .pointer_to_relocations = text_relocs_off,
-      .number_of_relocations = (u16)text->num_relocs,
-      .characteristics =
-          IMAGE_SCN_CNT_CODE | IMAGE_SCN_ALIGN_16BYTES | IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_READ,
-  };
   write(user, (const u8*)&file_header, sizeof(file_header));
-  write(user, (const u8*)&text_header, sizeof(text_header));
-  write(user, obj->text.items, obj->text.num);
-  write(user, text->relocs.items, text->relocs.num);
+  write(user, (const u8*)headers, sizeof(headers));
+  for (u32 i = 0; i < COFF_NUM_SECTIONS; ++i) {
+    if (i == COFF_TEXT) {
+      write(user, ctx->obj.text.items, ctx->obj.text.num);
+    }
+    write(user, coff->sections[i].relocs.items, coff->sections[i].relocs.num);
+  }
   write(user, coff->symbols.items, coff->symbols.num);
   write(user, coff->strings.items, coff->strings.num);
 }
