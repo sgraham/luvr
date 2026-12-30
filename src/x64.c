@@ -979,6 +979,56 @@ static void x64_alu(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Src src) {
   }
 }
 
+static void read_mov_if_leftover_chunk(Ctx* ctx, X64Mem* mem, u32* left, X64Reg reg, u32 bit) {
+  if (bit) {
+    if (*left & bit) {
+      mem->disp -= bit;
+      *left -= bit;
+      switch (bit) {
+        case 1:
+          x64_movzx8_rm(ctx, reg, *mem);
+          break;
+        case 2:
+          x64_movzx16_rm(ctx, reg, *mem);
+          break;
+        case 4:
+          x64_mov_rm(ctx, X64_SIZE_32, reg, *mem);
+          break;
+      }
+    }
+  } else {
+    ASSERT(*left % 8 == 0);
+    mem->disp -= 8;
+    *left -= 8;
+    x64_mov_rm(ctx, X64_SIZE_64, reg, *mem);
+  }
+}
+
+static void write_mov_if_leftover_chunk(Ctx* ctx, X64Mem* mem, u32* left, X64Reg reg, u32 bit) {
+  if (bit) {
+    if (*left & bit) {
+      mem->disp -= bit;
+      *left -= bit;
+      switch (bit) {
+        case 1:
+          x64_mov_mr8(ctx, *mem, reg);
+          break;
+        case 2:
+          x64_mov_mr16(ctx, *mem, reg);
+          break;
+        case 4:
+          x64_mov_mr(ctx, X64_SIZE_32, *mem, reg);
+          break;
+      }
+    }
+  } else {
+    ASSERT(*left % 8 == 0);
+    mem->disp -= 8;
+    *left -= 8;
+    x64_mov_mr(ctx, X64_SIZE_64, *mem, reg);
+  }
+}
+
 void x64_func(Ctx* ctx, const IlFunc* func) {
   // TODO: The prelude uses operations that don't have code generation yet.
   if (ctx->syms.items[func->sym.u].module == ctx->modules.items[MODULE_PRELUDE]) {
@@ -993,10 +1043,10 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
 
   X64* x64 = &ctx->x64;
 
-  for (u32 i = func->ins.num; i-- > 0;) {
-    Ins ins = func->ins.items[i];
+  for (u32 ins_i = func->ins.num; ins_i-- > 0;) {
+    Ins ins = func->ins.items[ins_i];
     IlOp op = ins_op(ins);
-    Value d = {i};
+    Value d = {ins_i};
 
     if (il_op_has_result[op] && !value_has_reg(x64, d) && op != OP_CALL) {
       // If it's not a call, and there's no register assigned for this value
@@ -1217,32 +1267,40 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       case OP_ZERO: {
         ASSERT(!value_has_reg(x64, d));
         X64Mem into = operand_to_mem(x64, func, ins_a(ins));
-        AggId agg = (AggId){ins_b(ins)};
         X64Reg zero_reg = reserve_unused_reg(x64);
-        i32 size_left = ctx->aggs.items[agg.u].size;
+        u32 size_left = ctx->aggs.items[ins_b(ins)].size;
         into.disp += size_left;
-        if (size_left & 1) {
-          into.disp -= 1;
-          size_left -= 1;
-          x64_mov_mr8(ctx, into, zero_reg);
-        }
-        if (size_left & 2) {
-          into.disp -= 2;
-          size_left -= 2;
-          x64_mov_mr16(ctx, into, zero_reg);
-        }
-        if (size_left & 4) {
-          into.disp -= 4;
-          size_left -= 4;
-          x64_mov_mr(ctx, X64_SIZE_32, into, zero_reg);
-        }
-        ASSERT(size_left % 8 == 0);
+        write_mov_if_leftover_chunk(ctx, &into, &size_left, zero_reg, 1);
+        write_mov_if_leftover_chunk(ctx, &into, &size_left, zero_reg, 2);
+        write_mov_if_leftover_chunk(ctx, &into, &size_left, zero_reg, 4);
         while (size_left > 0) {
-          into.disp -= 8;
-          size_left -= 8;
-          x64_mov_mr(ctx, X64_SIZE_64, into, zero_reg);
+          write_mov_if_leftover_chunk(ctx, &into, &size_left, zero_reg, 0);
         }
         x64_alu_rr(ctx, X64_XOR, X64_SIZE_32, zero_reg, zero_reg);
+        break;
+      }
+
+      case OP_COPY: {
+        ASSERT(!value_has_reg(x64, d));
+        X64Mem into = operand_to_mem(x64, func, ins_a(ins));
+        X64Mem from = operand_to_mem(x64, func, ins_b(ins));
+        X64Reg reg = reserve_unused_reg(x64);
+        Ins next_ins  = func->ins.items[ins_i + 1];
+        ASSERT(ins_op(next_ins) == OP_EXTAGG);
+        u32 size_left_into = ctx->aggs.items[ins_a(next_ins)].size;
+        u32 size_left_from = size_left_into;
+        into.disp += size_left_into;
+        from.disp += size_left_from;
+        write_mov_if_leftover_chunk(ctx, &into, &size_left_into, reg, 1);
+        read_mov_if_leftover_chunk(ctx, &from, &size_left_from, reg, 1);
+        write_mov_if_leftover_chunk(ctx, &into, &size_left_into, reg, 2);
+        read_mov_if_leftover_chunk(ctx, &from, &size_left_from, reg, 2);
+        write_mov_if_leftover_chunk(ctx, &into, &size_left_into, reg, 4);
+        read_mov_if_leftover_chunk(ctx, &from, &size_left_from, reg, 4);
+        while (size_left_from > 0) {
+          write_mov_if_leftover_chunk(ctx, &into, &size_left_into, reg, 0);
+          read_mov_if_leftover_chunk(ctx, &from, &size_left_from, reg, 0);
+        }
         break;
       }
 
@@ -1356,7 +1414,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
 
         u32 arg_count = ins_b(ins);
         for (u32 j = 0; j < arg_count; ++j) {
-          Ins ext = func->ins.items[i + 1 + j / 2];
+          Ins ext = func->ins.items[ins_i + 1 + j / 2];
           Operand arg = decode_operand(func, j % 2 ? ins_b(ext) : ins_a(ext));
           IlType type = arg.is_const ? arg.type : ins_type(func->ins.items[arg.val.u]);
           if (j < 4) {
@@ -1371,10 +1429,11 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
 
       case OP_BLOCK:
       case OP_EXT:
+      case OP_EXTAGG:
         break;
 
       default:
-        fprintf(stderr, "TODO: %u: %s\n", i, il_op_names[ins_op(func->ins.items[i])]);
+        fprintf(stderr, "TODO: %u: %s\n", ins_i, il_op_names[ins_op(func->ins.items[ins_i])]);
         x64_func_end_unsupported(ctx);
         return;
     }
@@ -1385,20 +1444,6 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
     if (op != OP_PARAM) {
       write_moves(ctx);
     }
-
-#if 0 && BUILD_DEBUG
-    fprintf(stderr, "%u: %s  ; now reg:", i, il_op_names[op]);
-    for (u32 j = 0; j < x64->value_to_reg.num; ++j) {
-      if (x64->value_to_reg.items[j] != X64_REG_NONE) {
-        static const char* reg_names[] = {
-            "RAX", "RCX", "RDX", "RBX", "RSP", "RBP", "RSI", "RDI",
-            "R8",  "R9",  "R10", "R11", "R12", "R13", "R14", "R15",
-        };
-        fprintf(stderr, " %u:%s", j, reg_names[x64->value_to_reg.items[j]]);
-      }
-    }
-    fprintf(stderr, "\n");
-#endif
   }
 
   x64_func_end(ctx);
