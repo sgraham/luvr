@@ -355,7 +355,7 @@ static void coff_relocs_build(Ctx* ctx) {
 }
 
 static void coff_write_zeros(u32 len, ObjWriteFn write, void* user) {
-  static const u8 zeros[64];
+  static const u8 zeros[64] = {0};
   while (len > 0) {
     u32 n = len < sizeof(zeros) ? len : (u32)sizeof(zeros);
     write(user, zeros, n);
