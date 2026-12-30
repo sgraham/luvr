@@ -324,6 +324,16 @@ void x64_cqo(Ctx* ctx, X64Size size) {
   put_instr(ctx, bytes, len);
 }
 
+void x64_rep_stosb(Ctx* ctx) {
+  static const u8 rep_stosb[] = {0xF3, 0xAA};
+  put_instr(ctx, rep_stosb, sizeof(rep_stosb));
+}
+
+void x64_rep_movsb(Ctx* ctx) {
+  static const u8 rep_movsb[] = {0xF3, 0xA4};
+  put_instr(ctx, rep_movsb, sizeof(rep_movsb));
+}
+
 // Writes one of the instructions with opcode 0xF7 and one register operand.
 // ext is the opcode extension in the ModRM byte's reg field.
 static void x64_op_f7(Ctx* ctx, u32 ext, X64Size size, X64Reg reg) {

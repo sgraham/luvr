@@ -2066,6 +2066,12 @@ void x64_movzx16_rm(Ctx* ctx, X64Reg dst, X64Mem src);
 // zeroes the upper 32 bits of dst.
 void x64_movsx8_rm(Ctx* ctx, X64Size size, X64Reg dst, X64Mem src);
 void x64_movsx16_rm(Ctx* ctx, X64Size size, X64Reg dst, X64Mem src);
+// Stores al in each of the rcx bytes at rdi. Afterwards, rcx is 0, and rdi is
+// the address after the last byte.
+void x64_rep_stosb(Ctx* ctx);
+// Copies rcx bytes from rsi to rdi. Afterwards, rcx is 0, and rsi and rdi are the
+// addresses after the last bytes.
+void x64_rep_movsb(Ctx* ctx);
 void x64_push(Ctx* ctx, X64Reg reg);
 void x64_pop(Ctx* ctx, X64Reg reg);
 void x64_ret(Ctx* ctx);

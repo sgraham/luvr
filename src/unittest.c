@@ -2282,6 +2282,12 @@ static void print_x64_forms(void) {
     print_x64_form(&ctx, text);
   }
   x64_ensure_init(&ctx);
+  x64_rep_stosb(&ctx);
+  print_x64_form(&ctx, "rep stosb byte ptr es:[rdi], al");
+  x64_ensure_init(&ctx);
+  x64_rep_movsb(&ctx);
+  print_x64_form(&ctx, "rep movsb byte ptr es:[rdi], byte ptr [rsi]");
+  x64_ensure_init(&ctx);
   x64_ret(&ctx);
   print_x64_form(&ctx, "ret");
   x64_ensure_init(&ctx);
