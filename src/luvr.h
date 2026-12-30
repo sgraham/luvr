@@ -1675,14 +1675,19 @@ typedef struct ObjFunc {
   u32 off;
 } ObjFunc;
 
-// A reference to a function in Obj.text. The 4 bytes at off are S + A - (P +
-// 4), where S is the function's address, A is addend, and P is the address of
-// the 4 bytes. This is a call's or jmp's rel32. Until they're relocated, the
-// 4 bytes hold A, as they do in a COFF object.
+// A reference in Obj.text to sym's function if is_sym, and otherwise to data.
+// The 4 bytes at off are S + A - (P + 4), where S is the address of the function
+// or data, A is addend, and P is the address of the 4 bytes. This is a call's or
+// jmp's rel32, or a memory operand's offset from rip. Until they're relocated,
+// the 4 bytes hold A, as they do in a COFF object.
 typedef struct ObjReloc {
   u32 off;
   i32 addend;
-  SymId sym;
+  union {
+    SymId sym;
+    DataId data;
+  };
+  bool is_sym;
 } ObjReloc;
 
 // The machine code made by the backend. The rest of an object file, such as
@@ -2015,10 +2020,14 @@ typedef struct X64PatchId {
   u32 u;
 } X64PatchId;
 
-// A memory operand at the address in base plus disp.
+// A memory operand at the address in base plus disp, or if is_data, at data's
+// address plus disp. Data is addressed relative to rip, with a relocation, and
+// base isn't used.
 typedef struct X64Mem {
   X64Reg base;
   i32 disp;
+  DataId data;
+  bool is_data;
 } X64Mem;
 
 // Returns the number of bytes that func's calls need at the lowest addresses of

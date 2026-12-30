@@ -300,7 +300,10 @@ static void coff_symbols_build(Ctx* ctx) {
 
   // Functions that are referred to but weren't emitted.
   for (u32 i = 0; i < obj->text_relocs.num; ++i) {
-    coff_undefined_symbol_add(ctx, obj->text_relocs.items[i].sym);
+    const ObjReloc* reloc = &obj->text_relocs.items[i];
+    if (reloc->is_sym) {
+      coff_undefined_symbol_add(ctx, reloc->sym);
+    }
   }
   for (u32 i = 0; i < ctx->relocs.num; ++i) {
     const IlReloc* reloc = &ctx->relocs.items[i];
@@ -326,12 +329,14 @@ static void coff_relocs_build(Ctx* ctx) {
   const Coff* coff = &ctx->coff;
   for (u32 i = 0; i < obj->text_relocs.num; ++i) {
     const ObjReloc* reloc = &obj->text_relocs.items[i];
-    coff_reloc_add(ctx, COFF_TEXT,
-                   (CoffReloc){
-                       .virtual_address = reloc->off,
-                       .symbol_table_index = coff->sym_indexes.items[reloc->sym.u],
-                       .type = IMAGE_REL_AMD64_REL32,
-                   });
+    coff_reloc_add(
+        ctx, COFF_TEXT,
+        (CoffReloc){
+            .virtual_address = reloc->off,
+            .symbol_table_index = reloc->is_sym ? coff->sym_indexes.items[reloc->sym.u]
+                                                : coff->first_data_symbol + reloc->data.u,
+            .type = IMAGE_REL_AMD64_REL32,
+        });
   }
   for (u32 i = 0; i < ctx->data.num; ++i) {
     const IlData* data = &ctx->data.items[i];

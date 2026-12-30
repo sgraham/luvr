@@ -2018,7 +2018,7 @@ static void print_x64_jumps(Ctx* ctx, const char* name, X64Cond cond, u32 dist) 
 
 // Writes mem as llvm-mc prints it, such as "[rcx + 8]", to buf.
 static void format_x64_mem(char* buf, size_t buf_size, X64Mem mem) {
-  const char* base = x64_reg_names[X64_SIZE_64][mem.base];
+  const char* base = mem.is_data ? "rip" : x64_reg_names[X64_SIZE_64][mem.base];
   if (mem.disp == 0) {
     snprintf(buf, buf_size, "[%s]", base);
   } else if (mem.disp > 0) {
@@ -2215,9 +2215,13 @@ static void print_x64_forms(void) {
       0, 1, -1, INT8_MAX, INT8_MIN, INT8_MAX + 1, INT8_MIN - 1, INT32_MAX, INT32_MIN};
   static const char* const ptr_names[2] = {"dword ptr", "qword ptr"};
   char mem_text[48];
-  for (X64Reg base = X64_RAX; base <= X64_R15; ++base) {
+  // The last one is data, which uses rip as its base.
+  for (u32 base = X64_RAX; base <= X64_R15 + 1; ++base) {
     for (u32 i = 0; i < sizeof(disps) / sizeof(disps[0]); ++i) {
-      X64Mem mem = {.base = base, .disp = disps[i]};
+      X64Mem mem = {.base = (X64Reg)base, .disp = disps[i]};
+      if (base > X64_R15) {
+        mem = (X64Mem){.data = {7}, .is_data = true, .disp = disps[i]};
+      }
       format_x64_mem(mem_text, sizeof(mem_text), mem);
       for (X64Reg reg = X64_RAX; reg <= X64_R15; ++reg) {
         x64_ensure_init(&ctx);
@@ -2269,6 +2273,14 @@ static void print_x64_forms(void) {
           }
         }
       }
+      // Data has a relocation for the last 4 bytes of every instruction.
+      CHECK((ctx.x64.relocs.num > 0) == mem.is_data);
+      for (u32 j = 0; j < ctx.x64.relocs.num; ++j) {
+        ObjReloc reloc = ctx.x64.relocs.items[j];
+        CHECK(reloc.off == X64_CODE_SIZE - 4 && reloc.addend == mem.disp);
+        CHECK(!reloc.is_sym && reloc.data.u == mem.data.u);
+      }
+      vec_clear(&ctx.x64.relocs);
     }
   }
   for (X64Reg reg = X64_RAX; reg <= X64_R15; ++reg) {
@@ -2297,6 +2309,7 @@ static void print_x64_forms(void) {
   x64_ensure_init(&ctx);
   x64_call(&ctx, (SymId){0});
   CHECK(ctx.x64.relocs.num == 1 && ctx.x64.relocs.items[0].off == ctx.x64.pos + 1);
+  CHECK(ctx.x64.relocs.items[0].is_sym);
   print_x64_form(&ctx, "call 0");
   static const u32 dists[] = {0, 1, 127, 128, 1000000};
   for (u32 i = 0; i < sizeof(dists) / sizeof(dists[0]); ++i) {

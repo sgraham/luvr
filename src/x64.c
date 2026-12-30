@@ -92,11 +92,12 @@ static void put_instr(Ctx* ctx, const u8* bytes, u32 len) {
   memcpy(x64->code + x64->pos, bytes, len);
 }
 
-// Adds a relocation to sym for the 4 bytes at off in the instruction that was
-// just written by x64_instr().
-static void add_reloc(Ctx* ctx, u32 off, SymId sym) {
+// Adds a relocation for the 4 bytes at reloc.off in the instruction that was
+// just written by put_instr().
+static void add_reloc(Ctx* ctx, ObjReloc reloc) {
   X64* x64 = &ctx->x64;
-  *vec_push(ctx, &x64->relocs) = (ObjReloc){.off = x64->pos + off, .sym = sym};
+  reloc.off += x64->pos;
+  *vec_push(ctx, &x64->relocs) = reloc;
 }
 
 // Returns the REX prefix for an instruction with registers reg and rm in its
@@ -138,8 +139,9 @@ static u32 x64_encode_imm(u8* bytes, u64 imm, u32 size) {
 
 // Writes an instruction with a register in the ModRM byte's reg field and a
 // memory operand to bytes, and returns its length, which is at most 9. opcode is
-// as for x64_encode_rr().
+// as for x64_encode_rr(). The instruction has to be written with put_instr_rm().
 static u32 x64_encode_rm(u8* bytes, u32 opcode, X64Size size, X64Reg reg, X64Mem mem) {
+  ASSERT(!mem.is_data || mem.base == 0);
   u32 len = 0;
   u8 rex = x64_rex(size, reg, mem.base);
   if (rex != 0x40) {
@@ -149,6 +151,12 @@ static u32 x64_encode_rm(u8* bytes, u32 opcode, X64Size size, X64Reg reg, X64Mem
     bytes[len++] = 0x0F;
   }
   bytes[len++] = (u8)opcode;
+  if (mem.is_data) {
+    // A mod of 0 and an rm of 5 means a 4 byte displacement from rip.
+    bytes[len++] = (u8)((reg & 7) << 3 | 5);
+    len += x64_encode_imm(bytes + len, (u64)mem.disp, 4);
+    return len;
+  }
   // The ModRM byte's mod field is the size of the displacement: 0 for none, 1
   // for 1 byte, and 2 for 4 bytes. With mod 0, an rm of 5 (rbp or r13) means
   // a 4 byte displacement from rip instead, so those always have at least a 1
@@ -175,10 +183,21 @@ static u32 x64_encode_rm(u8* bytes, u32 opcode, X64Size size, X64Reg reg, X64Mem
   return len;
 }
 
+// Writes an instruction that ends with the bytes from x64_encode_rm() for mem,
+// and adds a relocation if mem is data.
+static void put_instr_rm(Ctx* ctx, const u8* bytes, u32 len, X64Mem mem) {
+  put_instr(ctx, bytes, len);
+  if (mem.is_data) {
+    // The instruction's last 4 bytes are the offset from rip. The linker adds
+    // the distance to the data to them.
+    add_reloc(ctx, (ObjReloc){.off = len - 4, .addend = mem.disp, .data = mem.data});
+  }
+}
+
 static void x64_op_rm(Ctx* ctx, u32 opcode, X64Size size, X64Reg reg, X64Mem mem) {
   u8 bytes[9];
   u32 len = x64_encode_rm(bytes, opcode, size, reg, mem);
-  put_instr(ctx, bytes, len);
+  put_instr_rm(ctx, bytes, len, mem);
 }
 
 // Writes an instruction with two register operands, reg in the ModRM byte's
@@ -231,7 +250,7 @@ void x64_mov_mr8(Ctx* ctx, X64Mem dst, X64Reg src) {
     bytes[len++] = 0x40;
   }
   len += x64_encode_rm(bytes + len, 0x88, X64_SIZE_32, src, dst);
-  put_instr(ctx, bytes, len);
+  put_instr_rm(ctx, bytes, len, dst);
 }
 
 void x64_mov_mr16(Ctx* ctx, X64Mem dst, X64Reg src) {
@@ -239,7 +258,7 @@ void x64_mov_mr16(Ctx* ctx, X64Mem dst, X64Reg src) {
   // This prefix makes a 32-bit operation 16 bits. It has to be before REX.
   bytes[0] = 0x66;
   u32 len = 1 + x64_encode_rm(bytes + 1, 0x89, X64_SIZE_32, src, dst);
-  put_instr(ctx, bytes, len);
+  put_instr_rm(ctx, bytes, len, dst);
 }
 
 void x64_lea(Ctx* ctx, X64Reg dst, X64Mem src) {
@@ -456,7 +475,7 @@ void x64_ud2(Ctx* ctx) {
 static void x64_op_sym(Ctx* ctx, u8 opcode, SymId sym) {
   u8 bytes[5] = {opcode};
   put_instr(ctx, bytes, sizeof(bytes));
-  add_reloc(ctx, 1, sym);
+  add_reloc(ctx, (ObjReloc){.off = 1, .sym = sym, .is_sym = true});
 }
 
 void x64_call(Ctx* ctx, SymId sym) {
@@ -971,6 +990,11 @@ static X64Mem operand_to_mem(X64* x64, const IlFunc* func, Ref ref) {
   return (X64Mem){.base = operand_to_any_reg(x64, func, decode_operand(func, ref)), .disp = disp};
 }
 
+static X64Mem mem_at_offset(X64Mem mem, u32 off) {
+  mem.disp += (i32)off;
+  return mem;
+}
+
 static void x64_alu(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Src src) {
   if (src.reg == X64_REG_NONE) {
     x64_alu_ri(ctx, op, size, dst, src.imm);
@@ -1236,7 +1260,6 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         break;
       }
 
-#define MEM_OFFSET(mem, off) (X64Mem){.base=mem.base, .disp=mem.disp + (off)}
 #define SWITCH_TO_REPS 64
 #define LOWEST_BIT(x) ((x) & (~(x) + 1))
 
@@ -1257,7 +1280,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         for (u32 left = bytes; left > 0; ) {
           u32 bytes_to_handle = (left % 8 == 0) ? 8 : LOWEST_BIT(left);
           left -= bytes_to_handle;
-          write_mov_chunk(ctx, MEM_OFFSET(into, left), bytes_to_handle, zero_reg);
+          write_mov_chunk(ctx, mem_at_offset(into, left), bytes_to_handle, zero_reg);
         }
         x64_alu_rr(ctx, X64_XOR, X64_SIZE_32, zero_reg, zero_reg);
         break;
@@ -1285,15 +1308,14 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         for (u32 left = bytes; left > 0;) {
           u32 bytes_to_handle = (left % 8 == 0) ? 8 : LOWEST_BIT(left);
           left -= bytes_to_handle;
-          write_mov_chunk(ctx, MEM_OFFSET(into, left), bytes_to_handle, reg);
-          read_mov_chunk(ctx, MEM_OFFSET(from, left), bytes_to_handle, reg);
+          write_mov_chunk(ctx, mem_at_offset(into, left), bytes_to_handle, reg);
+          read_mov_chunk(ctx, mem_at_offset(from, left), bytes_to_handle, reg);
         }
         break;
       }
 
 #undef LOWEST_BIT
 #undef SWITCH_TO_REPS
-#undef MEM_OFFSET
 
       case OP_SLOT: {
         SlotId slot = {ins_a(ins)};
