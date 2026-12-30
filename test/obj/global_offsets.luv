@@ -1,0 +1,87 @@
+# RET: 42
+# The offset of a field or an element with a constant index is added to the
+# global's address by the linker, so it doesn't need a separate add.
+# DISASM: <load_element>:
+# DISASM:     mov rax, qword ptr [rip + 0x10]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     ret
+# DISASM: <store_fields>:
+# DISASM:     mov qword ptr [rip + 0x18], rcx
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     mov byte ptr [rip + 0x20], dl
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     ret
+# DISASM: <copy_field>:
+# DISASM:     mov rax, qword ptr [rip + 0x10]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     mov qword ptr [rip], rax
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     mov rax, qword ptr [rip + 0x18]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     mov qword ptr [rip + 0x8], rax
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     ret
+# DISASM: <address_of_element>:
+# DISASM:     lea rax, [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     add rax, 0x18
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     sub rsp, 0x20
+# DISASM:     mov ecx, 0xf
+# DISASM:     mov edx, 0x2
+# DISASM:     call 0 <main+0x14>
+# DISASM:     IMAGE_REL_AMD64_REL32 store_fields
+# DISASM:     call 0 <main+0x19>
+# DISASM:     IMAGE_REL_AMD64_REL32 copy_field
+# DISASM:     call 0 <main+0x1e>
+# DISASM:     IMAGE_REL_AMD64_REL32 load_element
+# DISASM:     mov rbx, rax
+# DISASM:     mov rax, qword ptr [rip + 0x8]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     add rbx, rax
+# DISASM:     call 0 <main+0x30>
+# DISASM:     IMAGE_REL_AMD64_REL32 address_of_element
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbx
+# DISASM:     mov r10, qword ptr [r10]
+# DISASM:     add rax, r10
+# DISASM:     movzx r10d, byte ptr [rip + 0x20]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     mov r10d, r10d
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x20
+# DISASM:     pop rbx
+# DISASM:     ret
+struct Point:
+    int x
+    int y
+
+struct Line:
+    Point start
+    Point end
+    u8 width
+
+Line line
+[4]int table = [10, 11, 12, 13]
+
+def int load_element():
+    return table[2]
+
+def store_fields(int v, u8 width):
+    line.end.y = v
+    line.width = width
+
+def copy_field():
+    line.start = line.end
+
+# The address itself is needed, so there's an add.
+def *int address_of_element():
+    return &table[3]
+
+def int main():
+    store_fields(15, 2)
+    copy_field()
+    return load_element() + line.start.y + *address_of_element() + (cast int(line.width))

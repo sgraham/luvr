@@ -1,0 +1,120 @@
+# RET: 33
+# A string and a struct's default values are constant data, which is copied to a
+# variable. More than 64 bytes are copied with rep movsb, which needs the data's
+# address in rsi, or in rdi when a global is written.
+# DISASM: <struct_defaults>:
+# DISASM:     sub rsp, 0x18
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov qword ptr [rsp], rax
+# DISASM:     mov rax, qword ptr [rip + 0x8]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov qword ptr [rsp + 0x8], rax
+# DISASM:     mov rax, qword ptr [rsp]
+# DISASM:     movzx r10d, byte ptr [rsp + 0x8]
+# DISASM:     mov r10d, r10d
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x18
+# DISASM:     ret
+# DISASM: <large_defaults>:
+# DISASM:     push rsi
+# DISASM:     push rdi
+# DISASM:     sub rsp, 0x58
+# DISASM:     lea rdi, [rsp]
+# DISASM:     lea rsi, [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     mov ecx, 0x50
+# DISASM:     rep movsb byte ptr es:[rdi], byte ptr [rsi]
+# DISASM:     mov rax, qword ptr [rsp]
+# DISASM:     mov r10, qword ptr [rsp + 0x48]
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x58
+# DISASM:     pop rdi
+# DISASM:     pop rsi
+# DISASM:     ret
+# DISASM: <string_length>:
+# DISASM:     sub rsp, 0x18
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat2
+# DISASM:     mov qword ptr [rsp], rax
+# DISASM:     mov rax, qword ptr [rip + 0x8]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat2
+# DISASM:     mov qword ptr [rsp + 0x8], rax
+# DISASM:     mov rax, qword ptr [rsp + 0x8]
+# DISASM:     add rsp, 0x18
+# DISASM:     ret
+# DISASM: <copy_to_global>:
+# DISASM:     push rsi
+# DISASM:     push rdi
+# DISASM:     sub rsp, 0x58
+# DISASM:     lea rdi, [rsp]
+# DISASM:     lea rsi, [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     mov ecx, 0x50
+# DISASM:     rep movsb byte ptr es:[rdi], byte ptr [rsi]
+# DISASM:     mov eax, 0xa
+# DISASM:     mov qword ptr [rsp + 0x48], rax
+# DISASM:     lea rsi, [rsp]
+# DISASM:     lea rdi, [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat3
+# DISASM:     mov ecx, 0x50
+# DISASM:     rep movsb byte ptr es:[rdi], byte ptr [rsi]
+# DISASM:     mov rax, qword ptr [rip + 0x48]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat3
+# DISASM:     add rsp, 0x58
+# DISASM:     pop rdi
+# DISASM:     pop rsi
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     sub rsp, 0x20
+# DISASM:     call 0 <main+0xa>
+# DISASM:     IMAGE_REL_AMD64_REL32 struct_defaults
+# DISASM:     mov rbx, rax
+# DISASM:     call 0 <main+0x12>
+# DISASM:     IMAGE_REL_AMD64_REL32 large_defaults
+# DISASM:     add rbx, rax
+# DISASM:     call 0 <main+0x1a>
+# DISASM:     IMAGE_REL_AMD64_REL32 string_length
+# DISASM:     add rbx, rax
+# DISASM:     call 0 <main+0x22>
+# DISASM:     IMAGE_REL_AMD64_REL32 copy_to_global
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbx
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x20
+# DISASM:     pop rbx
+# DISASM:     ret
+struct Point:
+    int x = 3
+    u8 y = 4
+
+struct Large:
+    int first = 5
+    [8]int rest
+    int last = 6
+
+def int struct_defaults():
+    Point p
+    return p.x + (cast int(p.y))
+
+def int large_defaults():
+    Large large
+    return large.first + large.last
+
+def int string_length():
+    str s = "hello"
+    return len(s)
+
+Large shared
+
+def int copy_to_global():
+    Large large
+    large.last = 10
+    global shared
+    shared = large
+    return shared.last
+
+def int main():
+    return struct_defaults() + large_defaults() + string_length() + copy_to_global()

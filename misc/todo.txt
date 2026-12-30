@@ -13,6 +13,7 @@ languge:
 - methods on arrays maybe
 - implicit List -> Slice for call args (join needs parts[:] now)
 - disallow `on str` etc. outside the prelude (tests rely on it, need an override)
+- allow casting bool to int
 
 compiler:
 - Parser/Ctx as static globals, not passed

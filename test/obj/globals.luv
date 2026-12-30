@@ -1,0 +1,163 @@
+# RET: 43
+# Loads and stores of a global use its address relative to rip, with a
+# relocation, and don't need a register for it.
+# DISASM: <load_int>:
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     ret
+# DISASM: <load_u8>:
+# DISASM:     movzx eax, byte ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     ret
+# DISASM: <load_i16>:
+# DISASM:     movsx eax, word ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat2
+# DISASM:     ret
+# DISASM: <store_i32>:
+# DISASM:     mov dword ptr [rip], ecx
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat3
+# DISASM:     ret
+# DISASM: <store_u8>:
+# DISASM:     mov byte ptr [rip], cl
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     ret
+# DISASM: <increment>:
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat4
+# DISASM:     add rax, 0x1
+# DISASM:     mov qword ptr [rip], rax
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat4
+# DISASM:     ret
+# DISASM: <store_address>:
+# DISASM:     lea rax, [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov qword ptr [rip], rax
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat5
+# DISASM:     ret
+# DISASM: <return_address>:
+# DISASM:     lea rax, [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat4
+# DISASM:     ret
+# DISASM: <set>:
+# DISASM:     mov qword ptr [rcx], rdx
+# DISASM:     ret
+# DISASM: <pass_address>:
+# DISASM:     sub rsp, 0x28
+# DISASM:     lea rcx, [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov edx, 0x1e
+# DISASM:     call 0 <pass_address+0x15>
+# DISASM:     IMAGE_REL_AMD64_REL32 set
+# DISASM:     add rsp, 0x28
+# DISASM:     ret
+# DISASM: <compare_address>:
+# DISASM:     lea rax, [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     cmp rcx, rax
+# DISASM:     sete al
+# DISASM:     movzx eax, al
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     push rbp
+# DISASM:     sub rsp, 0x28
+# DISASM:     call 0 <main+0xb>
+# DISASM:     IMAGE_REL_AMD64_REL32 increment
+# DISASM:     call 0 <main+0x10>
+# DISASM:     IMAGE_REL_AMD64_REL32 increment
+# DISASM:     mov ecx, 0x6
+# DISASM:     call 0 <main+0x1a>
+# DISASM:     IMAGE_REL_AMD64_REL32 store_i32
+# DISASM:     call 0 <main+0x1f>
+# DISASM:     IMAGE_REL_AMD64_REL32 load_int
+# DISASM:     mov rbx, rax
+# DISASM:     call 0 <main+0x27>
+# DISASM:     IMAGE_REL_AMD64_REL32 load_i16
+# DISASM:     movsxd rax, eax
+# DISASM:     add rbx, rax
+# DISASM:     mov ecx, 0x3
+# DISASM:     call 0 <main+0x37>
+# DISASM:     IMAGE_REL_AMD64_REL32 store_u8
+# DISASM:     call 0 <main+0x3c>
+# DISASM:     IMAGE_REL_AMD64_REL32 store_address
+# DISASM:     call 0 <main+0x41>
+# DISASM:     IMAGE_REL_AMD64_REL32 pass_address
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat5
+# DISASM:     mov rbp, qword ptr [rax]
+# DISASM:     call 0 <main+0x50>
+# DISASM:     IMAGE_REL_AMD64_REL32 return_address
+# DISASM:     mov rax, qword ptr [rax]
+# DISASM:     add rbp, rax
+# DISASM:     mov eax, dword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat3
+# DISASM:     movsxd rax, eax
+# DISASM:     add rbp, rax
+# DISASM:     call 0 <main+0x67>
+# DISASM:     IMAGE_REL_AMD64_REL32 load_u8
+# DISASM:     mov r11d, eax
+# DISASM:     mov r10, rbp
+# DISASM:     mov rax, rbx
+# DISASM:     mov r11d, r11d
+# DISASM:     add r10, r11
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x28
+# DISASM:     pop rbp
+# DISASM:     pop rbx
+# DISASM:     ret
+int zeroed
+int start = 5
+u8 byte = 200
+i16 short = -3
+i32 word
+*int pointer
+
+def int load_int():
+    return start
+
+def u8 load_u8():
+    return byte
+
+def i16 load_i16():
+    return short
+
+def store_i32(i32 v):
+    global word
+    word = v
+
+def store_u8(u8 v):
+    global byte
+    byte = v
+
+def increment():
+    zeroed += 1
+
+# The address has to be in a register when it's stored, returned, compared, or
+# passed to a function.
+def store_address():
+    global pointer
+    pointer = &start
+
+def *int return_address():
+    return &zeroed
+
+def set(*int p, int v):
+    *p = v
+
+def pass_address():
+    set(&start, 30)
+
+def bool compare_address(*int p):
+    return p == &start
+
+def int main():
+    increment()
+    increment()
+    store_i32(6)
+    int before = load_int() + (cast int(load_i16()))
+    store_u8(3)
+    store_address()
+    pass_address()
+    int after = *pointer + *return_address() + (cast int(word)) + (cast int(load_u8()))
+    return before + after
