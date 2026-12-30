@@ -62,9 +62,13 @@ static void x64_func_begin(Ctx* ctx, const IlFunc* func) {
     if (!slot->escaped) {
       continue;
     }
-    u32 size = 8;  // TODO: make smaller, and handle aggregates
+    u32 size = 8;
     u32 align = size;
-    ASSERT(slot->type >= IT_I8 && slot->type <= IT_I64 && "todo");
+    if (slot->type == IT_AGG) {
+      AggInfo* agg = &ctx->aggs.items[slot->agg.u];
+      size = agg->size;
+      align = 1u << agg->align_log2;
+    }
     off = align_up(off, align);
     x64->slot_offsets.items[i] = off;
     off += size;
@@ -611,9 +615,6 @@ static void x64_func_end(Ctx* ctx) {
 // Replaces the function's code with a ud2, for a function that uses an operation
 // that doesn't have code generation yet.
 static void x64_func_end_unsupported(Ctx* ctx) {
-  X64* x64 = &ctx->x64;
-  vec_clear(&x64->relocs);
-  x64->pos = X64_CODE_SIZE;
   x64_ud2(ctx);
   x64_append_to_obj(ctx);
 }
@@ -1210,6 +1211,38 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         operand_to_specific_reg(x64, func, decode_operand(func, ins_a(ins)), dst, ins_type(ins));
         X64Src b_src = operand_to_any_reg_or_imm(x64, func, decode_operand(func, ins_b(ins)));
         x64_alu(ctx, il_op_to_x64_alu_op(op), size, dst, b_src);
+        break;
+      }
+
+      case OP_ZERO: {
+        ASSERT(!value_has_reg(x64, d));
+        X64Mem into = operand_to_mem(x64, func, ins_a(ins));
+        AggId agg = (AggId){ins_b(ins)};
+        X64Reg zero_reg = reserve_unused_reg(x64);
+        i32 size_left = ctx->aggs.items[agg.u].size;
+        into.disp += size_left;
+        if (size_left & 1) {
+          into.disp -= 1;
+          size_left -= 1;
+          x64_mov_mr8(ctx, into, zero_reg);
+        }
+        if (size_left & 2) {
+          into.disp -= 2;
+          size_left -= 2;
+          x64_mov_mr16(ctx, into, zero_reg);
+        }
+        if (size_left & 4) {
+          into.disp -= 4;
+          size_left -= 4;
+          x64_mov_mr(ctx, X64_SIZE_32, into, zero_reg);
+        }
+        ASSERT(size_left % 8 == 0);
+        while (size_left > 0) {
+          into.disp -= 8;
+          size_left -= 8;
+          x64_mov_mr(ctx, X64_SIZE_64, into, zero_reg);
+        }
+        x64_alu_rr(ctx, X64_XOR, X64_SIZE_32, zero_reg, zero_reg);
         break;
       }
 
