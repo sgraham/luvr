@@ -750,12 +750,13 @@ static Operand decode_operand(const IlFunc* func, Ref ref) {
   return (Operand){.is_const = true,
                    .type = func->const_types.items[index],
                    .imm = (i64)const_val,
-                   .is_small = const_val >= INT32_MIN && const_val <= INT32_MAX};
+                   .is_small = func->const_types.items[index] != IT_DATA &&
+                               const_val >= INT32_MIN && const_val <= INT32_MAX};
 }
 
 static X64Size x64_size(IlType type) {
-  ASSERT(type >= IT_I8 && type <= IT_I64);
-  return type == IT_I64 ? X64_SIZE_64 : X64_SIZE_32;
+  ASSERT(type >= IT_I8 && type <= IT_I64 || type == IT_DATA);
+  return type == IT_I64 || type == IT_DATA ? X64_SIZE_64 : X64_SIZE_32;
 }
 
 static X64Alu il_op_to_x64_alu_op(IlOp il_op) {
@@ -811,6 +812,8 @@ static void write_move(Ctx* ctx, X64Move move) {
       X64Frame frame = x64_frame(&ctx->x64);
       x64_mov_rm(ctx, x64_size(move.type), move.dest,
                  (X64Mem){.base = X64_RSP, .disp = frame_offset_for_param(&frame, (i32)move.imm)});
+    } else if (move.type == IT_DATA) {
+      x64_lea(ctx, move.dest, (X64Mem){.data = (u32)move.imm, .is_data = true});
     } else {
       x64_mov_ri(ctx, x64_size(move.type), move.dest, move.imm);
     }
@@ -959,7 +962,10 @@ static void operand_to_specific_reg(X64* x64,
                                     IlType type) {
   ASSERT(x64->reserved_regs & (1ull << reg));
   if (opnd.is_const) {
-    add_move(x64, (X64Move){.dest = reg, .src = X64_REG_NONE, .imm = opnd.imm, .type = type});
+    add_move(x64, (X64Move){.dest = reg,
+                            .src = X64_REG_NONE,
+                            .imm = opnd.imm,
+                            .type = opnd.type == IT_DATA ? IT_DATA : type});
     return;
   }
   // If the value can be computed in reg, there's no need for a move.
@@ -987,7 +993,11 @@ static X64Mem operand_to_mem(X64* x64, const IlFunc* func, Ref ref) {
     disp += (i32)b.imm;
     ref = ins_a(ins);
   }
-  return (X64Mem){.base = operand_to_any_reg(x64, func, decode_operand(func, ref)), .disp = disp};
+  Operand base = decode_operand(func, ref);
+  if (base.is_const && base.type == IT_DATA) {
+    return (X64Mem){.data = {(u32)base.imm}, .is_data = true, .disp = disp};
+  }
+  return (X64Mem){.base = operand_to_any_reg(x64, func, base), .disp = disp};
 }
 
 static X64Mem mem_at_offset(X64Mem mem, u32 off) {
@@ -1072,7 +1082,9 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         }
 
         Operand a = decode_operand(func, ins_a(ins));
-        if (a.is_const) {
+        if (a.is_const && a.type == IT_DATA) {
+          x64_lea(ctx, X64_RAX, (X64Mem){.data = {(u32)a.imm}, .is_data = true});
+        } else if (a.is_const) {
           x64_mov_ri(ctx, x64_size(a.type), X64_RAX, a.imm);
         } else {
           value_assign_reg(x64, a.val, X64_RAX);
