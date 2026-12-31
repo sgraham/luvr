@@ -1,0 +1,103 @@
+# RET: 41
+# A parameter that's needed after a call can also be stored in the frame. All of
+# the parameters arrive at the same time, so these are stored before any of the
+# others are moved. d arrives in a register, and e and f arrive on the stack.
+# DISASM: <twice>:
+# DISASM:     imul rax, rcx, 0x2
+# DISASM:     ret
+# DISASM: <eleven_live>:
+# DISASM:     push rbx
+# DISASM:     push rbp
+# DISASM:     push rsi
+# DISASM:     push rdi
+# DISASM:     push r12
+# DISASM:     push r13
+# DISASM:     push r14
+# DISASM:     push r15
+# DISASM:     sub rsp, 0x38
+# DISASM:     mov qword ptr [rsp + 0x20], r9
+# DISASM:     mov eax, dword ptr [rsp + 0xa0]
+# DISASM:     mov qword ptr [rsp + 0x30], rax
+# DISASM:     mov rax, qword ptr [rsp + 0xa8]
+# DISASM:     mov qword ptr [rsp + 0x28], rax
+# DISASM:     mov r12, qword ptr [rsp + 0xd0]
+# DISASM:     mov rsi, qword ptr [rsp + 0xc8]
+# DISASM:     mov rdi, qword ptr [rsp + 0xc0]
+# DISASM:     mov rbp, qword ptr [rsp + 0xb8]
+# DISASM:     mov rbx, qword ptr [rsp + 0xb0]
+# DISASM:     mov r15, r8
+# DISASM:     mov r14, rdx
+# DISASM:     mov r13, rcx
+# DISASM:     mov rcx, r13
+# DISASM:     call 0 <eleven_live+0x67>
+# DISASM:     IMAGE_REL_AMD64_REL32 twice
+# DISASM:     mov r11, qword ptr [rsp + 0x30]
+# DISASM:     mov r10, qword ptr [rsp + 0x28]
+# DISASM:     mov r9, qword ptr [rsp + 0x20]
+# DISASM:     mov r8, r15
+# DISASM:     mov rdx, r14
+# DISASM:     mov rcx, r13
+# DISASM:     sub rax, r12
+# DISASM:     imul rsi, rdi
+# DISASM:     add rax, rsi
+# DISASM:     sub rax, rbp
+# DISASM:     add rax, rbx
+# DISASM:     movsxd r11, r11d
+# DISASM:     imul r10, r11
+# DISASM:     sub rax, r10
+# DISASM:     add rax, r9
+# DISASM:     sub rax, r8
+# DISASM:     add rax, rdx
+# DISASM:     sub rax, rcx
+# DISASM:     add rsp, 0x38
+# DISASM:     pop r15
+# DISASM:     pop r14
+# DISASM:     pop r13
+# DISASM:     pop r12
+# DISASM:     pop rdi
+# DISASM:     pop rsi
+# DISASM:     pop rbp
+# DISASM:     pop rbx
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     push rbp
+# DISASM:     push rsi
+# DISASM:     push rdi
+# DISASM:     sub rsp, 0x58
+# DISASM:     mov ecx, 0x3
+# DISASM:     mov edx, 0xa
+# DISASM:     mov r8d, 0x4
+# DISASM:     mov r9d, 0x8
+# DISASM:     mov eax, 0x5
+# DISASM:     mov r10d, 0x1
+# DISASM:     mov r11d, 0x2
+# DISASM:     mov ebx, 0x6
+# DISASM:     mov ebp, 0x5
+# DISASM:     mov esi, 0x8
+# DISASM:     mov edi, 0x7
+# DISASM:     mov qword ptr [rsp + 0x50], rdi
+# DISASM:     mov qword ptr [rsp + 0x48], rsi
+# DISASM:     mov qword ptr [rsp + 0x40], rbp
+# DISASM:     mov qword ptr [rsp + 0x38], rbx
+# DISASM:     mov qword ptr [rsp + 0x30], r11
+# DISASM:     mov qword ptr [rsp + 0x28], r10
+# DISASM:     mov dword ptr [rsp + 0x20], eax
+# DISASM:     call 0 <main+0x6a>
+# DISASM:     IMAGE_REL_AMD64_REL32 eleven_live
+# DISASM:     add rsp, 0x58
+# DISASM:     pop rdi
+# DISASM:     pop rsi
+# DISASM:     pop rbp
+# DISASM:     pop rbx
+# DISASM:     ret
+def int twice(int x):
+    return x * 2
+
+def int eleven_live(int a, int b, int c, int d, i32 e, int f, int g, int h, int i, int j, int k):
+    r = twice(a)
+    return r - k + j * i - h + g - f * cast int(e) + d - c + b - a
+
+def int main():
+    return eleven_live(3, 10, 4, 8, cast i32(5), 1, 2, 6, 5, 8, 7)

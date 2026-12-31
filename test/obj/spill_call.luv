@@ -1,0 +1,89 @@
+# RET: 14
+# Only 8 registers keep their values across a call, and 9 values are needed after
+# this one. h is stored in the frame when it's defined, and loaded after the call.
+# It's also the call's argument, which uses the register it was defined in.
+# DISASM: <twice>:
+# DISASM:     imul rax, rcx, 0x2
+# DISASM:     ret
+# DISASM: <nine_live>:
+# DISASM:     push rbx
+# DISASM:     push rbp
+# DISASM:     push rsi
+# DISASM:     push rdi
+# DISASM:     push r12
+# DISASM:     push r13
+# DISASM:     push r14
+# DISASM:     push r15
+# DISASM:     sub rsp, 0x28
+# DISASM:     mov rsi, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov rbp, qword ptr [rip + 0x8]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov rbx, qword ptr [rip + 0x10]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov r14, qword ptr [rip + 0x18]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov r13, qword ptr [rip + 0x20]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov r12, qword ptr [rip + 0x28]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov rdi, qword ptr [rip + 0x30]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov rcx, qword ptr [rip + 0x38]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov qword ptr [rsp + 0x20], rcx
+# DISASM:     mov r15, qword ptr [rip + 0x40]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     call 0 <nine_live+0x59>
+# DISASM:     IMAGE_REL_AMD64_REL32 twice
+# DISASM:     mov r11, qword ptr [rsp + 0x20]
+# DISASM:     mov r10, r15
+# DISASM:     mov r9, r14
+# DISASM:     mov r8, r13
+# DISASM:     mov rdx, r12
+# DISASM:     mov rcx, rdi
+# DISASM:     add rax, rsi
+# DISASM:     sub rax, rbp
+# DISASM:     add rax, rbx
+# DISASM:     sub rax, r9
+# DISASM:     add rax, r8
+# DISASM:     sub rax, rdx
+# DISASM:     add rax, rcx
+# DISASM:     sub rax, r11
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x28
+# DISASM:     pop r15
+# DISASM:     pop r14
+# DISASM:     pop r13
+# DISASM:     pop r12
+# DISASM:     pop rdi
+# DISASM:     pop rsi
+# DISASM:     pop rbp
+# DISASM:     pop rbx
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     sub rsp, 0x28
+# DISASM:     call 0 <main+0x9>
+# DISASM:     IMAGE_REL_AMD64_REL32 nine_live
+# DISASM:     add rsp, 0x28
+# DISASM:     ret
+[9]int table = [3, 1, 4, 1, 5, 9, 2, 6, 5]
+
+def int twice(int x):
+    return x * 2
+
+def int nine_live():
+    a = table[0]
+    b = table[1]
+    c = table[2]
+    d = table[3]
+    e = table[4]
+    f = table[5]
+    g = table[6]
+    h = table[7]
+    i = table[8]
+    return twice(h) + a - b + c - d + e - f + g - h + i
+
+def int main():
+    return nine_live()

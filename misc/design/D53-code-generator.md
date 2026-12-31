@@ -471,9 +471,10 @@ writes 2b and 2c.
 - Stage 2's design (piece 4c).
 - Whether values live across calls are found before the pass, to put them
   in nonvolatile registers from the start (3b).
-- The spill choice (3c). The usual choice is the value whose next use is
-  furthest away. Going backwards, that would be the value whose previous
-  use (in forward order) is furthest away, which hasn't been seen yet. A
-  choice that only needs what's known is the value defined earliest (the
-  lowest instruction index), which lives in memory from its definition to
-  the reload.
+- The spill choice for stage 2 (4c). 3c evicts the value defined earliest
+  (the lowest instruction index), decided 2026-12-30. In stage 1 it's rarely
+  needed: no block in the tests or luvformat has more than 12 values live at
+  once, and at a call the value in the way is the one that's evicted. With
+  values in registers across blocks, luvformat has functions with up to 27
+  live, and the earliest definition is often one from before a loop that uses
+  it, so 4c needs a choice that knows about loops and later uses.
