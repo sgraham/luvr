@@ -813,7 +813,7 @@ static void write_move(Ctx* ctx, X64Move move) {
       x64_mov_rm(ctx, x64_size(move.type), move.dest,
                  (X64Mem){.base = X64_RSP, .disp = frame_offset_for_param(&frame, (i32)move.imm)});
     } else if (move.type == IT_DATA) {
-      x64_lea(ctx, move.dest, (X64Mem){.data = (u32)move.imm, .is_data = true});
+      x64_lea(ctx, move.dest, (X64Mem){.data = {(u32)move.imm}, .is_data = true});
     } else {
       x64_mov_ri(ctx, x64_size(move.type), move.dest, move.imm);
     }
