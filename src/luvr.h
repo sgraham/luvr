@@ -1758,13 +1758,20 @@ typedef struct X64 {
   VEC(ObjReloc) relocs;
 
   // Total frame size used including temporaries for calls and slot storage.
+  // Those are calculated at function start before walking the instruction
+  // stream, but value spill homes are added as needed, so frame_size can grow
+  // during the instruction walk.
   i32 frame_size;
 
   // Offset from rsp by SlotId.
   VEC(i32) slot_offsets;
 
-  // indexed by [Ref & ~REF_INS], maps to an X64Reg or X64_REG_NONE if none.
+  // Indexed by [Ref & ~REF_INS], maps to an X64Reg or X64_REG_NONE if none.
   VEC(u8) value_to_reg;
+
+  // Indexby [Ref & ~REF_INS]. Offset from rsp for the home of any value that's
+  // been spilled, or X64_NOT_SPILLED.
+  VEC(i32) value_to_spillhome;
 
   // 1 << X64Reg is set when the register is in use.
   u64 free_regs;

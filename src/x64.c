@@ -17,6 +17,13 @@ static const u64 R13_BIT = 1ull << X64_R13;
 static const u64 R14_BIT = 1ull << X64_R14;
 static const u64 R15_BIT = 1ull << X64_R15;
 
+#define X64_NOT_SPILLED ((i32)-1)
+
+// An instruction's result which is the index in IlFunc.ins.
+typedef struct Value {
+  u32 u;
+} Value;
+
 u32 x64_outgoing_size(const Ssa* ssa, const IlFunc* func) {
   u32 max_args = 0;
   for (u32 i = 0; i < ssa->calls.num; ++i) {
@@ -46,10 +53,15 @@ static void x64_func_begin(Ctx* ctx, const IlFunc* func) {
   X64* x64 = &ctx->x64;
   x64_ensure_init(ctx);
 
-  vec_ensure_capacity(ctx, &x64->value_to_reg, func->ins.num);
-  x64->value_to_reg.num = func->ins.num;
-  static_assert(sizeof(x64->value_to_reg.items[0]) == 1, "X64_REG_NONE will be wrong");
-  memset(x64->value_to_reg.items, X64_REG_NONE, sizeof(x64->value_to_reg.items[0]) * func->ins.num);
+  u32 num_ins = func->ins.num;
+
+  vec_ensure_capacity(ctx, &x64->value_to_reg, num_ins);
+  x64->value_to_reg.num = num_ins;
+  memset(x64->value_to_reg.items, 0xff, sizeof(x64->value_to_reg.items[0]) * num_ins);
+
+  vec_ensure_capacity(ctx, &x64->value_to_spillhome, num_ins);
+  x64->value_to_spillhome.num = num_ins;
+  memset(x64->value_to_spillhome.items, 0xff, sizeof(x64->value_to_spillhome.items[0]) * num_ins);
 
   u32 outgoing_size = x64_outgoing_size(&ctx->ssa, func);
 
@@ -543,8 +555,6 @@ void x64_patch_back(Ctx* ctx, X64PatchId patch) {
 #define X64_NONVOLATILE_REGS \
   (RBX_BIT | RBP_BIT | RSI_BIT | RDI_BIT | R12_BIT | R13_BIT | R14_BIT | R15_BIT)
 
-// The parts of a function's frame that the prologue makes, and the epilogue
-// removes.
 typedef struct X64Frame {
   u64 pushed_regs;  // 1 << X64Reg is set for each.
   u32 size;         // How much is subtracted from rsp after the pushes.
@@ -620,29 +630,6 @@ static void x64_append_to_obj(Ctx* ctx) {
   x64->pos = X64_CODE_SIZE;
 }
 
-// Which registers have to be saved isn't known until all of the function's body
-// has been written. The epilogue runs after the body, so it can't be written to
-// x64->code before it, and is appended separately.
-static void x64_func_end(Ctx* ctx) {
-  X64Frame frame = x64_frame(&ctx->x64);
-  x64_prologue(ctx, frame);
-  x64_append_to_obj(ctx);
-  x64_epilogue(ctx, frame);
-  x64_append_to_obj(ctx);
-}
-
-// Replaces the function's code with a ud2, for a function that uses an operation
-// that doesn't have code generation yet.
-static void x64_func_end_unsupported(Ctx* ctx) {
-  x64_ud2(ctx);
-  x64_append_to_obj(ctx);
-}
-
-// An instruction's result which is the index in IlFunc.ins.
-typedef struct Value {
-  u32 u;
-} Value;
-
 static bool value_has_reg(X64* x64, Value val) {
   ASSERT(val.u < x64->value_to_reg.num);
   return x64->value_to_reg.items[val.u] != X64_REG_NONE;
@@ -665,30 +652,6 @@ static bool value_is_param(const IlFunc* func, Value val, u32* param_num) {
   return false;
 }
 
-// The order registers are allocated in. Parameter arrival registers come after
-// RAX, R10, and R11, to avoid mucking with those unnecessarily. The nonvolatile
-// registers are last because they have to be saved.
-static const X64Reg x64_reg_order[] = {
-    X64_RAX, X64_R10, X64_R11, X64_RCX, X64_RDX, X64_R8,  X64_R9,  X64_RBX,
-    X64_RBP, X64_RSI, X64_RDI, X64_R12, X64_R13, X64_R14, X64_R15,
-};
-
-static inline bool reg_is_free(X64* x64, X64Reg reg) {
-  u64 bit = 1ull << reg;
-  return (x64->free_regs & bit) && !(x64->reserved_regs & bit);
-}
-
-static X64Reg find_unused_register(Ctx* ctx) {
-  for (u32 i = 0; i < COUNTOF(x64_reg_order); ++i) {
-    X64Reg reg = x64_reg_order[i];
-    if (reg_is_free(&ctx->x64, reg)) {
-      return reg;
-    }
-  }
-  CHECK(false && "no spilling yet");
-  return X64_REG_NONE;
-}
-
 static void value_assign_reg(X64* x64, Value val, X64Reg reg) {
   ASSERT(x64->value_to_reg.items[val.u] == X64_REG_NONE);
   x64->value_to_reg.items[val.u] = reg;
@@ -704,11 +667,32 @@ static void value_release_reg(X64* x64, Value val) {
   x64->value_to_reg.items[val.u] = X64_REG_NONE;
   x64->free_regs |= 1ull << reg;
 }
+static bool value_has_spillhome(X64* x64, Value val) {
+  return x64->value_to_spillhome.items[val.u] != X64_NOT_SPILLED;
+}
+
+static X64Mem value_spillhome_mem(X64* x64, Value val) {
+  ASSERT(value_has_spillhome(x64, val));
+  return (X64Mem){.base = X64_RSP, .disp = x64->value_to_spillhome.items[val.u]};
+}
 
 static X64Reg x64_param_reg(u32 param_num) {
   ASSERT(param_num < 4);
   static const X64Reg arrival[] = {X64_RCX, X64_RDX, X64_R8, X64_R9};
   return arrival[param_num];
+}
+
+// The order registers are allocated in. Parameter arrival registers come after
+// RAX, R10, and R11, to avoid mucking with those unnecessarily. The nonvolatile
+// registers are last because they have to be saved.
+static const X64Reg x64_reg_order[] = {
+    X64_RAX, X64_R10, X64_R11, X64_RCX, X64_RDX, X64_R8,  X64_R9,  X64_RBX,
+    X64_RBP, X64_RSI, X64_RDI, X64_R12, X64_R13, X64_R14, X64_R15,
+};
+
+static inline bool reg_is_free(X64* x64, X64Reg reg) {
+  u64 bit = 1ull << reg;
+  return (x64->free_regs & bit) && !(x64->reserved_regs & bit);
 }
 
 static X64Reg free_preferred(X64* x64, const IlFunc* func, Value val) {
@@ -722,13 +706,79 @@ static X64Reg free_preferred(X64* x64, const IlFunc* func, Value val) {
   return X64_REG_NONE;
 }
 
+static Value choose_value_to_spill(X64* x64) {
+  u64 regs = 0xffff & ~(RSP_BIT | x64->free_regs | x64->reserved_regs);
+  ASSERT(regs != 0 && "every register needed?");
+  u32 first = UINT32_MAX;
+  for (X64Reg reg = X64_RAX; reg < X64_REG_COUNT; ++reg) {
+    if (regs & (1ull << reg) && x64->reg_to_value[reg] < first) {
+      first = x64->reg_to_value[reg];
+    }
+  }
+  return (Value){first};
+}
+
+static void value_spill(Ctx* ctx, Value val) {
+  X64* x64 = &ctx->x64;
+  if (!value_has_spillhome(x64, val)) {
+    x64->value_to_spillhome.items[val.u] = x64->frame_size;
+    x64->frame_size += 8;
+  }
+  X64Reg reg = value_get_reg(x64, val);
+  value_release_reg(x64, val);
+  // We're walking backwards, so copy the value into the register here which
+  // will be the reload in forward order.
+  x64_mov_rm(ctx, X64_SIZE_64, reg, value_spillhome_mem(x64, val));
+}
+
+static X64Reg find_free_register(X64* x64) {
+  for (u32 i = 0; i < COUNTOF(x64_reg_order); ++i) {
+    X64Reg reg = x64_reg_order[i];
+    if (reg_is_free(x64, reg)) {
+      return reg;
+    }
+  }
+  return X64_REG_NONE;
+}
+
+static X64Reg find_free_register_or_spill(Ctx* ctx) {
+  X64* x64 = &ctx->x64;
+  X64Reg reg = find_free_register(x64);
+  if (reg == X64_REG_NONE) {
+    Value val = choose_value_to_spill(x64);
+    reg = value_get_reg(x64, val);
+    value_spill(ctx, val);
+  }
+  return reg;
+}
+
 static X64Reg value_get_or_assign_reg(Ctx* ctx, const IlFunc* func, Value val) {
   X64* x64 = &ctx->x64;
   if (!value_has_reg(x64, val)) {
     X64Reg preferred = free_preferred(x64, func, val);
-    value_assign_reg(x64, val, preferred != X64_REG_NONE ? preferred : find_unused_register(ctx));
+    value_assign_reg(x64, val,
+                     preferred != X64_REG_NONE ? preferred : find_free_register_or_spill(ctx));
   }
   return value_get_reg(x64, val);
+}
+
+// Which registers have to be saved isn't known until all of the function's body
+// has been written. The epilogue runs after the body, so it can't be written to
+// x64->code before it, and is appended separately.
+static void x64_func_end(Ctx* ctx) {
+  X64* x64 = &ctx->x64;
+  X64Frame frame = x64_frame(x64);
+  x64_prologue(ctx, frame);
+  x64_append_to_obj(ctx);
+  x64_epilogue(ctx, frame);
+  x64_append_to_obj(ctx);
+}
+
+// Replaces the function's code with a ud2, for a function that uses an operation
+// that doesn't have code generation yet.
+static void x64_func_end_unsupported(Ctx* ctx) {
+  x64_ud2(ctx);
+  x64_append_to_obj(ctx);
 }
 
 typedef enum OperandKind {
@@ -837,6 +887,10 @@ static void write_move(Ctx* ctx, X64Move move) {
       x64_lea(ctx, move.dest, (X64Mem){.data = move.data, .is_data = true});
       break;
     case X64_MOVE_STACK_PARAM: {
+      // It's safe to use x64_frame here I think. The frame size is for call
+      // temporaries and slots is figured out at function start, but spill homes
+      // are added later. But, those are all finished by the time we're getting
+      // OP_PARAMs which are the first (last walked) thing in the function.
       X64Frame frame = x64_frame(&ctx->x64);
       x64_mov_rm(ctx, size, move.dest,
                  (X64Mem){.base = X64_RSP, .disp = frame_offset_for_param(&frame, move.param_num)});
@@ -944,16 +998,21 @@ static void reserve_specific_regs(Ctx* ctx, u64 regs) {
   for (X64Reg reg = X64_RAX; reg <= X64_R15; ++reg) {
     if ((regs & ~x64->free_regs) & (1ull << reg)) {
       Value val = {x64->reg_to_value[reg]};
-      value_release_reg(x64, val);
-      value_assign_reg(x64, val, find_unused_register(ctx));
-      x64_mov_rr(ctx, X64_SIZE_64, reg, value_get_reg(x64, val));
+      X64Reg other = find_free_register(x64);
+      if (other == X64_REG_NONE) {
+        value_spill(ctx, val);
+      } else {
+        value_release_reg(x64, val);
+        value_assign_reg(x64, val, other);
+        x64_mov_rr(ctx, X64_SIZE_64, reg, value_get_reg(x64, val));
+      }
     }
   }
 }
 
 // Reserves a register that isn't being used, and returns it.
 static X64Reg reserve_unused_reg(Ctx* ctx) {
-  X64Reg reg = find_unused_register(ctx);
+  X64Reg reg = find_free_register_or_spill(ctx);
   ctx->x64.reserved_regs |= 1ull << reg;
   ctx->x64.used_regs |= 1ull << reg;
   return reg;
@@ -1089,6 +1148,20 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
     Ins ins = func->ins.items[ins_i];
     IlOp op = ins_op(ins);
     Value d = {ins_i};
+
+    if (value_has_spillhome(x64, d)) {
+      // We're walking backwards, so if we got to a value that has a spillhome,
+      // then something later in the function had to evict it, and at that point
+      // copied the value *back into* the register that was spilled (so that it
+      // was available above that point). So, up here earlier in the function,
+      // we need to actually do the spill that copies the value into memory from
+      // its register. If we're at the definition here (which is common in
+      // simpler cases) then this will be assigning a register for this value,
+      // when it writes the move into memory, and the that register will then be
+      // immediately released at the LOAD in the switch below.
+      x64_mov_mr(ctx, X64_SIZE_64, value_spillhome_mem(x64, d),
+                 value_get_or_assign_reg(ctx, func, d));
+    }
 
     if (il_op_has_result[op] && !value_has_reg(x64, d) && op != OP_CALL) {
       // If it's not a call, and there's no register assigned for this value
