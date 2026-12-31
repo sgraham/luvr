@@ -1725,13 +1725,24 @@ typedef enum X64Reg {
   X64_REG_NONE = 0xff,
 } X64Reg;
 
-// A move of either a register or a constant to dst.
+typedef enum X64MoveKind {
+  X64_MOVE_REG,
+  X64_MOVE_INT,
+  X64_MOVE_DATA_ADDR,
+  X64_MOVE_STACK_PARAM,
+} X64MoveKind;
+
+// A move of a register, a constant, or a parameter passed on the stack to dest.
 typedef struct X64Move {
+  X64MoveKind kind;
   X64Reg dest;
-  X64Reg src;  // X64_REG_NONE for a constant.
-  i64 imm;
   IlType type;
-  bool imm_is_param_num;
+  union {
+    X64Reg src;     // X64_MOVE_REG
+    i64 imm;        // X64_MOVE_INT
+    DataId data;    // X64_MOVE_DATA_ADDR
+    u32 param_num;  // X64_MOVE_STACK_PARAM
+  };
 } X64Move;
 
 // The code generator's temporary data, for the function being generated.

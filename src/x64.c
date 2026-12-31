@@ -780,13 +780,14 @@ typedef struct X64Src {
 } X64Src;
 
 static void add_move(X64* x64, X64Move move) {
-  if (move.src != move.dest) {
-    ASSERT(x64->num_moves < COUNTOF(x64->moves));
-    for (u32 i = 0; i < x64->num_moves; ++i) {
-      ASSERT(x64->moves[i].dest != move.dest);
-    }
-    x64->moves[x64->num_moves++] = move;
+  if (move.kind == X64_MOVE_REG && move.src == move.dest) {
+    return;
   }
+  ASSERT(x64->num_moves < COUNTOF(x64->moves));
+  for (u32 i = 0; i < x64->num_moves; ++i) {
+    ASSERT(x64->moves[i].dest != move.dest);
+  }
+  x64->moves[x64->num_moves++] = move;
 }
 
 static i32 popcount(u64 v) {
@@ -797,28 +798,33 @@ static i32 popcount(u64 v) {
 #endif
 }
 
-static i32 frame_offset_for_param(X64Frame* frame, i32 param_num) {
+static i32 frame_offset_for_param(X64Frame* frame, u32 param_num) {
   ASSERT(param_num >= 4 && "should be in register?");
   i32 offset = frame->size;
   offset += 8 * popcount(frame->pushed_regs);
   offset += 8;  // return address?
-  offset += 8 * param_num;
+  offset += 8 * (i32)param_num;
   return offset;
 }
 
 static void write_move(Ctx* ctx, X64Move move) {
-  if (move.src == X64_REG_NONE) {
-    if (move.imm_is_param_num) {
+  X64Size size = x64_size(move.type);
+  switch (move.kind) {
+    case X64_MOVE_REG:
+      x64_mov_rr(ctx, size, move.dest, move.src);
+      break;
+    case X64_MOVE_INT:
+      x64_mov_ri(ctx, size, move.dest, move.imm);
+      break;
+    case X64_MOVE_DATA_ADDR:
+      x64_lea(ctx, move.dest, (X64Mem){.data = move.data, .is_data = true});
+      break;
+    case X64_MOVE_STACK_PARAM: {
       X64Frame frame = x64_frame(&ctx->x64);
-      x64_mov_rm(ctx, x64_size(move.type), move.dest,
-                 (X64Mem){.base = X64_RSP, .disp = frame_offset_for_param(&frame, (i32)move.imm)});
-    } else if (move.type == IT_DATA) {
-      x64_lea(ctx, move.dest, (X64Mem){.data = {(u32)move.imm}, .is_data = true});
-    } else {
-      x64_mov_ri(ctx, x64_size(move.type), move.dest, move.imm);
+      x64_mov_rm(ctx, size, move.dest,
+                 (X64Mem){.base = X64_RSP, .disp = frame_offset_for_param(&frame, move.param_num)});
+      break;
     }
-  } else {
-    x64_mov_rr(ctx, x64_size(move.type), move.dest, move.src);
   }
 }
 
@@ -833,13 +839,14 @@ static bool any_move_writes_to(const X64* x64, X64Reg reg) {
 }
 
 // Returns the index of a move that can run after all of the others. The other
-// moves run before it, so none of them can write to its source. A constant has
-// no source, so it can always be last.
+// moves run before it, so none of them can write to its source. Only a register
+// can be written to by another move, so any other kind can always be last.
 static u32 find_last_move(const X64* x64) {
   // If there's more than one, the last one added is used, so that moves that
   // don't affect each other run in the order they were added.
   for (u32 i = x64->num_moves; i-- > 0;) {
-    if (!any_move_writes_to(x64, x64->moves[i].src)) {
+    X64Move move = x64->moves[i];
+    if (move.kind != X64_MOVE_REG || !any_move_writes_to(x64, move.src)) {
       return i;
     }
   }
@@ -935,13 +942,27 @@ static X64Reg reserve_unused_reg(X64* x64) {
   return reg;
 }
 
+// Adds a move of a constant operand to reg.
+static void add_const_move(X64* x64, Operand opnd, X64Reg reg, IlType type) {
+  ASSERT(opnd.is_const);
+  X64Move move = {.dest = reg, .type = type};
+  if (opnd.type == IT_DATA) {
+    move.kind = X64_MOVE_DATA_ADDR;
+    move.data = (DataId){(u32)opnd.imm};
+  } else {
+    move.kind = X64_MOVE_INT;
+    move.imm = opnd.imm;
+  }
+  add_move(x64, move);
+}
+
 // Returns a register that has the operand's value in it.
 static X64Reg operand_to_any_reg(X64* x64, const IlFunc* func, Operand opnd) {
   if (!opnd.is_const) {
     return value_get_or_assign_reg(x64, func, opnd.val);
   }
   X64Reg reg = reserve_unused_reg(x64);
-  add_move(x64, (X64Move){.dest = reg, .src = X64_REG_NONE, .imm = opnd.imm, .type = opnd.type});
+  add_const_move(x64, opnd, reg, opnd.type);
   return reg;
 }
 
@@ -962,10 +983,7 @@ static void operand_to_specific_reg(X64* x64,
                                     IlType type) {
   ASSERT(x64->reserved_regs & (1ull << reg));
   if (opnd.is_const) {
-    add_move(x64, (X64Move){.dest = reg,
-                            .src = X64_REG_NONE,
-                            .imm = opnd.imm,
-                            .type = opnd.type == IT_DATA ? IT_DATA : type});
+    add_const_move(x64, opnd, reg, type);
     return;
   }
   // If the value can be computed in reg, there's no need for a move.
@@ -973,7 +991,7 @@ static void operand_to_specific_reg(X64* x64,
     value_assign_reg(x64, opnd.val, reg);
   }
   X64Reg src = value_get_or_assign_reg(x64, func, opnd.val);
-  add_move(x64, (X64Move){.dest = reg, .src = src, .type = type});
+  add_move(x64, (X64Move){.kind = X64_MOVE_REG, .dest = reg, .type = type, .src = src});
 }
 
 static X64Mem operand_to_mem(X64* x64, const IlFunc* func, Ref ref) {
@@ -1395,15 +1413,15 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       }
 
       case OP_PARAM: {
-        i32 param_num = ins_a(ins);
+        u32 param_num = ins_a(ins);
         value_release_reg(x64, d);
         X64Move move = (X64Move){.dest = dst, .type = ins_type(ins)};
         if (param_num < 4) {
+          move.kind = X64_MOVE_REG;
           move.src = x64_param_reg(param_num);
         } else {
-          move.src = X64_REG_NONE;
-          move.imm_is_param_num = true;
-          move.imm = param_num;
+          move.kind = X64_MOVE_STACK_PARAM;
+          move.param_num = param_num;
         }
         add_move(x64, move);
         break;
