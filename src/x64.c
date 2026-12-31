@@ -730,33 +730,49 @@ static X64Reg value_get_or_assign_reg(X64* x64, const IlFunc* func, Value val) {
   return value_get_reg(x64, val);
 }
 
+typedef enum OperandKind {
+  OPERAND_VALUE,
+  OPERAND_INT,
+  OPERAND_DATA_ADDR,
+} OperandKind;
+
 typedef struct Operand {
-  i64 imm;      // is_const
-  IlType type;  // is_const
-  Value val;    // !is_const
-  bool is_const;
-  bool is_small;
+  OperandKind kind;
+  IlType type;  // IT_I64 for OPERAND_DATA_ADDR.
+  union {
+    Value val;    // OPERAND_VALUE
+    i64 imm;      // OPERAND_INT
+    DataId data;  // OPERAND_DATA_ADDR
+  };
 } Operand;
 
-static_assert(sizeof(Operand) == 24, "size");
+static_assert(sizeof(Operand) == 16, "size");
 
 static Operand decode_operand(const IlFunc* func, Ref ref) {
   ASSERT(ref != 0 && ref != REF_UNDEF);
   if (ref & REF_INS) {
-    return (Operand){.is_const = false, .val = {ref & ~REF_INS}};
+    Value val = {ref & ~REF_INS};
+    return (Operand){.kind = OPERAND_VALUE, .type = ins_type(func->ins.items[val.u]), .val = val};
   }
   u32 index = ref - 1;
-  i64 const_val = (i64)func->consts.items[index];
-  return (Operand){.is_const = true,
-                   .type = func->const_types.items[index],
-                   .imm = (i64)const_val,
-                   .is_small = func->const_types.items[index] != IT_DATA &&
-                               const_val >= INT32_MIN && const_val <= INT32_MAX};
+  u64 bits = func->consts.items[index];
+  IlType type = func->const_types.items[index];
+  if (type == IT_DATA) {
+    return (Operand){.kind = OPERAND_DATA_ADDR, .type = IT_I64, .data = {(u32)bits}};
+  }
+  // Symbols are only used as the target of a call, which doesn't decode them.
+  ASSERT(type != IT_SYM);
+  return (Operand){.kind = OPERAND_INT, .type = type, .imm = (i64)bits};
+}
+
+// Returns whether the operand can be the immediate of an instruction.
+static bool operand_fits_in_imm(Operand opnd) {
+  return opnd.kind == OPERAND_INT && opnd.imm >= INT32_MIN && opnd.imm <= INT32_MAX;
 }
 
 static X64Size x64_size(IlType type) {
-  ASSERT(type >= IT_I8 && type <= IT_I64 || type == IT_DATA);
-  return type == IT_I64 || type == IT_DATA ? X64_SIZE_64 : X64_SIZE_32;
+  ASSERT(type >= IT_I8 && type <= IT_I64);
+  return type == IT_I64 ? X64_SIZE_64 : X64_SIZE_32;
 }
 
 static X64Alu il_op_to_x64_alu_op(IlOp il_op) {
@@ -944,11 +960,11 @@ static X64Reg reserve_unused_reg(X64* x64) {
 
 // Adds a move of a constant operand to reg.
 static void add_const_move(X64* x64, Operand opnd, X64Reg reg, IlType type) {
-  ASSERT(opnd.is_const);
+  ASSERT(opnd.kind != OPERAND_VALUE);
   X64Move move = {.dest = reg, .type = type};
-  if (opnd.type == IT_DATA) {
+  if (opnd.kind == OPERAND_DATA_ADDR) {
     move.kind = X64_MOVE_DATA_ADDR;
-    move.data = (DataId){(u32)opnd.imm};
+    move.data = opnd.data;
   } else {
     move.kind = X64_MOVE_INT;
     move.imm = opnd.imm;
@@ -958,7 +974,7 @@ static void add_const_move(X64* x64, Operand opnd, X64Reg reg, IlType type) {
 
 // Returns a register that has the operand's value in it.
 static X64Reg operand_to_any_reg(X64* x64, const IlFunc* func, Operand opnd) {
-  if (!opnd.is_const) {
+  if (opnd.kind == OPERAND_VALUE) {
     return value_get_or_assign_reg(x64, func, opnd.val);
   }
   X64Reg reg = reserve_unused_reg(x64);
@@ -969,7 +985,7 @@ static X64Reg operand_to_any_reg(X64* x64, const IlFunc* func, Operand opnd) {
 // Returns an immediate for a constant that fits in one, or a register that has
 // the operand's value in it.
 static X64Src operand_to_any_reg_or_imm(X64* x64, const IlFunc* func, Operand opnd) {
-  if (opnd.is_const && opnd.is_small) {
+  if (operand_fits_in_imm(opnd)) {
     return (X64Src){.reg = X64_REG_NONE, .imm = (i32)opnd.imm};
   }
   return (X64Src){.reg = operand_to_any_reg(x64, func, opnd)};
@@ -982,7 +998,7 @@ static void operand_to_specific_reg(X64* x64,
                                     X64Reg reg,
                                     IlType type) {
   ASSERT(x64->reserved_regs & (1ull << reg));
-  if (opnd.is_const) {
+  if (opnd.kind != OPERAND_VALUE) {
     add_const_move(x64, opnd, reg, type);
     return;
   }
@@ -1005,15 +1021,15 @@ static X64Mem operand_to_mem(X64* x64, const IlFunc* func, Ref ref) {
       break;
     }
     Operand b = decode_operand(func, ins_b(ins));
-    if (!b.is_const || !b.is_small || b.type == IT_SYM || b.type == IT_DATA) {
+    if (!operand_fits_in_imm(b)) {
       break;
     }
     disp += (i32)b.imm;
     ref = ins_a(ins);
   }
   Operand base = decode_operand(func, ref);
-  if (base.is_const && base.type == IT_DATA) {
-    return (X64Mem){.data = {(u32)base.imm}, .is_data = true, .disp = disp};
+  if (base.kind == OPERAND_DATA_ADDR) {
+    return (X64Mem){.data = base.data, .is_data = true, .disp = disp};
   }
   return (X64Mem){.base = operand_to_any_reg(x64, func, base), .disp = disp};
 }
@@ -1100,13 +1116,8 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         }
 
         Operand a = decode_operand(func, ins_a(ins));
-        if (a.is_const && a.type == IT_DATA) {
-          x64_lea(ctx, X64_RAX, (X64Mem){.data = {(u32)a.imm}, .is_data = true});
-        } else if (a.is_const) {
-          x64_mov_ri(ctx, x64_size(a.type), X64_RAX, a.imm);
-        } else {
-          value_assign_reg(x64, a.val, X64_RAX);
-        }
+        reserve_specific_regs(ctx, RAX_BIT);
+        operand_to_specific_reg(x64, func, a, X64_RAX, a.type);
         break;
       }
 
@@ -1134,7 +1145,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         };
         Operand a = decode_operand(func, ins_a(ins));
         Operand b = decode_operand(func, ins_b(ins));
-        if (a.is_const && !b.is_const) {
+        if (a.kind != OPERAND_VALUE && b.kind == OPERAND_VALUE) {
           Operand tmp = a;
           a = b;
           b = tmp;
@@ -1160,7 +1171,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
             [OP_SAR] = X64_SAR,  //
         };
         value_release_and_reserve_reg(x64, d);
-        if (b.is_const) {
+        if (b.kind == OPERAND_INT) {
           operand_to_specific_reg(x64, func, a, dst, ins_type(ins));
           x64_shift_ri(ctx, op_to_shift[op], size, dst,
                        (i32)b.imm & (size == X64_SIZE_64 ? 63 : 31));
@@ -1240,7 +1251,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       case OP_MUL: {
         Operand a = decode_operand(func, ins_a(ins));
         Operand b = decode_operand(func, ins_b(ins));
-        if (b.is_const && b.is_small) {
+        if (operand_fits_in_imm(b)) {
           value_release_reg(x64, d);
           X64Reg a_reg = operand_to_any_reg(x64, func, a);
           x64_imul_rri(ctx, size, dst, a_reg, (i32)b.imm);
@@ -1459,12 +1470,11 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         for (u32 j = 0; j < arg_count; ++j) {
           Ins ext = func->ins.items[ins_i + 1 + j / 2];
           Operand arg = decode_operand(func, j % 2 ? ins_b(ext) : ins_a(ext));
-          IlType type = arg.is_const ? arg.type : ins_type(func->ins.items[arg.val.u]);
           if (j < 4) {
-            operand_to_specific_reg(x64, func, arg, x64_param_reg(j), type);
+            operand_to_specific_reg(x64, func, arg, x64_param_reg(j), arg.type);
           } else {
             X64Reg src = operand_to_any_reg(x64, func, arg);
-            x64_mov_mr(ctx, x64_size(type), (X64Mem){.base = X64_RSP, .disp = 8 * j}, src);
+            x64_mov_mr(ctx, x64_size(arg.type), (X64Mem){.base = X64_RSP, .disp = 8 * j}, src);
           }
         }
         break;
