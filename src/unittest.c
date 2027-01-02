@@ -2048,6 +2048,10 @@ static void print_x64_forms(void) {
         x64_mov_rr(&ctx, size, dst, src);
         snprintf(text, sizeof(text), "mov %s, %s", dst_name, src_name);
         print_x64_form(&ctx, text);
+        x64_ensure_init(&ctx);
+        x64_test_rr(&ctx, size, dst, src);
+        snprintf(text, sizeof(text), "test %s, %s", dst_name, src_name);
+        print_x64_form(&ctx, text);
         for (u32 i = 0; i < sizeof(alus) / sizeof(alus[0]); ++i) {
           x64_ensure_init(&ctx);
           x64_alu_rr(&ctx, alus[i].op, size, dst, src);

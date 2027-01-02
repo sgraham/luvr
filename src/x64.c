@@ -246,6 +246,12 @@ void x64_alu_rr(Ctx* ctx, X64Alu op, X64Size size, X64Reg dst, X64Reg src) {
   x64_op_rr(ctx, (u8)(op << 3 | 1), size, src, dst);
 }
 
+void x64_test_rr(Ctx* ctx, X64Size size, X64Reg a, X64Reg b) {
+  ASSERT(a < X64_REG_COUNT);
+  ASSERT(b < X64_REG_COUNT);
+  x64_op_rr(ctx, 0x85, size, b, a);  // test r/m, r
+}
+
 void x64_mov_rm(Ctx* ctx, X64Size size, X64Reg dst, X64Mem src) {
   x64_op_rm(ctx, 0x8B, size, dst, src);  // mov r, r/m
 }
