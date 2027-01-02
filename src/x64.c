@@ -887,10 +887,11 @@ static void write_move(Ctx* ctx, X64Move move) {
       x64_lea(ctx, move.dest, (X64Mem){.data = move.data, .is_data = true});
       break;
     case X64_MOVE_STACK_PARAM: {
-      // It's safe to use x64_frame here I think. The frame size is for call
-      // temporaries and slots is figured out at function start, but spill homes
-      // are added later. But, those are all finished by the time we're getting
-      // OP_PARAMs which are the first (last walked) thing in the function.
+      // It's a little sus to use x64_frame here, but ok. The frame size for
+      // call temporaries and slots is figured out at function start, and spill
+      // homes are added later during the walk. But, those are all finished by
+      // the time we're getting OP_PARAMs which are the first (last walked)
+      // thing in the function.
       X64Frame frame = x64_frame(&ctx->x64);
       x64_mov_rm(ctx, size, move.dest,
                  (X64Mem){.base = X64_RSP, .disp = frame_offset_for_param(&frame, move.param_num)});
@@ -1167,7 +1168,7 @@ static void write_params(Ctx* ctx, const IlFunc* func, u32 params_end) {
     }
   }
 
-  // Next, actually execute all those moves (this has to be batched to that
+  // Next, actually execute all those moves (this has to be batched so that
   // they're all performed as if in parallel).
   write_moves(ctx);
 
@@ -1219,10 +1220,11 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       // we need to actually do the spill that copies the value into memory from
       // its register. If we're at the definition here (which is common in
       // simpler cases) then this will be assigning a register for this value,
-      // when it writes the move into memory, and the that register will then be
-      // immediately released at the LOAD in the switch below.
+      // when it writes the move into memory, and then that register will then
+      // be immediately released at the LOAD in the switch below.
+      //
       // PARAMs are not handled in this loop (whether they have spillhomes or
-      // not) only in write_params.
+      // not), only in write_params.
       x64_mov_mr(ctx, X64_SIZE_64, value_spillhome_mem(x64, d),
                  value_get_or_assign_reg(ctx, func, d));
     }
