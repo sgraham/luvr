@@ -1130,6 +1130,66 @@ static void write_mov_chunk(Ctx* ctx, X64Mem mem, u32 bit, X64Reg reg) {
   }
 }
 
+static u32 find_params_end(const IlFunc* func) {
+  ASSERT(ins_op(func->ins.items[0]) == OP_BLOCK);
+  u32 end = 1;  // The first instruction is the BLOCK.
+  while (end < func->ins.num && (ins_op(func->ins.items[end]) == OP_PARAM ||
+                                 ins_op(func->ins.items[end]) == OP_PARAMAGG)) {
+    ++end;
+ }
+  return end;
+}
+
+static void write_params(Ctx* ctx, const IlFunc* func, u32 params_end) {
+  X64* x64 = &ctx->x64;
+  ASSERT(ins_op(func->ins.items[0]) == OP_BLOCK);
+
+  // First (backwards-wise), any PARAM with a register needs to be moved from
+  // its function param reg or stack location into where it needs to be for code
+  // below here, and then the register freed.
+  for (u32 i = params_end; i-- > 1;) {
+    Ins ins = func->ins.items[i];
+    ASSERT(ins_op(ins) != OP_PARAMAGG && "todo");
+    u32 param_num = ins_a(ins);
+    Value val = {i};
+    if (value_has_reg(x64, val)) {
+      X64Reg reg = value_get_reg(x64, val);
+      value_release_reg(x64, val);
+      X64Move move = (X64Move){.dest = reg, .type = ins_type(ins)};
+      if (param_num < 4) {
+        move.kind = X64_MOVE_REG;
+        move.src = x64_param_reg(param_num);
+      } else {
+        move.kind = X64_MOVE_STACK_PARAM;
+        move.param_num = param_num;
+      }
+      add_move(x64, move);
+    }
+  }
+
+  // Next, actually execute all those moves (this has to be batched to that
+  // they're all performed as if in parallel).
+  write_moves(ctx);
+
+  // Now, do all the spillhome copies which can use rax because it's available
+  // because we've just entered the function (in reverse order).
+  X64Frame frame = x64_frame(x64);
+  for (u32 i = params_end; i-- > 1;) {
+    Value val = {i};
+    u32 param_num;
+    if (!value_is_param(func, val, &param_num) || !value_has_spillhome(x64, val)) {
+      continue;
+    }
+    if (param_num < 4) {
+      x64_mov_mr(ctx, X64_SIZE_64, value_spillhome_mem(x64, val), x64_param_reg(param_num));
+    } else {
+      x64_mov_mr(ctx, X64_SIZE_64, value_spillhome_mem(x64, val), X64_RAX);
+      x64_mov_rm(ctx, x64_size(ins_type(func->ins.items[i])), X64_RAX,
+                 (X64Mem){.base = X64_RSP, .disp = frame_offset_for_param(&frame, param_num)});
+    }
+  }
+}
+
 void x64_func(Ctx* ctx, const IlFunc* func) {
   // TODO: The prelude uses operations that don't have code generation yet.
   if (ctx->syms.items[func->sym.u].module == ctx->modules.items[MODULE_PRELUDE]) {
@@ -1144,7 +1204,9 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
 
   X64* x64 = &ctx->x64;
 
-  for (u32 ins_i = func->ins.num; ins_i-- > 0;) {
+  u32 params_end = find_params_end(func);
+
+  for (u32 ins_i = func->ins.num; ins_i-- > params_end;) {
     Ins ins = func->ins.items[ins_i];
     IlOp op = ins_op(ins);
     Value d = {ins_i};
@@ -1159,6 +1221,8 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       // simpler cases) then this will be assigning a register for this value,
       // when it writes the move into memory, and the that register will then be
       // immediately released at the LOAD in the switch below.
+      // PARAMs are not handled in this loop (whether they have spillhomes or
+      // not) only in write_params.
       x64_mov_mr(ctx, X64_SIZE_64, value_spillhome_mem(x64, d),
                  value_get_or_assign_reg(ctx, func, d));
     }
@@ -1499,17 +1563,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       }
 
       case OP_PARAM: {
-        u32 param_num = ins_a(ins);
-        value_release_reg(x64, d);
-        X64Move move = (X64Move){.dest = dst, .type = ins_type(ins)};
-        if (param_num < 4) {
-          move.kind = X64_MOVE_REG;
-          move.src = x64_param_reg(param_num);
-        } else {
-          move.kind = X64_MOVE_STACK_PARAM;
-          move.param_num = param_num;
-        }
-        add_move(x64, move);
+        ASSERT(false && "shouldn't be processing params in this loop");
         break;
       }
 
@@ -1566,13 +1620,10 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         return;
     }
 
-    // Don't write moves while collecting PARAMs so that they can be ordered
-    // together to make it as if they are happening in parallel. The write_moves
-    // for params will happen when we get to the OP_BLOCK after all the params.
-    if (op != OP_PARAM) {
-      write_moves(ctx);
-    }
+    write_moves(ctx);
   }
+
+  write_params(ctx, func, params_end);
 
   x64_func_end(ctx);
 }
