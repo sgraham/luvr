@@ -1,0 +1,151 @@
+# RET: 148
+# A compare that's only used by the branch just after it sets the flags for the
+# jump, and isn't put in a register. Otherwise the value is tested for 0.
+# DISASM: <smaller>:
+# DISASM:     sub rsp, 0x18
+# DISASM:     mov qword ptr [rsp + 0x8], rcx
+# DISASM:     mov qword ptr [rsp], rdx
+# DISASM:     cmp rcx, rdx
+# DISASM:     jge 0 <smaller+0x1c>
+# DISASM:     mov rcx, qword ptr [rsp + 0x8]
+# DISASM:     mov rax, rcx
+# DISASM:     jmp 0 <smaller+0x23>
+# DISASM:     mov rdx, qword ptr [rsp]
+# DISASM:     mov rax, rdx
+# DISASM:     add rsp, 0x18
+# DISASM:     ret
+# DISASM: <const_first>:
+# DISASM:     sub rsp, 0x8
+# DISASM:     mov qword ptr [rsp], rcx
+# DISASM:     cmp ecx, 0x9
+# DISASM:     jbe 0 <const_first+0x14>
+# DISASM:     mov eax, 0x9
+# DISASM:     jmp 0 <const_first+0x1a>
+# DISASM:     mov rcx, qword ptr [rsp]
+# DISASM:     mov eax, ecx
+# DISASM:     add rsp, 0x8
+# DISASM:     ret
+# DISASM: <add_or_sub>:
+# DISASM:     sub rsp, 0x8
+# DISASM:     mov qword ptr [rsp], rcx
+# DISASM:     test edx, edx
+# DISASM:     je 0 <add_or_sub+0x23>
+# DISASM:     mov rcx, qword ptr [rsp]
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     add rax, rcx
+# DISASM:     mov qword ptr [rip], rax
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     jmp 0 <add_or_sub+0x38>
+# DISASM:     mov rcx, qword ptr [rsp]
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     sub rax, rcx
+# DISASM:     mov qword ptr [rip], rax
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     add rsp, 0x8
+# DISASM:     ret
+# DISASM: <compare_before_store>:
+# DISASM:     cmp rcx, rdx
+# DISASM:     sete al
+# DISASM:     movzx eax, al
+# DISASM:     mov r10, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     add r10, 0x1
+# DISASM:     mov qword ptr [rip], r10
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     test eax, eax
+# DISASM:     je 0 <compare_before_store+0x31>
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     add rax, 0xa
+# DISASM:     mov qword ptr [rip], rax
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     push rbp
+# DISASM:     sub rsp, 0x28
+# DISASM:     mov ecx, 0x32
+# DISASM:     mov edx, 0x1
+# DISASM:     call 0 <main+0x15>
+# DISASM:     IMAGE_REL_AMD64_REL32 add_or_sub
+# DISASM:     mov ecx, 0x8
+# DISASM:     mov edx, 0x0
+# DISASM:     call 0 <main+0x24>
+# DISASM:     IMAGE_REL_AMD64_REL32 add_or_sub
+# DISASM:     mov ecx, 0x3
+# DISASM:     mov edx, 0x7
+# DISASM:     call 0 <main+0x33>
+# DISASM:     IMAGE_REL_AMD64_REL32 smaller
+# DISASM:     mov rbx, rax
+# DISASM:     mov ecx, 0x6
+# DISASM:     mov edx, 0x2
+# DISASM:     call 0 <main+0x45>
+# DISASM:     IMAGE_REL_AMD64_REL32 smaller
+# DISASM:     add rbx, rax
+# DISASM:     mov ecx, 0x4
+# DISASM:     call 0 <main+0x52>
+# DISASM:     IMAGE_REL_AMD64_REL32 const_first
+# DISASM:     mov rbp, rax
+# DISASM:     mov ecx, 0xee6b2800
+# DISASM:     call 0 <main+0x5f>
+# DISASM:     IMAGE_REL_AMD64_REL32 const_first
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbp
+# DISASM:     add rax, r10
+# DISASM:     add rbx, rax
+# DISASM:     mov ecx, 0x5
+# DISASM:     mov edx, 0x5
+# DISASM:     call 0 <main+0x7a>
+# DISASM:     IMAGE_REL_AMD64_REL32 compare_before_store
+# DISASM:     add rbx, rax
+# DISASM:     mov ecx, 0x5
+# DISASM:     mov edx, 0x6
+# DISASM:     call 0 <main+0x8c>
+# DISASM:     IMAGE_REL_AMD64_REL32 compare_before_store
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbx
+# DISASM:     add rax, r10
+# DISASM:     add rax, 0x17
+# DISASM:     add rsp, 0x28
+# DISASM:     pop rbp
+# DISASM:     pop rbx
+# DISASM:     ret
+int total = 0
+
+def int smaller(int a, int b):
+    if a < b:
+        return a
+    return b
+
+def int const_first(u32 a):
+    if 9 < a:
+        return 9
+    return cast int(a)
+
+def add_or_sub(int a, bool add):
+    global total
+    if add:
+        total += a
+    else:
+        total -= a
+
+def int compare_before_store(int a, int b):
+    global total
+    equal = a == b
+    total += 1
+    if equal:
+        total += 10
+    return total
+
+def int main():
+    add_or_sub(50, true)
+    add_or_sub(8, false)
+    sum = smaller(3, 7) + smaller(6, 2)
+    sum += const_first(cast u32(4)) + const_first(cast u32(4000000000))
+    sum += compare_before_store(5, 5)
+    return sum + compare_before_store(5, 6) + 23

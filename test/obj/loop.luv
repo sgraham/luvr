@@ -1,0 +1,149 @@
+# RET: 89
+# A jump back to the start of a loop is written before the start is, so the
+# distance is filled in afterwards. There can be several jumps to the same start.
+# DISASM: <count_up>:
+# DISASM:     sub rsp, 0x8
+# DISASM:     mov qword ptr [rsp], rcx
+# DISASM:     mov rcx, qword ptr [rsp]
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     cmp rax, rcx
+# DISASM:     jge 0 <count_up+0x2f>
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     add rax, 0x3
+# DISASM:     mov qword ptr [rip], rax
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     jmp 0 <count_up+0x8>
+# DISASM:     add rsp, 0x8
+# DISASM:     ret
+# DISASM: <add_odd>:
+# DISASM:     sub rsp, 0x8
+# DISASM:     mov qword ptr [rsp], rcx
+# DISASM:     mov rcx, qword ptr [rsp]
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     add rax, 0x1
+# DISASM:     mov qword ptr [rip], rax
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     cmp rax, rcx
+# DISASM:     jle 0 <add_odd+0x2c>
+# DISASM:     jmp 0 <add_odd+0x69>
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     mov r10d, 0x2
+# DISASM:     cqo
+# DISASM:     idiv r10
+# DISASM:     mov rax, rdx
+# DISASM:     cmp rax, 0x0
+# DISASM:     jne 0 <add_odd+0x4c>
+# DISASM:     jmp 0 <add_odd+0x8>
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov r10, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     add rax, r10
+# DISASM:     mov qword ptr [rip], rax
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     jmp 0 <add_odd+0x8>
+# DISASM:     add rsp, 0x8
+# DISASM:     ret
+# DISASM: <nested>:
+# DISASM:     sub rsp, 0x8
+# DISASM:     mov qword ptr [rsp], rcx
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     cmp rax, 0x0
+# DISASM:     jle 0 <nested+0x6e>
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     sub rax, 0x1
+# DISASM:     mov qword ptr [rip], rax
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat1
+# DISASM:     mov rcx, qword ptr [rsp]
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     cqo
+# DISASM:     idiv rcx
+# DISASM:     mov rax, rdx
+# DISASM:     cmp rax, 0x0
+# DISASM:     je 0 <nested+0x57>
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     add rax, 0x1
+# DISASM:     mov qword ptr [rip], rax
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     jmp 0 <nested+0x27>
+# DISASM:     mov rax, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     add rax, 0x1
+# DISASM:     mov qword ptr [rip], rax
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     jmp 0 <nested+0x8>
+# DISASM:     add rsp, 0x8
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     push rbp
+# DISASM:     sub rsp, 0x28
+# DISASM:     mov ecx, 0xa
+# DISASM:     call 0 <main+0x10>
+# DISASM:     IMAGE_REL_AMD64_REL32 count_up
+# DISASM:     mov rbx, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov ecx, 0x6
+# DISASM:     call 0 <main+0x21>
+# DISASM:     IMAGE_REL_AMD64_REL32 add_odd
+# DISASM:     mov rbp, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov ecx, 0x5
+# DISASM:     call 0 <main+0x32>
+# DISASM:     IMAGE_REL_AMD64_REL32 nested
+# DISASM:     mov r10, rbp
+# DISASM:     mov rax, rbx
+# DISASM:     add rax, r10
+# DISASM:     mov r10, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x28
+# DISASM:     pop rbp
+# DISASM:     pop rbx
+# DISASM:     ret
+int total = 0
+int count = 0
+
+def count_up(int n):
+    global total
+    for total < n:
+        total += 3
+
+def add_odd(int n):
+    global total
+    global count
+    for:
+        count += 1
+        if count > n:
+            break
+        if count % 2 == 0:
+            continue
+        total += count
+
+def nested(int n):
+    global total
+    global count
+    for count > 0:
+        count -= 1
+        for total % n != 0:
+            total += 1
+        total += 1
+
+def int main():
+    count_up(10)
+    x = total
+    add_odd(6)
+    y = total
+    nested(5)
+    return x + y + total
