@@ -90,7 +90,7 @@ static void x64_func_begin(Ctx* ctx, const IlFunc* func) {
   // rsp is the only register that values can't be assigned to.
   x64->free_regs = 0xffff & ~RSP_BIT;
   x64->used_regs = 0;
-  x64->reserved_regs = 0;
+  x64->instruction_regs = 0;
   x64->num_moves = 0;
 }
 
@@ -692,7 +692,7 @@ static const X64Reg x64_reg_order[] = {
 
 static inline bool reg_is_free(X64* x64, X64Reg reg) {
   u64 bit = 1ull << reg;
-  return (x64->free_regs & bit) && !(x64->reserved_regs & bit);
+  return (x64->free_regs & bit) && !(x64->instruction_regs & bit);
 }
 
 static X64Reg free_preferred(X64* x64, const IlFunc* func, Value val) {
@@ -707,7 +707,7 @@ static X64Reg free_preferred(X64* x64, const IlFunc* func, Value val) {
 }
 
 static Value choose_value_to_spill(X64* x64) {
-  u64 regs = 0xffff & ~(RSP_BIT | x64->free_regs | x64->reserved_regs);
+  u64 regs = 0xffff & ~(RSP_BIT | x64->free_regs | x64->instruction_regs);
   ASSERT(regs != 0 && "every register needed?");
   u32 first = UINT32_MAX;
   for (X64Reg reg = X64_RAX; reg < X64_REG_COUNT; ++reg) {
@@ -759,7 +759,10 @@ static X64Reg value_get_or_assign_reg(Ctx* ctx, const IlFunc* func, Value val) {
     value_assign_reg(x64, val,
                      preferred != X64_REG_NONE ? preferred : find_free_register_or_spill(ctx));
   }
-  return value_get_reg(x64, val);
+
+  X64Reg reg = value_get_reg(x64, val);
+  x64->instruction_regs |= 1ull << reg;
+  return reg;
 }
 
 // Which registers have to be saved isn't known until all of the function's body
@@ -974,7 +977,7 @@ static void write_moves(Ctx* ctx) {
     x64_mov_rr(ctx, x64_size(move->type), move->dest, temp);
     move->dest = temp;
   }
-  x64->reserved_regs = 0;
+  x64->instruction_regs = 0;
 }
 
 // Releases d's register, but reserves it for the instruction that's being
@@ -984,8 +987,8 @@ static void write_moves(Ctx* ctx) {
 // before any other reservations, so that reserve_specific_regs() doesn't treat d
 // as a value that has to be kept.
 static void value_release_and_reserve_reg(X64* x64, Value d) {
-  ASSERT(x64->reserved_regs == 0);
-  x64->reserved_regs |= 1ull << value_get_reg(x64, d);
+  ASSERT(x64->instruction_regs == 0);
+  x64->instruction_regs |= 1ull << value_get_reg(x64, d);
   value_release_reg(x64, d);
 }
 
@@ -995,7 +998,7 @@ static void value_release_and_reserve_reg(X64* x64, Value d) {
 // register can already be reserved, because it can be one of regs.
 static void reserve_specific_regs(Ctx* ctx, u64 regs) {
   X64* x64 = &ctx->x64;
-  x64->reserved_regs |= regs;
+  x64->instruction_regs |= regs;
   for (X64Reg reg = X64_RAX; reg <= X64_R15; ++reg) {
     if ((regs & ~x64->free_regs) & (1ull << reg)) {
       Value val = {x64->reg_to_value[reg]};
@@ -1014,7 +1017,7 @@ static void reserve_specific_regs(Ctx* ctx, u64 regs) {
 // Reserves a register that isn't being used, and returns it.
 static X64Reg reserve_unused_reg(Ctx* ctx) {
   X64Reg reg = find_free_register_or_spill(ctx);
-  ctx->x64.reserved_regs |= 1ull << reg;
+  ctx->x64.instruction_regs |= 1ull << reg;
   ctx->x64.used_regs |= 1ull << reg;
   return reg;
 }
@@ -1059,7 +1062,7 @@ static void operand_to_specific_reg(Ctx* ctx,
                                     X64Reg reg,
                                     IlType type) {
   X64* x64 = &ctx->x64;
-  ASSERT(x64->reserved_regs & (1ull << reg));
+  ASSERT(x64->instruction_regs & (1ull << reg));
   if (opnd.kind != OPERAND_VALUE) {
     add_const_move(x64, opnd, reg, type);
     return;
@@ -1228,6 +1231,9 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
       x64_mov_mr(ctx, X64_SIZE_64, value_spillhome_mem(x64, d),
                  value_get_or_assign_reg(ctx, func, d));
     }
+
+    // Reset which registers are in use for this instruction.
+    x64->instruction_regs = 0;
 
     if (il_op_has_result[op] && !value_has_reg(x64, d) && op != OP_CALL) {
       // If it's not a call, and there's no register assigned for this value
@@ -1586,7 +1592,7 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         // R11 to be used for fiddling the operands into the right places if
         // necessary. We could also free up e.g. R8-R9 if arg_count==2, but we
         // don't need that many temporaries during a call instruction right now.
-        x64->reserved_regs &= ~other_volatile_regs;
+        x64->instruction_regs &= ~other_volatile_regs;
 
         if (dst != X64_REG_NONE && dst != X64_RAX) {
           x64_mov_rr(ctx, size, dst, X64_RAX);

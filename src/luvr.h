@@ -1780,8 +1780,12 @@ typedef struct X64 {
   u32 reg_to_value[16];
 
   // 1 << X64Reg is set when the instruction that's being written needs the
-  // register for itself, so no other value can be given it.
-  u64 reserved_regs;
+  // register for itself (i.e. for a something like rep stosb where there's
+  // instruction set restrictions), or has an operand in it (it's already been
+  // selected for A, so it can't also be used for a temp, or for another operand
+  // in the instruction). This is, it can't be used for another value, and the
+  // value can't be spilled while its bit is set.
+  u64 instruction_regs;
 
   // 1 << X64Reg is set when the function has used the register. The nonvolatile
   // ones have to be saved by the prologue.
@@ -1790,8 +1794,6 @@ typedef struct X64 {
   // Moves that run before the instruction that's being written, in order.
   X64Move moves[16];
   u32 num_moves;
-
-
 } X64;
 
 // The sections in an object, in the order they're written. All of them are
