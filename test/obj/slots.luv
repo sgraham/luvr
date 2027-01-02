@@ -65,11 +65,11 @@
 # DISASM:     sub rsp, 0x38
 # DISASM:     mov qword ptr [rsp + 0x28], rcx
 # DISASM:     lea rax, [rsp + 0x28]
+# DISASM:     mov qword ptr [rsp + 0x20], rax
 # DISASM:     mov ecx, 0x1
 # DISASM:     mov edx, 0x2
 # DISASM:     mov r8d, 0x3
 # DISASM:     mov r9d, 0x4
-# DISASM:     mov qword ptr [rsp + 0x20], rax
 # DISASM:     call 0 <with_stack_args+0x2e>
 # DISASM:     IMAGE_REL_AMD64_REL32 five
 # DISASM:     add rsp, 0x38

@@ -1,0 +1,227 @@
+# RET: 353
+# A call can have more arguments than there are registers. Each stack argument only
+# needs a register until it's been stored.
+# DISASM: <twelve>:
+# DISASM:     push rbx
+# DISASM:     push rbp
+# DISASM:     push rsi
+# DISASM:     push rdi
+# DISASM:     push r12
+# DISASM:     mov r10, qword ptr [rsp + 0x88]
+# DISASM:     mov r11, qword ptr [rsp + 0x80]
+# DISASM:     mov rax, rcx
+# DISASM:     mov rcx, qword ptr [rsp + 0x78]
+# DISASM:     mov rdi, r8
+# DISASM:     mov r8, qword ptr [rsp + 0x70]
+# DISASM:     mov r12, rdx
+# DISASM:     mov rdx, qword ptr [rsp + 0x68]
+# DISASM:     mov rsi, r9
+# DISASM:     mov r9, qword ptr [rsp + 0x60]
+# DISASM:     mov rbp, qword ptr [rsp + 0x58]
+# DISASM:     mov rbx, qword ptr [rsp + 0x50]
+# DISASM:     sub rax, r12
+# DISASM:     add rax, rdi
+# DISASM:     sub rax, rsi
+# DISASM:     imul rbx, rbp
+# DISASM:     add rax, rbx
+# DISASM:     sub rax, r9
+# DISASM:     imul rdx, r8
+# DISASM:     add rax, rdx
+# DISASM:     sub rax, rcx
+# DISASM:     add rax, r11
+# DISASM:     add rax, r10
+# DISASM:     pop r12
+# DISASM:     pop rdi
+# DISASM:     pop rsi
+# DISASM:     pop rbp
+# DISASM:     pop rbx
+# DISASM:     ret
+# DISASM: <call_twelve>:
+# DISASM:     push rbx
+# DISASM:     push rbp
+# DISASM:     push rsi
+# DISASM:     push rdi
+# DISASM:     push r12
+# DISASM:     sub rsp, 0x60
+# DISASM:     mov rbx, qword ptr [rip]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov rbp, qword ptr [rip + 0x8]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov rsi, qword ptr [rip + 0x10]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov rdi, qword ptr [rip + 0x18]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov rax, qword ptr [rip + 0x20]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov r10, qword ptr [rip + 0x28]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov r11, qword ptr [rip + 0x30]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov rcx, qword ptr [rip + 0x38]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov rdx, qword ptr [rip + 0x40]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov r8, qword ptr [rip + 0x48]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov r9, qword ptr [rip + 0x50]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov r12, qword ptr [rip + 0x58]
+# DISASM:     IMAGE_REL_AMD64_REL32 .dat0
+# DISASM:     mov qword ptr [rsp + 0x58], r12
+# DISASM:     mov qword ptr [rsp + 0x50], r9
+# DISASM:     mov qword ptr [rsp + 0x48], r8
+# DISASM:     mov qword ptr [rsp + 0x40], rdx
+# DISASM:     mov qword ptr [rsp + 0x38], rcx
+# DISASM:     mov qword ptr [rsp + 0x30], r11
+# DISASM:     mov qword ptr [rsp + 0x28], r10
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     mov rcx, rbx
+# DISASM:     mov rdx, rbp
+# DISASM:     mov r8, rsi
+# DISASM:     mov r9, rdi
+# DISASM:     call 0 <call_twelve+0x97>
+# DISASM:     IMAGE_REL_AMD64_REL32 twelve
+# DISASM:     mov r11, rdi
+# DISASM:     mov r10, rsi
+# DISASM:     mov rdx, rbp
+# DISASM:     mov rcx, rbx
+# DISASM:     imul rcx, rdx
+# DISASM:     add rax, rcx
+# DISASM:     imul r10, r11
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x60
+# DISASM:     pop r12
+# DISASM:     pop rdi
+# DISASM:     pop rsi
+# DISASM:     pop rbp
+# DISASM:     pop rbx
+# DISASM:     ret
+# DISASM: <sixteen>:
+# DISASM:     push rbx
+# DISASM:     push rbp
+# DISASM:     push rsi
+# DISASM:     push rdi
+# DISASM:     push r12
+# DISASM:     push r13
+# DISASM:     push r14
+# DISASM:     push r15
+# DISASM:     sub rsp, 0x8
+# DISASM:     mov qword ptr [rsp], r8
+# DISASM:     mov r11, qword ptr [rsp + 0xc8]
+# DISASM:     mov r10, qword ptr [rsp + 0xc0]
+# DISASM:     mov rax, rcx
+# DISASM:     mov rcx, qword ptr [rsp + 0xb8]
+# DISASM:     mov r15, rdx
+# DISASM:     mov rdx, qword ptr [rsp + 0xb0]
+# DISASM:     mov r8, qword ptr [rsp + 0xa8]
+# DISASM:     mov r14, r9
+# DISASM:     mov r9, qword ptr [rsp + 0xa0]
+# DISASM:     mov rbx, qword ptr [rsp + 0x98]
+# DISASM:     mov rbp, qword ptr [rsp + 0x90]
+# DISASM:     mov rsi, qword ptr [rsp + 0x88]
+# DISASM:     mov rdi, qword ptr [rsp + 0x80]
+# DISASM:     mov r12, qword ptr [rsp + 0x78]
+# DISASM:     mov r13, qword ptr [rsp + 0x70]
+# DISASM:     sub rax, r15
+# DISASM:     mov r15, qword ptr [rsp]
+# DISASM:     add rax, r15
+# DISASM:     sub rax, r14
+# DISASM:     add rax, r13
+# DISASM:     sub rax, r12
+# DISASM:     add rax, rdi
+# DISASM:     sub rax, rsi
+# DISASM:     add rax, rbp
+# DISASM:     sub rax, rbx
+# DISASM:     add rax, r9
+# DISASM:     sub rax, r8
+# DISASM:     add rax, rdx
+# DISASM:     sub rax, rcx
+# DISASM:     imul r10, r11
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x8
+# DISASM:     pop r15
+# DISASM:     pop r14
+# DISASM:     pop r13
+# DISASM:     pop r12
+# DISASM:     pop rdi
+# DISASM:     pop rsi
+# DISASM:     pop rbp
+# DISASM:     pop rbx
+# DISASM:     ret
+# DISASM: <call_sixteen>:
+# DISASM:     sub rsp, 0x88
+# DISASM:     mov eax, 0x10
+# DISASM:     mov qword ptr [rsp + 0x78], rax
+# DISASM:     mov eax, 0xf
+# DISASM:     mov qword ptr [rsp + 0x70], rax
+# DISASM:     mov eax, 0xe
+# DISASM:     mov qword ptr [rsp + 0x68], rax
+# DISASM:     mov eax, 0xd
+# DISASM:     mov qword ptr [rsp + 0x60], rax
+# DISASM:     mov eax, 0xc
+# DISASM:     mov qword ptr [rsp + 0x58], rax
+# DISASM:     mov eax, 0xb
+# DISASM:     mov qword ptr [rsp + 0x50], rax
+# DISASM:     mov eax, 0xa
+# DISASM:     mov qword ptr [rsp + 0x48], rax
+# DISASM:     mov eax, 0x9
+# DISASM:     mov qword ptr [rsp + 0x40], rax
+# DISASM:     mov eax, 0x8
+# DISASM:     mov qword ptr [rsp + 0x38], rax
+# DISASM:     mov eax, 0x7
+# DISASM:     mov qword ptr [rsp + 0x30], rax
+# DISASM:     mov eax, 0x6
+# DISASM:     mov qword ptr [rsp + 0x28], rax
+# DISASM:     mov eax, 0x5
+# DISASM:     mov qword ptr [rsp + 0x20], rax
+# DISASM:     mov ecx, 0x1
+# DISASM:     mov edx, 0x2
+# DISASM:     mov r8d, 0x3
+# DISASM:     mov r9d, 0x4
+# DISASM:     call 0 <call_sixteen+0x9a>
+# DISASM:     IMAGE_REL_AMD64_REL32 sixteen
+# DISASM:     add rsp, 0x88
+# DISASM:     ret
+# DISASM: <luv_main>:
+# DISASM: <main>:
+# DISASM:     push rbx
+# DISASM:     sub rsp, 0x20
+# DISASM:     call 0 <main+0xa>
+# DISASM:     IMAGE_REL_AMD64_REL32 call_twelve
+# DISASM:     mov rbx, rax
+# DISASM:     call 0 <main+0x12>
+# DISASM:     IMAGE_REL_AMD64_REL32 call_sixteen
+# DISASM:     mov r10, rax
+# DISASM:     mov rax, rbx
+# DISASM:     add rax, r10
+# DISASM:     add rsp, 0x20
+# DISASM:     pop rbx
+# DISASM:     ret
+[12]int table = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+
+def int twelve(int a, int b, int c, int d, int e, int f, int g, int h, int i, int j, int k, int l):
+    return a - b + c - d + e * f - g + h * i - j + k + l
+
+def int call_twelve():
+    a = table[0]
+    b = table[1]
+    c = table[2]
+    d = table[3]
+    e = table[4]
+    f = table[5]
+    g = table[6]
+    h = table[7]
+    i = table[8]
+    j = table[9]
+    k = table[10]
+    l = table[11]
+    return twelve(a, b, c, d, e, f, g, h, i, j, k, l) + a * b + c * d
+
+def int sixteen(int a, int b, int c, int d, int e, int f, int g, int h, int i, int j, int k, int l, int m, int n, int o, int p):
+    return a - b + c - d + e - f + g - h + i - j + k - l + m - n + o * p
+
+def int call_sixteen():
+    return sixteen(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
+
+def int main():
+    return call_twelve() + call_sixteen()

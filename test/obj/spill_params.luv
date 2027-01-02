@@ -61,36 +61,28 @@
 # DISASM:     ret
 # DISASM: <luv_main>:
 # DISASM: <main>:
-# DISASM:     push rbx
-# DISASM:     push rbp
-# DISASM:     push rsi
-# DISASM:     push rdi
 # DISASM:     sub rsp, 0x58
+# DISASM:     mov eax, 0x7
+# DISASM:     mov qword ptr [rsp + 0x50], rax
+# DISASM:     mov eax, 0x8
+# DISASM:     mov qword ptr [rsp + 0x48], rax
+# DISASM:     mov eax, 0x5
+# DISASM:     mov qword ptr [rsp + 0x40], rax
+# DISASM:     mov eax, 0x6
+# DISASM:     mov qword ptr [rsp + 0x38], rax
+# DISASM:     mov eax, 0x2
+# DISASM:     mov qword ptr [rsp + 0x30], rax
+# DISASM:     mov eax, 0x1
+# DISASM:     mov qword ptr [rsp + 0x28], rax
+# DISASM:     mov eax, 0x5
+# DISASM:     mov dword ptr [rsp + 0x20], eax
 # DISASM:     mov ecx, 0x3
 # DISASM:     mov edx, 0xa
 # DISASM:     mov r8d, 0x4
 # DISASM:     mov r9d, 0x8
-# DISASM:     mov eax, 0x5
-# DISASM:     mov r10d, 0x1
-# DISASM:     mov r11d, 0x2
-# DISASM:     mov ebx, 0x6
-# DISASM:     mov ebp, 0x5
-# DISASM:     mov esi, 0x8
-# DISASM:     mov edi, 0x7
-# DISASM:     mov qword ptr [rsp + 0x50], rdi
-# DISASM:     mov qword ptr [rsp + 0x48], rsi
-# DISASM:     mov qword ptr [rsp + 0x40], rbp
-# DISASM:     mov qword ptr [rsp + 0x38], rbx
-# DISASM:     mov qword ptr [rsp + 0x30], r11
-# DISASM:     mov qword ptr [rsp + 0x28], r10
-# DISASM:     mov dword ptr [rsp + 0x20], eax
-# DISASM:     call 0 <main+0x6a>
+# DISASM:     call 0 <main+0x64>
 # DISASM:     IMAGE_REL_AMD64_REL32 eleven_live
 # DISASM:     add rsp, 0x58
-# DISASM:     pop rdi
-# DISASM:     pop rsi
-# DISASM:     pop rbp
-# DISASM:     pop rbx
 # DISASM:     ret
 def int twice(int x):
     return x * 2

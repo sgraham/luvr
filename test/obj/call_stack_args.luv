@@ -13,27 +13,26 @@
 # DISASM:     ret
 # DISASM: <pass_constants>:
 # DISASM:     sub rsp, 0x38
+# DISASM:     mov eax, 0xa
+# DISASM:     mov qword ptr [rsp + 0x28], rax
+# DISASM:     mov eax, 0x1e
+# DISASM:     mov qword ptr [rsp + 0x20], rax
 # DISASM:     mov ecx, 0x1
 # DISASM:     mov edx, 0x2
 # DISASM:     mov r8d, 0x3
 # DISASM:     mov r9d, 0x4
-# DISASM:     mov eax, 0x1e
-# DISASM:     mov r10d, 0xa
-# DISASM:     mov qword ptr [rsp + 0x28], r10
-# DISASM:     mov qword ptr [rsp + 0x20], rax
-# DISASM:     call 0 <pass_constants+0x34>
+# DISASM:     call 0 <pass_constants+0x33>
 # DISASM:     IMAGE_REL_AMD64_REL32 fifth_and_sixth
 # DISASM:     add rsp, 0x38
 # DISASM:     ret
 # DISASM: <pass_param>:
 # DISASM:     sub rsp, 0x28
-# DISASM:     mov rax, rdx
+# DISASM:     mov qword ptr [rsp + 0x20], rdx
 # DISASM:     mov ecx, 0x1
 # DISASM:     mov edx, 0x2
 # DISASM:     mov r8d, 0x3
 # DISASM:     mov r9d, 0x4
-# DISASM:     mov qword ptr [rsp + 0x20], rax
-# DISASM:     call 0 <pass_param+0x27>
+# DISASM:     call 0 <pass_param+0x24>
 # DISASM:     IMAGE_REL_AMD64_REL32 fifth
 # DISASM:     add rsp, 0x28
 # DISASM:     ret
@@ -70,21 +69,21 @@
 # DISASM:     call 0 <main+0x1c>
 # DISASM:     IMAGE_REL_AMD64_REL32 pass_param
 # DISASM:     add rbx, rax
+# DISASM:     mov eax, 0x7
+# DISASM:     mov qword ptr [rsp + 0x20], rax
 # DISASM:     mov ecx, 0x1
 # DISASM:     mov edx, 0x2
 # DISASM:     mov r8d, 0x3
 # DISASM:     mov r9d, 0x4
-# DISASM:     mov eax, 0x7
-# DISASM:     mov qword ptr [rsp + 0x20], rax
 # DISASM:     call 0 <main+0x44>
 # DISASM:     IMAGE_REL_AMD64_REL32 pass_fifth
 # DISASM:     add rbx, rax
+# DISASM:     mov eax, 0xb
+# DISASM:     mov qword ptr [rsp + 0x20], rax
 # DISASM:     mov ecx, 0x1
 # DISASM:     mov edx, 0x2
 # DISASM:     mov r8d, 0x3
 # DISASM:     mov r9d, 0x4
-# DISASM:     mov eax, 0xb
-# DISASM:     mov qword ptr [rsp + 0x20], rax
 # DISASM:     call 0 <main+0x6c>
 # DISASM:     IMAGE_REL_AMD64_REL32 fifth_after_call
 # DISASM:     mov r10, rax

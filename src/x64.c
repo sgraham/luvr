@@ -555,6 +555,10 @@ void x64_patch_back(Ctx* ctx, X64PatchId patch) {
 #define X64_NONVOLATILE_REGS \
   (RBX_BIT | RBP_BIT | RSI_BIT | RDI_BIT | R12_BIT | R13_BIT | R14_BIT | R15_BIT)
 
+// The registers that can have different values after a call.
+#define X64_VOLATILE_REGS \
+  (RAX_BIT | RCX_BIT | RDX_BIT | R8_BIT | R9_BIT | R10_BIT | R11_BIT)
+
 typedef struct X64Frame {
   u64 pushed_regs;  // 1 << X64Reg is set for each.
   u32 size;         // How much is subtracted from rsp after the pushes.
@@ -1580,19 +1584,9 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
           value_release_and_reserve_reg(x64, d);
         }
 
-        u64 other_volatile_regs = RAX_BIT | R10_BIT | R11_BIT;
-        u64 arg_regs = RCX_BIT | RDX_BIT | R8_BIT | R9_BIT;
-
         // Reserve and eject everything from volatile registers because they're
         // (assumed) clobbered across calls.
-        reserve_specific_regs(ctx, other_volatile_regs | arg_regs);
-
-        // Once we've moved all the volatile regs out elsewhere, we keep RCX-R9
-        // because they're needed for the call protocol, but free up RAX, R10,
-        // R11 to be used for fiddling the operands into the right places if
-        // necessary. We could also free up e.g. R8-R9 if arg_count==2, but we
-        // don't need that many temporaries during a call instruction right now.
-        x64->instruction_regs &= ~other_volatile_regs;
+        reserve_specific_regs(ctx, X64_VOLATILE_REGS);
 
         if (dst != X64_REG_NONE && dst != X64_RAX) {
           x64_mov_rr(ctx, size, dst, X64_RAX);
@@ -1603,6 +1597,10 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
         ASSERT(il_ref_is_const(target) && func->const_types.items[const_index] == IT_SYM);
         x64_call(ctx, (SymId){(u32)func->consts.items[const_index]});
 
+        // All of the arguments could need more registers than there are if they
+        // were handled as one instruction. Instead, the moves to the argument
+        // registers are written first, and then each stack argument is written as
+        // if it was a separate STORE that runs before them.
         u32 arg_count = ins_b(ins);
         for (u32 j = 0; j < arg_count; ++j) {
           Ins ext = func->ins.items[ins_i + 1 + j / 2];
@@ -1610,8 +1608,12 @@ void x64_func(Ctx* ctx, const IlFunc* func) {
           if (j < 4) {
             operand_to_specific_reg(ctx, func, arg, x64_param_reg(j), arg.type);
           } else {
+            if (j == 4) {
+              write_moves(ctx);
+            }
             X64Reg src = operand_to_any_reg(ctx, func, arg);
             x64_mov_mr(ctx, x64_size(arg.type), (X64Mem){.base = X64_RSP, .disp = 8 * j}, src);
+            write_moves(ctx);
           }
         }
         break;

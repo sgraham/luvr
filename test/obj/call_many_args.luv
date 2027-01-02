@@ -28,28 +28,24 @@
 # DISASM:     ret
 # DISASM: <luv_main>:
 # DISASM: <main>:
-# DISASM:     push rbx
-# DISASM:     push rbp
 # DISASM:     sub rsp, 0x48
+# DISASM:     mov eax, 0x2
+# DISASM:     mov qword ptr [rsp + 0x40], rax
+# DISASM:     mov eax, 0x7
+# DISASM:     mov qword ptr [rsp + 0x38], rax
+# DISASM:     mov eax, 0x1
+# DISASM:     mov qword ptr [rsp + 0x30], rax
+# DISASM:     mov eax, 0x6
+# DISASM:     mov qword ptr [rsp + 0x28], rax
+# DISASM:     mov eax, 0x3
+# DISASM:     mov qword ptr [rsp + 0x20], rax
 # DISASM:     mov ecx, 0x9
 # DISASM:     mov edx, 0x2
 # DISASM:     mov r8d, 0x5
 # DISASM:     mov r9d, 0x4
-# DISASM:     mov eax, 0x3
-# DISASM:     mov r10d, 0x6
-# DISASM:     mov r11d, 0x1
-# DISASM:     mov ebx, 0x7
-# DISASM:     mov ebp, 0x2
-# DISASM:     mov qword ptr [rsp + 0x40], rbp
-# DISASM:     mov qword ptr [rsp + 0x38], rbx
-# DISASM:     mov qword ptr [rsp + 0x30], r11
-# DISASM:     mov qword ptr [rsp + 0x28], r10
-# DISASM:     mov qword ptr [rsp + 0x20], rax
-# DISASM:     call 0 <main+0x55>
+# DISASM:     call 0 <main+0x51>
 # DISASM:     IMAGE_REL_AMD64_REL32 nine
 # DISASM:     add rsp, 0x48
-# DISASM:     pop rbp
-# DISASM:     pop rbx
 # DISASM:     ret
 def int nine(int a, int b, int c, int d, int e, int f, int g, int h, int i):
     return (a - b) * c + (d - e) * f + (g - h) * i

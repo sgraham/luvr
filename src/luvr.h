@@ -1769,8 +1769,8 @@ typedef struct X64 {
   // Indexed by [Ref & ~REF_INS], maps to an X64Reg or X64_REG_NONE if none.
   VEC(u8) value_to_reg;
 
-  // Indexby [Ref & ~REF_INS]. Offset from rsp for the home of any value that's
-  // been spilled, or X64_NOT_SPILLED.
+  // Indexed by [Ref & ~REF_INS]. Offset from rsp for the home of any value
+  // that's been spilled, or X64_NOT_SPILLED.
   VEC(i32) value_to_spillhome;
 
   // 1 << X64Reg is set when the register is in use.
